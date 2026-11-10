@@ -6,6 +6,7 @@
 - consistent chip design (configurable) for landscape/cp/resource-name
 
 ### Changed
+- resource lists now sort numbered names in natural order (e.g. `shoot-2` before `shoot-10`)
 - a small spinner replaces the pulsing sync dot and shows during initial loads, reconnects, automatic relists and namespace refreshes, including requests without progress counts
 - better shrinking/wrapping of filter fields and breadcrumbs with low horizontal space
 - disable native spellchecking, autocorrection and automatic capitalization in text fields
