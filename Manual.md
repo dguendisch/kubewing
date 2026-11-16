@@ -632,7 +632,7 @@ What counts as a reference is a set of built-in rules, which `refs.yaml` extends
 | network | ingress → backend services, TLS secrets, ingress class; endpoints and endpoint slices → their target pods |
 | RBAC | role bindings and cluster role bindings → role or cluster role, service account subjects |
 | object references | owner references, HPA and VPA targets, an event's object, webhooks' and API services' services, a CRD's conversion webhook service |
-| Gardener | shoot → seed, secret binding, credentials binding, cloud profile, exposure class, DNS secrets, resource references; credentials binding → its credentials; managed resource → its secrets |
+| Gardener | shoot → seed, secret binding, credentials binding, cloud profile, exposure class, DNS secrets, resource references; credentials binding → its credentials; managed resource → its secrets; machine and machine deployment → their machine class |
 | by convention | `secretRef` and `*SecretRef` fields anywhere → a secret (in the field's `namespace`, if it has one) |
 
 A referenced object is in the referring object's namespace unless the field names one; cluster-scoped kinds (nodes, volumes, cluster roles …) have none. A kind the cluster doesn't serve is listed as **unknown kind**.

@@ -1,5 +1,7 @@
 # Changelog
 ## [Unreleased]
+### Added
+- the jump menu (`⌘J`) and underlined YAML references now lead from a machine to its machine class, and from a machine deployment to its machine class
 
 ## [0.7.0] - 2026-11-14
 ### Added

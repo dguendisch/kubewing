@@ -62,6 +62,10 @@ rules:
   - {id: credentials-binding-credentials, kinds: [security.gardener.cloud/CredentialsBinding], path: credentialsRef, name: name, kindField: kind, apiVersionField: apiVersion, namespaceField: namespace}
   - {id: managed-resource-secret, kinds: [resources.gardener.cloud/ManagedResource], path: "spec.secretRefs[*]", name: name, target: Secret}
 
+  # machine-controller-manager (machines live beside their class in the shoot namespace on the seed)
+  - {id: machine-class, kinds: [machine.sapcloud.io/Machine], path: spec.class, name: name, kindField: kind, target: machine.sapcloud.io/MachineClass}
+  - {id: machine-deployment-class, kinds: [machine.sapcloud.io/MachineDeployment], path: spec.template.spec.class, name: name, kindField: kind, target: machine.sapcloud.io/MachineClass}
+
   # secrets by convention: secretRef (secret bindings, seeds, extensions …), *SecretRef (CSI and others)
   - {id: secret-ref, path: "**.secretRef", name: name, namespaceField: namespace, target: Secret}
   - {id: secret-refs, path: "**.*SecretRef", name: name, namespaceField: namespace, target: Secret}
