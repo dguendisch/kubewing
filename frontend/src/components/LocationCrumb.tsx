@@ -70,7 +70,7 @@ const location = (c: Crumb) => c.open?.garden ?? c.text;
 function Crumbs({ paneId, parts, context }: { paneId: string; parts: NonNullable<ReturnType<typeof locationParts>>; context: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const least = useLeastWidth(ref);
-  const { word, icon, badge } = planes[parts.plane];
+  const { word, icon, badge, lift } = planes[parts.plane];
   const switchable = parts.plane === "shoot" || parts.plane === "controlPlane";
   const color = planeColor[parts.plane];
   return (
@@ -113,7 +113,11 @@ function Crumbs({ paneId, parts, context }: { paneId: string; parts: NonNullable
         className={`shrink-0 rounded-md border px-1.5 leading-4 font-semibold ${switchable ? "cursor-pointer hover:brightness-125" : "cursor-default"}`}
         style={{ color, borderColor: color, background: `color-mix(in srgb, ${color} 16%, transparent)` }}
       >
-        {icon} {badge}
+        {/* relative: raised without moving anything else */}
+        <span aria-hidden className="relative" style={{ top: `-${lift}` }}>
+          {icon}
+        </span>{" "}
+        {badge}
       </button>
       {parts.name ? (
         <span data-least="text" className="truncate font-semibold" style={{ color, ...fit(parts.name, nameMin, 1) }}>

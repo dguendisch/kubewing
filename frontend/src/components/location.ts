@@ -3,12 +3,16 @@ import type { ClusterEntry, Location, SafetyRule } from "../transport/types";
 
 export type Plane = NonNullable<Location["plane"]>;
 
-/** Each plane's mark, word (tooltips) and badge text (short: the header's room goes to names). */
-export const planes: Record<Plane, { icon: string; word: string; badge: string }> = {
-  shoot: { icon: "◉", word: "shoot", badge: "SHOOT" },
-  controlPlane: { icon: "⛭", word: "control plane", badge: "CP" },
-  seed: { icon: "▣", word: "seed", badge: "SEED" },
-  garden: { icon: "◆", word: "garden", badge: "GARDEN" },
+/**
+ * Each plane's mark, word (tooltips) and badge text (short: the header's room goes to names).
+ * lift: how far the badge raises the mark so its ink centers on the capitals; the geometric
+ * shapes (◉ ▣ ◆) sit 0.1em lower than those in the header's font (SF Mono), ⛭ about right.
+ */
+export const planes: Record<Plane, { icon: string; word: string; badge: string; lift: string }> = {
+  shoot: { icon: "◉", word: "shoot", badge: "SHOOT", lift: "0.1em" },
+  controlPlane: { icon: "⛭", word: "control plane", badge: "CP", lift: "0" },
+  seed: { icon: "▣", word: "seed", badge: "SEED", lift: "0.1em" },
+  garden: { icon: "◆", word: "garden", badge: "GARDEN", lift: "0.1em" },
 };
 
 /** A Gardener cluster a part of the header opens (a click: here, ⌘← goes back). */
