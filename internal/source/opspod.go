@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -159,7 +160,33 @@ func (p OpsPodSpec) Manifest() *corev1.Pod {
 	return OpsPodManifest(p)
 }
 
-// String is the pod's settings in a few words (session header, logs).
+// Flags is the pod's settings in as few words as fit a terminal header:
+// "chroot, host network" (no image or node; String has those).
+func (p OpsPodSpec) Flags() string {
+	var f []string
+	switch {
+	case p.Chroot:
+		f = append(f, "chroot")
+	case p.HostRoot:
+		f = append(f, "host root")
+	}
+	if p.HostNetwork {
+		f = append(f, "host network")
+	}
+	if v := p.Volume; v != nil {
+		pv := v.PV + " at " + v.MountPath
+		if v.ReadOnly {
+			pv += " (ro)"
+		}
+		f = append(f, pv)
+	}
+	if p.Pod != nil {
+		f = append(f, "edited YAML")
+	}
+	return strings.Join(f, ", ")
+}
+
+// String is the pod's settings in a few words (session log).
 func (p OpsPodSpec) String() string {
 	s := fmt.Sprintf("%s on %s", p.Image, p.Node)
 	switch {

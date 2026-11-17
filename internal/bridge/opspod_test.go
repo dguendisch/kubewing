@@ -151,7 +151,7 @@ func TestOpsPodSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Namespace != "default" || r.Node != node || r.Image != "ops-toolbelt" || !strings.HasPrefix(r.Pod, "ops-pod-kubewing-d012345-corp-") || r.Settings != "chroot /host, host network" {
+	if r.Namespace != "default" || r.Node != node || r.Image != "ops-toolbelt" || !strings.HasPrefix(r.Pod, "ops-pod-kubewing-d012345-corp-") || r.Settings != "chroot, host network" {
 		t.Errorf("result: %+v", r)
 	}
 	out, _ := waitOutput(t, log, r.Session, func(out, _ string) bool { return strings.HasSuffix(out, node+":"+r.Pod+"$ ") })

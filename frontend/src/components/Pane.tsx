@@ -212,24 +212,27 @@ function TermHeader({ pane, term, rule }: { pane: S.PaneState; term: S.Term; rul
       <Badges rule={rule} pane={pane} />
       <PaneName pane={pane} />
       <PaneLocation pane={pane} fallback={pane.context ?? ""} />
-      {term.local ? null : <span className="font-semibold text-accent">{term.ops ? "node shell" : term.debug ? "debug" : "exec"}</span>}
+      {term.local ? null : <span className="shrink-0 whitespace-nowrap font-semibold text-accent">{term.ops ? "node shell" : term.debug ? "debug" : "exec"}</span>}
       {term.local ? (
         term.local.namespace ? <span className="text-fg-muted">{term.local.namespace}</span> : null
       ) : term.ops ? (
         <>
-          <span>{term.ops.node}</span>
-          <span className="text-fg-muted">
-            {term.ops.namespace}/{term.pod} · {term.ops.image}
-            {term.ops.settings ? ` · ${term.ops.settings}` : ""}
+          <span className="shrink-0 whitespace-nowrap">{term.ops.node}</span>
+          {/* one line: the image without its registry path, the pod (generated, so last) truncating first; all of it on hover */}
+          <span
+            className="min-w-0 truncate text-fg-muted"
+            title={[term.ops.image, term.ops.settings, `${term.ops.namespace}/${term.pod}`].filter(Boolean).join(" · ")}
+          >
+            {[term.ops.image.split("/").pop(), term.ops.settings, `${term.ops.namespace}/${term.pod}`].filter(Boolean).join(" · ")}
           </span>
         </>
       ) : (
-        <span>
+        <span className="min-w-0 truncate">
           {term.pod}/{term.container}
         </span>
       )}
       {term.debug ? (
-        <span className="text-fg-muted">
+        <span className="min-w-0 truncate text-fg-muted">
           {term.debug.image}
           {term.debug.target ? ` · target ${term.debug.target}` : ""}
         </span>
@@ -237,7 +240,7 @@ function TermHeader({ pane, term, rule }: { pane: S.PaneState; term: S.Term; rul
       <NameGap paneId={pane.id} />
       {term.exited !== undefined ? (
         // only a session that failed on its own gets here: one the user ended took its pane with it
-        <span aria-label="session ended" className="text-deleted">
+        <span aria-label="session ended" className="shrink-0 whitespace-nowrap text-deleted">
           {/^\d+$/.test(term.exited) ? `exited ${term.exited}` : term.exited} · ⌃D closes
         </span>
       ) : null}

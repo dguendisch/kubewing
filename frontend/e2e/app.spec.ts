@@ -4028,7 +4028,7 @@ test.describe("object actions", () => {
     await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
     const header = page.locator("section[data-pane] header").filter({ hasText: "node shell" });
     await expect(header).toContainText("ip-10-0-3-33.ec2.internal");
-    await expect(header).toContainText("busybox:ops · chroot /host");
+    await expect(header).toContainText("busybox:ops · chroot · kube-system/ops-pod-kubewing-e2e-");
     await expect(header).not.toContainText("host network");
     await expect(header).toContainText("kube-system/ops-pod-kubewing-e2e-"); // the user (headless tapes: e2e)
     await expect.poll(() => termText(page)).toContain("ip-10-0-3-33.ec2.internal:ops-pod-kubewing-e2e-");

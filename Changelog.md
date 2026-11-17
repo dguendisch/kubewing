@@ -8,6 +8,7 @@
 ### Changed
 - splitting a local terminal (`⌘D`, `⌘⇧D`) opens another local terminal on the same context and namespace instead of a table
 - a local terminal's header starts with a neutral **💻 local terminal** label, so it no longer reads like a resource type named "terminal"
+- a node shell's header stays on one line: the image without its registry path, shorter settings (`chroot`, `host root`, `host network`), and long text cut off with the rest on hover
 
 ### Fixed
 - lists in dialogs and completions (e.g. the open cluster dialog): pressing `↑` on the first entry to wrap to the last no longer lets the pick jump to the entry under a resting mouse

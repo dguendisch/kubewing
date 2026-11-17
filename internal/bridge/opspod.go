@@ -339,7 +339,7 @@ type OpsPodResult struct {
 	Node      string `json:"node"`
 	Image     string `json:"image"`
 	Context   string `json:"context"`
-	// Settings in a few words, for the terminal header ("host root at /host, host network").
+	// Settings in a few words, for the terminal header ("host root, host network").
 	Settings string `json:"settings,omitempty"`
 }
 
@@ -476,7 +476,6 @@ func (s *Service) OpsPodStartIn(ctx context.Context, token string, o OpsPodOptio
 	if err != nil {
 		return OpsPodResult{}, err
 	}
-	settings := strings.TrimPrefix(strings.TrimPrefix(spec.String(), spec.Image+" on "+spec.Node), ", ")
 	id := s.startSession(windowOf(ctx), cols, rows, func(ctx context.Context, st source.ExecStreams) error {
 		spec := spec // the session's own copy
 		dim := func(format string, args ...any) { fmt.Fprintf(st.Stdout, "\x1b[2m"+format+"\x1b[0m\r\n", args...) }
@@ -493,7 +492,7 @@ func (s *Service) OpsPodStartIn(ctx context.Context, token string, o OpsPodOptio
 		dim("deleting %s/%s", spec.Namespace, spec.Name)
 		return err
 	})
-	return OpsPodResult{Session: id, Pod: spec.Name, Namespace: spec.Namespace, Node: a.Name, Image: spec.Image, Context: a.Context, Settings: settings}, nil
+	return OpsPodResult{Session: id, Pod: spec.Name, Namespace: spec.Namespace, Node: a.Name, Image: spec.Image, Context: a.Context, Settings: spec.Flags()}, nil
 }
 
 func opsContainer(p *corev1.Pod) *corev1.Container {
