@@ -3,10 +3,6 @@
 What's not done yet. What works is in the [Manual](Manual.md), how it's built in [Architecture.md](Architecture.md), developer related topics are in [Development](Development.md). A finished item leaves this file and goes into the manual (if user facing) or readme (if huge/important enough) or development or architecture.
 
 ## Next up
-- Pane border nits:
-  - we have the special case that the bottom's pane focus border has roundings at the bottom left/right edges (to match macOS window roundings). When I temporarily maximize a pane (cmd+shift+return) the bottom rounding is missing, needs to be applied.
-  - the thicker border on hovering to resize panes, should be in the color of the adjacent borders (if they are equally colored), if those border colors are different, just pick the top/left one.
-  - if a pane is temporarily maximized, additionally signal that by rendering its border line-dotted.\
 - Do some coloring on "describe" output (distinguish keys from values, maybe use health coloring for relevant sections)
 - opening the yaml viewer should auto-collapse the "last-applied-configuration" field
 - **Reverse references ("used by"):** the field reference rules (`refs.yaml`) read backwards: pods using this secret/configmap/claim, bindings granting this role, attachments of this volume. A `⌘J` section run on request (like the owned scan): a reverse step lists the referring kinds in full unless the field is metadata. `**` patterns expand to concrete paths per listed kind (pod, workload templates, cron job), which also build the target pane's CEL filter.

@@ -54,7 +54,8 @@ export function Pane({ id }: { id: string }) {
   // macOS rounds the window's bottom corners: a pane in one follows the curve, so its frame isn't cut off
   const corners = useUI((s) => {
     const t = s.tabs.find((x) => paneIds(x.layout).includes(id));
-    const c = t && bottomCorners(t.layout, id);
+    // maximized (⌘⇧⏎), it fills the tab: both bottom corners
+    const c = t && (t.maximized === id ? { left: true, right: true } : bottomCorners(t.layout, id));
     return `${c?.left ? "rounded-bl-(--kw-window-radius)" : ""} ${c?.right ? "rounded-br-(--kw-window-radius)" : ""}`;
   });
   const filterField = useUI((s) => (isFocused && s.focus === "filter" ? s.filterField ?? "grep" : undefined));
@@ -121,12 +122,13 @@ export function Pane({ id }: { id: string }) {
   // for dev (unless safety.frame: false); the others keep theirs plain, as without a rule. Same width as any
   // pane's frame, so nothing shifts when the focus moves
   const color = frame ? ruleColor(rule) : undefined;
+  // maximized: a dashed frame says others are hidden behind it (beside the ⤡ badge)
   return (
     <section
       data-pane={id}
       data-context={pane.context}
       aria-label={`pane ${pane.spec.resource}`}
-      className={`relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden border ${corners} ${isFocused ? "border-accent" : "border-border"}`}
+      className={`relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden border ${hidden ? "border-dashed" : ""} ${corners} ${isFocused ? "border-accent" : "border-border"}`}
       style={color && isFocused ? { borderColor: color } : undefined}
       onMouseDown={() => setUI((s) => S.focusPane(s, id))}
       onMouseMove={followMouse ? (e) => hoverFocus(e, id) : undefined}

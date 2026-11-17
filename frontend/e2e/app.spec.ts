@@ -2237,6 +2237,51 @@ test.describe("dockview layout", () => {
     expect((await inspect(page)).focusedPane).toBe("v2");
   });
 
+  test("a hovered divider takes the frame color of its panes: the focused one's when they differ, from either side", async ({ page }) => {
+    await openTape(page);
+    await page.keyboard.press("ControlOrMeta+Shift+D"); // v1 | v2, focus v2
+    const panes = page.locator("main > div:not([hidden]) section[data-pane]");
+    const frame = (i: number) => panes.nth(i).evaluate((el) => getComputedStyle(el).borderTopColor);
+    const sash = page.locator("main > div:not([hidden]) .dv-sash").first();
+    const hover = async () => {
+      const b = (await sash.boundingBox())!;
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2 - 30);
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 2 });
+    };
+    // v2 (right) focused, v1 plain: v2's accent
+    expect(await frame(0)).not.toBe(await frame(1));
+    await hover();
+    await expect(sash).toHaveCSS("background-color", await frame(1));
+    // v1 (left) focused: its accent
+    await page.keyboard.press("ControlOrMeta+BracketLeft");
+    await page.mouse.move(10, 10);
+    await hover();
+    await expect(sash).toHaveCSS("background-color", await frame(0));
+    // focus following the mouse: coming from the right focuses v2 on the way, and the divider follows
+    await page.evaluate(() => {
+      const c = (window as unknown as { __kw: { config: { setState(f: (s: { config?: { config: object } }) => object): void } } }).__kw.config;
+      c.setState((s) => ({ config: { ...s.config!, config: { ...s.config!.config, focusFollowsMouse: true } } }));
+    });
+    const b = (await sash.boundingBox())!;
+    await page.mouse.move(b.x + 200, b.y + b.height / 2, { steps: 4 });
+    await expect.poll(async () => (await inspect(page)).focusedPane).toBe("v2");
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+    await expect(sash).toHaveCSS("background-color", await frame(1));
+    await page.evaluate(() => {
+      const c = (window as unknown as { __kw: { config: { setState(f: (s: { config?: { config: object } }) => object): void } } }).__kw.config;
+      c.setState((s) => ({ config: { ...s.config!, config: { ...s.config!.config, focusFollowsMouse: false } } }));
+    });
+    await page.keyboard.press("ControlOrMeta+BracketLeft");
+    // a third pane right of v2, focused: v1 | v2 both plain along their divider
+    await page.keyboard.press("ControlOrMeta+BracketRight");
+    await page.keyboard.press("ControlOrMeta+Shift+D");
+    await expect(panes).toHaveCount(3);
+    expect(await frame(0)).toBe(await frame(1));
+    await page.mouse.move(10, 10);
+    await hover();
+    await expect(sash).toHaveCSS("background-color", await frame(0));
+  });
+
   test("focusFollowsMouse: moving the mouse over a pane focuses it, not while a field or dialog has the focus", async ({ page }) => {
     await openTape(page);
     const setFollow = (on: boolean) =>
@@ -2323,6 +2368,11 @@ test.describe("dockview layout", () => {
     const badge = page.getByRole("button", { name: "maximized pane" });
     await expect(badge).toHaveText("⤡1");
     await expect(badge).toHaveAttribute("title", /1 other pane hidden/);
+    // it fills the tab: dashed, both bottom corners rounded (macOS: the window's curve; square in the browser, so the classes)
+    const v2 = page.locator('section[data-pane="v2"]');
+    await expect(v2).toHaveCSS("border-top-style", "dashed");
+    await expect(v2).toHaveClass(/rounded-bl-/);
+    await expect(v2).toHaveClass(/rounded-br-/);
     await expect.poll(() => share("v2")).toBe(10);
     await expect.poll(() => share("v1")).toBe(0);
     // still open: its pane (and watch) are there, the layout is unchanged
@@ -2334,6 +2384,8 @@ test.describe("dockview layout", () => {
     // ⌘⇧⏎ again: both back, side by side
     await page.keyboard.press("ControlOrMeta+Shift+Enter");
     await expect(badge).toBeHidden();
+    await expect(v2).toHaveCSS("border-top-style", "solid");
+    await expect(v2).not.toHaveClass(/rounded-bl-/);
     await expect.poll(() => share("v1")).toBe(5);
     await expect.poll(() => share("v2")).toBe(5);
     // the badge un-maximizes too

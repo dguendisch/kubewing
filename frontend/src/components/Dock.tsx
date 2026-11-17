@@ -8,6 +8,7 @@ import * as S from "../store/state";
 import { Crashed } from "./Crashed";
 import { Pane } from "./Pane";
 import { refocusEditor } from "../editor/focus";
+import { paintSash } from "./sash";
 
 const components = {
   pane: ({ api }: IDockviewPanelProps) => (
@@ -109,7 +110,7 @@ export function Dock({ tabId, active }: { tabId: string; active: boolean }) {
   }, [layout, maximized, active]);
 
   return (
-    <div ref={host} data-dock={tabId} className="h-full w-full">
+    <div ref={host} data-dock={tabId} className="h-full w-full" onPointerOver={(e) => paintSash(e.target, host.current)}>
     <DockviewReact
       className="kw-dock h-full w-full"
       components={components}
