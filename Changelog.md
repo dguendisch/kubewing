@@ -3,6 +3,11 @@
 ### Added
 - `/` selects the text already in the grep field (tables and log panes), so typing replaces it
 - the jump menu (`⌘J`) and underlined YAML references now lead from a machine to its machine class, and from a machine deployment to its machine class
+- paste on right-click: with `terminal.pasteOnRightClick: true` in `config.yaml`, a right-click in a shell pastes the clipboard (off by default)
+
+### Changed
+- splitting a local terminal (`⌘D`, `⌘⇧D`) opens another local terminal on the same context and namespace instead of a table
+- a local terminal's header starts with a neutral **💻 local terminal** label, so it no longer reads like a resource type named "terminal"
 
 ### Fixed
 - lists in dialogs and completions (e.g. the open cluster dialog): pressing `↑` on the first entry to wrap to the last no longer lets the pick jump to the entry under a resting mouse

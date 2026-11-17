@@ -494,7 +494,7 @@ export interface ContextRule {
 /** Mirrors config.Effective: the user's ~/.kubewing/ files, as loaded. */
 export interface Config {
   dir: string;
-  config: { theme?: string; font?: FontConfig; diff: { ignore: { path: string; kinds?: string[] }[] }; contexts: ContextRule[]; debug?: DebugConfig; opsPod?: OpsPodConfig; terminal?: { scrollback: number; copyOnSelect?: boolean }; logs?: { tail: number; maxStreams: number; buffer: number }; launch?: { wait?: boolean }; focusFollowsMouse?: boolean; safety?: SafetyDisplay };
+  config: { theme?: string; font?: FontConfig; diff: { ignore: { path: string; kinds?: string[] }[] }; contexts: ContextRule[]; debug?: DebugConfig; opsPod?: OpsPodConfig; terminal?: { scrollback: number; copyOnSelect?: boolean; pasteOnRightClick?: boolean }; logs?: { tail: number; maxStreams: number; buffer: number }; launch?: { wait?: boolean }; focusFollowsMouse?: boolean; safety?: SafetyDisplay };
   keybindings: UserBinding[];
   /** Token name (theme.css without --color-) → color. */
   theme: Record<string, string>;
@@ -1165,6 +1165,8 @@ export interface Transport {
   logsStart(pane: string, key: string, scope: LogsScope, opts: LogsOptions): Promise<LogsResult>;
   /** Puts text on the system clipboard. */
   copyText(text: string): Promise<void>;
+  /** The system clipboard's text. */
+  pasteText(): Promise<string>;
   config(): Promise<Config>;
   reloadConfig(): Promise<Config>;
   /** A config file for the editor (rejects without a config directory). */

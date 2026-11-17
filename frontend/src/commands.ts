@@ -32,9 +32,12 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
   const page = 20;
   switch (cmd) {
     case "pane.splitRight":
-      return setUI((x) => S.splitPane(x, "row"));
-    case "pane.splitDown":
-      return setUI((x) => S.splitPane(x, "column"));
+    case "pane.splitDown": {
+      const dir = cmd === "pane.splitRight" ? "row" : "column";
+      // a local terminal's split is another one, on the same context and namespace
+      if (pane.term?.local) return void openLocalTerminal(dir, pane);
+      return setUI((x) => S.splitPane(x, dir));
+    }
     case "pane.close":
       return closePaneAsking(pane.id);
     case "pane.focusNext":
@@ -1098,11 +1101,13 @@ async function openOpsPod() {
  * ⌃T / ⌃⇧T: a local shell on the focused pane's context and namespace (its
  * kubeconfig is the shell's own), in a split below / to the right. Go checks
  * the safety rule (a read-only context refuses it), which may ask first.
+ * Splitting a local terminal (⌘D / ⌘⇧D) clones it: the same context and
+ * namespace it was opened on (not what was changed inside the shell since).
  */
-async function openLocalTerminal(split: "row" | "column") {
-  const pane = S.focusedPane(useUI.getState());
+async function openLocalTerminal(split: "row" | "column", pane = S.focusedPane(useUI.getState())) {
+  const namespace = pane.term?.local ? pane.term.local.namespace ?? "" : pane.spec.namespace;
   try {
-    const pending = await bridge().prepareTerminal(pane.spec.context, pane.spec.namespace);
+    const pending = await bridge().prepareTerminal(pane.spec.context, namespace);
     if (pending.needsConfirm) return setUI((x) => S.openOverlay(S.closeOverlay(x), { kind: "confirm", pane: pane.id, pending, split }));
     await execute(pane.id, pending, { split });
   } catch (e) {

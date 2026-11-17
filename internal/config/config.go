@@ -244,6 +244,9 @@ type Terminal struct {
 	// CopyOnSelect copies a mouse selection to the clipboard as the button is
 	// released, in terminals and log panes alike.
 	CopyOnSelect bool `json:"copyOnSelect,omitempty"`
+	// PasteOnRightClick pastes the clipboard on a right-click in a shell
+	// (unless the program in it tracks the mouse).
+	PasteOnRightClick bool `json:"pasteOnRightClick,omitempty"`
 }
 
 // Scrollback bounds and default (lines).
@@ -505,6 +508,7 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 			e.Config.Terminal.Scrollback = n
 		}
 		e.Config.Terminal.CopyOnSelect = c.Terminal.CopyOnSelect
+		e.Config.Terminal.PasteOnRightClick = c.Terminal.PasteOnRightClick
 		for _, f := range []struct {
 			name     string
 			val      int

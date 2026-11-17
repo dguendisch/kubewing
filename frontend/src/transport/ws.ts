@@ -148,6 +148,7 @@ export function wsTransport(url: string): Transport {
     logsStart: (p, k, scope, o) => call("LogsStart", p, k, scope, o),
     // browser/test build: the page's clipboard
     copyText: (t) => navigator.clipboard.writeText(t),
+    pasteText: () => navigator.clipboard.readText(),
     config: () => call("Config"),
     reloadConfig: () => call("ReloadConfig"),
     configFile: (f) => call("ConfigFile", f),

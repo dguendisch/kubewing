@@ -4482,7 +4482,11 @@ test.describe("object actions", () => {
     const below = s.focusedPane;
     expect((s.panes[below] as unknown as { term?: unknown }).term).toMatchObject({ context: "tape", local: {} });
     expect(s.tabs[0]!.layout).toMatchObject({ type: "split", dir: "column", children: [{ id: table }, { id: below }] });
-    await expect(page.locator("section[data-pane] header").filter({ hasText: "terminal" })).toContainText("tape");
+    // the header leads with a neutral local terminal label (not the accent of a resource type)
+    const label = page.locator(`section[data-pane="${below}"] header`).getByLabel("local terminal");
+    await expect(label).toHaveText("💻 local terminal");
+    expect(await page.locator(`section[data-pane="${below}"] header > *`).first().getAttribute("aria-label")).toBe("local terminal");
+    await expect(page.locator(`section[data-pane="${below}"] header`)).toContainText("tape");
     // the tape's shell says what a real shell's kubeconfig would hold
     await expect.poll(() => termText(page)).toContain('local terminal: context tape, namespace ""');
     await expect.poll(() => termText(page)).toContain("local:tape$");
@@ -4508,6 +4512,73 @@ test.describe("object actions", () => {
     await page.keyboard.type("exit");
     await page.keyboard.press("Enter");
     await expect.poll(async () => Object.keys((await inspect(page)).panes).length).toBe(2);
+  });
+
+  test("⌘D / ⌘⇧D in a local terminal: another local terminal on the same context and namespace", async ({ page }) => {
+    await openStatic(page);
+    await page.keyboard.press("ControlOrMeta+O");
+    await page.getByRole("combobox", { name: "namespace" }).fill("shop");
+    await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => ((await focused(page)) as unknown as { pipeline: string }).pipeline).toContain(`"namespace":"shop"`);
+    await page.keyboard.press("Control+T");
+    await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
+    const first = (await inspect(page)).focusedPane;
+    const text = (id: string) => page.locator(`section[data-pane="${id}"] [data-terminal] .xterm-rows`).innerText();
+    await expect.poll(() => text(first)).toContain("local:tape$");
+    // ⌘D: a clone below, a new shell (not the table it was opened from)
+    await page.keyboard.press("ControlOrMeta+D");
+    await expect.poll(async () => Object.keys((await inspect(page)).panes).length).toBe(3);
+    let s = await inspect(page);
+    const below = s.focusedPane;
+    expect(below).not.toBe(first);
+    expect(s.focus).toBe("terminal");
+    const t = (s.panes[below] as unknown as { term?: { session: string } }).term;
+    expect(t).toMatchObject({ context: "tape", local: { namespace: "shop" } });
+    expect(t!.session).not.toBe((s.panes[first] as unknown as { term: { session: string } }).term.session);
+    const box = async (id: string) => (await page.locator(`section[data-pane="${id}"]`).boundingBox())!;
+    await expect.poll(async () => (await box(below)).y > (await box(first)).y && (await box(below)).x === (await box(first)).x).toBe(true);
+    await expect.poll(() => text(below)).toContain('local terminal: context tape, namespace "shop"');
+    // ⌘⇧D: to its right
+    await page.keyboard.press("ControlOrMeta+Shift+D");
+    await expect.poll(async () => Object.keys((await inspect(page)).panes).length).toBe(4);
+    s = await inspect(page);
+    await expect.poll(async () => (await box(s.focusedPane)).x > (await box(below)).x && (await box(s.focusedPane)).y === (await box(below)).y).toBe(true);
+    expect((s.panes[s.focusedPane] as unknown as { term?: unknown }).term).toMatchObject({ context: "tape", local: { namespace: "shop" } });
+    await expect.poll(() => text(s.focusedPane)).toContain('local terminal: context tape, namespace "shop"');
+    // each exit closes its own pane (clicked into first: where the focus goes after a close isn't this test's)
+    const terms = [first, below, s.focusedPane];
+    for (const [i, id] of terms.entries()) {
+      await page.locator(`section[data-pane="${id}"] [data-terminal]`).click();
+      await expect.poll(async () => (await inspect(page)).focusedPane).toBe(id);
+      await page.keyboard.type("exit");
+      await page.keyboard.press("Enter");
+      await expect.poll(async () => Object.keys((await inspect(page)).panes).length).toBe(3 - i);
+    }
+  });
+
+  test("terminal.pasteOnRightClick: off by default, on a right-click pastes the clipboard into the shell", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openStatic(page);
+    await page.keyboard.press("Control+T");
+    await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
+    await expect.poll(() => termText(page)).toContain("local:tape$");
+    await page.evaluate(() => navigator.clipboard.writeText("echo pasted"));
+    const rows = page.locator("[data-terminal] .xterm-screen");
+    // off: a right-click pastes nothing
+    await rows.click({ button: "right" });
+    await page.waitForTimeout(200);
+    expect(await termText(page)).not.toContain("echo pasted");
+    // on (a reloaded config applies to the open terminal)
+    await setTerminalOption(page, "pasteOnRightClick", true);
+    await rows.click({ button: "right" });
+    await expect.poll(() => termText(page)).toContain("echo pasted");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => termText(page)).toContain("echo pasted\necho pasted"); // the echo shell echoes the line
+    await setTerminalOption(page, "pasteOnRightClick", false);
+    await page.keyboard.type("exit");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => Object.keys((await inspect(page)).panes).length).toBe(1);
   });
 
   test("local terminal: refused on a read-only context, confirmed where the rule asks", async ({ page }) => {
@@ -6106,12 +6177,13 @@ async function dragFirstRow(page: Page, host: string) {
   await page.mouse.up();
 }
 
-/** Sets config.yaml terminal.copyOnSelect in the loaded config, as a settings reload would. */
-const setCopyOnSelect = (page: Page, on: boolean) =>
-  page.evaluate((on) => {
+/** Sets a config.yaml terminal option in the loaded config, as a settings reload would. */
+const setTerminalOption = (page: Page, option: "copyOnSelect" | "pasteOnRightClick", on: boolean) =>
+  page.evaluate(([option, on]) => {
     const c = (window as unknown as { __kw: { config: { setState(f: (s: { config?: { config: { terminal?: object } } }) => object): void } } }).__kw.config;
-    c.setState((s) => ({ config: { ...s.config!, config: { ...s.config!.config, terminal: { ...s.config!.config.terminal, copyOnSelect: on } } } }));
-  }, on);
+    c.setState((s) => ({ config: { ...s.config!, config: { ...s.config!.config, terminal: { ...s.config!.config.terminal, [option as string]: on } } } }));
+  }, [option, on] as const);
+const setCopyOnSelect = (page: Page, on: boolean) => setTerminalOption(page, "copyOnSelect", on);
 
 test.describe("logs", () => {
   async function openLogs(page: Page, labelSelector = "") {

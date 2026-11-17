@@ -757,6 +757,8 @@ All shells open in a terminal pane below the table (a local terminal to the righ
 
 **Copy on select** (`terminal.copyOnSelect: true` in `config.yaml`, off by default): selecting text with the mouse copies it when you release the button, as in many terminal apps: drag over it, double-click a word or triple-click a line. Without it, `⌘C` copies the selection. It works the same in log panes. Find's highlighted match doesn't count as a selection, so searching leaves the clipboard alone.
 
+**Paste on right-click** (`terminal.pasteOnRightClick: true` in `config.yaml`, off by default): a right-click in a shell pastes the clipboard, as `⌘V` does. A program in the shell that uses the mouse itself (vim, tmux or htop with mouse support on) gets the right-click instead. With copy on select on too, it works as in PuTTY: select to copy, right-click to paste.
+
 A session that never started, or a shell that exits non-zero before your first keystroke, keeps its pane so the reason stays readable.
 
 ### Exec: `x`
@@ -797,7 +799,8 @@ A shell on your Mac, on the cluster the focused pane shows: `⌃T` opens it in a
 - That kubeconfig is a small file in front of your usual kubeconfig files, holding only the current context. Credentials aren't copied, and `kubectl config use-context` or `kubens` in the shell change only this shell, not `~/.kube/config` or other terminals. A Gardener cluster opened with `⌘⇧O` has no kubeconfig file, so its kubeconfig is written in full. The file is removed when the shell ends.
 - **gardenctl** is targeted too: on a Gardener cluster the shell's gardenctl target is the pane's, so `gardenctl provider-env zsh`, `gardenctl ssh` or `gardenctl kubectl-env zsh` work right away. A shoot is targeted as the shoot, a control plane as the control plane, a seed as the seed (a shoot's namespace on it: that shoot's control plane), and a garden with the project of the pane's namespace. This works for clusters opened with `⌘⇧O` or `⌘J`, gardenctl's kubeconfigs and a garden's own kubeconfig. Every terminal has a gardenctl session of its own (`$GCTL_SESSION_ID`), so `gardenctl target` in it moves neither the terminal kubewing was launched from nor other kubewing terminals. The session is removed when the shell ends.
 - It works from tables, YAML and describe views, log panes and ended shells. Inside a running shell `⌃T` is the shell's own key (transpose, fzf's file picker); move to another pane first (`⌥⌘` arrows).
-- The header says **terminal**, with the context and namespace. `exit` or `⌃D` ends it, and the pane goes with it.
+- The header starts with **💻 local terminal** (not in the accent color of a resource type), followed by the context and namespace. `exit` or `⌃D` ends it, and the pane goes with it.
+- Splitting it (`⌘D` below, `⌘⇧D` to the right) opens another local terminal on the same context and namespace, with its own kubeconfig and gardenctl target as `⌃T` gives it, instead of a table. What you changed inside the first shell (`kubectl config use-context`, `gardenctl target`, exported variables) isn't carried over.
 - The shell has `$TERM_PROGRAM` set to `kubewing`. A profile that sets `KUBECONFIG` itself (e.g. `eval $(gardenctl kubectl-env zsh)`) replaces kubewing's; skip that part when `[[ $TERM_PROGRAM == kubewing ]]`.
 
 A shell holds the context's credentials, and kubewing can't check what it runs. So a read-only context refuses it, and `confirm: [terminal]` in a safety rule asks before it opens (see [Safety](#16-safety)).
@@ -1002,6 +1005,7 @@ opsPod:                     # node shell defaults (until a pod ran; then the las
 terminal:
   scrollback: 10000         # lines, 100 … 1000000
   copyOnSelect: false       # true: selecting with the mouse copies, in terminals and logs alike
+  pasteOnRightClick: false  # true: a right-click in a shell pastes the clipboard
 
 logs:
   tail: 100                 # lines per container before following, 1 … 10000

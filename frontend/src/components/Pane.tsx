@@ -203,10 +203,16 @@ function Maximized({ hidden }: { hidden: number }) {
 function TermHeader({ pane, term, rule }: { pane: S.PaneState; term: S.Term; rule?: SafetyRule }) {
   return (
     <header className="flex items-center gap-2 border-b border-border bg-bg-elev px-2 py-1">
+      {/* first and neutral, with an icon: a shell on this machine, not a resource type of the cluster (accent, after the location) */}
+      {term.local ? (
+        <span aria-label="local terminal" title="a shell on this machine, with the context's kubeconfig" className="shrink-0 font-semibold text-fg">
+          <span aria-hidden>💻</span> local terminal
+        </span>
+      ) : null}
       <Badges rule={rule} pane={pane} />
       <PaneName pane={pane} />
       <PaneLocation pane={pane} fallback={pane.context ?? ""} />
-      <span className="font-semibold text-accent">{term.local ? "terminal" : term.ops ? "node shell" : term.debug ? "debug" : "exec"}</span>
+      {term.local ? null : <span className="font-semibold text-accent">{term.ops ? "node shell" : term.debug ? "debug" : "exec"}</span>}
       {term.local ? (
         term.local.namespace ? <span className="text-fg-muted">{term.local.namespace}</span> : null
       ) : term.ops ? (

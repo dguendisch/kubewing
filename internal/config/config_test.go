@@ -203,6 +203,16 @@ func TestCopyOnSelectConfig(t *testing.T) {
 	}
 }
 
+// terminal.pasteOnRightClick: off unless set.
+func TestPasteOnRightClickConfig(t *testing.T) {
+	if Load(write(t, map[string]string{"config.yaml": "theme: default\n"})).Config.Terminal.PasteOnRightClick {
+		t.Error("unset: want off")
+	}
+	if !Load(write(t, map[string]string{"config.yaml": "terminal: {pasteOnRightClick: true}\n"})).Config.Terminal.PasteOnRightClick {
+		t.Error("terminal.pasteOnRightClick: true not applied")
+	}
+}
+
 func hasError(errs []string, sub string) bool {
 	for _, e := range errs {
 		if strings.Contains(e, sub) {

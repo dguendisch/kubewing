@@ -11,6 +11,7 @@ import { claimFocus } from "../editor/focus";
 import { useConfig } from "../store/config";
 import { font } from "../store/font";
 import { copyOnSelect } from "./copyOnSelect";
+import { pasteOnRightClick } from "./pasteOnRightClick";
 import { DEFAULT_SCROLLBACK, sessions } from "./sessions";
 
 /** Open terminals by session, for the test introspection hook (inspect.ts). */
@@ -124,9 +125,11 @@ export function Terminal({ session, focused, find, onFindResult, onInput, onResi
     host.current!.addEventListener("focusin", onFocusIn);
     const el = host.current!;
     const uncopy = copyOnSelect(t, el);
+    const unpaste = pasteOnRightClick(t, el);
     return () => {
       el.removeEventListener("focusin", onFocusIn);
       uncopy();
+      unpaste();
       detach();
       ro.disconnect();
       subs.forEach((s) => s.dispose());
