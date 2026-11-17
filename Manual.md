@@ -354,7 +354,7 @@ Each object still gets its own safety check, its UID precondition and its own re
 
 ## 4. Filtering
 
-The filter bar in each pane's header has three fields: grep (`/`), label selector and CEL. `/` lands in grep, `⇥` moves on to the label selector and CEL (`⇧⇥` back); the fields can also be clicked, or reached from the menu bar (**View → Filter by Labels / Filter by CEL**).
+The filter bar in each pane's header has three fields: grep (`/`), label selector and CEL. `/` lands in grep with its text selected (typing replaces it, `→` keeps it), `⇥` moves on to the label selector and CEL (`⇧⇥` back); the fields can also be clicked, or reached from the menu bar (**View → Filter by Labels / Filter by CEL**).
 
 Filter changes keep the watch and the diff state. `⏎` and `Esc` go back to the table from any of the three fields.
 
@@ -734,7 +734,7 @@ The log pane opens below.
 
 | Key | Action |
 |---|---|
-| `/` | live filter: fzf-like as the table's grep, matched against pod, container and text; hides non-matching lines (past ones too) and highlights matches; `⏎` or `Esc` goes back to the lines |
+| `/` | live filter: fzf-like as the table's grep, matched against pod, container and text; hides non-matching lines (past ones too) and highlights matches; its text comes selected (typing replaces it); `⏎` or `Esc` goes back to the lines |
 | `t` | RFC 3339 timestamps on / off |
 | `⌘K` | clear the buffer (kept to `logs.buffer` lines, default 50 000) |
 | `⌘F` | find (next/previous, case, whole word, regex) in the lines shown, also straight from the filter field |

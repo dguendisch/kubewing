@@ -594,6 +594,25 @@ test("filter bar: / focuses, grep narrows rows, esc puts the previous grep back 
   expect((await inspect(page)).focus).toBe("table");
 });
 
+test("filter bar: / selects the grep's text, so typing replaces it; a click keeps the caret", async ({ page }) => {
+  await openTape(page);
+  await page.keyboard.press("/");
+  await page.keyboard.type("etcd");
+  await page.keyboard.press("Enter");
+  expect((await inspect(page)).focus).toBe("table");
+  await page.keyboard.press("/");
+  const grep = page.getByLabel("filter");
+  await expect(grep).toBeFocused();
+  expect(await grep.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, 4]);
+  await page.keyboard.type("api");
+  await expect(grep).toHaveValue("api");
+  await expect.poll(async () => (await focused(page)).rows.map((r) => r.cells[1])).toEqual(["api-0", "api-1"]);
+  await page.keyboard.press("Enter");
+  // clicking into the field selects nothing
+  await grep.click();
+  expect(await grep.evaluate((el: HTMLInputElement) => el.selectionStart === el.selectionEnd)).toBe(true);
+});
+
 test("grep: !x excludes; a negated term applies once finished, so typing it never blanks the table", async ({ page }) => {
   await openTape(page);
   await page.keyboard.press("/");
@@ -6252,6 +6271,16 @@ test.describe("logs", () => {
     await grep.fill("!warning");
     await expect.poll(() => screen(page)).toContain("ready");
     await expect.poll(() => screen(page)).not.toContain("disk space low");
+    // back to the view and `/` again: the filter's text comes selected, typing replaces it
+    await page.keyboard.press("Enter");
+    await expect.poll(() => inspect(page).then((s) => s.focus)).toBe("logs");
+    await page.keyboard.press("/");
+    await expect.poll(() => inspect(page).then((s) => s.focus)).toBe("logsfilter");
+    const field = page.getByRole("textbox", { name: "grep" });
+    await expect(field).toBeFocused();
+    expect(await field.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, 8]);
+    await page.keyboard.type("warning");
+    await expect(field).toHaveValue("warning");
   });
 
   test("arrows, page up/down and home/end scroll the view; ⏎ jumps to the latest line", async ({ page }) => {

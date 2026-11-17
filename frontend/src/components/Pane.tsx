@@ -330,8 +330,12 @@ function TimestampsHint({ on }: { on: boolean }) {
 function LogFilter({ paneId, value, focused, shown, total }: { paneId: string; value: string; focused: boolean; shown: number; total: number }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (focused) ref.current?.focus();
-    else ref.current?.blur();
+    const el = ref.current;
+    // by key (`/`), not a click into it: the filter's text comes selected, so typing replaces it
+    if (focused && el && document.activeElement !== el) {
+      el.focus();
+      el.select();
+    } else if (!focused) el?.blur();
   }, [focused]);
   return (
     <span className="ml-auto flex items-center gap-1">
@@ -597,11 +601,15 @@ function Header({ pane, rule, filterField }: { pane: S.PaneState; rule?: SafetyR
   const grepBefore = useRef(pane.spec.grep);
   const fields = [input, labelInput, celInput];
 
-  // "filter" focus covers all fields: `/` lands in grep, `l` in labels, `c` in CEL; a click sets the field it lands in
+  // "filter" focus covers all fields: `/` lands in grep, `l` in labels, `c` in CEL; a click sets the field it lands in.
+  // Focused by key (not a click), the field's text comes selected, so typing replaces it
   useEffect(() => {
     const active = document.activeElement;
     const target = { grep: input, labels: labelInput, cel: celInput }[filterField ?? "grep"].current;
-    if (filterField && target && active !== target) target.focus();
+    if (filterField && target && active !== target) {
+      target.focus();
+      target.select();
+    }
     else if (!filterField && fields.some((f) => f.current === active)) (active as HTMLElement).blur();
   }, [filterField]);
   // moving between the fields stays in "filter"
