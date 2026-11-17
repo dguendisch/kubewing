@@ -7,6 +7,7 @@ import * as S from "../store/state";
 import type { ClusterEntry, ClusterList } from "../transport/types";
 import { item as listItem, items as listItems, keepIndex, type Item, type Plane } from "./clusterList";
 import { Badges, usePlainLabel } from "./Pane";
+import { useRealPointerMove } from "./realPointer";
 
 /** ⌘⇧O: a cluster for the focused pane, a split below or a new tab. */
 export function ClusterPicker() {
@@ -47,6 +48,7 @@ const runs: [string, S.ClusterTarget][] = [
  */
 function Picker({ paneId }: { paneId: string }) {
   const id = useId();
+  const moved = useRealPointerMove();
   const [list, setList] = useState<ClusterList>();
   const [text, setText] = useState("");
   const [matches, setMatches] = useState<ClusterEntry[]>([]);
@@ -204,7 +206,7 @@ function Picker({ paneId }: { paneId: string }) {
               setActive(i);
               void pick(it, e.shiftKey ? "pane" : e.metaKey ? "tab" : "here");
             }}
-            onMouseMove={() => setActive(i)}
+            onMouseMove={(e) => moved(e) && setActive(i)}
             className={`flex cursor-default items-center gap-3 px-2 py-0.5 ${i === active ? "bg-bg-hover text-fg" : "text-fg-muted"} ${it.entry.disabled ? "opacity-50" : ""}`}
           >
             <span className="min-w-0 shrink truncate text-fg">{highlight(it.label, it.hits)}</span>

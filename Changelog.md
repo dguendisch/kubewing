@@ -3,6 +3,9 @@
 ### Added
 - the jump menu (`⌘J`) and underlined YAML references now lead from a machine to its machine class, and from a machine deployment to its machine class
 
+### Fixed
+- lists in dialogs and completions (e.g. the open cluster dialog): pressing `↑` on the first entry to wrap to the last no longer lets the pick jump to the entry under a resting mouse
+
 ## [0.7.0] - 2026-11-14
 ### Added
 - multi-window support for tabs: drag a tab out of the window to give it a window of its own, or onto another window to move it there, with all its panes as they were

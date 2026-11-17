@@ -5,6 +5,7 @@ import * as S from "../store/state";
 import type { Batch } from "../transport/types";
 import { rank, type Candidate } from "../complete/complete";
 import { hasChanges, parseMeta, parseReplicas, quoteValue, recentCandidates, tokenAt, unionCurrent, unionMeta, type MetaChange } from "./metaForm";
+import { useRealPointerMove } from "./realPointer";
 
 /**
  * ⇧L / ⇧A / s: label, annotate or scale the selected row, as kubectl
@@ -143,6 +144,7 @@ function ChangesField({ input, kind, text, current, error, onChange }: {
   onChange: (t: string) => void;
 }) {
   const id = useId();
+  const moved = useRealPointerMove();
   const [recent, setRecent] = useState<string[]>([]);
   const [caret, setCaret] = useState(0);
   const [open, setOpen] = useState(false);
@@ -250,7 +252,7 @@ function ChangesField({ input, kind, text, current, error, onChange }: {
                 e.preventDefault();
                 accept(m.candidate);
               }}
-              onMouseMove={() => setActive(i)}
+              onMouseMove={(e) => moved(e) && setActive(i)}
               className={`flex cursor-default gap-3 px-2 py-0.5 ${i === active ? "bg-bg-hover text-fg" : "text-fg-muted"}`}
             >
               <span className="min-w-0 shrink truncate text-fg">{m.candidate.label}</span>

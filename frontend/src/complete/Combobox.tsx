@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { rank, type Candidate } from "./complete";
+import { useRealPointerMove } from "../components/realPointer";
 
 interface Props {
   label: string;
@@ -38,6 +39,7 @@ interface Props {
  */
 export function Combobox({ label, value, onChange, onSubmit, enterAccepts, continues, onRemove, candidates, hint, placeholder, autoFocus, className }: Props) {
   const id = useId();
+  const moved = useRealPointerMove();
   const [open, setOpen] = useState(false);
   // -1 = nothing active: Enter submits the typed text
   const [active, setActive] = useState(-1);
@@ -165,7 +167,7 @@ export function Combobox({ label, value, onChange, onSubmit, enterAccepts, conti
                 e.preventDefault();
                 accept(m.candidate);
               }}
-              onMouseMove={() => setActive(i)}
+              onMouseMove={(e) => moved(e) && setActive(i)}
               className={`flex cursor-default justify-between gap-3 px-2 py-0.5 ${i === active ? "bg-bg-hover text-fg" : "text-fg-muted"} ${m.candidate.disabled ? "opacity-50" : ""}`}
             >
               {/* the name is what's picked: the detail gives way first (much higher shrink weight) */}

@@ -6528,6 +6528,28 @@ test.describe("⌘⇧O: open a cluster", () => {
     await page.keyboard.press("Escape");
   });
 
+  test("↑ on the first entry of an overflowing list picks the last, even with the mouse resting over the list", async ({ page }) => {
+    await ready(page);
+    await page.setViewportSize({ width: 1400, height: 170 });
+    await page.keyboard.press("ControlOrMeta+Shift+O");
+    const list = dialog(page).getByRole("listbox", { name: "clusters" });
+    await expect.poll(() => list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    // the mouse really moves onto the first entry: hover picks it
+    const first = (await options(page).first().boundingBox())!;
+    await page.mouse.move(first.x + 20, first.y + first.height / 2);
+    await page.mouse.move(first.x + 40, first.y + first.height / 2, { steps: 2 });
+    await expect(options(page).first()).toHaveAttribute("aria-selected", "true");
+    // ↑ wraps to the last, scrolling the list under the resting mouse. WebKit then sends a
+    // mousemove without movement (Chromium doesn't: sent by hand), which is no hover
+    await page.keyboard.press("ArrowUp");
+    const last = options(page).last();
+    await expect(last).toHaveAttribute("aria-selected", "true");
+    await page.mouse.move(first.x + 40, first.y + first.height / 2);
+    await page.waitForTimeout(200);
+    await expect(last).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Escape");
+  });
+
   test("safety.label: landscape puts the landscape's rule on the landscape crumb; safety.frame: false keeps the frame plain", async ({ page }) => {
     // config.yaml's safety block, as Go would send it
     await page.routeWebSocket(/\/kw-ws$/, (ws) => {
