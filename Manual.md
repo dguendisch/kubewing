@@ -1106,7 +1106,7 @@ A reload (`⌘⇧,`, or saving in `⌘,`) applies changes at once, to open panes
 
 Two themes are built in: the default one (dark grey with an orange accent) and `blue` (navy with a blue accent); select it with `theme: blue`. Both draw drop shadows below menus and dialogs.
 
-`themes/<name>.yaml` overrides the tokens in [theme.css](frontend/src/theme.css) (colors such as `prod`, `changed`, `added`, `deleted`, `match`, and the [status colors](#columns) `ok`, `warn`, `bad`); select it with `theme: <name>`. A `themes/blue.yaml` changes single tokens of the built-in blue theme. The `shadow` token colors the drop shadow below menus and dialogs; `shadow: "#0000"` turns it off.
+`themes/<name>.yaml` overrides the tokens in [theme.css](frontend/src/theme.css) (colors such as `bg-tab` (the active tab's button), `prod`, `changed`, `added`, `deleted`, `match`, and the [status colors](#columns) `ok`, `warn`, `bad`); select it with `theme: <name>`. A `themes/blue.yaml` changes single tokens of the built-in blue theme. The `shadow` token colors the drop shadow below menus and dialogs; `shadow: "#0000"` turns it off.
 
 ---
 

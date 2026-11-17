@@ -257,7 +257,7 @@ export async function detachTab(tabId: string, at?: { x: number; y: number }): P
 }
 
 /** A window's tab bar: added to the pane's height so the pane keeps its size in its new window. */
-export const TAB_BAR = 28;
+export const TAB_BAR = 29;
 
 /** Messages from other windows: a pane or a tab handed over. */
 export function listenForPanes() {

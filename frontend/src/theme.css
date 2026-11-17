@@ -6,6 +6,7 @@
 @theme static {
   --color-bg: #1e1e1e;
   --color-bg-elev: #252526;
+  --color-bg-tab: #333333; /* the active tab's button, lighter than the tab bar (bg) so it stands out */
   --color-bg-hover: #3c3c3c;
   --color-border: #3c3c3c;
   --color-fg: #d4d4d4;

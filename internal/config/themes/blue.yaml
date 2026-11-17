@@ -3,6 +3,7 @@
 # A themes/blue.yaml of your own changes single tokens on top of it.
 bg: "#1e1e1e"
 bg-elev: "#252526"
+bg-tab: "#333333"
 bg-hover: "#3c3c3c"
 border: "#3c3c3c"
 fg: "#d3dced"

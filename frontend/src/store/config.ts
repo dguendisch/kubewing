@@ -9,6 +9,7 @@ import { applyFont, zoomFont } from "./font";
 export const themeTokens = [
   "bg",
   "bg-elev",
+  "bg-tab",
   "bg-hover",
   "border",
   "fg",

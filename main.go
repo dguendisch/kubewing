@@ -205,7 +205,7 @@ func main() {
 		Mac: application.MacWindow{
 			// no InvisibleTitleBarHeight: AppKit would drag the window from anywhere in that strip, tabs included,
 			// before the page sees the click; the tab bar's empty part drags it instead (--wails-draggable)
-			// no toolbar: keeps the traffic lights inside the 28px tab strip (Inset adds one and makes the bar taller)
+			// no toolbar: keeps the traffic lights inside the 29px tab strip (Inset adds one and makes the bar taller)
 			TitleBar: application.MacTitleBarHidden,
 		},
 		BackgroundColour: application.NewRGB(30, 30, 30), // theme.css --color-bg

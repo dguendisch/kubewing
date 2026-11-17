@@ -67,8 +67,10 @@ function Window() {
   const renaming = useUI((s) => (s.overlay?.kind === "renameTab" ? s.overlay.tabId : undefined));
   return (
     <div className="relative flex h-full flex-col">
-      {/* too many tabs for one row wrap into more (they keep their width); the panes give up the room */}
-      <nav role="tablist" className="flex min-h-7 shrink-0 flex-wrap items-end gap-px bg-bg pl-20" style={{ ["--wails-draggable" as string]: "drag" }}>
+      {/* too many tabs for one row wrap into more (they keep their width); the panes give up the room.
+          Rounded 20px tabs in the 29px strip: the macOS window edge hides its top 2px, so 6px above and 3px below
+          center them in what shows (4px each), level with the traffic lights */}
+      <nav role="tablist" className="flex min-h-7 shrink-0 flex-wrap items-center gap-1 bg-bg pt-1.5 pr-2 pb-0.75 pl-20" style={{ ["--wails-draggable" as string]: "drag" }}>
         {tabs.map((t, i) => {
           const p = panes[t.focused];
           const n = S.tabShortcut(i, tabs.length);
@@ -78,14 +80,14 @@ function Window() {
               ⌘{n}
             </span>
           );
-          const className = `flex items-baseline gap-2 py-1 whitespace-nowrap pr-3 pl-6 ${i === active ? "bg-bg-elev text-fg" : "text-fg-muted"} ${t.id === dragged ? "opacity-70" : ""}`;
+          const className = `flex h-5 items-center gap-2 rounded-md whitespace-nowrap pr-3 pl-5 ${i === active ? "bg-bg-tab text-fg" : "text-fg-muted group-hover:bg-bg-elev group-hover:text-fg"} ${t.id === dragged ? "opacity-70" : ""}`;
           // on the tab's left, not its right: closing tab after tab, the next one slides under the pointer, × included
           const close = (
             <button
               type="button"
               aria-label={`close tab ${title}`}
               title="close tab (⌘W)"
-              className="absolute top-1/2 left-1.5 hidden size-4 -translate-y-1/2 items-center justify-center rounded text-small leading-none text-fg-muted group-hover:flex hover:bg-fg/15 hover:text-fg"
+              className="absolute top-1/2 left-1 hidden size-3.5 -translate-y-1/2 items-center justify-center rounded text-small leading-none text-fg-muted group-hover:flex hover:bg-fg/15 hover:text-fg"
               onClick={() => setUI((s) => S.requestCloseTab(s, t.id))}
             >
               ✕
@@ -125,7 +127,7 @@ function Window() {
             </div>
           );
         })}
-        <button aria-label="new tab" data-new-tab className="px-2 py-1 text-fg-muted" onClick={() => setUI(S.newTab)}>
+        <button aria-label="new tab" data-new-tab className="flex h-5 items-center rounded-md px-2 text-fg-muted hover:bg-bg-elev hover:text-fg" onClick={() => setUI(S.newTab)}>
           +
         </button>
         {/* the right end: a new version, the port-forwards, the cheat sheet */}
