@@ -1,5 +1,7 @@
 # Changelog
 ## [Unreleased]
+
+## [0.8.0] - 2026-11-19
 ### Added
 - `/` selects the text already in the grep field (tables and log panes), so typing replaces it
 - the jump menu (`⌘J`) and underlined YAML references now lead from a machine to its machine class, and from a machine deployment to its machine class
