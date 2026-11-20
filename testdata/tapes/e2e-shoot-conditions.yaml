@@ -1,0 +1,27 @@
+lookupOnly: true
+pipeline:
+  source: {resource: e2e-shoot-conditions}
+columns:
+  - {name: Name, type: string}
+initial:
+  - object:
+      apiVersion: core.gardener.cloud/v1beta1
+      kind: Shoot
+      metadata: {name: alpha, namespace: garden, uid: shoot-alpha}
+      status:
+        conditions:
+          - {type: APIServerAvailable, status: "True"}
+          - {type: EveryNodeReady, status: "False"}
+        constraints:
+          - {type: HibernationPossible, status: "Unknown"}
+    cells: [alpha]
+  - object:
+      apiVersion: core.gardener.cloud/v1beta1
+      kind: Shoot
+      metadata: {name: beta, namespace: garden, uid: shoot-beta}
+      status:
+        conditions:
+          - {type: EveryNodeReady, status: "Progressing"}
+          - {type: APIServerAvailable, status: "False"}
+          - {type: ControlPlaneHealthy, status: "True"}
+    cells: [beta]

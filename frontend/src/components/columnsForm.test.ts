@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { rank } from "../complete/complete";
-import { addColumn, emptyColumn, moveShown, moveTo, pathCandidates, pathContext, resetColumns, initialColumns, move, remove, toConfig, toggle, toggleMetrics, toggleWide, metricsOn, wideOn, type ColumnRow } from "./columnsForm";
+import { addColumn, conditionsOn, emptyColumn, moveShown, moveTo, pathCandidates, pathContext, resetColumns, initialColumns, move, remove, toConfig, toggle, toggleConditions, toggleMetrics, toggleWide, metricsOn, wideOn, type ColumnRow } from "./columnsForm";
 
 // kubectl get pods: IP and NODE only with -o wide
 const rows = (): ColumnRow[] =>
@@ -15,6 +15,34 @@ const defaults = ["NAME", "STATUS", "AGE"];
 const shown = (r: ColumnRow[]) => r.filter((x) => x.shown).map((x) => x.name);
 
 describe("column dialog", () => {
+  test("conditions and constraints switch independently, preserve order and reset to hidden", () => {
+    let r = initialColumns([
+      { name: "NAME", shown: true },
+      { name: "IP", priority: 1, shown: false },
+      { name: "CONDITION: APIServerAvailable", shown: false, conditionGroup: "conditions" },
+      { name: "CONDITION: EveryNodeReady", shown: true, conditionGroup: "conditions" },
+      { name: "CONSTRAINT: HibernationPossible", shown: false, conditionGroup: "constraints" },
+    ]);
+    expect(conditionsOn(r, "conditions")).toBe(false);
+    expect(conditionsOn([], "conditions")).toBe(false);
+    r = toggleConditions(r, "conditions");
+    expect(conditionsOn(r, "conditions")).toBe(true);
+    expect(conditionsOn(r, "constraints")).toBe(false);
+    expect(wideOn(r)).toBe(false);
+    r = toggleConditions(r, "constraints");
+    r = moveTo(r, 4, 2);
+    expect(toConfig(r, ["NAME"])).toEqual([
+      { name: "NAME" }, { name: "CONSTRAINT: HibernationPossible" }, { name: "CONDITION: APIServerAvailable" }, { name: "CONDITION: EveryNodeReady" },
+    ]);
+    r = toggleConditions(r, "conditions");
+    expect(shown(r)).toEqual(["NAME", "CONSTRAINT: HibernationPossible"]);
+    expect(conditionsOn(r, "constraints")).toBe(true);
+    r = resetColumns(r, ["NAME"]);
+    expect(toConfig(r, ["NAME"])).toBeNull();
+    expect(conditionsOn(r, "constraints")).toBe(false);
+    expect(shown(toggleConditions(r, "conditions"))).toEqual(["NAME", "CONDITION: APIServerAvailable", "CONDITION: EveryNodeReady"]);
+  });
+
   test("wide switch shows all wide columns, then hides them; partly shown counts as off", () => {
     let r = rows();
     expect(wideOn(r)).toBe(false);

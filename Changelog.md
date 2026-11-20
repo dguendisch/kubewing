@@ -1,5 +1,7 @@
 # Changelog
 ## [Unreleased]
+### Added
+- shoots and seeds can now show all conditions or constraints
 
 ## [0.8.1] - 2026-11-20
 ### Added

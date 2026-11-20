@@ -88,12 +88,12 @@ test("a large list shows its progress while syncing, until the objects arrive", 
 });
 
 test.describe("columns (per resource type)", () => {
-  // one backend serves the whole run, and columns.yaml with it: leave e2e-wide and nodes as they were
+  // One backend serves the whole run, and columns.yaml with it: reset the tested types.
   test.afterEach(async ({ page }) => {
     await page.evaluate(async () => {
       const b = (window as unknown as { __kw: { bridge(): { setTypeMetrics(t: string, g: string, c: null, p: null): Promise<void>; setColumnWidths(t: string, w: null): Promise<void> } } }).__kw.bridge();
       // the columns and both metric groups' saved places
-      for (const t of ["e2e-wide", "nodes"]) {
+      for (const t of ["e2e-wide", "nodes", "e2e-shoot-conditions.core.gardener.cloud", "e2e-seed-conditions.core.gardener.cloud"]) {
         await b.setTypeMetrics(t, "usage", null, null);
         await b.setTypeMetrics(t, "alloc", null, null);
         await b.setColumnWidths(t, null);
@@ -274,6 +274,42 @@ test.describe("columns (per resource type)", () => {
     await expr.press("Enter");
     await expect(columnList(page)).toContainText(["NODE2"]);
   });
+
+  for (const resource of ["e2e-shoot-conditions", "e2e-seed-conditions"]) {
+    test(resource + ": all conditions and constraints are independent and saved across panes", async ({ page }) => {
+      const shoot = resource === "e2e-shoot-conditions";
+      await openTape(page, resource, shoot ? 2 : 1);
+      const defaults = (await focused(page)).columns;
+      const conditions = shoot ? ["APIServerAvailable", "ControlPlaneHealthy", "EveryNodeReady"] : ["BackupBucketsReady", "GardenletReady"];
+      const constraints = shoot ? ["HibernationPossible"] : ["ExampleConstraint"];
+      const all = [...defaults, ...conditions.map((c) => "CONDITION: " + c), ...constraints.map((c) => "CONSTRAINT: " + c)];
+      await page.keyboard.press("o");
+      const dialog = page.getByRole("dialog", { name: "columns", exact: true });
+      await expect(dialog.getByLabel("all conditions", { exact: true })).not.toBeChecked();
+      await dialog.getByLabel("all conditions", { exact: true }).check();
+      await expect(dialog.getByLabel("all constraints", { exact: true })).not.toBeChecked();
+      await dialog.getByLabel("all constraints", { exact: true }).check();
+      await dialog.getByRole("button", { name: "OK", exact: true }).click();
+      await expect.poll(async () => (await focused(page)).columns).toEqual(all);
+      await expect.poll(async () => (await focused(page)).rows.map((r) => r.cells.slice(defaults.length))).toEqual(
+        shoot ? [["True", "", "False", "Unknown"], ["False", "True", "Progressing", ""]] : [["False", "True", "True"]],
+      );
+      await page.keyboard.press("ControlOrMeta+D");
+      await expect.poll(async () => (await focused(page)).columns).toEqual(all);
+      await page.keyboard.press("o");
+      await expect(dialog.getByLabel("all conditions", { exact: true })).toBeChecked();
+      await expect(dialog.getByLabel("all constraints", { exact: true })).toBeChecked();
+      await dialog.getByLabel("all conditions", { exact: true }).uncheck();
+      await dialog.getByRole("button", { name: "OK", exact: true }).click();
+      const constraintsOnly = [...defaults, ...constraints.map((c) => "CONSTRAINT: " + c)];
+      await expect.poll(async () => Object.values((await inspect(page)).panes).filter((p) => p.spec.resource === resource).map((p) => p.columns)).toEqual([constraintsOnly, constraintsOnly]);
+      await page.keyboard.press("o");
+      await dialog.getByRole("button", { name: "reset columns", exact: true }).click();
+      await expect(dialog.getByLabel("all constraints", { exact: true })).not.toBeChecked();
+      await dialog.getByRole("button", { name: "OK", exact: true }).click();
+      await expect.poll(async () => (await focused(page)).columns).toEqual(defaults);
+    });
+  }
 
   test("the status line's columns button opens it; the focus comes back to the table", async ({ page }) => {
     await openTape(page, "e2e-wide", 2);

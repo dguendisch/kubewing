@@ -108,6 +108,8 @@ type colSpec struct {
 	// metric: the cell is from data outside the object (see SetMetrics)
 	metric     func(obj map[string]any, d metricData) string
 	metricFrom metricSource
+	// condition: a Gardener condition or constraint, looked up by type.
+	condition *conditionColumn
 }
 
 type entry struct {
@@ -376,6 +378,8 @@ func (v *View) resolveColumns(render []pipeline.Column, defs []metav1.TableColum
 		}
 		if i := slices.IndexFunc(available, func(a colSpec) bool { return strings.EqualFold(a.info.Name, c.Name) }); i >= 0 {
 			out = append(out, available[i])
+		} else if cs, ok := v.namedConditionColumn(c.Name); ok {
+			out = append(out, cs)
 		}
 	}
 	return out, nil
@@ -384,6 +388,7 @@ func (v *View) resolveColumns(render []pipeline.Column, defs []metav1.TableColum
 // availableColumns are all server columns, -o wide ones too; without a
 // server table (nil defs) the built-in NAMESPACE/NAME/AGE. Pods and nodes
 // have the metric columns too, nodes those of their extended resources.
+// Gardener shoots and seeds offer their condition and constraint types.
 func (v *View) availableColumns(defs []metav1.TableColumnDefinition) []colSpec {
 	var out []colSpec
 	if defs == nil {
@@ -392,11 +397,12 @@ func (v *View) availableColumns(defs []metav1.TableColumnDefinition) []colSpec {
 		out = serverColumns(defs, v.opts.Namespaced, v.opts.Kind)
 	}
 	out = append(out, metricColumns[v.opts.Kind]...)
-	return append(out, v.extendedColumns()...)
+	out = append(out, v.extendedColumns()...)
+	return append(out, v.conditionColumns()...)
 }
 
-// byDefault: shown without column settings (not -o wide, not a metric).
-func (c colSpec) byDefault() bool { return c.priority == 0 && c.metric == nil }
+// byDefault: shown without settings; wide, metrics and conditions are opt-in.
+func (c colSpec) byDefault() bool { return c.priority == 0 && c.metric == nil && c.condition == nil }
 
 // ColumnOption is a column the column configurator offers: a server column
 // (Priority > 0: -o wide only), or a custom one of the shown columns.
@@ -413,6 +419,8 @@ type ColumnOption struct {
 	// Metric: a metric column's group, "usage" (kubectl top, polled while
 	// shown) or "alloc" (a node's requests and limits, summed from its pods)
 	Metric string `json:"metric,omitempty"`
+	// ConditionGroup: a Gardener status array, conditions or constraints.
+	ConditionGroup string `json:"conditionGroup,omitempty"`
 }
 
 // ColumnChoices are what the column configurator offers for a pane.
@@ -422,6 +430,8 @@ type ColumnChoices struct {
 	Options []ColumnOption `json:"options"`
 	// Defaults: the columns shown without settings, in order.
 	Defaults []string `json:"defaults"`
+	// ConditionGroups are offered only for Gardener shoots and seeds.
+	ConditionGroups []string `json:"conditionGroups,omitempty"`
 }
 
 // ColumnChoices lists the pane's columns for the column configurator.
@@ -436,7 +446,11 @@ func (v *View) ColumnChoices() ColumnChoices {
 	if opts == nil {
 		opts = []ColumnOption{}
 	}
-	return ColumnChoices{Options: opts, Defaults: defaults}
+	choices := ColumnChoices{Options: opts, Defaults: defaults}
+	if v.hasConditionColumns() {
+		choices.ConditionGroups = slices.Clone(conditionGroups)
+	}
+	return choices
 }
 
 func (v *View) columnOptions() []ColumnOption {
@@ -445,7 +459,7 @@ func (v *View) columnOptions() []ColumnOption {
 	shown := map[string]bool{}
 	if len(v.shown) == 0 {
 		for _, c := range v.cols {
-			out = append(out, ColumnOption{Name: c.info.Name, Type: c.info.Type, Priority: c.priority, Shown: true, Metric: c.metricGroup()})
+			out = append(out, ColumnOption{Name: c.info.Name, Type: c.info.Type, Priority: c.priority, Shown: true, Metric: c.metricGroup(), ConditionGroup: c.conditionGroup()})
 			shown[strings.ToUpper(c.info.Name)] = true
 		}
 	}
@@ -462,13 +476,15 @@ func (v *View) columnOptions() []ColumnOption {
 		}
 		if i := slices.IndexFunc(available, func(a colSpec) bool { return strings.EqualFold(a.info.Name, c.Name) }); i >= 0 {
 			a := available[i]
-			o = ColumnOption{Name: a.info.Name, Type: a.info.Type, Priority: a.priority, Shown: true, Metric: a.metricGroup()}
+			o = ColumnOption{Name: a.info.Name, Type: a.info.Type, Priority: a.priority, Shown: true, Metric: a.metricGroup(), ConditionGroup: a.conditionGroup()}
+		} else if a, ok := v.namedConditionColumn(c.Name); ok {
+			o = ColumnOption{Name: a.info.Name, Shown: true, ConditionGroup: a.conditionGroup()}
 		}
 		out = append(out, o)
 	}
 	for _, c := range available {
 		if !shown[strings.ToUpper(c.info.Name)] {
-			out = append(out, ColumnOption{Name: c.info.Name, Type: c.info.Type, Priority: c.priority, Metric: c.metricGroup()})
+			out = append(out, ColumnOption{Name: c.info.Name, Type: c.info.Type, Priority: c.priority, Metric: c.metricGroup(), ConditionGroup: c.conditionGroup()})
 		}
 	}
 	return out
@@ -703,6 +719,8 @@ func (v *View) render(e *entry) {
 	for i, c := range v.cols {
 		var val any
 		switch {
+		case c.condition != nil:
+			val = c.condition.value(obj)
 		case c.stamp != nil:
 			val = c.stamp(e.item.Object)
 		case c.metric != nil:

@@ -92,6 +92,7 @@ export function defaultWidth(c: ColumnInfo): number {
   if (c.name === "NAME") return 260;
   if (c.type === "age") return 70;
   if (metricWidths[c.name] !== undefined) return metricWidths[c.name]!;
+  if (c.name.startsWith("CONDITION: ") || c.name.startsWith("CONSTRAINT: ")) return c.name.length * 8 + 28;
   return 120;
 }
 

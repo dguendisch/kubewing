@@ -109,5 +109,6 @@ export function tone(cells: readonly string[], col: number, columns: readonly Co
   if (!column || !v) return undefined;
   if (column.type === "number" && column.name.startsWith("%")) return percent(v);
   if (column.type) return undefined; // other typed columns (numbers, ages, restarts) have no states
+  if (column.name.startsWith("CONDITION: ") || column.name.startsWith("CONSTRAINT: ")) return condition(v);
   return rules[column.name]?.(v, cells, columns);
 }

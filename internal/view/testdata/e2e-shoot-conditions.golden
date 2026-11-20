@@ -1,0 +1,38 @@
+--- frame 0
+{
+  "seq": 1,
+  "columns": [
+    {
+      "name": "NAMESPACE"
+    },
+    {
+      "name": "NAME"
+    }
+  ],
+  "total": 2,
+  "offset": 0,
+  "order": [
+    "shoot-alpha",
+    "shoot-beta"
+  ],
+  "rows": [
+    {
+      "key": "shoot-alpha",
+      "cells": [
+        "garden",
+        "alpha"
+      ]
+    },
+    {
+      "key": "shoot-beta",
+      "cells": [
+        "garden",
+        "beta"
+      ]
+    }
+  ],
+  "status": {
+    "synced": true,
+    "objects": 2
+  }
+}

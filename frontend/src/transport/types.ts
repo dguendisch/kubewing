@@ -219,6 +219,8 @@ export interface MetricsPlace {
   order?: string[];
 }
 
+export type ConditionGroup = "conditions" | "constraints";
+
 /** Mirrors view.ColumnOption: a column the column dialog offers. */
 export interface ColumnOption {
   name: string;
@@ -232,6 +234,8 @@ export interface ColumnOption {
   missing?: boolean;
   /** A metric column: "usage" (kubectl top, polled while shown) or "alloc" (a node's requests/limits, summed from its pods). */
   metric?: "usage" | "alloc";
+  /** A Gardener condition or constraint column, looked up by type. */
+  conditionGroup?: ConditionGroup;
 }
 
 /** Mirrors view.ColumnChoices. */
@@ -239,6 +243,8 @@ export interface ColumnChoices {
   options: ColumnOption[];
   /** The columns shown without settings, in order. */
   defaults: string[];
+  /** Bulk switches offered only for Gardener shoots and seeds. */
+  conditionGroups?: ConditionGroup[];
 }
 
 export interface Detail {

@@ -62,6 +62,14 @@ describe("tone", () => {
     expect(at(["LAST SEEN", "TYPE", "REASON"], ["", "Warning", "BackOff"], "TYPE")).toBe("warn");
     expect(at(["LAST SEEN", "TYPE", "REASON"], ["", "Normal", "Pulled"], "TYPE")).toBe("ok");
   });
+  it("discovered condition and constraint types use their status colors", () => {
+    for (const name of ["CONDITION: GardenletReady", "CONSTRAINT: HibernationPossible"]) {
+      for (const [value, want] of [["True", "ok"], ["False", "bad"], ["Unknown", "warn"], ["Progressing", "warn"]]) {
+        expect(at([name], [value!], name)).toBe(want);
+      }
+      expect(at([name], [""], name)).toBeUndefined();
+    }
+  });
   it("only where the column means a state: other columns, typed columns and empty cells have none", () => {
     expect(at(["NAME", "SUSPEND"], ["cron", "False"], "SUSPEND")).toBeUndefined();
     expect(at(["NAME", "NODE"], ["Running", "Failed"], "NAME")).toBeUndefined();

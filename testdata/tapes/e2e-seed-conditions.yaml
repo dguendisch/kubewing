@@ -1,0 +1,17 @@
+lookupOnly: true
+pipeline:
+  source: {resource: e2e-seed-conditions}
+columns:
+  - {name: Name, type: string}
+initial:
+  - object:
+      apiVersion: core.gardener.cloud/v1beta1
+      kind: Seed
+      metadata: {name: soil, uid: seed-conditions-soil}
+      status:
+        conditions:
+          - {type: GardenletReady, status: "True"}
+          - {type: BackupBucketsReady, status: "False"}
+        constraints:
+          - {type: ExampleConstraint, status: "True"}
+    cells: [soil]

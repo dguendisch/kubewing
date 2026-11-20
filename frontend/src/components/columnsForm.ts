@@ -1,5 +1,5 @@
 import type { Candidate } from "../complete/complete";
-import type { ColumnOption, ColumnSpec, ColumnType, FieldKeys, MetricsPlace } from "../transport/types";
+import type { ColumnOption, ColumnSpec, ColumnType, ConditionGroup, FieldKeys, MetricsPlace } from "../transport/types";
 
 /** A row of the column dialog: a server column (wide if priority > 0) or a custom one. */
 export interface ColumnRow {
@@ -12,6 +12,7 @@ export interface ColumnRow {
   missing?: boolean;
   /** A metric column's group (see MetricGroup). */
   metric?: MetricGroup;
+  conditionGroup?: ConditionGroup;
 }
 
 export const isCustom = (r: ColumnRow) => !!(r.path || r.expr);
@@ -20,7 +21,7 @@ export const isMetric = (r: ColumnRow) => !!r.metric;
 
 /** The dialog's rows: Go lists the shown columns in order, then the other server columns. */
 export function initialColumns(options: ColumnOption[]): ColumnRow[] {
-  return options.map((o) => ({ name: o.name, shown: o.shown, type: o.type || undefined, priority: o.priority, path: o.path, expr: o.expr, missing: o.missing, metric: o.metric }));
+  return options.map((o) => ({ name: o.name, shown: o.shown, type: o.type || undefined, priority: o.priority, path: o.path, expr: o.expr, missing: o.missing, metric: o.metric, conditionGroup: o.conditionGroup }));
 }
 
 /** The server's defaults again: those shown in order, the other server columns hidden, custom ones dropped. */
@@ -45,6 +46,17 @@ export function wideOn(rows: ColumnRow[]): boolean {
 export function toggleWide(rows: ColumnRow[]): ColumnRow[] {
   const on = !wideOn(rows);
   return rows.map((r) => (isWide(r) ? { ...r, shown: on } : r));
+}
+
+/** Like wide: a partial selection turns the whole group on; all shown turns it off. */
+export function conditionsOn(rows: ColumnRow[], group: ConditionGroup): boolean {
+  const columns = rows.filter((r) => r.conditionGroup === group);
+  return columns.length > 0 && columns.every((r) => r.shown);
+}
+
+export function toggleConditions(rows: ColumnRow[], group: ConditionGroup): ColumnRow[] {
+  const on = !conditionsOn(rows, group);
+  return rows.map((r) => (r.conditionGroup === group ? { ...r, shown: on } : r));
 }
 
 /** A group of metric columns: usage (kubectl top, m) or a node's requests/limits (⇧M). */

@@ -5,13 +5,14 @@ import { Suggestions, useFieldCompletion } from "../complete/useFieldCompletion"
 import { bridge, setUI, useColumns, useUI } from "../store/store";
 import * as S from "../store/state";
 import type { ColumnChoices, ColumnType, FieldKeys, MetricsPlace } from "../transport/types";
-import { addColumn, emptyColumn, initialColumns, isCustom, isWide, metricsOn, move, moveTo, pathCandidates, pathContext, remove, resetColumns, toConfig, toggle, toggleMetrics, toggleWide, wideOn, type ColumnRow, type MetricGroup, type NewColumn } from "./columnsForm";
+import { addColumn, conditionsOn, emptyColumn, initialColumns, isCustom, isWide, metricsOn, move, moveTo, pathCandidates, pathContext, remove, resetColumns, toConfig, toggle, toggleConditions, toggleMetrics, toggleWide, wideOn, type ColumnRow, type MetricGroup, type NewColumn } from "./columnsForm";
 
 /**
  * o (or a right-click on the header): the pane's columns, kept per resource
  * type (all panes of it, all clusters; columns.yaml). Every server column is
  * listed, -o wide ones too (the wide switch shows or hides those at once),
  * pods' and nodes' metric columns (kubectl top) as well (the metrics switch),
+ * shoots' and seeds' conditions and constraints (independent switches),
  * and custom ones can be added by field path or CEL (both completed from
  * the pane's live objects). In the list ↑/↓ move,
  * space shows/hides, ⌥↑/⌥↓ (or drag & drop) reorder, ⌫ removes a custom column; ⏎ saves
@@ -163,6 +164,22 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
           </label>
         ) : null}
       </div>
+      {choices.conditionGroups?.length ? (
+        <div className="flex flex-wrap items-center gap-3 text-fg-muted">
+          {choices.conditionGroups.map((group) => (
+            <label key={group} className="flex items-center gap-1" title={`Show the status of each type in status.${group} across the loaded resources`}>
+              <input
+                type="checkbox"
+                aria-label={`all ${group}`}
+                checked={conditionsOn(rows, group)}
+                disabled={!rows.some((r) => r.conditionGroup === group)}
+                onChange={() => update(toggleConditions(rows, group))}
+              />
+              all {group}
+            </label>
+          ))}
+        </div>
+      ) : null}
       <ul ref={list} role="listbox" aria-label="columns" className="min-h-0 flex-1 overflow-auto border border-border" onKeyDown={onListKey}>
         {rows.map((r, i) => (
           <li
