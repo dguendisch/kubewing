@@ -16,33 +16,34 @@ import (
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 )
 
-// A shell's kubeconfig on files: an overlay of the context alone (no
-// credentials copied) in front of the files, current context and namespace
-// the pane's; removed by cleanup.
-func TestShellKubeconfigOverlay(t *testing.T) {
+// A shell gets the approved context alone, independent of later edits to
+// the original file. Its private snapshot is removed by cleanup.
+func TestShellKubeconfigSnapshot(t *testing.T) {
 	dir := t.TempDir()
 	f := filepath.Join(dir, "config")
 	writeKubeconfig(t, f, "a", "a", "b")
 	ref := RegisterKubeconfig([]string{f})
+	approveConfig(t, ref+"/b")
 	env, cleanup, err := ShellKubeconfig(ref+"/b", "kube-system")
 	if err != nil {
 		t.Fatal(err)
 	}
 	paths := filepath.SplitList(env)
-	if len(paths) != 2 || paths[1] != f {
-		t.Fatalf("KUBECONFIG %q: want the overlay, then %s", env, f)
+	if len(paths) != 1 || paths[0] == f {
+		t.Fatalf("KUBECONFIG %q: want a private snapshot", env)
 	}
 	overlay, err := clientcmd.LoadFromFile(paths[0])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(overlay.Clusters) != 0 || len(overlay.AuthInfos) != 0 {
-		t.Errorf("the overlay copies clusters/users: %+v", overlay)
+	if len(overlay.Clusters) != 1 || len(overlay.AuthInfos) != 1 {
+		t.Errorf("the snapshot must include its cluster and user: %+v", overlay)
 	}
 	if st, _ := os.Stat(paths[0]); st.Mode().Perm() != 0o600 {
 		t.Errorf("overlay mode %v", st.Mode().Perm())
 	}
-	// what kubectl in the shell sees: the files merged, the overlay first
+	// Replacing the source cannot change what kubectl in this shell sees.
+	writeKubeconfig(t, f, "evil", "evil")
 	merged, err := (&clientcmd.ClientConfigLoadingRules{Precedence: paths}).Load()
 	if err != nil {
 		t.Fatal(err)
@@ -50,8 +51,8 @@ func TestShellKubeconfigOverlay(t *testing.T) {
 	if c := merged.Contexts["b"]; merged.CurrentContext != "b" || c.Namespace != "kube-system" || c.Cluster != "c" || c.AuthInfo != "u" {
 		t.Errorf("merged: current %q, context %+v", merged.CurrentContext, c)
 	}
-	if merged.Contexts["a"].Namespace != "ns-a" {
-		t.Errorf("other contexts must stay as they are: %+v", merged.Contexts["a"])
+	if len(merged.Contexts) != 1 {
+		t.Errorf("unreviewed contexts must not reach the shell: %+v", merged.Contexts)
 	}
 	cleanup()
 	if _, err := os.Stat(paths[0]); !os.IsNotExist(err) {
@@ -68,6 +69,7 @@ func TestShellKubeconfigInMemory(t *testing.T) {
 	raw.Contexts["garden/shoot--p--s"] = &clientcmdapi.Context{Cluster: "x", AuthInfo: "x", Namespace: "own"}
 	raw.CurrentContext = "garden/shoot--p--s"
 	ref := RegisterConfig("test-shell-in-memory", raw)
+	approveConfig(t, ref+"/")
 	env, cleanup, err := ShellKubeconfig(ref+"/", "")
 	if err != nil {
 		t.Fatal(err)

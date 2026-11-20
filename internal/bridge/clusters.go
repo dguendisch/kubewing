@@ -155,6 +155,9 @@ func (s *Service) OpenCluster(e ClusterEntry) (ClusterOpen, error) {
 	if err != nil {
 		return ClusterOpen{}, err
 	}
+	if err := s.checkKubeconfig(o.Cluster); err != nil {
+		return ClusterOpen{}, err
+	}
 	c := targetCluster(o.Target)
 	_, c.Context = source.SplitCluster(o.Cluster)
 	c.Used = s.opts.Clock.Now()
@@ -303,6 +306,9 @@ func (s *Service) openKubeconfig(c config.Cluster) (ClusterOpen, error) {
 	}
 	if !slices.Contains(names, ctx) {
 		return ClusterOpen{}, fmt.Errorf("no context %q in %s", ctx, strings.Join(files, ", "))
+	}
+	if err := s.checkKubeconfig(source.JoinCluster(ref, ctx)); err != nil {
+		return ClusterOpen{}, err
 	}
 	// recorded once a pane opened on it (OpenPipeline)
 	return ClusterOpen{Cluster: source.JoinCluster(ref, ctx), Namespace: ns[ctx]}, nil

@@ -107,7 +107,13 @@ func (a *App) SaveConfig(file, text string) (config.Effective, error) {
 	}
 	return cfg, err
 }
-func (a *App) Reconnect(cluster string) int                      { return a.svc.Reconnect(cluster) }
+func (a *App) Reconnect(cluster string) (int, error) { return a.svc.Reconnect(cluster) }
+func (a *App) KubeconfigReview(id string) (source.TrustReview, error) {
+	return source.KubeconfigTrust.Review(id)
+}
+func (a *App) ApproveKubeconfig(id string, remember bool) error {
+	return source.KubeconfigTrust.Approve(id, remember)
+}
 func (a *App) Refresh(pane string) error                         { return a.svc.Refresh(pane) }
 func (a *App) Skipped(pane string) ([]source.SkippedType, error) { return a.svc.Skipped(pane) }
 func (a *App) ContextRule(context string) safety.Rule            { return a.svc.ContextRule(context) }

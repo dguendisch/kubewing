@@ -80,6 +80,8 @@ func TestRegisterKubeconfig(t *testing.T) {
 	if err != nil || cur != "garden" || !slices.Equal(names, []string{"garden", "shoot"}) || ns["shoot"] != "ns-shoot" {
 		t.Errorf("Contexts: %v %q %v %v", names, cur, ns, err)
 	}
+	approveConfig(t, ref+"/shoot")
+	approveConfig(t, ref+"/")
 	c, err := Connect(ref + "/shoot")
 	if err != nil || c.Context != "shoot" || c.Kubeconfig != ref {
 		t.Fatalf("Connect: %+v, %v", c, err)
@@ -123,6 +125,7 @@ func TestRegisterConfig(t *testing.T) {
 		t.Errorf("Contexts: %v %q %v", names, cur, err)
 	}
 	for _, cl := range []string{ref + "/g/shoot--p--s", ref + "/"} {
+		approveConfig(t, cl)
 		c, err := Connect(cl)
 		if err != nil || c.Context != "g/shoot--p--s" || c.Kubeconfig != ref || c.Config.Host != "https://127.0.0.1:1" {
 			t.Errorf("Connect(%q): %+v, %v", cl, c, err)

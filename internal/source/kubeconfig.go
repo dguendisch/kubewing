@@ -174,15 +174,11 @@ func clientConfig(cluster string) (clientcmd.ClientConfig, error) {
 // Server is the API server a cluster's kubeconfig points at. Reads the
 // kubeconfig only: connects nowhere.
 func Server(cluster string) (string, error) {
-	cc, err := clientConfig(cluster)
+	raw, err := selectedConfig(cluster)
 	if err != nil {
 		return "", err
 	}
-	cfg, err := cc.ClientConfig()
-	if err != nil {
-		return "", err
-	}
-	return cfg.Host, nil
+	return raw.Clusters[raw.Contexts[raw.CurrentContext].Cluster].Server, nil
 }
 
 // Gardenlogin is what a gardenlogin kubeconfig's context says about its

@@ -1,5 +1,7 @@
 # Changelog
 ## [Unreleased]
+### Added
+- kubeconfig trust review before connecting: inspect the API server, credential programs and local file references; approvals can be remembered until the settings or embedded credentials change, and local terminals receive only the reviewed context
 
 ## [0.8.0] - 2026-11-19
 ### Added

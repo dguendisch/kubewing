@@ -1,4 +1,5 @@
 import type { Config, FramePayload, LogsPayload, PortForward, SessionPayload, Transport, TypeView, UpdateStatus, WindowMessage } from "./types";
+import { withKubeconfigTrust } from "./trust";
 
 /** WebSocket transport to the headless Go backend (tests, browser dev). */
 export function wsTransport(url: string): Transport {
@@ -58,14 +59,14 @@ export function wsTransport(url: string): Transport {
       else p.resolve(msg.result);
     };
   });
-  const call = async <T>(method: string, ...args: unknown[]): Promise<T> => {
+  const call = withKubeconfigTrust(async <T>(method: string, ...args: unknown[]): Promise<T> => {
     await ready;
     const id = nextId++;
     return new Promise<T>((resolve, reject) => {
       pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
       ws.send(JSON.stringify({ id, method, args }));
     });
-  };
+  });
   return {
     open: (y) => call("Open", y),
     update: (p, y) => call("Update", p, y),

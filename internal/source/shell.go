@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"k8s.io/client-go/tools/clientcmd"
-	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 )
 
 // Shell implements Actor.
@@ -28,15 +27,10 @@ func (o *ClusterOpener) Shell(ctx context.Context, cluster, namespace string, en
 // own). kubectl config use-context/set-context in the shell write there, not
 // into the user's kubeconfig.
 //
-// A kubeconfig of files gets an overlay holding only the context (cluster and
-// user are references), in front of the files, so no credentials are copied.
-// One built in memory (a Gardener target's) is written whole: it has no files.
+// Only the reviewed context is written. Never hand external tools the original
+// files: another context or a later edit could bypass the trust decision.
 func ShellKubeconfig(cluster, namespace string) (env string, cleanup func(), err error) {
-	cc, err := clientConfig(cluster)
-	if err != nil {
-		return "", nil, err
-	}
-	raw, err := cc.RawConfig()
+	raw, err := approvedConfig(cluster)
 	if err != nil {
 		return "", nil, err
 	}
@@ -52,15 +46,7 @@ func ShellKubeconfig(cluster, namespace string) (env string, cleanup func(), err
 	if namespace != "" {
 		c.Namespace = namespace
 	}
-	_, files, err := Kubeconfig(cluster)
-	if err != nil {
-		return "", nil, err
-	}
-	out := clientcmdapi.NewConfig()
-	if e, ok := entry(cluster); ok && e.raw != nil {
-		out = raw.DeepCopy()
-		files = nil
-	}
+	out := raw
 	out.CurrentContext = name
 	out.Contexts[name] = c
 	dir, err := os.MkdirTemp("", "kubewing-shell-")
@@ -73,7 +59,7 @@ func ShellKubeconfig(cluster, namespace string) (env string, cleanup func(), err
 		cleanup()
 		return "", nil, err
 	}
-	return strings.Join(append([]string{path}, files...), string(filepath.ListSeparator)), cleanup, nil
+	return path, cleanup, nil
 }
 
 // shellEnv is kubewing's environment for a local shell: $KUBECONFIG, the

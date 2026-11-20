@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useKubeconfigTrust } from "../transport/trust";
 import { dispatch, openLaunch } from "../commands";
 import { useConfig } from "../store/config";
 import { bridge, paneData, useUI } from "../store/store";
@@ -19,6 +20,7 @@ export function useKeys() {
   useEffect(() => {
     const suppressed = new Set(suppressedDefaults);
     const onKey = (e: KeyboardEvent) => {
+      if (useKubeconfigTrust.getState().requests.length) return;
       const c = chord(e);
       // an open Monaco find widget closes on Esc before the detail view does
       if (c === "Escape" && e.target instanceof Element && e.target.closest(".find-widget.visible")) return;
@@ -58,6 +60,7 @@ export function useKeys() {
     // menu's key equivalent: menu commands wait until the editor is closed or left
     const editing = () => editorModal(useUI.getState().focus) || !!document.activeElement?.closest("[data-editor]");
     const offMenu = bridge().onCommand((c) => {
+      if (useKubeconfigTrust.getState().requests.length) return;
       if (known.has(c) && (!editing() || editorMoves(c as CommandId))) dispatch(c as CommandId);
     });
     const offLaunch = bridge().onLaunch(openLaunch);

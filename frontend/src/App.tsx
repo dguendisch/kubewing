@@ -1,4 +1,5 @@
 import { ConfigErrors } from "./components/ConfigErrors";
+import { KubeconfigTrust } from "./components/KubeconfigTrust";
 import { ConfigEditor } from "./components/ConfigEditor";
 import { Confirm, ConfirmClosePane, ConfirmCloseTab } from "./components/Confirm";
 import { ContainerPicker } from "./components/ContainerPicker";
@@ -40,7 +41,7 @@ const noDrag = { ["--wails-draggable" as string]: "no-drag" };
 export function App() {
   const empty = useUI((s) => s.tabs.length === 0);
   // a detached window waits for its pane (or is closing, its last one gone)
-  return empty ? <div className="h-full bg-bg" style={{ ["--wails-draggable" as string]: "drag" }} /> : <Window />;
+  return <>{empty ? <div className="h-full bg-bg" style={{ ["--wails-draggable" as string]: "drag" }} /> : <Window />}<KubeconfigTrust /></>;
 }
 
 function Window() {

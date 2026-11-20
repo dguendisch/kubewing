@@ -1,9 +1,10 @@
 import { Call, Clipboard, Events } from "@wailsio/runtime";
+import { withKubeconfigTrust } from "./trust";
 import type { Config, FramePayload, Launch, LogsPayload, PortForward, SessionPayload, Transport, TypeView, UpdateStatus, WindowMessage } from "./types";
 
 const svc = "github.com/dguendisch/kubewing/internal/app.App";
-const call = <T>(method: string, ...args: unknown[]) =>
-  Call.ByName(`${svc}.${method}`, ...args) as Promise<T>;
+const call = withKubeconfigTrust(<T>(method: string, ...args: unknown[]) =>
+  Call.ByName(`${svc}.${method}`, ...args) as Promise<T>);
 
 export function wailsTransport(): Transport {
   return {

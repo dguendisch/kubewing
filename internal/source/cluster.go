@@ -20,6 +20,7 @@ import (
 	"k8s.io/client-go/discovery/cached/memory"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/restmapper"
+	"k8s.io/client-go/tools/clientcmd"
 )
 
 // tableAccept asks for server-side Table output including full objects, so
@@ -64,17 +65,17 @@ func Contexts(cluster string) (names []string, current string, namespaces map[st
 
 // Connect builds a cluster connection (see SplitCluster; "" = the current context).
 func Connect(cluster string) (*Cluster, error) {
-	cc, err := clientConfig(cluster)
+	raw, err := approvedConfig(cluster)
 	if err != nil {
 		return nil, err
 	}
+	cc := clientcmd.NewNonInteractiveClientConfig(*raw, raw.CurrentContext, &clientcmd.ConfigOverrides{}, nil)
 	cfg, err := cc.ClientConfig()
 	if err != nil {
 		return nil, err
 	}
 	ref, ctxName := SplitCluster(cluster)
 	if ctxName == "" {
-		raw, _ := cc.RawConfig()
 		ctxName = raw.CurrentContext
 	}
 	cfg.QPS, cfg.Burst = 50, 100

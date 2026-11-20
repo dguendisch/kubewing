@@ -232,8 +232,8 @@ func TestReconnectRestartsWatches(t *testing.T) {
 	}
 	waitFor(t, func() bool { s := status(); return s.Synced && s.Error != "" })
 
-	if n := svc.Reconnect("dev"); n != 1 {
-		t.Fatalf("restarted %d watches", n)
+	if n, err := svc.Reconnect("dev"); err != nil || n != 1 {
+		t.Fatalf("restarted %d watches: %v", n, err)
 	}
 	waitFor(t, func() bool { s := status(); return s.Error == "" && s.Objects == 2 })
 	f.mu.Lock()

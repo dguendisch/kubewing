@@ -101,7 +101,7 @@ Launching kubewing again while one is running **opens a new tab in the running o
 | `-wait` | Stay in the foreground, logging to the terminal. |
 | `-new-process` | Start a separate kubewing instead of opening a tab in the running one. |
 | `-config <dir>` | Config directory (default `$KUBEWING_HOME`, else `~/.kubewing`). |
-| `-state <dir>` | Where kubewing writes `history.yaml`, `columns.yaml`, `clusters.yaml`, `update.json` and `kubewing.log` (default: the config directory). |
+| `-state <dir>` | Where kubewing writes `history.yaml`, `columns.yaml`, `clusters.yaml`, `kubeconfig-trust.json`, `update.json` and `kubewing.log` (default: the config directory). |
 | `-garden <dir>` | The directory of the `gardenctl-v2.yaml` to read (default `$GCTL_HOME`, else `~/.garden`). |
 | `-headless <addr>` | No window: serve the UI's backend over WebSocket (for development and tests). |
 | `-version` | Print the version and exit. |
@@ -796,7 +796,7 @@ A shell on your Mac, on the cluster the focused pane shows: `⌃T` opens it in a
 
 - It's your login shell (`$SHELL -l`, like a new Terminal tab), starting in your home directory, so your profile's `PATH`, aliases and prompt are there even when kubewing was started from the Dock.
 - `$KUBECONFIG` points at a kubeconfig of the shell's own: its current context is the pane's, in the pane's namespace (with all namespaces, the context's own). `kubectl get pods` lists what the pane lists.
-- That kubeconfig is a small file in front of your usual kubeconfig files, holding only the current context. Credentials aren't copied, and `kubectl config use-context` or `kubens` in the shell change only this shell, not `~/.kube/config` or other terminals. A Gardener cluster opened with `⌘⇧O` has no kubeconfig file, so its kubeconfig is written in full. The file is removed when the shell ends.
+- That kubeconfig is a private snapshot of the reviewed context, its cluster and credentials. Other contexts and later edits to the original file cannot change it. Embedded credentials are copied; approved token and certificate file references remain references, so those files can still rotate. `kubectl config set-context` or `kubens` in the shell change only this shell, not `~/.kube/config` or other terminals. The snapshot is readable only by your account and is removed when the shell ends.
 - **gardenctl** is targeted too: on a Gardener cluster the shell's gardenctl target is the pane's, so `gardenctl provider-env zsh`, `gardenctl ssh` or `gardenctl kubectl-env zsh` work right away. A shoot is targeted as the shoot, a control plane as the control plane, a seed as the seed (a shoot's namespace on it: that shoot's control plane), and a garden with the project of the pane's namespace. This works for clusters opened with `⌘⇧O` or `⌘J`, gardenctl's kubeconfigs and a garden's own kubeconfig. Every terminal has a gardenctl session of its own (`$GCTL_SESSION_ID`), so `gardenctl target` in it moves neither the terminal kubewing was launched from nor other kubewing terminals. The session is removed when the shell ends.
 - It works from tables, YAML and describe views, log panes and ended shells. Inside a running shell `⌃T` is the shell's own key (transpose, fzf's file picker); move to another pane first (`⌥⌘` arrows).
 - The header starts with **💻 local terminal** (not in the accent color of a resource type), followed by the context and namespace. `exit` or `⌃D` ends it, and the pane goes with it.
@@ -899,7 +899,21 @@ The macOS menu bar (File / Object / View / Pane / Tab / Help) lists the app's co
 
 ## 16. Safety
 
+### Trusting a kubeconfig
+
+Before connecting to a context for the first time, kubewing asks **Trust this kubeconfig?** The review lists its source files, API server, authentication method, TLS settings and proxy. A credential program is shown with its resolved executable path, separate arguments, environment overrides and any additional cluster configuration it receives. References to local token, key, certificate and CA files are listed before their contents are read.
+
+**Cancel** (also `Esc`, or `⏎` when the dialog first opens) stops the connection. **Trust and continue** approves those settings and resumes. With **Remember approval** checked, the approval survives restarts; unchecked, it lasts for this run. A changed endpoint, credential program, arguments, environment overrides, file references, TLS settings or embedded credentials needs another review. Changing only the namespace does not. Only fingerprints are saved in `kubeconfig-trust.json` in the state directory; to clear approvals, quit kubewing, delete that file and restart.
+
+The same review applies to the startup context, kubeconfigs passed in from another terminal, reconnects, local terminals, and configurations fetched from Gardener Secrets. Imported files are kept separate from your default kubeconfig. If you explicitly combine files through `$KUBECONFIG`, review the combined destination and credential source carefully.
+
+A trusted credential program runs with your account's permissions and inherited environment. It can access other files, run other commands and load other kubeconfigs; approval does not sandbox it. A local terminal likewise gives you an ordinary shell. Trust only configurations whose source and requested access you can verify. Legacy `auth-provider` entries are refused; use an exec credential plugin or embedded credentials instead.
+
+### Cluster safety rules
+
 Safety rules guard clusters against mistakes. They're per kubeconfig context and live in `config.yaml` under `contexts:`:
+
+Read-only rules govern cluster operations. They do not prevent credential programs from running or local credential files from being read; the kubeconfig trust review covers that access separately.
 
 ```yaml
 contexts:

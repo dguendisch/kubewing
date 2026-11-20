@@ -282,7 +282,10 @@ func (s *Service) SaveConfig(file, text string) (config.Effective, error) {
 // watch got stuck): the panes keep their objects, a list that differs
 // shows as changes. Open shells, port-forwards and log streams keep their
 // own connection. It returns how many watches restarted.
-func (s *Service) Reconnect(cluster string) int {
+func (s *Service) Reconnect(cluster string) (int, error) {
+	if err := s.checkKubeconfig(cluster); err != nil {
+		return 0, err
+	}
 	names := []string{cluster}
 	if rc, ok := s.reg.Opener().(source.Reconnector); ok {
 		names = rc.Reconnect(cluster)
@@ -293,7 +296,16 @@ func (s *Service) Reconnect(cluster string) int {
 			cat.Restart(c)
 		}
 	}
-	return n
+	return n, nil
+}
+
+// Surface trust reviews in the initiating RPC, including listings whose
+// discovery normally starts asynchronously. The source checks again at use.
+func (s *Service) checkKubeconfig(cluster string) error {
+	if checker, ok := s.reg.Opener().(interface{ CheckKubeconfig(string) error }); ok {
+		return checker.CheckKubeconfig(cluster)
+	}
+	return nil
 }
 
 type pane struct {
@@ -375,6 +387,9 @@ func (s *Service) OpenPipeline(p pipeline.Pipeline) (OpenResult, error) {
 }
 
 func (s *Service) openPipeline(window string, p pipeline.Pipeline) (OpenResult, error) {
+	if err := s.checkKubeconfig(p.Source.Cluster); err != nil {
+		return OpenResult{}, err
+	}
 	sub, err := s.reg.SubscribeWith(source.Key{
 		Cluster: p.Source.Cluster, Resource: p.Source.Resource, Namespace: p.Source.Namespace,
 		LabelSelector: p.Source.LabelSelector, FieldSelector: p.Source.FieldSelector,

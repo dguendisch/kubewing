@@ -22,6 +22,11 @@ func (s *Service) PrepareTerminal(cluster, namespace string) (safety.Pending, er
 	if s.opts.Actor == nil {
 		return safety.Pending{}, fmt.Errorf("%s is not available", safety.Terminal)
 	}
+	if checker, ok := s.opts.Actor.(interface{ CheckKubeconfig(string) error }); ok {
+		if err := checker.CheckKubeconfig(cluster); err != nil {
+			return safety.Pending{}, err
+		}
+	}
 	ctxName, err := s.contextName(cluster)
 	if err != nil {
 		return safety.Pending{}, err
