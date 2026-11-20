@@ -91,17 +91,23 @@ test.describe("columns (per resource type)", () => {
   // One backend serves the whole run, and columns.yaml with it: reset the tested types.
   test.afterEach(async ({ page }) => {
     await page.evaluate(async () => {
-      const b = (window as unknown as { __kw: { bridge(): { setTypeMetrics(t: string, g: string, c: null, p: null): Promise<void>; setColumnWidths(t: string, w: null): Promise<void> } } }).__kw.bridge();
+      const b = (window as unknown as { __kw: { bridge(): { setTypeMetrics(t: string, g: string, c: null, p: null): Promise<void>; setColumnWidths(t: string, w: null): Promise<void>; setColumnTitles(t: string, n: null): Promise<void> } } }).__kw.bridge();
       // the columns and both metric groups' saved places
-      for (const t of ["e2e-wide", "nodes", "e2e-shoot-conditions.core.gardener.cloud", "e2e-seed-conditions.core.gardener.cloud"]) {
+      for (const t of ["e2e-wide", "nodes", "e2e-shoot-conditions", "e2e-seed-conditions"]) {
         await b.setTypeMetrics(t, "usage", null, null);
         await b.setTypeMetrics(t, "alloc", null, null);
         await b.setColumnWidths(t, null);
+        await b.setColumnTitles(t, null);
       }
     });
   });
   const dialog = (page: Page) => page.getByRole("dialog", { name: "columns" });
   const columnList = (page: Page) => dialog(page).getByRole("listbox", { name: "columns" }).getByRole("option");
+  // The grid is canvas: check the shown columns and their persisted labels via the app inspector.
+  const titleCount = async (page: Page, title: string) => Object.values((await inspect(page)).panes).flatMap((p) => {
+    const titles = (p.view as { titles?: Record<string, string> } | undefined)?.titles;
+    return p.columns.map((name) => titles?.[name.toUpperCase()] ?? name);
+  }).filter((name) => name === title).length;
 
   test("dragging a header edge saves the width for the type; a new pane of it has it too", async ({ page }) => {
     await openTape(page, "e2e-wide", 2);
@@ -310,6 +316,83 @@ test.describe("columns (per resource type)", () => {
       await expect.poll(async () => (await focused(page)).columns).toEqual(defaults);
     });
   }
+
+  test("rename server, custom and hidden metric columns; cancel, save, reopen, hide and restore names", async ({ page }) => {
+    await openTape(page, "e2e-wide", 2);
+    await page.keyboard.press("o");
+    await dialog(page).getByRole("button", { name: "rename STATUS", exact: true }).click();
+    const statusName = dialog(page).getByRole("textbox", { name: "rename STATUS", exact: true });
+    await statusName.fill("Discarded");
+    await statusName.press("Escape");
+    await expect(dialog(page)).toBeVisible();
+    await expect(columnList(page).nth(2)).toContainText("STATUS");
+    // F2 edits the selected row; spaces and Backspace are text input, not row actions.
+    await columnList(page).nth(2).focus();
+    await page.keyboard.press("F2");
+    await statusName.fill("Current statex");
+    await statusName.press("Backspace");
+    await statusName.press("Enter");
+    await expect(dialog(page)).toBeVisible();
+    await expect(dialog(page).getByRole("checkbox", { name: "STATUS", exact: true })).toBeChecked();
+    await dialog(page).getByRole("button", { name: "rename CPU", exact: true }).click();
+    await dialog(page).getByRole("textbox", { name: "rename CPU", exact: true }).fill("Processor");
+    await dialog(page).getByRole("textbox", { name: "rename CPU", exact: true }).press("Enter");
+    await page.getByLabel("column name", { exact: true }).fill("Host");
+    await page.getByRole("combobox", { name: "column path", exact: true }).fill("spec.nod");
+    await page.getByRole("option", { name: /nodeName/ }).click();
+    await page.getByRole("combobox", { name: "column path", exact: true }).press("Enter");
+    await dialog(page).getByRole("button", { name: "rename HOST", exact: true }).click();
+    await dialog(page).getByRole("textbox", { name: "rename HOST", exact: true }).fill("Machine");
+    // Clicking OK commits an active edit too.
+    await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+    await expect.poll(() => titleCount(page, "Current state")).toBe(1);
+    await expect.poll(() => titleCount(page, "Machine")).toBe(1);
+    expect((await focused(page)).columns).toContain("STATUS");
+    expect((await focused(page)).columns).toContain("HOST");
+    await page.keyboard.press("ControlOrMeta+Shift+C");
+    await expect(page.getByRole("menuitem", { name: /^Current state/ })).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ControlOrMeta+D");
+    await expect.poll(() => titleCount(page, "Current state")).toBe(2);
+    await page.keyboard.press("o");
+    await expect(columnList(page)).toContainText(["Current state", "Machine", "Processor"]);
+    await dialog(page).getByRole("checkbox", { name: "STATUS", exact: true }).uncheck();
+    await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+    await expect.poll(() => titleCount(page, "Current state")).toBe(0);
+    await page.keyboard.press("o");
+    await dialog(page).getByRole("checkbox", { name: "STATUS", exact: true }).check();
+    await dialog(page).getByRole("checkbox", { name: "metrics", exact: true }).check();
+    await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+    await expect.poll(() => titleCount(page, "Processor")).toBe(2);
+    await page.keyboard.press("o");
+    await dialog(page).getByRole("button", { name: "reset names", exact: true }).click();
+    await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+    await expect.poll(() => titleCount(page, "Processor")).toBe(0);
+    await expect.poll(() => titleCount(page, "CPU")).toBe(2);
+  });
+
+  test("rename an inferred condition column and cancel the dialog without saving", async ({ page }) => {
+    await openTape(page, "e2e-shoot-conditions", 2);
+    await page.keyboard.press("o");
+    await dialog(page).getByRole("checkbox", { name: "all conditions", exact: true }).check();
+    const rename = async (title: string) => {
+      await dialog(page).getByRole("button", { name: "rename CONDITION: APIServerAvailable", exact: true }).click();
+      const input = dialog(page).getByRole("textbox", { name: "rename CONDITION: APIServerAvailable", exact: true });
+      await input.fill(title);
+      await input.press("Enter");
+    };
+    await rename("API server");
+    await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+    await expect.poll(() => titleCount(page, "API server")).toBe(1);
+    await page.keyboard.press("o");
+    await rename("Discarded");
+    await dialog(page).getByRole("button", { name: "cancel", exact: true }).click();
+    await expect.poll(() => titleCount(page, "API server")).toBe(1);
+    await page.keyboard.press("o");
+    await rename("");
+    await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+    await expect.poll(() => titleCount(page, "CONDITION: APIServerAvailable")).toBe(1);
+  });
 
   test("the status line's columns button opens it; the focus comes back to the table", async ({ page }) => {
     await openTape(page, "e2e-wide", 2);

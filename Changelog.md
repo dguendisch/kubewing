@@ -1,6 +1,7 @@
 # Changelog
 ## [Unreleased]
 ### Added
+- rename any table column in the column configurator
 - shoots and seeds can now show all conditions or constraints
 
 ## [0.8.1] - 2026-11-20

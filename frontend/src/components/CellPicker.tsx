@@ -48,7 +48,7 @@ export function CellPicker() {
       <div className="border-b border-border px-3 pb-1 text-fg-muted">{o.rows && o.rows > 1 ? `copy cells of ${o.rows} rows` : "copy cell(s)"}</div>
       {o.cells.map((c, i) => (
         <button
-          key={c.label}
+          key={c.column ?? c.label}
           role="menuitem"
           aria-disabled={c.disabled ? true : undefined}
           title={c.disabled ?? c.text}

@@ -208,6 +208,8 @@ export interface ColumnSpec {
 export interface TypeView {
   columns?: ColumnSpec[];
   widths?: Record<string, number>;
+  /** Display names keyed by upper-cased column identity, also kept while hidden. */
+  titles?: Record<string, string>;
   /** Where the usage (metrics) and requests/limits (allocation) columns were when turned off; unset = the default place. */
   metrics?: MetricsPlace;
   allocation?: MetricsPlace;
@@ -1041,6 +1043,8 @@ export interface Transport {
   setTypeMetrics(type: string, group: "usage" | "alloc", columns: ColumnSpec[] | null, place: MetricsPlace | null): Promise<void>;
   /** Saves a type's dragged column widths (null = defaults). */
   setColumnWidths(type: string, widths: Record<string, number> | null): Promise<void>;
+  /** Saves display names without changing column identities (null = original names). */
+  setColumnTitles(type: string, titles: Record<string, string> | null): Promise<void>;
   setViewport(pane: string, offset: number, limit: number): Promise<void>;
   resync(pane: string): Promise<void>;
   /** A row's detail; `to` diffs that version against the one before (omitted / 0 = the newest). */

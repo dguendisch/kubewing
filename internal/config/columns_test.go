@@ -60,6 +60,40 @@ func TestColumns(t *testing.T) {
 	}
 }
 
+func TestColumnTitles(t *testing.T) {
+	dir := t.TempDir()
+	s := OpenColumns(dir)
+	titles := map[string]string{"name": "Cluster", "CONDITION: APIServerAvailable": " API server ", "AGE": " ", "IP": "IP"}
+	if err := s.SetTitles("shoots.core.gardener.cloud", titles); err != nil {
+		t.Fatal(err)
+	}
+	titles["name"] = "changed"
+	want := map[string]string{"NAME": "Cluster", "CONDITION: APISERVERAVAILABLE": "API server"}
+	// Saved even with default columns, and independent for each resource type.
+	if got := OpenColumns(dir).Get("shoots.core.gardener.cloud"); !maps.Equal(got.Titles, want) || len(got.Columns) != 0 {
+		t.Fatalf("reloaded titles: %+v", got)
+	}
+	if got := s.Get("seeds.core.gardener.cloud"); len(got.Titles) != 0 {
+		t.Fatalf("other resource: %+v", got)
+	}
+	g := s.Get("shoots.core.gardener.cloud")
+	g.Titles["NAME"] = "changed"
+	all := s.All()
+	all["shoots.core.gardener.cloud"].Titles["NAME"] = "changed too"
+	// Column changes, including a reset, must preserve names of hidden columns.
+	_ = s.SetColumns("shoots.core.gardener.cloud", []pipeline.Column{{Name: "NAME"}})
+	_ = s.SetColumns("shoots.core.gardener.cloud", nil)
+	if got := s.Get("shoots.core.gardener.cloud"); !maps.Equal(got.Titles, want) {
+		t.Fatalf("titles changed: %+v", got)
+	}
+	if err := s.SetTitles("shoots.core.gardener.cloud", nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(OpenColumns(dir).All()) != 0 {
+		t.Fatal("reset titles left an empty type")
+	}
+}
+
 func TestColumnsInvalidFile(t *testing.T) {
 	dir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(dir, ColumnsFile), []byte("types:\n  pods:\n    columns: [{name: A, path: a, expr: b}]\n    widths: {A: 10}\n"), 0o644)

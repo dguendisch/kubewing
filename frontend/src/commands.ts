@@ -611,7 +611,7 @@ async function openCells() {
   // something else took over meanwhile (another overlay, another pane)
   const now = useUI.getState();
   if (S.focusedPane(now).id !== pane.id || (now.overlay && now.overlay !== fromMenu)) return;
-  const cells = cellChoices(rows, d.columns, nowOf(d));
+  const cells = cellChoices(rows, d.columns, nowOf(d), pane.type ? useColumns.getState().types[pane.type]?.titles : undefined);
   const index = initialCell(cells, fromMenu?.column ?? lastCell);
   setUI((x) => S.openOverlay(S.closeOverlay(x), { kind: "cells", pane: pane.id, key, cells, index, rowIndex: pane.selected, at: fromMenu?.at, rows: rows.length }));
 }
@@ -621,12 +621,12 @@ export async function copyCell(index: number) {
   const c = o?.cells?.[index];
   if (o?.kind !== "cells" || !c || c.disabled) return;
   setUI(S.closeOverlay);
-  lastCell = c.label;
+  lastCell = c.column ?? c.label;
   const n = o.rows ?? 1;
   try {
     await bridge().copyText(c.text);
-    if (n > 1) flash(o.pane, c.label === wholeRow ? `copied ${n} whole rows` : `copied ${c.label} of ${n} rows`);
-    else flash(o.pane, c.label === wholeRow ? "copied the whole row" : `copied ${c.label} ${c.text}`);
+    if (n > 1) flash(o.pane, lastCell === wholeRow ? `copied ${n} whole rows` : `copied ${c.label} of ${n} rows`);
+    else flash(o.pane, lastCell === wholeRow ? "copied the whole row" : `copied ${c.label} ${c.text}`);
   } catch (e) {
     flash(o.pane, errorText(e), true);
   }
@@ -1073,12 +1073,13 @@ export async function toggleMetricColumns(paneId: string, group: MetricGroup) {
  * shown in the dialog. places: the metric switches used, with where their
  * columns were when turned off (null: turned on, used up).
  */
-export async function submitColumns(type: string, columns: ColumnSpec[] | null, places: Partial<Record<MetricGroup, MetricsPlace | null>> = {}): Promise<string | undefined> {
+export async function submitColumns(type: string, columns: ColumnSpec[] | null, places: Partial<Record<MetricGroup, MetricsPlace | null>> = {}, titles?: Record<string, string>): Promise<string | undefined> {
   try {
     const groups = Object.keys(places) as MetricGroup[];
     if (groups.length === 0) await bridge().setTypeColumns(type, columns);
     // one group's place per call; the columns are the same each time
     for (const g of groups) await bridge().setTypeMetrics(type, g, columns, places[g]!);
+    if (titles !== undefined) await bridge().setColumnTitles(type, titles);
   } catch (e) {
     return String((e as Error).message ?? e);
   }

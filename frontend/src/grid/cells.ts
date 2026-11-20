@@ -1,5 +1,6 @@
 import type { ColumnInfo, RowData } from "../transport/types";
 import { tone } from "./tones";
+import { columnTitle } from "./columns";
 
 /**
  * Pure cell layout: everything a renderer needs, as data. The Glide draw
@@ -114,6 +115,8 @@ function rgbOf(color: string, caller: string): number[] {
 export interface CellChoice {
   /** The column's name ("whole row" for the first entry). */
   label: string;
+  /** Original column identity when its display name differs. */
+  column?: string;
   /** What ⏎ copies. */
   text: string;
   /** How the table shows it, where that differs from what's copied (an age column's "5m", a restarts column's "3 (5m ago)"). */
@@ -132,7 +135,7 @@ export const wholeRow = "whole row";
  * column copies its timestamp: a "5m" goes stale once pasted. Empty cells
  * are listed but skipped (with several rows: if every row's is empty). Pure.
  */
-export function cellChoices(rows: Pick<RowData, "cells">[], columns: ColumnInfo[], now: number): CellChoice[] {
+export function cellChoices(rows: Pick<RowData, "cells">[], columns: ColumnInfo[], now: number, titles?: Record<string, string>): CellChoice[] {
   const more = rows.length > 1 ? ` … +${rows.length - 1}` : "";
   const cells = columns.map((c, i): CellChoice => {
     const texts = rows.map((r) => r.cells[i] ?? "");
@@ -140,7 +143,8 @@ export function cellChoices(rows: Pick<RowData, "cells">[], columns: ColumnInfo[
     const shown = shownText(first, c, now);
     const text = texts.join("\n");
     return {
-      label: c.name,
+      label: columnTitle(c.name, titles),
+      ...(columnTitle(c.name, titles) !== c.name ? { column: c.name } : {}),
       text,
       shown: more ? `${shown || "—"}${more}` : shown === text ? undefined : shown,
       disabled: texts.some(Boolean) ? undefined : "empty",
@@ -153,7 +157,7 @@ export function cellChoices(rows: Pick<RowData, "cells">[], columns: ColumnInfo[
 
 /** Initially highlighted: the given column (right-clicked, or copied last) if it can be copied, else the first that can. */
 export function initialCell(choices: CellChoice[], column?: string): number {
-  const i = column === undefined ? -1 : choices.findIndex((c) => c.label === column && !c.disabled);
+  const i = column === undefined ? -1 : choices.findIndex((c) => (c.column ?? c.label) === column && !c.disabled);
   return i >= 0 ? i : Math.max(0, choices.findIndex((c) => !c.disabled));
 }
 

@@ -85,9 +85,15 @@ func TestTypeColumns(t *testing.T) {
 	if err := svc.SetColumnWidths("pods", map[string]int{"NAME": 300}); err != nil {
 		t.Fatal(err)
 	}
+	if err := svc.SetColumnTitles("pods", map[string]string{"NAME": "Pod", "GEN": "Generation"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := paneColumns(t, svc, a.Pane); !slices.Equal(got, want) {
+		t.Fatalf("rename changed column identities: %v", got)
+	}
 	// next run
 	got := config.OpenColumns(dir).Get("pods")
-	if !slices.Equal(got.Columns, cols) || got.Widths["NAME"] != 300 {
+	if !slices.Equal(got.Columns, cols) || got.Widths["NAME"] != 300 || got.Titles["NAME"] != "Pod" || got.Titles["GEN"] != "Generation" {
 		t.Fatalf("saved = %+v", got)
 	}
 	// back to the defaults

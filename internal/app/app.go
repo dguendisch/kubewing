@@ -70,6 +70,9 @@ func (a *App) SetTypeMetrics(typ, group string, cols []pipeline.Column, place *c
 func (a *App) SetColumnWidths(typ string, widths map[string]int) error {
 	return a.svc.SetColumnWidths(typ, widths)
 }
+func (a *App) SetColumnTitles(typ string, titles map[string]string) error {
+	return a.svc.SetColumnTitles(typ, titles)
+}
 func (a *App) Resync(pane string) error                     { return a.svc.Resync(pane) }
 func (a *App) Object(pane, key string) (view.Detail, error) { return a.svc.Object(pane, key) }
 func (a *App) ObjectAt(pane, key string, to int) (view.Detail, error) {

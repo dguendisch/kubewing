@@ -78,6 +78,7 @@ export function wsTransport(url: string): Transport {
     setTypeColumns: (t, c) => call("SetTypeColumns", t, c),
     setTypeMetrics: (t, g, c, a) => call("SetTypeMetrics", t, g, c, a),
     setColumnWidths: (t, w) => call("SetColumnWidths", t, w),
+    setColumnTitles: (t, n) => call("SetColumnTitles", t, n),
     setViewport: (p, o, l) => call("SetViewport", p, o, l),
     resync: (p) => call("Resync", p),
     object: (p, k, to) => (to ? call("ObjectAt", p, k, to) : call("Object", p, k)),

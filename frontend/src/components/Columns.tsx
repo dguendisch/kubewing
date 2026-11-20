@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { submitColumns } from "../commands";
 import { Combobox } from "../complete/Combobox";
 import { Suggestions, useFieldCompletion } from "../complete/useFieldCompletion";
+import { columnTitle, renameColumn } from "../grid/columns";
 import { bridge, setUI, useColumns, useUI } from "../store/store";
 import * as S from "../store/state";
 import type { ColumnChoices, ColumnType, FieldKeys, MetricsPlace } from "../transport/types";
@@ -15,7 +16,7 @@ import { addColumn, conditionsOn, emptyColumn, initialColumns, isCustom, isWide,
  * shoots' and seeds' conditions and constraints (independent switches),
  * and custom ones can be added by field path or CEL (both completed from
  * the pane's live objects). In the list ↑/↓ move,
- * space shows/hides, ⌥↑/⌥↓ (or drag & drop) reorder, ⌫ removes a custom column; ⏎ saves
+ * space shows/hides, F2 renames, ⌥↑/⌥↓ (or drag & drop) reorder, ⌫ removes a custom column; ⏎ saves
  * (from anywhere but the add fields), Esc cancels.
  */
 export function ColumnsDialog() {
@@ -43,6 +44,8 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
   const [at, setAt] = useState(0);
   const [add, setAdd] = useState<NewColumn>(emptyColumn);
   const [error, setError] = useState<string>();
+  const [titles, setTitles] = useState(() => useColumns.getState().types[type]?.titles ?? {});
+  const [renaming, setRenaming] = useState<{ name: string; value: string }>();
   const hasWidths = useColumns((c) => Object.keys(c.types[type]?.widths ?? {}).length > 0);
   // per metric group: where its columns go when switched on, where they were when switched off (saved with OK)
   const [places, setPlaces] = useState<Partial<Record<MetricGroup, MetricsPlace | undefined>>>(() => ({ usage: useColumns.getState().types[type]?.metrics, alloc: useColumns.getState().types[type]?.allocation }));
@@ -82,12 +85,26 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
   const refocus = useRef(false);
   useEffect(() => {
     // the list follows the focused row (keyboard)
+    if (renaming) return;
     if (refocus.current || list.current?.contains(document.activeElement)) list.current?.querySelectorAll("li")[at]?.focus();
     refocus.current = false;
-  }, [at, rows]);
+  }, [at, rows, renaming]);
 
   const save = () =>
-    void submitColumns(type, toConfig(rows, choices.defaults), Object.fromEntries(switched.map((g) => [g, places[g] ?? null]))).then((err) => err && setError(err));
+    void submitColumns(type, toConfig(rows, choices.defaults), Object.fromEntries(switched.map((g) => [g, places[g] ?? null])), renaming ? renameColumn(titles, renaming.name, renaming.value) : titles).then((err) => err && setError(err));
+  const startRename = (r: ColumnRow) => setRenaming({ name: r.name, value: columnTitle(r.name, titles) });
+  const finishRename = (commit: boolean) => {
+    if (commit && renaming) setTitles((t) => renameColumn(t, renaming.name, renaming.value));
+    setRenaming(undefined);
+    refocus.current = true;
+  };
+  const removeRow = (i: number) => {
+    const row = rows[i];
+    if (!row || !isCustom(row)) return;
+    setTitles((t) => renameColumn(t, row.name, ""));
+    refocus.current = true;
+    update(remove(rows, i), i);
+  };
   const switchMetrics = (g: MetricGroup) => {
     const t = toggleMetrics(rows, g, places[g]);
     // off: where they were; on: the place is used (off again in the dialog takes the new one)
@@ -116,10 +133,12 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
     } else if (k === " ") {
       e.preventDefault();
       update(toggle(rows, at));
+    } else if (k === "F2" && rows[at]) {
+      e.preventDefault();
+      startRename(rows[at]);
     } else if ((k === "Backspace" || k === "Delete") && rows[at] && isCustom(rows[at])) {
       e.preventDefault();
-      refocus.current = true;
-      update(remove(rows, at));
+      removeRow(at);
     }
   };
 
@@ -190,7 +209,7 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
             tabIndex={i === at ? 0 : -1}
             onFocus={() => setAt(i)}
             // drag & drop reorders; the accent line shows where it lands
-            draggable
+            draggable={renaming?.name !== r.name}
             onDragStart={(e) => {
               e.dataTransfer.effectAllowed = "move";
               e.dataTransfer.setData("text/plain", r.name);
@@ -211,22 +230,41 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
           >
             <span aria-hidden className="text-fg-muted">⠿</span>
             <input type="checkbox" tabIndex={-1} aria-label={r.name} checked={r.shown} onChange={() => update(toggle(rows, i), i)} />
-            <span className={r.shown ? "text-fg" : "text-fg-muted"}>{r.name}</span>
+            {renaming?.name === r.name ? (
+              <input
+                autoFocus
+                aria-label={"rename " + r.name}
+                className={"min-w-0 flex-1 " + field}
+                value={renaming.value}
+                placeholder={r.name}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => setRenaming({ name: r.name, value: e.target.value })}
+                onBlur={() => finishRename(true)}
+                onKeyDown={(e) => {
+                  // Editing text must not toggle, reorder or remove the row.
+                  e.stopPropagation();
+                  if (e.key === "Enter" || e.key === "Escape") {
+                    e.preventDefault();
+                    finishRename(e.key === "Enter");
+                  }
+                }}
+              />
+            ) : (
+              <span className={r.shown ? "text-fg" : "text-fg-muted"} title={r.name} onDoubleClick={() => startRename(r)}>{columnTitle(r.name, titles)}</span>
+            )}
             {isWide(r) ? <span className="rounded bg-bg px-1 text-tiny text-fg-muted">wide</span> : null}
             {r.metric ? <span className="rounded bg-bg px-1 text-tiny text-fg-muted">{r.metric === "usage" ? "metrics" : "requests/limits"}</span> : null}
             {r.missing ? <span className="rounded bg-bg px-1 text-tiny text-deleted" title="this resource has no such server column">missing</span> : null}
             {isCustom(r) ? <span className="truncate text-small text-fg-muted">{r.path ?? r.expr}</span> : null}
             <span className="flex-1" />
+            <button type="button" tabIndex={-1} aria-label={"rename " + r.name} title="rename (F2)" className="text-fg-muted hover:text-fg" onClick={() => startRename(r)}>✎</button>
             {isCustom(r) ? (
               <button
                 type="button"
                 tabIndex={-1}
                 aria-label={`remove ${r.name}`}
                 className="text-fg-muted hover:text-deleted"
-                onClick={() => {
-                  refocus.current = true;
-                  update(remove(rows, i), i);
-                }}
+                onClick={() => removeRow(i)}
               >
                 ✕
               </button>
@@ -316,6 +354,9 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
         <button type="button" className={button} disabled={!hasWidths} onClick={() => void bridge().setColumnWidths(type, null).catch((e) => setError(String(e?.message ?? e)))}>
           reset widths
         </button>
+        <button type="button" className={button} disabled={Object.keys(titles).length === 0} onClick={() => setTitles({})}>
+          reset names
+        </button>
         <span className="flex-1" />
         <button type="button" className={button} onClick={() => setUI(S.closeOverlay)}>
           cancel
@@ -324,7 +365,7 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
           OK
         </button>
       </div>
-      <div className="text-small text-fg-muted">space show · drag or ⌥↑↓ move · ⏎ save · esc cancel</div>
+      <div className="text-small text-fg-muted">space show · F2 rename · drag or ⌥↑↓ move · ⏎ save · esc cancel</div>
     </form>
   );
 }

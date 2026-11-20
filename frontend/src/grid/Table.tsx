@@ -21,6 +21,7 @@ import { useConfig } from "../store/config";
 import { font, gridHeights, unligate } from "../store/font";
 import { bridge, paneData, useColumns } from "../store/store";
 import { clockRendered, layout, withAlpha, type ColorToken } from "./cells";
+import { columnTitle } from "./columns";
 import { grepRanges, parseGrep, type Range } from "../components/grep";
 import { nowOf, rowAt, type PaneData } from "./rowcache";
 import { boundaryAt, charAt, current, selectIn, setTextSel, shownRange, textStart, useTextSel, wordAt, type TextSel } from "./textsel";
@@ -304,6 +305,7 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
 
   // widths: the type's saved ones, under the ones of a drag not saved yet
   const saved = useColumns((c) => (type ? c.types[type]?.widths : undefined));
+  const titles = useColumns((c) => (type ? c.types[type]?.titles : undefined));
   const [dragged, setDragged] = useState<Record<string, number>>({});
   const save = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(save.current), []);
@@ -324,13 +326,14 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
   const d = data.current;
   // a resized column stops growing: it keeps the width it was dragged to
   const columns: GridColumn[] = d.columns.map((c) => {
+    const title = columnTitle(c.name, titles);
     const w = widths[c.name];
-    if (w !== undefined) return { title: c.name, id: c.name, width: w };
+    if (w !== undefined) return { title, id: c.name, width: w };
     return {
-      title: c.name,
+      title,
       id: c.name,
       grow: c.name === "NAME" ? 1 : undefined,
-      width: defaultWidth(c),
+      width: title === c.name ? defaultWidth(c) : Math.max(60, title.length * 8 + 28),
     };
   });
 

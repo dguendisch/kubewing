@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 
 	"sigs.k8s.io/yaml"
@@ -30,6 +31,9 @@ type TypeView struct {
 	Columns []pipeline.Column `json:"columns,omitempty"`
 	// Widths are the dragged column widths by column name; others keep their defaults.
 	Widths map[string]int `json:"widths,omitempty"`
+	// Titles are display names keyed by upper-cased column identity, independent
+	// of visibility, ordering, widths and the column's data source.
+	Titles map[string]string `json:"titles,omitempty"`
 	// Metrics is where the usage columns (kubectl top) were when they were
 	// turned off, Allocation the same for a node's requests/limits columns;
 	// nil = right after NAME, in their built-in order. Turned on again,
@@ -47,7 +51,7 @@ type MetricsPlace struct {
 }
 
 func (t TypeView) clone() TypeView {
-	return TypeView{Columns: slices.Clone(t.Columns), Widths: maps.Clone(t.Widths), Metrics: t.Metrics.clone(), Allocation: t.Allocation.clone()}
+	return TypeView{Columns: slices.Clone(t.Columns), Widths: maps.Clone(t.Widths), Titles: maps.Clone(t.Titles), Metrics: t.Metrics.clone(), Allocation: t.Allocation.clone()}
 }
 
 func (m *MetricsPlace) clone() *MetricsPlace {
@@ -58,7 +62,7 @@ func (m *MetricsPlace) clone() *MetricsPlace {
 }
 
 func (t TypeView) empty() bool {
-	return len(t.Columns) == 0 && len(t.Widths) == 0 && t.Metrics == nil && t.Allocation == nil
+	return len(t.Columns) == 0 && len(t.Widths) == 0 && len(t.Titles) == 0 && t.Metrics == nil && t.Allocation == nil
 }
 
 // ColumnStore reads and writes dir/columns.yaml. dir "" keeps the settings
@@ -86,6 +90,7 @@ func OpenColumns(dir string) *ColumnStore {
 		return s
 	}
 	for typ, tv := range c.Types {
+		tv.Titles = columnTitles(tv.Titles)
 		p := pipeline.Pipeline{Source: pipeline.Source{Resource: typ}, Render: pipeline.Render{Columns: tv.Columns}}
 		if p.Validate() != nil {
 			tv.Columns = nil
@@ -147,6 +152,24 @@ func (t TypeView) Place(group string) *MetricsPlace { return *t.place(group) }
 // SetWidths replaces a type's column widths (nil = the defaults) and saves.
 func (s *ColumnStore) SetWidths(typ string, widths map[string]int) error {
 	return s.update(typ, func(t *TypeView) { t.Widths = maps.Clone(widths) })
+}
+
+// SetTitles replaces a type's display names (nil = original names) and saves.
+func (s *ColumnStore) SetTitles(typ string, titles map[string]string) error {
+	return s.update(typ, func(t *TypeView) { t.Titles = columnTitles(titles) })
+}
+
+func columnTitles(titles map[string]string) map[string]string {
+	var out map[string]string
+	for name, title := range titles {
+		if title = strings.TrimSpace(title); name != "" && title != "" && title != name {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[strings.ToUpper(name)] = title
+		}
+	}
+	return out
 }
 
 func (s *ColumnStore) update(typ string, f func(*TypeView)) error {

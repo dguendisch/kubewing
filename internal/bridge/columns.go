@@ -98,6 +98,17 @@ func (s *Service) SetColumnWidths(typ string, widths map[string]int) error {
 	return nil
 }
 
+// SetColumnTitles saves a resource type's display names (nil = originals).
+// Like widths, these are frontend presentation settings; column identities
+// and the view's sorting, rendering and diff state stay intact.
+func (s *Service) SetColumnTitles(typ string, titles map[string]string) error {
+	if err := s.opts.Columns.SetTitles(typ, titles); err != nil {
+		return fmt.Errorf("save %s: %w", config.ColumnsFile, err)
+	}
+	s.emit.Emit(ColumnsEvent, s.opts.Columns.All())
+	return nil
+}
+
 // typePanes are the open panes of a type that follow its column settings.
 func (s *Service) typePanes(typ string) []*pane {
 	s.mu.Lock()
