@@ -62,6 +62,14 @@ describe("tone", () => {
     expect(at(["LAST SEEN", "TYPE", "REASON"], ["", "Warning", "BackOff"], "TYPE")).toBe("warn");
     expect(at(["LAST SEEN", "TYPE", "REASON"], ["", "Normal", "Pulled"], "TYPE")).toBe("ok");
   });
+  it("condition types describing ongoing work or problems have the opposite polarity", () => {
+    for (const [type, active] of [["ResourcesProgressing", "warn"], ["MemoryPressure", "bad"], ["DiskPressure", "bad"], ["PIDPressure", "bad"], ["NetworkUnavailable", "bad"], ["Failed", "bad"], ["FailureTarget", "bad"]]) {
+      const name = "CONDITION: " + type;
+      expect(at([name], ["True"], name)).toBe(active);
+      expect(at([name], ["False"], name)).toBe("ok");
+      expect(at([name], ["Unknown"], name)).toBe("warn");
+    }
+  });
   it("discovered condition and constraint types use their status colors", () => {
     for (const name of ["CONDITION: GardenletReady", "CONSTRAINT: HibernationPossible"]) {
       for (const [value, want] of [["True", "ok"], ["False", "bad"], ["Unknown", "warn"], ["Progressing", "warn"]]) {

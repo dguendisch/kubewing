@@ -53,6 +53,16 @@ function condition(v: string): Tone | undefined {
   return undefined;
 }
 
+/** Some condition types describe a problem or ongoing work when True. */
+function namedCondition(name: string, v: string): Tone | undefined {
+  const type = name.slice("CONDITION: ".length);
+  const active = type === "ResourcesProgressing" ? "warn"
+    : ["MemoryPressure", "DiskPressure", "PIDPressure", "NetworkUnavailable", "Failed", "FailureTarget"].includes(type) ? "bad" : undefined;
+  if (active && v === "True") return active;
+  if (active && v === "False") return "ok";
+  return condition(v);
+}
+
 /** "n/m" ready: all ready ok, fewer not yet (warn); 0/0 nothing to be ready. Finished pods have 0/m: nothing to say then. */
 function readyFraction(v: string, cells: readonly string[], columns: readonly ColumnInfo[]): Tone | undefined {
   const m = /^(\d+)\/(\d+)$/.exec(v);
@@ -109,6 +119,7 @@ export function tone(cells: readonly string[], col: number, columns: readonly Co
   if (!column || !v) return undefined;
   if (column.type === "number" && column.name.startsWith("%")) return percent(v);
   if (column.type) return undefined; // other typed columns (numbers, ages, restarts) have no states
-  if (column.name.startsWith("CONDITION: ") || column.name.startsWith("CONSTRAINT: ")) return condition(v);
+  if (column.name.startsWith("CONDITION: ")) return namedCondition(column.name, v);
+  if (column.name.startsWith("CONSTRAINT: ")) return condition(v);
   return rules[column.name]?.(v, cells, columns);
 }

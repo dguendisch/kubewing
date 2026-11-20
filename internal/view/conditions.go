@@ -15,10 +15,6 @@ type conditionColumn struct {
 
 var conditionGroups = []string{"conditions", "constraints"}
 
-func (v *View) hasConditionColumns() bool {
-	return v.opts.Group == "core.gardener.cloud" && (v.opts.Kind == "Shoot" || v.opts.Kind == "Seed")
-}
-
 func conditionPrefix(group string) string {
 	if group == "constraints" {
 		return "CONSTRAINT: "
@@ -26,13 +22,11 @@ func conditionPrefix(group string) string {
 	return "CONDITION: "
 }
 
-func (v *View) namedConditionColumn(name string) (colSpec, bool) {
-	if v.hasConditionColumns() {
-		for _, group := range conditionGroups {
-			prefix := conditionPrefix(group)
-			if len(name) > len(prefix) && strings.EqualFold(name[:len(prefix)], prefix) {
-				return newConditionColumn(group, name[len(prefix):]), true
-			}
+func namedConditionColumn(name string) (colSpec, bool) {
+	for _, group := range conditionGroups {
+		prefix := conditionPrefix(group)
+		if len(name) > len(prefix) && strings.EqualFold(name[:len(prefix)], prefix) {
+			return newConditionColumn(group, name[len(prefix):]), true
 		}
 	}
 	return colSpec{}, false
@@ -98,9 +92,6 @@ func (c *conditionColumn) tooltip(obj map[string]any) string {
 // Discover the union across loaded objects, including rows hidden by filters.
 // Sorting makes the dialog independent of map iteration and array order.
 func (v *View) conditionColumns() []colSpec {
-	if !v.hasConditionColumns() {
-		return nil
-	}
 	var out []colSpec
 	for _, group := range conditionGroups {
 		types := map[string]bool{}

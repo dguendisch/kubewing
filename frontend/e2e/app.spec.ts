@@ -93,7 +93,7 @@ test.describe("columns (per resource type)", () => {
     await page.evaluate(async () => {
       const b = (window as unknown as { __kw: { bridge(): { setTypeMetrics(t: string, g: string, c: null, p: null): Promise<void>; setColumnWidths(t: string, w: null): Promise<void>; setColumnTitles(t: string, n: null): Promise<void> } } }).__kw.bridge();
       // the columns and both metric groups' saved places
-      for (const t of ["e2e-wide", "nodes", "e2e-shoot-conditions", "e2e-seed-conditions"]) {
+      for (const t of ["e2e-wide", "nodes", "e2e-shoot-conditions", "e2e-seed-conditions", "managedseeds", "managedresources"]) {
         await b.setTypeMetrics(t, "usage", null, null);
         await b.setTypeMetrics(t, "alloc", null, null);
         await b.setColumnWidths(t, null);
@@ -370,6 +370,41 @@ test.describe("columns (per resource type)", () => {
       await expect(tip).toBeVisible();
       await page.mouse.move(box.x + 10, box.y - 10);
       await expect(tip).toBeHidden();
+    });
+  }
+
+  for (const { resource, count, conditions } of [
+    { resource: "managedseeds", count: 1, conditions: ["SeedRegistered"] },
+    { resource: "managedresources", count: 4, conditions: ["ResourcesApplied", "ResourcesHealthy", "ResourcesProgressing"] },
+    { resource: "nodes", count: 3, conditions: ["Ready"] },
+  ]) {
+    test(resource + ": discover condition columns for any resource and keep their tooltips and saved selections", async ({ page }) => {
+      await openTape(page, resource, count);
+      const defaults = (await focused(page)).columns;
+      await page.keyboard.press("o");
+      await expect(dialog(page).getByRole("checkbox", { name: "all constraints", exact: true })).toHaveCount(0);
+      await dialog(page).getByRole("checkbox", { name: "all conditions", exact: true }).check();
+      await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+      const shown = [...defaults, ...conditions.map((type) => "CONDITION: " + type)];
+      await expect.poll(async () => (await focused(page)).columns).toEqual(shown);
+      const p = await focused(page);
+      await page.evaluate(async ({ type, columns }) => {
+        const b = (window as unknown as { __kw: { bridge(): { setColumnWidths(t: string, w: Record<string, number>): Promise<void> } } }).__kw.bridge();
+        await b.setColumnWidths(type!, Object.fromEntries(columns.map((c) => [c, 140])));
+      }, { type: p.type, columns: shown });
+      await expect.poll(async () => (await focused(page)).view?.widths?.[shown[0]!]).toBe(140);
+      const canvas = (await page.locator("section[data-pane] canvas").first().boundingBox())!;
+      await page.mouse.move(canvas.x + defaults.length * 140 + 20, canvas.y + 34);
+      await expect(page.getByRole("tooltip")).toBeVisible();
+      await expect(page.getByRole("tooltip")).toContainText("type: " + conditions[0]);
+      await expect(page.getByRole("tooltip")).toContainText("status: True");
+      await page.keyboard.press("ControlOrMeta+D");
+      await expect.poll(async () => (await focused(page)).columns).toEqual(shown);
+      await page.keyboard.press("o");
+      await expect(dialog(page).getByRole("checkbox", { name: "all conditions", exact: true })).toBeChecked();
+      await dialog(page).getByRole("checkbox", { name: "all conditions", exact: true }).uncheck();
+      await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+      await expect.poll(async () => Object.values((await inspect(page)).panes).filter((p) => p.spec.resource === resource).map((p) => p.columns)).toEqual([defaults, defaults]);
     });
   }
 

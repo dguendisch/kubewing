@@ -2,7 +2,7 @@
 ## [Unreleased]
 ### Added
 - rename any table column in the column configurator
-- shoots and seeds can now show all conditions or constraints incl. reason/message/others in tooltip
+- any resource with status conditions or constraints can show them as columns, including shoots, seeds, managed seeds and managed resources, with reason/message/timestamps in tooltips
 
 ## [0.8.1] - 2026-11-20
 ### Added

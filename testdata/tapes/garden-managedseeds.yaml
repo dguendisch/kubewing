@@ -12,4 +12,10 @@ initial:
       kind: ManagedSeed
       metadata: {name: loam, namespace: garden, uid: ms-loam, creationTimestamp: "2026-01-01T10:00:00Z"}
       spec: {shoot: {name: loam}}
+      status:
+        conditions:
+          - type: SeedRegistered
+            status: "True"
+            reason: RegistrationSucceeded
+            message: Seed is registered.
     cells: [loam, loam]

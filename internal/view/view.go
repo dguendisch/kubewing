@@ -108,7 +108,7 @@ type colSpec struct {
 	// metric: the cell is from data outside the object (see SetMetrics)
 	metric     func(obj map[string]any, d metricData) string
 	metricFrom metricSource
-	// condition: a Gardener condition or constraint, looked up by type.
+	// condition: a status condition or constraint, looked up by type.
 	condition *conditionColumn
 }
 
@@ -378,7 +378,7 @@ func (v *View) resolveColumns(render []pipeline.Column, defs []metav1.TableColum
 		}
 		if i := slices.IndexFunc(available, func(a colSpec) bool { return strings.EqualFold(a.info.Name, c.Name) }); i >= 0 {
 			out = append(out, available[i])
-		} else if cs, ok := v.namedConditionColumn(c.Name); ok {
+		} else if cs, ok := namedConditionColumn(c.Name); ok {
 			out = append(out, cs)
 		}
 	}
@@ -388,7 +388,7 @@ func (v *View) resolveColumns(render []pipeline.Column, defs []metav1.TableColum
 // availableColumns are all server columns, -o wide ones too; without a
 // server table (nil defs) the built-in NAMESPACE/NAME/AGE. Pods and nodes
 // have the metric columns too, nodes those of their extended resources.
-// Gardener shoots and seeds offer their condition and constraint types.
+// Any resource can offer types from status.conditions and status.constraints.
 func (v *View) availableColumns(defs []metav1.TableColumnDefinition) []colSpec {
 	var out []colSpec
 	if defs == nil {
@@ -419,7 +419,7 @@ type ColumnOption struct {
 	// Metric: a metric column's group, "usage" (kubectl top, polled while
 	// shown) or "alloc" (a node's requests and limits, summed from its pods)
 	Metric string `json:"metric,omitempty"`
-	// ConditionGroup: a Gardener status array, conditions or constraints.
+	// ConditionGroup: a status array, conditions or constraints.
 	ConditionGroup string `json:"conditionGroup,omitempty"`
 }
 
@@ -430,7 +430,7 @@ type ColumnChoices struct {
 	Options []ColumnOption `json:"options"`
 	// Defaults: the columns shown without settings, in order.
 	Defaults []string `json:"defaults"`
-	// ConditionGroups are offered only for Gardener shoots and seeds.
+	// ConditionGroups are the groups present in discovered or saved columns.
 	ConditionGroups []string `json:"conditionGroups,omitempty"`
 }
 
@@ -447,8 +447,10 @@ func (v *View) ColumnChoices() ColumnChoices {
 		opts = []ColumnOption{}
 	}
 	choices := ColumnChoices{Options: opts, Defaults: defaults}
-	if v.hasConditionColumns() {
-		choices.ConditionGroups = slices.Clone(conditionGroups)
+	for _, group := range conditionGroups {
+		if slices.ContainsFunc(opts, func(c ColumnOption) bool { return c.ConditionGroup == group }) {
+			choices.ConditionGroups = append(choices.ConditionGroups, group)
+		}
 	}
 	return choices
 }
@@ -477,7 +479,7 @@ func (v *View) columnOptions() []ColumnOption {
 		if i := slices.IndexFunc(available, func(a colSpec) bool { return strings.EqualFold(a.info.Name, c.Name) }); i >= 0 {
 			a := available[i]
 			o = ColumnOption{Name: a.info.Name, Type: a.info.Type, Priority: a.priority, Shown: true, Metric: a.metricGroup(), ConditionGroup: a.conditionGroup()}
-		} else if a, ok := v.namedConditionColumn(c.Name); ok {
+		} else if a, ok := namedConditionColumn(c.Name); ok {
 			o = ColumnOption{Name: a.info.Name, Shown: true, ConditionGroup: a.conditionGroup()}
 		}
 		out = append(out, o)

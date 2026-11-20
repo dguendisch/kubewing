@@ -13,7 +13,7 @@ import { addColumn, conditionsOn, emptyColumn, initialColumns, isCustom, isWide,
  * type (all panes of it, all clusters; columns.yaml). Every server column is
  * listed, -o wide ones too (the wide switch shows or hides those at once),
  * pods' and nodes' metric columns (kubectl top) as well (the metrics switch),
- * shoots' and seeds' conditions and constraints (independent switches),
+ * any resource's conditions and constraints (independent switches),
  * and custom ones can be added by field path or CEL (both completed from
  * the pane's live objects). In the list ↑/↓ move,
  * space shows/hides, F2 renames, ⌥↑/⌥↓ (or drag & drop) reorder, ⌫ removes a custom column; ⏎ saves

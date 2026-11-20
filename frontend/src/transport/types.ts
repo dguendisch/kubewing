@@ -238,7 +238,7 @@ export interface ColumnOption {
   missing?: boolean;
   /** A metric column: "usage" (kubectl top, polled while shown) or "alloc" (a node's requests/limits, summed from its pods). */
   metric?: "usage" | "alloc";
-  /** A Gardener condition or constraint column, looked up by type. */
+  /** A condition or constraint column from status, looked up by type. */
   conditionGroup?: ConditionGroup;
 }
 
@@ -247,7 +247,7 @@ export interface ColumnChoices {
   options: ColumnOption[];
   /** The columns shown without settings, in order. */
   defaults: string[];
-  /** Bulk switches offered only for Gardener shoots and seeds. */
+  /** Bulk switches for groups present in discovered or saved columns. */
   conditionGroups?: ConditionGroup[];
 }
 

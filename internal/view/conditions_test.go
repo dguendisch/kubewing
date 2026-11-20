@@ -24,10 +24,19 @@ func statusCondition(typ, status string) any {
 	return map[string]any{"type": typ, "status": status}
 }
 
-func TestGardenerConditionColumns(t *testing.T) {
-	for _, kind := range []string{"Shoot", "Seed"} {
-		t.Run(kind, func(t *testing.T) {
-			v, err := New(pipeline.Pipeline{Source: pipeline.Source{Resource: "test"}}, Options{Kind: kind, Group: "core.gardener.cloud"})
+var conditionResources = []Options{
+	{Kind: "Shoot", Group: "core.gardener.cloud"},
+	{Kind: "Seed", Group: "core.gardener.cloud"},
+	{Kind: "ManagedSeed", Group: "seedmanagement.gardener.cloud"},
+	{Kind: "ManagedResource", Group: "resources.gardener.cloud"},
+	{Kind: "Pod"}, {Kind: "Node"}, {Kind: "Deployment", Group: "apps"},
+	{Kind: "Widget", Group: "example.com"}, {},
+}
+
+func TestConditionColumns(t *testing.T) {
+	for _, opts := range conditionResources {
+		t.Run(opts.Group+"/"+opts.Kind, func(t *testing.T) {
+			v, err := New(pipeline.Pipeline{Source: pipeline.Source{Resource: "test"}}, opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -91,25 +100,45 @@ func TestGardenerConditionColumns(t *testing.T) {
 	}
 }
 
-func TestConditionColumnsOnlyForGardenerShootsAndSeeds(t *testing.T) {
-	for _, opts := range []Options{{Kind: "Pod"}, {Kind: "Shoot", Group: "other.example"}, {Kind: "Seed"}, {Kind: "BackupEntry", Group: "core.gardener.cloud"}} {
-		v, err := New(pipeline.Pipeline{Source: pipeline.Source{Resource: "test"}}, opts)
-		if err != nil {
-			t.Fatal(err)
-		}
-		v.Apply(source.Event{Type: source.Relist, Items: []source.Item{conditionItem("a", []any{statusCondition("Ready", "True")}, nil)}}, t0)
-		if choices := v.ColumnChoices(); len(choices.ConditionGroups) != 0 || slices.ContainsFunc(choices.Options, func(c ColumnOption) bool { return c.ConditionGroup != "" }) {
-			t.Fatalf("%s/%s: %+v", opts.Group, opts.Kind, choices)
-		}
+func TestConditionGroupsFollowLoadedData(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status any
+		groups []string
+	}{
+		{name: "no status"},
+		{name: "empty arrays", status: map[string]any{"conditions": []any{}, "constraints": []any{}}},
+		{name: "different shapes", status: map[string]any{"conditions": "Ready", "constraints": map[string]any{"type": "Ready"}}},
+		{name: "untyped entries", status: map[string]any{"conditions": []any{nil, "Ready", map[string]any{"type": int64(1)}, map[string]any{"status": "True"}}}},
+		{name: "conditions only", status: map[string]any{"conditions": []any{statusCondition("Ready", "True")}}, groups: []string{"conditions"}},
+		{name: "constraints only", status: map[string]any{"constraints": []any{statusCondition("Allowed", "True")}}, groups: []string{"constraints"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v, err := New(pipeline.Pipeline{Source: pipeline.Source{Resource: "test"}}, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			item := conditionItem("a", nil, nil)
+			item.Object.Object["status"] = tc.status
+			v.Apply(source.Event{Type: source.Relist, Items: []source.Item{item}}, t0)
+			if choices := v.ColumnChoices(); !slices.Equal(choices.ConditionGroups, tc.groups) {
+				t.Fatalf("groups = %v, want %v", choices.ConditionGroups, tc.groups)
+			}
+			// A controller can add a status later; reopening the configurator discovers it.
+			v.Apply(source.Event{Type: source.Modified, Item: conditionItem("a", []any{statusCondition("Ready", "True")}, []any{statusCondition("Allowed", "True")})}, t0.Add(time.Second))
+			if got := v.ColumnChoices().ConditionGroups; !slices.Equal(got, []string{"conditions", "constraints"}) {
+				t.Fatalf("later groups = %v", got)
+			}
+		})
 	}
 }
 
 func TestConditionTooltips(t *testing.T) {
-	for _, kind := range []string{"Shoot", "Seed"} {
-		t.Run(kind, func(t *testing.T) {
+	for _, opts := range conditionResources {
+		t.Run(opts.Group+"/"+opts.Kind, func(t *testing.T) {
 			v, err := New(pipeline.Pipeline{Source: pipeline.Source{Resource: "test"}, Render: pipeline.Render{Columns: []pipeline.Column{
 				{Name: "NAME"}, {Name: "CONDITION: Ready"}, {Name: "CONSTRAINT: Ready"}, {Name: "CONDITION: Absent"},
-			}}}, Options{Kind: kind, Group: "core.gardener.cloud"})
+			}}}, opts)
 			if err != nil {
 				t.Fatal(err)
 			}
