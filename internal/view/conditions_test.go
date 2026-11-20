@@ -2,11 +2,13 @@ package view
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
+	"github.com/dguendisch/kubewing/internal/history"
 	"github.com/dguendisch/kubewing/internal/pipeline"
 	"github.com/dguendisch/kubewing/internal/source"
 )
@@ -99,5 +101,83 @@ func TestConditionColumnsOnlyForGardenerShootsAndSeeds(t *testing.T) {
 		if choices := v.ColumnChoices(); len(choices.ConditionGroups) != 0 || slices.ContainsFunc(choices.Options, func(c ColumnOption) bool { return c.ConditionGroup != "" }) {
 			t.Fatalf("%s/%s: %+v", opts.Group, opts.Kind, choices)
 		}
+	}
+}
+
+func TestConditionTooltips(t *testing.T) {
+	for _, kind := range []string{"Shoot", "Seed"} {
+		t.Run(kind, func(t *testing.T) {
+			v, err := New(pipeline.Pipeline{Source: pipeline.Source{Resource: "test"}, Render: pipeline.Render{Columns: []pipeline.Column{
+				{Name: "NAME"}, {Name: "CONDITION: Ready"}, {Name: "CONSTRAINT: Ready"}, {Name: "CONDITION: Absent"},
+			}}}, Options{Kind: kind, Group: "core.gardener.cloud"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			item := func(probe string) source.Item {
+				return conditionItem("a", []any{statusCondition("Other", "False"), map[string]any{
+					"type": "Ready", "status": "True", "reason": "HealthzRequestSucceeded",
+					"message":            "API server is healthy.\nAll checks passed.",
+					"lastTransitionTime": "2026-01-01T10:00:00Z", "lastUpdateTime": "2026-01-01T11:00:00Z",
+					"lastProbeTime": probe, "observedGeneration": int64(42),
+				}}, []any{map[string]any{"type": "Ready", "status": "False", "reason": "ConstraintBlocked"}})
+			}
+			v.Apply(source.Event{Type: source.Relist, Items: []source.Item{item("old"), conditionItem("empty", nil, nil)}}, t0)
+			f, _ := v.Frame(t0)
+			r, _ := row(f, "a")
+			want := "type: Ready\nstatus: True\nreason: HealthzRequestSucceeded\nmessage: API server is healthy.\nAll checks passed.\nlastTransitionTime: 2026-01-01T10:00:00Z\nlastUpdateTime: 2026-01-01T11:00:00Z\nlastProbeTime: old\nobservedGeneration: 42"
+			if r.Tooltips[1] != want || r.Tooltips[2] != "type: Ready\nstatus: False\nreason: ConstraintBlocked" || len(r.Tooltips) != 2 {
+				t.Fatalf("tooltips = %+v", r.Tooltips)
+			}
+			if empty, _ := row(f, "empty"); len(empty.Tooltips) != 0 {
+				t.Fatalf("empty row tooltips: %+v", empty)
+			}
+			if _, changed := v.Frame(t0); changed {
+				t.Fatal("unchanged tooltips sent again")
+			}
+			// lastProbeTime is normalized away: even without any diff marker or
+			// changed status cell the client must receive the fresh details.
+			v.Apply(source.Event{Type: source.Modified, Item: item("new")}, t0.Add(time.Second))
+			f, changed := v.Frame(t0.Add(time.Second))
+			updated, _ := row(f, "a")
+			if !changed || len(f.Rows) != 1 || !slices.Equal(r.Cells, updated.Cells) || !strings.Contains(updated.Tooltips[1], "lastProbeTime: new") {
+				t.Fatalf("tooltip-only update: %+v", f)
+			}
+			if updated.Hidden || len(updated.Changed) != 0 {
+				t.Fatalf("noise marked changed: %+v", updated)
+			}
+			v.Apply(source.Event{Type: source.Modified, Item: conditionItem("a", nil, nil)}, t0.Add(2*time.Second))
+			f, _ = v.Frame(t0.Add(2 * time.Second))
+			removed, _ := row(f, "a")
+			if len(removed.Tooltips) != 0 {
+				t.Fatalf("stale tooltips: %+v", removed.Tooltips)
+			}
+		})
+	}
+}
+
+func TestConditionTooltipsTimeTravel(t *testing.T) {
+	r := &recorder{Store: history.New(history.Limits{}), on: true}
+	v, err := New(pipeline.Pipeline{Source: pipeline.Source{Resource: "test"}, Render: pipeline.Render{Columns: []pipeline.Column{{Name: "CONDITION: Ready"}}}}, Options{Kind: "Shoot", Group: "core.gardener.cloud", History: r})
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := func(reason string) source.Item {
+		return conditionItem("a", []any{map[string]any{"type": "Ready", "status": "True", "reason": reason}}, nil)
+	}
+	v.Apply(source.Event{Type: source.Relist, Items: []source.Item{r.item(item("PastReason"), t0)}}, t0)
+	v.Apply(source.Event{Type: source.Modified, Item: r.item(item("CurrentReason"), t0.Add(time.Second))}, t0.Add(time.Second))
+	if err := v.SetTime(t0); err != nil {
+		t.Fatal(err)
+	}
+	past, _ := row(frameAt(t, v), "a")
+	if !strings.Contains(past.Tooltips[0], "PastReason") {
+		t.Fatalf("past tooltip: %+v", past)
+	}
+	if err := v.SetTime(time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	live, _ := row(frameAt(t, v), "a")
+	if !strings.Contains(live.Tooltips[0], "CurrentReason") {
+		t.Fatalf("live tooltip: %+v", live)
 	}
 }

@@ -10,8 +10,16 @@ initial:
       metadata: {name: soil, uid: seed-conditions-soil}
       status:
         conditions:
-          - {type: GardenletReady, status: "True"}
+          - type: GardenletReady
+            status: "True"
+            reason: GardenletReady
+            message: Gardenlet is ready.
+            lastTransitionTime: "2026-11-20T14:04:41Z"
+            lastUpdateTime: "2026-11-20T15:52:23Z"
           - {type: BackupBucketsReady, status: "False"}
         constraints:
-          - {type: ExampleConstraint, status: "True"}
+          - type: ExampleConstraint
+            status: "True"
+            reason: ConstraintSatisfied
+            message: Seed constraint satisfied.
     cells: [soil]

@@ -2,7 +2,7 @@
 ## [Unreleased]
 ### Added
 - rename any table column in the column configurator
-- shoots and seeds can now show all conditions or constraints
+- shoots and seeds can now show all conditions or constraints incl. reason/message/others in tooltip
 
 ## [0.8.1] - 2026-11-20
 ### Added

@@ -41,7 +41,9 @@ const (
 type RowData struct {
 	Key   string   `json:"key"`
 	Cells []string `json:"cells"`
-	Mark  Mark     `json:"mark,omitempty"`
+	// Tooltips holds extra cell details by column index, only where available.
+	Tooltips map[int]string `json:"tooltips,omitempty"`
+	Mark     Mark           `json:"mark,omitempty"`
 	// Changed lists column indices whose cell changed recently.
 	Changed []int `json:"changed,omitempty"`
 	// Hidden marks a recent change outside the displayed columns.

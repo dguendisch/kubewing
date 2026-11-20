@@ -10,10 +10,19 @@ initial:
       metadata: {name: alpha, namespace: garden, uid: shoot-alpha}
       status:
         conditions:
-          - {type: APIServerAvailable, status: "True"}
+          - type: APIServerAvailable
+            status: "True"
+            reason: HealthzRequestSucceeded
+            message: API server /healthz endpoint responded with success status code.
+            lastTransitionTime: "2026-11-20T14:04:41Z"
+            lastUpdateTime: "2026-11-20T15:52:23Z"
           - {type: EveryNodeReady, status: "False"}
         constraints:
-          - {type: HibernationPossible, status: "Unknown"}
+          - type: HibernationPossible
+            status: "Unknown"
+            reason: WebhookCheckPending
+            message: Waiting for webhook checks.
+            lastTransitionTime: "2026-11-20T14:04:42Z"
     cells: [alpha]
   - object:
       apiVersion: core.gardener.cloud/v1beta1

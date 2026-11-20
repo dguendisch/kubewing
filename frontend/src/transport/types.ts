@@ -13,6 +13,8 @@ export type Mark = "" | "added" | "deleted";
 export interface RowData {
   key: string;
   cells: string[];
+  /** Extra details for individual cells, keyed by column index. */
+  tooltips?: Record<number, string>;
   mark?: Mark;
   changed?: number[];
   hidden?: boolean;

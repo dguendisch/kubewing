@@ -56,14 +56,43 @@ func statusConditions(obj map[string]any, group string) []any {
 }
 
 func (c *conditionColumn) value(obj map[string]any) string {
+	status, _ := c.entry(obj)["status"].(string)
+	return status
+}
+
+func (c *conditionColumn) entry(obj map[string]any) map[string]any {
 	for _, item := range statusConditions(obj, c.group) {
 		condition, _ := item.(map[string]any)
 		if condition["type"] == c.typ {
-			status, _ := condition["status"].(string)
-			return status
+			return condition
 		}
 	}
-	return ""
+	return nil
+}
+
+// Keep the familiar fields first, then include any extension fields too.
+// Read the displayed object's raw entry, so timestamp-only updates and time
+// travel use the same version as the row, without fetching the live object.
+func (c *conditionColumn) tooltip(obj map[string]any) string {
+	entry := c.entry(obj)
+	if entry == nil {
+		return ""
+	}
+	fields := []string{"type", "status", "reason", "message", "lastTransitionTime", "lastUpdateTime"}
+	var extra []string
+	for name := range entry {
+		if !slices.Contains(fields, name) {
+			extra = append(extra, name)
+		}
+	}
+	slices.Sort(extra)
+	var lines []string
+	for _, name := range append(fields, extra...) {
+		if value := format(entry[name], ""); value != "" {
+			lines = append(lines, name+": "+value)
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // Discover the union across loaded objects, including rows hidden by filters.

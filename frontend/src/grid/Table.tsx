@@ -22,6 +22,7 @@ import { font, gridHeights, unligate } from "../store/font";
 import { bridge, paneData, useColumns } from "../store/store";
 import { clockRendered, layout, withAlpha, type ColorToken } from "./cells";
 import { columnTitle } from "./columns";
+import { CellTooltip, type CellTooltipHandle } from "./CellTooltip";
 import { grepRanges, parseGrep, type Range } from "../components/grep";
 import { nowOf, rowAt, type PaneData } from "./rowcache";
 import { boundaryAt, charAt, current, selectIn, setTextSel, shownRange, textStart, useTextSel, wordAt, type TextSel } from "./textsel";
@@ -110,6 +111,7 @@ const saveWidthsAfter = 300;
 export function Table({ serverId, grep, selected, focused, type, onSelect, onMark, onContextMenu, onHeaderMenu, onColumnMoved, sort, onSort }: Props) {
   const ref = useRef<DataEditorRef>(null);
   const data = useRef<PaneData>(paneData.get(serverId));
+  const refreshTooltip = useRef(() => {});
   const [, force] = useReducer((x: number) => x + 1, 0);
   // the canvas can't use CSS variables: re-read the tokens whenever the theme changes
   const themeGen = useConfig((s) => s.themeGen);
@@ -157,6 +159,7 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
     return paneData.subscribe(serverId, (d) => {
       const prev = data.current;
       data.current = d;
+      refreshTooltip.current();
       if (prev.columns !== d.columns || prev.total !== d.total || prev.status !== d.status) {
         force();
         return;
@@ -246,25 +249,56 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
     return undefined;
   };
 
-  // a cell whose text is cut off shows it whole as a tooltip: the wrapper's title, set
-  // directly (a hover re-renders nothing); the title follows the hovered cell
-  const wrapper = useRef<HTMLDivElement>(null);
-  const onItemHovered = (args: GridMouseEventArgs) => {
-    const el = wrapper.current;
-    if (!el) return;
-    let tip = "";
-    if (args.kind === "cell") {
-      const [col, row] = args.location;
-      const d = data.current;
-      const text = layout(rowAt(d, row), col, d.columns[col], nowOf(d)).text;
-      if (text && measurer()(text) > args.bounds.width - 2 * (theme.cellHorizontalPadding ?? 8)) tip = text;
-    }
-    if (tip) el.title = tip;
-    else el.removeAttribute("title");
+  // Extra condition details or the full text of a clipped cell. A separate
+  // overlay updates while the pointer is still, without re-rendering the grid.
+  const tooltip = useRef<CellTooltipHandle>(null);
+  const hovered = useRef<{ col: number; row: number; key: string; column: string; bounds: Rectangle }>(undefined);
+  const clearTooltip = () => {
+    hovered.current = undefined;
+    tooltip.current?.hide();
   };
+  refreshTooltip.current = () => {
+    let tip = "";
+    const h = hovered.current;
+    if (h) {
+      const d = data.current;
+      const row = rowAt(d, h.row);
+      if (row?.key !== h.key || d.columns[h.col]?.name !== h.column) return clearTooltip();
+      tip = row.tooltips?.[h.col] ?? "";
+      if (!tip) {
+        const text = layout(row, h.col, d.columns[h.col], nowOf(d)).text;
+        if (text && measurer()(text) > h.bounds.width - 2 * (theme.cellHorizontalPadding ?? 8)) tip = text;
+      }
+    }
+    if (tip && h) tooltip.current?.show(tip, h.bounds);
+    else tooltip.current?.hide();
+  };
+  const onItemHovered = (args: GridMouseEventArgs) => {
+    if (args.kind !== "cell") return clearTooltip();
+    const [col, row] = args.location;
+    const d = data.current;
+    const r = rowAt(d, row);
+    const column = d.columns[col];
+    if (!r || !column) return clearTooltip();
+    hovered.current = { col, row, key: r.key, column: column.name, bounds: args.bounds };
+    refreshTooltip.current();
+  };
+  useEffect(() => {
+    // A resized or scrolled window changes the anchor even without a new cell hover.
+    window.addEventListener("resize", clearTooltip);
+    window.addEventListener("blur", clearTooltip);
+    window.addEventListener("keydown", clearTooltip, true);
+    return () => {
+      window.removeEventListener("resize", clearTooltip);
+      window.removeEventListener("blur", clearTooltip);
+      window.removeEventListener("keydown", clearTooltip, true);
+    };
+  }, []);
+  useEffect(() => clearTooltip(), [serverId]);
 
   // mousedown on a cell: 2 clicks select a word, 3 the cell; a drag from a single click a range
   const onMouseDown = (e: React.MouseEvent) => {
+    clearTooltip();
     if (e.button !== 0) return;
     const h = hit(e.clientX, e.clientY);
     if (!h) return;
@@ -433,6 +467,7 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
   };
 
   const onVisible = (r: Rectangle) => {
+    clearTooltip();
     const overscan = 30;
     const offset = Math.max(0, r.y - overscan);
     // pane may close while the request is in flight
@@ -445,7 +480,7 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
   };
 
   return (
-    <div ref={wrapper} className="contents" onMouseDown={onMouseDown} onMouseLeave={() => wrapper.current?.removeAttribute("title")}>
+    <div className="contents" onMouseDown={onMouseDown} onMouseLeave={clearTooltip}>
     <DataEditor
       ref={ref}
       width="100%"
@@ -496,6 +531,7 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
       keybindings={{ search: false, selectAll: false, copy: true, downFill: false, rightFill: false, clear: false }}
       getCellsForSelection
     />
+    <CellTooltip ref={tooltip} />
     </div>
   );
 }

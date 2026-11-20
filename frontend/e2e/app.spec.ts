@@ -317,6 +317,62 @@ test.describe("columns (per resource type)", () => {
     });
   }
 
+  for (const resource of ["e2e-shoot-conditions", "e2e-seed-conditions"]) {
+    test(resource + ": condition and constraint tooltips show details even when the status fits", async ({ page }) => {
+      const shoot = resource === "e2e-shoot-conditions";
+      await openTape(page, resource, shoot ? 2 : 1);
+      const condition = "CONDITION: " + (shoot ? "APIServerAvailable" : "GardenletReady");
+      const constraint = "CONSTRAINT: " + (shoot ? "HibernationPossible" : "ExampleConstraint");
+      await page.keyboard.press("o");
+      await dialog(page).getByRole("checkbox", { name: condition, exact: true }).check();
+      await dialog(page).getByRole("checkbox", { name: constraint, exact: true }).check();
+      await dialog(page).getByRole("button", { name: "rename " + condition, exact: true }).click();
+      const input = dialog(page).getByRole("textbox", { name: "rename " + condition, exact: true });
+      await input.fill("Health");
+      await input.press("Enter");
+      await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+      await expect.poll(async () => (await focused(page)).columns).toContain(constraint);
+      const p = await focused(page);
+      // Fixed widths keep the pointer over known cells, independent of NAME's growth.
+      await page.evaluate(async ({ type, columns }) => {
+        const b = (window as unknown as { __kw: { bridge(): { setColumnWidths(t: string, w: Record<string, number>): Promise<void> } } }).__kw.bridge();
+        await b.setColumnWidths(type!, Object.fromEntries(columns.map((c) => [c, 160])));
+      }, { type: p.type, columns: p.columns });
+      await expect.poll(async () => (await focused(page)).view?.widths?.[condition]).toBe(160);
+      const canvas = page.locator("section[data-pane] canvas").first();
+      const box = (await canvas.boundingBox())!;
+      const tip = page.getByRole("tooltip");
+      const hover = async (column: string, row = 0) => {
+        await page.mouse.move(box.x + p.columns.indexOf(column) * 160 + 20, box.y + 24 + row * 22 + 10);
+      };
+      await hover(condition);
+      await expect(tip).toBeVisible();
+      await expect(tip).toContainText(/reason: (HealthzRequestSucceeded|GardenletReady)/);
+      await expect(tip).toContainText(/message: (API server \/healthz endpoint responded with success status code\.|Gardenlet is ready\.)/);
+      await expect(tip).toContainText("lastTransitionTime: 2026-11-20T14:04:41Z");
+      await expect(tip).toContainText("lastUpdateTime: 2026-11-20T15:52:23Z");
+      const bounds = (await tip.boundingBox())!;
+      expect(bounds.width).toBeGreaterThan(100);
+      expect(bounds.height).toBeGreaterThan(60);
+      expect(bounds.x).toBeGreaterThanOrEqual(0);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+      await page.screenshot({ path: test.info().outputPath("condition-tooltip.png") });
+      await hover(constraint);
+      await expect(tip).toBeVisible();
+      await expect(tip).toContainText(/reason: (WebhookCheckPending|ConstraintSatisfied)/);
+      if (shoot) {
+        await hover(constraint, 1); // this resource has no such constraint
+        await expect(tip).toBeHidden();
+      }
+      await hover("NAME");
+      await expect(tip).toBeHidden();
+      await hover(condition);
+      await expect(tip).toBeVisible();
+      await page.mouse.move(box.x + 10, box.y - 10);
+      await expect(tip).toBeHidden();
+    });
+  }
+
   test("rename server, custom and hidden metric columns; cancel, save, reopen, hide and restore names", async ({ page }) => {
     await openTape(page, "e2e-wide", 2);
     await page.keyboard.press("o");

@@ -987,6 +987,16 @@ func (v *View) compare(col int, a, b *entry) int {
 
 func (v *View) rowData(e *entry, now time.Time) RowData {
 	r := RowData{Key: e.key, Cells: e.cells, Marked: v.marks[e.key]}
+	for i, c := range v.cols {
+		if c.condition != nil {
+			if tip := c.condition.tooltip(e.item.Object.Object); tip != "" {
+				if r.Tooltips == nil {
+					r.Tooltips = map[int]string{}
+				}
+				r.Tooltips[i] = tip
+			}
+		}
+	}
 	active := func(t time.Time) bool { return !t.IsZero() && now.Sub(t) < v.opts.HighlightFor }
 	switch {
 	case !e.deletedAt.IsZero(), e.goneLater:
@@ -1012,6 +1022,11 @@ func signature(r RowData) string {
 		b.WriteByte(0x1f)
 	}
 	fmt.Fprintf(&b, "%s|%v|%v|%v", r.Mark, r.Changed, r.Hidden, r.Marked)
+	if len(r.Tooltips) > 0 {
+		// A reason or timestamp can change without changing the status cell.
+		tips, _ := json.Marshal(r.Tooltips)
+		b.Write(tips)
+	}
 	return b.String()
 }
 
