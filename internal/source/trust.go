@@ -316,7 +316,6 @@ func inspectConfig(cluster string, raw *clientcmdapi.Config) (TrustReview, error
 			}
 		}
 		r.Authentication = append(r.Authentication, "local credential program")
-		r.Warnings = append(r.Warnings, "This program runs with your account's permissions and inherited environment. Approval does not sandbox it or the other kubeconfigs it may load.")
 	}
 	if len(r.Authentication) == 0 {
 		r.Authentication = append(r.Authentication, "anonymous")

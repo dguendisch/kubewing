@@ -19,7 +19,7 @@ async function trustGate(page: Page, changeAfterApproval = false) {
           command: "/usr/local/bin/credential-plugin", args: ["login", "--cluster=example"],
           env: [{ name: "PROFILE", value: "example" }],
           files: [{ kind: "tokenFile", path: "/private/local-token" }],
-          warnings: ["This program runs with your account's permissions and inherited environment."],
+          warnings: [],
         } });
       } else if (req.method === "ApproveKubeconfig") {
         approvals.push({ id: req.args[0] as string, remember: req.args[1] as boolean });

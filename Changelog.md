@@ -4,6 +4,9 @@
 - rename any table column in the column configurator
 - any resource with status conditions or constraints can show them as columns, including shoots, seeds, managed seeds and managed resources, with reason/message/timestamps in tooltips
 
+### Changed
+- the kubeconfig trust review highlights the important sections
+
 ## [0.8.1] - 2026-11-20
 ### Added
 - kubeconfig trust review before connecting: inspect the API server, credential programs and local file references; approvals can be remembered until the settings or embedded credentials change, and local terminals receive only the reviewed context
