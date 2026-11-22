@@ -9,6 +9,9 @@
 - the kubeconfig trust review highlights the important sections
 - table tooltips stay open when hovered, with selectable text, **Copy all**, and scrolling for long details; move away or press `Esc` to dismiss
 
+### Fixed
+- closing a pane expands only adjacent panes, keeping other panes in place even in nested splits
+
 ## [0.8.1] - 2026-11-20
 ### Added
 - kubeconfig trust review before connecting: inspect the API server, credential programs and local file references; approvals can be remembered until the settings or embedded credentials change, and local terminals receive only the reviewed context

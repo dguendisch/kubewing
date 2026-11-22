@@ -100,7 +100,7 @@ describe("setLayout", () => {
     expect(S.setLayout(s, { type: "split", dir: "row", children: [leaf("v1"), leaf("v2")], sizes: [1] })).toBe(s); // invalid sizes
   });
 
-  it("splitting a sized pane halves its share; closing keeps the others' weights", () => {
+  it("splitting a sized pane halves its share; closing shares its space between its neighbors", () => {
     let s = S.splitPane(S.initialState(), "row"); // v1 | v2
     s = S.setLayout(s, { type: "split", dir: "row", children: [leaf("v1"), leaf("v2")], sizes: [0.8, 0.2] });
     s = S.focusPane(s, "v1");

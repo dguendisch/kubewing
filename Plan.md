@@ -3,9 +3,7 @@
 What's not done yet. What works is in the [Manual](Manual.md), how it's built in [Architecture.md](Architecture.md), developer related topics are in [Development](Development.md). A finished item leaves this file and goes into the manual (if user facing) or readme (if huge/important enough) or development or architecture.
 
 ## Next up
-- specifically for shoots: in the column configurator have an option to show all conditions as columns
 - bug: when a kubeconfig changes (e.g. different kapi IP), kubewing seems to insist on the old one until I use a new process
-- nit: when a pane is closed, only resize the directly adjacent pane(s)
 - bug: is there some timeout when switching cp <-> shoot? Maybe when it doesn't finish in 5secs it stays on the current one?
 - nit: double click on a pane divider to center it
 - Do some coloring on "describe" output (distinguish keys from values, maybe use health coloring for relevant sections)

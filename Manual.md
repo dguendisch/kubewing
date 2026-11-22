@@ -849,6 +849,8 @@ A service's forwards are listed as `127.0.0.1:8080 → svc 80 → 8080` with the
 
 ### Panes
 
+Closing a pane gives its space only to panes touching it. Other panes keep their positions and sizes, including inside nested splits.
+
 | Key | Action |
 |---|---|
 | `⌘D` | split down (stacked) |

@@ -2534,6 +2534,37 @@ test.describe("safety model", () => {
 test.describe("dockview layout", () => {
   const sizesOf = async (page: Page) => ((await inspect(page)).tabs[0]!.layout as { sizes?: number[] }).sizes;
 
+  for (const axis of ["row", "column"] as const) {
+    for (const nested of [false, true]) {
+      test("closing a pane preserves nonadjacent panes: " + axis + (nested ? " nested" : " flat"), async ({ page }) => {
+        await openTape(page);
+        const along = axis === "row" ? "ControlOrMeta+Shift+D" : "ControlOrMeta+D";
+        const across = axis === "row" ? "ControlOrMeta+D" : "ControlOrMeta+Shift+D";
+        // v1 | v2 | v3, or v1 | (v2 / (v3 | v4)); also transposed.
+        await page.keyboard.press(along);
+        if (nested) await page.keyboard.press(across);
+        await page.keyboard.press(along);
+        const count = nested ? 4 : 3;
+        await expect(page.locator("section[data-pane]")).toHaveCount(count);
+        const box = async (id: string) => (await page.locator('[data-pane="' + id + '"]').boundingBox())!;
+        const far = "v" + count;
+        const before = await box(far);
+        const neighbor = await box("v2");
+        for (let i = 1; i < count; i++) await page.keyboard.press("ControlOrMeta+BracketLeft");
+        expect((await inspect(page)).focusedPane).toBe("v1");
+        await page.keyboard.press("Control+Shift+D");
+        await expect(page.locator("[data-pane=v1]")).toHaveCount(0);
+        await expect.poll(async () => {
+          const after = await box(far);
+          return Math.max(...(["x", "y", "width", "height"] as const).map((k) => Math.abs(after[k] - before[k])));
+        }).toBeLessThan(2);
+        const extent = axis === "row" ? "width" : "height";
+        await expect.poll(async () => (await box("v2"))[extent]).toBeGreaterThan(neighbor[extent] + 50);
+        expect(Object.keys((await inspect(page)).panes)).toHaveLength(count - 1);
+      });
+    }
+  }
+
   test("dragging a divider resizes; the store keeps the weights and ⌘⌥-arrows follow the geometry", async ({ page }) => {
     await openTape(page);
     await page.keyboard.press("ControlOrMeta+Shift+D"); // v1 | v2

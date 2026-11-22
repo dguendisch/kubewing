@@ -127,32 +127,62 @@ export function renameLeaves(l: Layout, to: Record<string, string>): Layout {
   return { ...l, children: l.children.map((c) => renameLeaves(c, to)) };
 }
 
-/** Removes a pane, collapsing single-child splits. Returns undefined if the tree is empty. */
+/**
+ * Removes a pane. Only the siblings beside it share the vacancy, in proportion
+ * to their sizes; nested panes grow only along the edge touching the vacancy.
+ * Collapses single-child splits. Returns undefined if the tree is empty.
+ */
 export function remove(l: Layout, target: string): Layout | undefined {
   if (l.type === "pane") return l.id === target ? undefined : l;
-  const kept = l.children.map((c, i) => [remove(c, target), l.sizes?.[i]] as const).filter(([c]) => c !== undefined);
+  const next = l.children.map((c) => remove(c, target));
+  if (next.every((c, i) => c === l.children[i])) return l;
+  const own = shares(l);
+  const removed = next.findIndex((c) => c === undefined);
+  if (removed >= 0) {
+    const neighbors = [removed - 1, removed + 1].filter((i) => i >= 0 && i < next.length);
+    const total = neighbors.reduce((sum, i) => sum + own[i]!, 0);
+    for (const i of neighbors) {
+      const extra = own[removed]! * own[i]! / total;
+      next[i] = growEdge(next[i]!, l.dir, i > removed, own[i]!, extra);
+      own[i]! += extra;
+    }
+  }
+  const kept = next.map((c, i) => ({ node: c, weight: own[i]! })).filter((c) => c.node !== undefined);
   if (kept.length === 0) return undefined;
-  if (kept.length === 1) return kept[0]![0];
-  // the remaining children keep their relative weights; a child that collapsed
-  // into a split with our direction is merged in, so the tree stays canonical
+  if (kept.length === 1) return kept[0]!.node;
+  // A child that collapsed into a split with our direction is merged in,
+  // preserving its new geometry so the tree stays canonical
   // (no same-direction nesting: dockview's grid can't express it)
   const children: Layout[] = [];
   const weights: number[] = [];
-  const own = l.sizes ? kept.map(([, w]) => w!) : kept.map(() => 1);
-  kept.forEach(([c], i) => {
-    if (c!.type === "split" && c!.dir === l.dir) {
-      shares(c!).forEach((f, j) => {
-        children.push(c!.children[j]!);
-        weights.push(own[i]! * f);
+  for (const { node, weight } of kept) {
+    const c = node!;
+    if (c.type === "split" && c.dir === l.dir) {
+      shares(c).forEach((f, j) => {
+        children.push(c.children[j]!);
+        weights.push(weight * f);
       });
     } else {
-      children.push(c!);
-      weights.push(own[i]!);
+      children.push(c);
+      weights.push(weight);
     }
-  });
-  const sized = !!l.sizes || kept.some(([c]) => c!.type === "split" && c!.dir === l.dir && !!c!.sizes);
+  }
   const merged = children.length !== kept.length;
-  return withSizes({ ...l, children }, sized || merged ? weights : undefined);
+  return withSizes({ ...l, children }, l.sizes || removed >= 0 || merged ? weights : undefined);
+}
+
+/** Grow one edge by extra, with extent and extra measured along dir in the same units. */
+function growEdge(l: Layout, dir: "row" | "column", start: boolean, extent: number, extra: number): Layout {
+  if (l.type === "pane") return l;
+  // Across the growth axis every child touches the edge, with the same extent.
+  if (l.dir !== dir) return { ...l, children: l.children.map((c) => growEdge(c, dir, start, extent, extra)) };
+  // Along it only the first/last child touches: keep every other child's extent.
+  const i = start ? 0 : l.children.length - 1;
+  const sizes = shares(l).map((f) => f * extent);
+  const children = [...l.children];
+  children[i] = growEdge(children[i]!, dir, start, sizes[i]!, extra);
+  sizes[i]! += extra;
+  return { ...l, children, sizes };
 }
 
 function withSizes(l: Extract<Layout, { type: "split" }>, sizes: number[] | undefined): Layout {
