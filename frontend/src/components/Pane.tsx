@@ -938,7 +938,7 @@ function StatusLine({ pane }: { pane: S.PaneState }) {
         </span>
       ) : null}
       <StatusMessage pane={pane} className="ml-auto" />
-      <RecordButton paneId={pane.id} on={!!st?.recording} pushRight={!pane.flash} />
+      <RecordButton paneId={pane.id} on={!!st?.recording} pushRight={!pane.flash && !pane.planeSwitch} />
       {pane.type ? <ColumnsButton paneId={pane.id} pushRight={false} /> : null}
     </footer>
   );

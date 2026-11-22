@@ -120,7 +120,7 @@ export function TravelBar({ pane, at, behind }: { pane: S.PaneState; at: string;
           {size(tl.bytes)} / {size(tl.budget)}
         </span>
       ) : null}
-      {pane.flash ? (
+      {pane.flash || pane.planeSwitch ? (
         // messages show here while the timeline replaces the status line
         <StatusMessage pane={pane} />
       ) : (

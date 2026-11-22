@@ -77,7 +77,7 @@ async function handOver(paneIds: string[], target: string, send: (panes: PaneHan
   }
   await Promise.all(sessionIds.filter((id) => cut[id] !== undefined).map((id) => waitFor(id, cut[id]!)));
   const snapshots = panes.map((pane) => {
-    const h: PaneHandoff = { pane: { ...pane, flash: undefined } };
+    const h: PaneHandoff = { pane: { ...pane, flash: undefined, planeSwitch: undefined } };
     if (pane.term) h.transcript = sessions.snapshot(pane.term.session).map((c) => (c instanceof Uint8Array ? { data: encode(c) } : { exit: c.exit }));
     if (pane.logs) {
       const b = logBuffers.get(pane.logs.session);

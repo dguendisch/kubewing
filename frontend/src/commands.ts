@@ -1530,21 +1530,26 @@ export async function openCluster(paneId: string, cluster: string, namespace: st
  * over it (it lists nothing yet) is open over the other plane then.
  */
 async function switchPlane(pane: S.PaneState) {
+  if (pane.planeSwitch && pane.planeSwitch.error === undefined) return;
   if (pane.term || pane.logs) return flash(pane.id, "⌥⌘O switches a table pane between shoot and control plane", true);
   if (S.unsaved(pane)) return flash(pane.id, "unsaved changes in the editor: esc to discard them first", true);
-  flash(pane.id, "resolving the other plane… (the garden may ask to log in)");
+  const pending = {};
+  setUI((x) => S.updatePane(x, pane.id, (p) => ({ ...p, planeSwitch: pending })));
+  const current = () => useUI.getState().panes[pane.id]?.planeSwitch === pending;
   try {
     const o = await bridge().otherPlane(pane.spec.context, pane.spec.namespace);
     clearLocations();
     const p = useUI.getState().panes[pane.id];
-    if (!p) return;
+    if (!p || !current()) return;
     const picking = useUI.getState().overlay?.kind === "open";
     const spec = { ...S.openSpec(p.spec), context: o.cluster, namespace: o.namespace ?? "" };
     if (picking) setUI(S.closeOverlay);
     await openSource(p.id, spec);
     if (picking) setUI((x) => S.openOverlay(S.focusPane(x, p.id), { kind: "open", pane: p.id }));
   } catch (e) {
-    flash(pane.id, String((e as Error)?.message ?? e), true);
+    if (current()) setUI((x) => S.updatePane(x, pane.id, (p) => ({ ...p, planeSwitch: { error: errorText(e) } })));
+  } finally {
+    if (current()) setUI((x) => S.updatePane(x, pane.id, (p) => ({ ...p, planeSwitch: undefined })));
   }
 }
 
@@ -1658,6 +1663,11 @@ const errorText = (e: unknown) => String((e as Error)?.message ?? e);
 export async function applySpec(paneId: string, spec: S.PaneSpec, keepReselect = false) {
   const p = useUI.getState().panes[paneId];
   if (!p) return;
+  // A switch result belongs to the plane it started from. Navigating elsewhere
+  // drops its status and prevents a late answer from taking over the pane.
+  if (p.spec.context !== spec.context || p.spec.namespace !== spec.namespace) {
+    setUI((x) => S.updatePane(x, paneId, (q) => ({ ...q, planeSwitch: undefined })));
+  }
   // nothing to list yet (⌘⇧O's new pane): the pane only holds the cluster, for ⌘O
   if (S.emptySpec(spec)) return setUI((x) => S.updatePane(x, paneId, ({ object: _, ...q }) => ({ ...q, spec, error: undefined, selected: 0, serverId: undefined, leased: undefined, context: S.splitCluster(spec.context).context || undefined, kind: undefined, type: undefined, opening: false })));
   // a borrowed server pane (a split object view's) is the table's: never changed from here

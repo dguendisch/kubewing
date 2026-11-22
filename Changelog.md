@@ -12,6 +12,7 @@
 - table tooltips stay open when hovered, with selectable text, **Copy all**, and scrolling for long details; move away or press `Esc` to dismiss
 
 ### Fixed
+- switching between a shoot and its control plane keeps the resolving message visible until the lookup finishes; failures stay visible until dismissed or retried
 - closing a pane expands only adjacent panes, keeping other panes in place even in nested splits
 
 ## [0.8.1] - 2026-11-20

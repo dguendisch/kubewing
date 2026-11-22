@@ -7186,6 +7186,92 @@ test.describe("⌘⇧O: open a cluster", () => {
     }).toBe(true);
   }
 
+  test("plane switches keep slow progress and failures visible, allow retry and dismissal, and ignore superseded results", async ({ page }) => {
+    // Hold the real resolver's reply so the UI must stay informative beyond
+    // a flash's five seconds, in both directions and on a failed lookup.
+    let answer: ((error?: string) => void) | undefined;
+    let requests = 0;
+    await page.routeWebSocket(/\/kw-ws$/, (ws) => {
+      const server = ws.connectToServer();
+      const switches = new Set<number>();
+      ws.onMessage((m) => {
+        const msg = JSON.parse(String(m));
+        if (msg.method === "OtherPlane") {
+          requests++;
+          switches.add(msg.id);
+        }
+        server.send(m);
+      });
+      server.onMessage((m) => {
+        const msg = JSON.parse(String(m));
+        if (!switches.delete(msg.id)) return ws.send(m);
+        answer = (error) => {
+          answer = undefined;
+          ws.send(error ? JSON.stringify({ id: msg.id, error }) : m);
+        };
+      });
+    });
+    await openStatic(page);
+    await page.keyboard.press("ControlOrMeta+Shift+O");
+    await page.getByRole("combobox", { name: "cluster" }).fill("tg/shoot--foo--baz");
+    await expect(options(page)).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
+    await page.keyboard.press("Enter");
+    const pane = page.locator(`section[data-pane="${(await inspect(page)).focusedPane}"]`);
+    const location = pane.locator("header").getByLabel("location");
+    const message = pane.getByRole("status", { name: "pane status" }).getByLabel("message", { exact: true });
+    const dismiss = pane.getByRole("button", { name: "dismiss switch error" });
+    await expect(location).toHaveAttribute("data-plane", "shoot");
+    await page.clock.install();
+    const start = async () => {
+      await page.keyboard.press("ControlOrMeta+Alt+O");
+      await expect.poll(() => !!answer).toBe(true);
+      await expect(message).toContainText("resolving the other plane");
+    };
+    for (const [from, to] of [["shoot", "controlPlane"], ["controlPlane", "shoot"]]) {
+      await start();
+      const n = requests;
+      await page.keyboard.press("ControlOrMeta+Alt+O");
+      await page.clock.fastForward(6000);
+      await expect(message).toContainText("resolving the other plane");
+      await expect(location).toHaveAttribute("data-plane", from!);
+      expect(requests).toBe(n);
+      answer!();
+      await expect(location).toHaveAttribute("data-plane", to!);
+      await expect(message).toHaveCount(0);
+    }
+
+    await start();
+    answer!("garden lookup: context deadline exceeded");
+    await expect(message).toContainText("switch failed: garden lookup: context deadline exceeded");
+    await page.clock.fastForward(6000);
+    await expect(message).toContainText("context deadline exceeded");
+    await expect(location).toHaveAttribute("data-plane", "shoot");
+    await message.click();
+    await expect(page.getByRole("dialog", { name: "error detail" })).toContainText("garden lookup: context deadline exceeded");
+    await page.keyboard.press("Escape");
+    await dismiss.click();
+    await expect(message).toHaveCount(0);
+
+    await start();
+    answer!("garden lookup failed again");
+    await expect(dismiss).toBeVisible();
+    await start(); // retry replaces the persistent failure
+    await expect(dismiss).toHaveCount(0);
+    answer!();
+    await expect(location).toHaveAttribute("data-plane", "controlPlane");
+    await expect(message).toHaveCount(0);
+
+    await start();
+    await location.getByRole("button", { name: "tape-garden", exact: true }).click();
+    await expect(location).toHaveAttribute("data-plane", "garden");
+    answer!();
+    await page.clock.fastForward(6000);
+    await expect(location).toHaveAttribute("data-plane", "garden");
+    await expect(message).toHaveCount(0);
+  });
+
   test("lists gardenctl's session targets and gardens; a dashboard URL resolves to its shoot, opened in the pane and remembered", async ({ page }) => {
     await openStatic(page);
     await page.keyboard.press("ControlOrMeta+Shift+O");

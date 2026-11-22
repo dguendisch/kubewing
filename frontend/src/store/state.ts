@@ -46,6 +46,8 @@ export interface PaneState {
   kind?: string;
   /** Short-lived status message (e.g. an action refused by the safety model). */
   flash?: { text: string; error?: boolean };
+  /** Resolving the other Gardener plane, or its failure until dismissed/retried. */
+  planeSwitch?: { error?: string };
   /** Set for terminal panes (exec session) instead of a table. */
   term?: Term;
   /** Set for log panes (multi-pod tail) instead of a table. */

@@ -52,6 +52,29 @@ export function StatusError({
  * two lines; an error is a StatusError, a click shows all of it.
  */
 export function StatusMessage({ pane, className = "" }: { pane: S.PaneState; className?: string }) {
+  const switching = pane.planeSwitch;
+  if (switching) {
+    if (switching.error === undefined) return (
+      <span aria-label="message" className={`min-w-0 text-fg ${className}`}>
+        resolving the other plane… (the garden may ask to log in)
+      </span>
+    );
+    return (
+      <span className={`flex min-w-0 items-start gap-2 ${className}`}>
+        <StatusError paneId={pane.id} which="flash" text={switching.error} prefix="switch failed: " />
+        <button
+          type="button"
+          aria-label="dismiss switch error"
+          title="dismiss switch error"
+          className="shrink-0 text-fg-muted hover:text-fg"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setUI((s) => S.updatePane(s, pane.id, (p) => p.planeSwitch === switching ? { ...p, planeSwitch: undefined } : p))}
+        >
+          ×
+        </button>
+      </span>
+    );
+  }
   const f = pane.flash;
   if (!f) return null;
   if (f.error) return <StatusError paneId={pane.id} which="flash" text={f.text} className={className} />;

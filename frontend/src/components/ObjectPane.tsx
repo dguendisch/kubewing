@@ -78,7 +78,7 @@ export function ObjectPane({ pane, rule, focused }: { pane: S.PaneState; rule?: 
 
 /** The pane's message (an action's result, why a decode was refused), in its status line. */
 function ObjectStatus({ pane }: { pane: S.PaneState }) {
-  if (!pane.flash) return null;
+  if (!pane.flash && !pane.planeSwitch) return null;
   return (
     <footer role="status" aria-label="object status" className="border-t border-border bg-bg-elev px-2 py-0.5">
       <StatusMessage pane={pane} className="block" />
