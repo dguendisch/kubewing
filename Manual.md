@@ -477,6 +477,8 @@ A click on the timeline goes to that moment.
 
 In the object view: `⌘F` finds, `w` toggles wrapping of long lines (on by default; holds for the session). The cursor moves as in VS Code: `⌥←`/`⌥→` a word (`⇧` selects), `⌘←`/`⌘→` start/end of line, and `⌃←`/`⌃→` fold/unfold the section at the cursor (in the editor too). A held `Esc` (key repeat) stops at the top of an object view; only a fresh press leaves it.
 
+The YAML viewer and editor initially collapse `kubectl.kubernetes.io/last-applied-configuration` when it spans a foldable block. You can unfold it normally; your folding choices stay with the open object when switching between viewer and editor, returning from an edit preview, and during updates and typing.
+
 ### Who set this? `b`
 
 `b` in the YAML view shows **who set each line**, like [kubectl-blame](https://github.com/knight42/kubectl-blame): beside the YAML, in place of the line numbers, the field manager that owns the field there and how long ago it last wrote (`kube-controller-manager 3d`, `helm 5h`). It's dimmed and read-only, only there to look at.

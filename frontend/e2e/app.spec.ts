@@ -5332,6 +5332,62 @@ test.describe("object actions", () => {
       await expect.poll(async () => (await inspect(page)).editCursor).toBe(typed);
     });
 
+    test("last-applied folding follows the object between viewer, editor and preview", async ({ page }) => {
+      await openStatic(page);
+      await select(page, "s-settings");
+      await page.keyboard.press("Enter");
+      const viewer = page.getByRole("region", { name: "object detail" });
+      const editor = dialog(page).locator("[data-editor=yaml]");
+      const payload = '{"apiVersion":"v1","kind":"ConfigMap"}';
+      const annotation = "kubectl.kubernetes.io/last-applied-configuration:";
+      // Wait for Monaco's asynchronous folding calculation, not the initially unfolded text.
+      const folded = async (view: Locator, collapsed: boolean) => {
+        await view.locator(".view-line", { hasText: annotation }).click();
+        const s = await inspect(page);
+        const line = (s.focus === "edit" ? s.editCursor : s.cursor) + 1;
+        const gutter = view.locator(".line-numbers").filter({ hasText: new RegExp(`^${line}$`) }).locator("..");
+        await expect(gutter.locator(collapsed ? ".codicon-folding-collapsed" : ".codicon-folding-expanded")).toHaveCount(1);
+      };
+      await expect(viewer.locator(".view-lines")).toContainText(annotation);
+      await folded(viewer, true);
+      await expect(viewer.locator(".view-lines")).not.toContainText(payload);
+      await page.keyboard.press("e");
+      await expect(editor.locator(".view-lines")).toContainText(annotation);
+      await folded(editor, true);
+      await expect(editor.locator(".view-lines")).not.toContainText(payload);
+      await editor.locator(".view-line", { hasText: annotation }).click();
+      await page.keyboard.press("Control+ArrowRight");
+      await expect(editor.locator(".view-lines")).toContainText(payload);
+
+      // A new edit session keeps the choice made in the previous one; so does the viewer in between.
+      await page.keyboard.press("Escape");
+      await folded(viewer, false);
+      await expect(viewer.locator(".view-lines")).toContainText(payload);
+      await page.keyboard.press("e");
+      await folded(editor, false);
+      await expect(editor.locator(".view-lines")).toContainText(payload);
+      await retype(page, 'replicas: "3"', 'replicas: "5"');
+      await page.keyboard.press("ControlOrMeta+S");
+      await expect(dialog(page)).toContainText("preview (server dry run");
+      await page.keyboard.press("Escape");
+      await folded(editor, false);
+      await expect(editor.locator(".view-lines")).toContainText(payload);
+
+      // Folding it again is remembered too, even when the draft is discarded.
+      await editor.locator(".view-line", { hasText: annotation }).click();
+      await page.keyboard.press("Control+ArrowLeft");
+      await expect(editor.locator(".view-lines")).not.toContainText(payload);
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await expect(viewer.locator(".view-lines")).toContainText(annotation);
+      await folded(viewer, true);
+      await expect(viewer.locator(".view-lines")).not.toContainText(payload);
+      await page.keyboard.press("e");
+      await expect(editor.locator(".view-lines")).toContainText(annotation);
+      await folded(editor, true);
+      await expect(editor.locator(".view-lines")).not.toContainText(payload);
+    });
+
     test("⇧E edits in a split to the right; the table stays; esc closes it", async ({ page }) => {
       await openStatic(page);
       await select(page, "s-settings");

@@ -8,6 +8,7 @@ import { showBlame, type BlameOf, type BlameState } from "./blame";
 import { changeIndex } from "./diffnav";
 import { claimFocus } from "./focus";
 import { loadMonaco, type MonacoApi } from "./load";
+import { foldLastAppliedConfiguration } from "./yamlFolding";
 
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
 
@@ -230,7 +231,7 @@ export function markRefs(m: MonacoApi, ed: Monaco.editor.ICodeEditor, refs: Fiel
   };
 }
 
-/** A viewer's cursor and scroll position (see Props.viewState). */
+/** A viewer's cursor, scroll position and folds (see Props.viewState). */
 export type ViewState = { state?: Monaco.editor.ICodeEditorViewState | Monaco.editor.IDiffEditorViewState | null };
 
 export function addActions(ed: Monaco.editor.IStandaloneCodeEditor, actions: ContextAction[] | undefined) {
@@ -246,6 +247,8 @@ export function addActions(ed: Monaco.editor.IStandaloneCodeEditor, actions: Con
  */
 export function Viewer({ value, original, language = "yaml", label, slot, autoFocus, contextActions, onFocus, viewState, refs, blame, onBlame }: Props) {
   const host = useRef<HTMLDivElement>(null);
+  // Recreating Monaco for changed menu actions isn't a fresh opening of the viewer.
+  const opened = useRef(false);
   const themeGen = useConfig((s) => s.themeGen);
   const mode = original === undefined ? "single" : "diff";
   const wrap = useUI((s) => s.wrap);
@@ -279,6 +282,8 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
         editor.current = ed;
         single.current = ed;
         if (viewState?.state) ed.restoreViewState(viewState.state as Monaco.editor.ICodeEditorViewState);
+        else if (!opened.current) foldLastAppliedConfiguration(ed);
+        opened.current = true;
         if (autoFocus) ed.focus();
         if (fields) {
           cur.text = live.current.value;

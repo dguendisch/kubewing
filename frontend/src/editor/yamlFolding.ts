@@ -1,3 +1,5 @@
+import type * as Monaco from "monaco-editor/editor/editor.api.js";
+
 /** A foldable block: 1-based, inclusive lines (Monaco's FoldingRange). */
 export interface FoldRange {
   start: number;
@@ -69,4 +71,18 @@ export function yamlFoldingRanges(lines: string[]): FoldRange[] {
   }
   while (stack.length) close(stack.pop()!);
   return [...ends].map(([start, end]) => ({ start, end })).sort((a, b) => a.start - b.start);
+}
+
+/** Initial folds only: callers skip this when restoring a saved view, and never repeat it on updates. */
+export function foldLastAppliedConfiguration(ed: Monaco.editor.ICodeEditor) {
+  const model = ed.getModel();
+  if (!model || model.getLanguageId() !== "yaml") return;
+  const lines = model.getLinesContent();
+  const annotation = /^\s*(["']?)kubectl\.kubernetes\.io\/last-applied-configuration\1:(?:\s|$)/;
+  // Use actual fold starts: a one-line value must not fold its enclosing annotations or metadata.
+  const selectionLines = yamlFoldingRanges(lines).filter((r) => annotation.test(lines[r.start - 1]!)).map((r) => r.start - 1);
+  if (selectionLines.length) {
+    // Monaco waits for its folding ranges; no timer or content-change listener is needed.
+    void ed.getAction("editor.fold")?.run({ selectionLines, levels: 1, direction: "down" });
+  }
 }

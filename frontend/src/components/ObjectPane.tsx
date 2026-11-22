@@ -53,16 +53,20 @@ const followEvery = 2000;
  */
 export function ObjectPane({ pane, rule, focused }: { pane: S.PaneState; rule?: SafetyRule; focused: boolean }) {
   const o = pane.object!;
+  // The object's YAML state outlives viewer/editor switches and individual edit sessions.
+  const yamlView = useRef<{ serverId?: string; key: string; state: ViewState }>(undefined);
+  if (yamlView.current?.serverId !== pane.serverId || yamlView.current?.key !== o.key)
+    yamlView.current = { serverId: pane.serverId, key: o.key, state: {} };
   return (
     <>
       <ObjectHeader pane={pane} o={o} rule={rule} />
       {o.edit ? (
-        <EditView pane={pane} e={o.edit} focused={focused} />
+        <EditView pane={pane} e={o.edit} focused={focused} sharedViewState={yamlView.current.state} />
       ) : (
         <>
           {/* the object stays mounted under a decoded value: back up, its cursor and scroll are where they were */}
           <div className={`${o.decode ? "hidden" : "flex"} min-h-0 flex-1 flex-col`}>
-            <DetailView pane={pane} o={o} focused={focused && !o.decode} />
+            <DetailView pane={pane} o={o} focused={focused && !o.decode} viewState={yamlView.current.state} />
           </div>
           {o.decode ? <DecodeView pane={pane} o={o} d={o.decode} focused={focused} /> : null}
         </>
@@ -210,7 +214,7 @@ function FollowBox({ paneId, on, blocked, off }: { paneId: string; on: boolean; 
 }
 
 /** The object: YAML, its diff, or describe (and describe's diff). */
-function DetailView({ pane, o, focused }: { pane: S.PaneState; o: S.ObjectView; focused: boolean }) {
+function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.ObjectView; focused: boolean; viewState: ViewState }) {
   const serverId = pane.serverId;
   const [data, setData] = useState<DetailData | { error: string }>();
   const [described, setDescribed] = useState<DescribeResult | { error: string }>();
@@ -360,7 +364,7 @@ function DetailView({ pane, o, focused }: { pane: S.PaneState; o: S.ObjectView; 
           // one diff editor across versions and followed rows: the models are swapped, the scroll position stays
           <Viewer key="diff" label="diff" original={data.prevNorm} value={data.curNorm} contextActions={actions} refs={refs} {...viewer} />
         ) : (
-          <Viewer key="yaml" label="yaml" value={data.yaml} contextActions={actions} refs={refs} blame={serverId ? { serverId, key: data.key } : undefined} onBlame={setBlamed} {...viewer} />
+          <Viewer key="yaml" label="yaml" value={data.yaml} viewState={viewState} contextActions={actions} refs={refs} blame={serverId ? { serverId, key: data.key } : undefined} onBlame={setBlamed} {...viewer} />
         )}
       </div>
     </div>
@@ -635,7 +639,7 @@ function Chain({ paneId, data, toggled }: { paneId: string; data: Decoded; toggl
  * ⌘S dry-runs it on the server and shows what would change, ⏎ there writes
  * it. The pane's frame has the context's color, as always.
  */
-function EditView({ pane, e, focused }: { pane: S.PaneState; e: S.EditState; focused: boolean }) {
+function EditView({ pane, e, focused, sharedViewState }: { pane: S.PaneState; e: S.EditState; focused: boolean; sharedViewState: ViewState }) {
   const preview = e.preview;
   // the editor's cursor and scroll, back from the preview
   const view = useRef<{ session: string; state: ViewState }>(undefined);
@@ -683,6 +687,7 @@ function EditView({ pane, e, focused }: { pane: S.PaneState; e: S.EditState; foc
                 value={e.yaml}
                 at={e.at}
                 viewState={view.current.state}
+                sharedViewState={sharedViewState}
                 autoFocus={focused && !top}
                 onFocus={focus}
                 slot={`${pane.id}/edit`}

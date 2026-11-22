@@ -6,6 +6,7 @@ import { showBlame, type BlameOf, type BlameState } from "./blame";
 import { changedRange } from "./changed";
 import { claimFocus } from "./focus";
 import { loadMonaco } from "./load";
+import { foldLastAppliedConfiguration } from "./yamlFolding";
 import { addActions, common, cursorOf, cursorPoint, defineTheme, fontOptions, goTo, markRefs, type ContextAction, type FieldRefs, type Place, updateFont, type ViewState } from "./Viewer";
 
 interface Props {
@@ -35,8 +36,10 @@ interface Props {
   refs?: FieldRefs;
   /** Where the cursor starts (the line the YAML viewer's cursor was on). */
   at?: Place;
-  /** The cursor and scroll position, kept across remounts (back from the edit's preview): restored when it opens, saved when it closes. */
+  /** The cursor, scroll position and folds, kept across remounts (back from the edit's preview): restored when it opens, saved when it closes. */
   viewState?: ViewState;
+  /** The object's YAML viewer state: used for a new edit session, updated when the editor closes. */
+  sharedViewState?: ViewState;
   /** The object edited: while blame is on (⌘B), each line's field manager in the gutter, following the text as typed. */
   blame?: BlameOf;
   /** What the blame found: no managedFields, or why the text can't be blamed (it doesn't parse). */
@@ -51,7 +54,7 @@ interface Props {
  * Monaco's find widget is open. ⌘D deletes the line (Monaco's own ⌘⇧K too),
  * ⌥↑/⌥↓ move it, ⌘/ comments it in or out.
  */
-export function Editor({ initial, value, language = "yaml", onChange, onSubmit, onSave, label, autoFocus = true, onFocus, slot, refs, at, viewState, blame, onBlame, contextActions }: Props) {
+export function Editor({ initial, value, language = "yaml", onChange, onSubmit, onSave, label, autoFocus = true, onFocus, slot, refs, at, viewState, sharedViewState, blame, onBlame, contextActions }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const themeGen = useConfig((s) => s.themeGen);
   const cb = useRef({ onChange, onSubmit, onSave, onFocus, refs, onBlame });
@@ -78,8 +81,11 @@ export function Editor({ initial, value, language = "yaml", onChange, onSubmit, 
       const model = m.editor.createModel(initial, language);
       const ed = m.editor.create(host.current, { ...common, ...fontOptions(), readOnly: false, domReadOnly: false, renderLineHighlight: "line", stickyScroll: { enabled: false }, tabSize: 2, model, ariaLabel: label });
       editor.current = ed;
-      if (viewState?.state) ed.restoreViewState(viewState.state as Monaco.editor.ICodeEditorViewState);
-      else if (at) goTo(ed, at);
+      const saved = viewState?.state ?? sharedViewState?.state;
+      if (saved) ed.restoreViewState(saved as Monaco.editor.ICodeEditorViewState);
+      // A new session still lands on the field carried from the viewer (possibly a newer object or a diff).
+      if (!viewState?.state && at) goTo(ed, at);
+      if (!saved) foldLastAppliedConfiguration(ed);
       if (autoFocus) ed.focus();
       const cur = slot ? cursorOf(slot) : undefined;
       if (cur) {
@@ -115,7 +121,9 @@ export function Editor({ initial, value, language = "yaml", onChange, onSubmit, 
         for (const a of acts) a.dispose();
         blamed.current?.dispose();
         blamed.current = undefined;
-        if (viewState) viewState.state = ed.saveViewState();
+        const saved = ed.saveViewState();
+        if (viewState) viewState.state = saved;
+        if (sharedViewState) sharedViewState.state = saved;
         clearTimeout(typing);
         marked?.dispose();
         if (cur && cur.text === model.getValue()) cur.text = cur.at = undefined;
