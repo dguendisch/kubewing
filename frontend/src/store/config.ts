@@ -68,7 +68,7 @@ export function applyConfig(c: Config) {
   }
   applyFont(c.config.font);
   sessions.setScrollback(c.config.terminal?.scrollback ?? DEFAULT_SCROLLBACK);
-  logBuffers.setMax(c.config.logs?.buffer ?? DEFAULT_LOG_BUFFER);
+  logBuffers.setTarget(c.config.logs?.buffer ?? DEFAULT_LOG_BUFFER);
   useConfig.setState((s) => ({ config: c, bindings: r.bindings, errors: r.errors, dismissed: false, themeGen: s.themeGen + 1 }));
 }
 

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { FramePayload } from "../src/transport/types";
 
 type Inspect = {
   focus: string;
@@ -318,7 +319,8 @@ test.describe("columns (per resource type)", () => {
   }
 
   for (const resource of ["e2e-shoot-conditions", "e2e-seed-conditions"]) {
-    test(resource + ": condition and constraint tooltips show details even when the status fits", async ({ page }) => {
+    test(resource + ": condition and constraint tooltips show details, allow copying and dismiss on leaving", async ({ page, context }) => {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
       const shoot = resource === "e2e-shoot-conditions";
       await openTape(page, resource, shoot ? 2 : 1);
       const condition = "CONDITION: " + (shoot ? "APIServerAvailable" : "GardenletReady");
@@ -341,7 +343,7 @@ test.describe("columns (per resource type)", () => {
       await expect.poll(async () => (await focused(page)).view?.widths?.[condition]).toBe(160);
       const canvas = page.locator("section[data-pane] canvas").first();
       const box = (await canvas.boundingBox())!;
-      const tip = page.getByRole("tooltip");
+      const tip = page.getByRole("dialog", { name: "cell details" });
       const hover = async (column: string, row = 0) => {
         await page.mouse.move(box.x + p.columns.indexOf(column) * 160 + 20, box.y + 24 + row * 22 + 10);
       };
@@ -356,11 +358,62 @@ test.describe("columns (per resource type)", () => {
       expect(bounds.height).toBeGreaterThan(60);
       expect(bounds.x).toBeGreaterThanOrEqual(0);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+      // Entering the card keeps it open beyond the dismissal delay, with native word selection.
+      const content = tip.locator(".select-text");
+      const point = await content.evaluate((el) => {
+        const r = document.createRange();
+        r.setStart(el.firstChild!, 7);
+        r.setEnd(el.firstChild!, 8);
+        const b = r.getBoundingClientRect();
+        return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+      });
+      await page.mouse.move(point.x, point.y);
+      await page.waitForTimeout(350);
+      await expect(tip).toBeVisible();
+      await hover(condition); // moving back to the source cell keeps the same card
+      await page.waitForTimeout(350);
+      await expect(tip).toBeVisible();
+      const selectedRow = (await focused(page)).selected;
+      await page.mouse.dblclick(point.x, point.y);
+      const word = shoot ? "APIServerAvailable" : "GardenletReady";
+      await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe(word);
+      await page.keyboard.press("ControlOrMeta+C");
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(word);
+      await expect(tip).toBeVisible();
+      expect((await focused(page)).selected).toBe(selectedRow);
+      const fullText = await content.innerText();
+      await tip.getByRole("button", { name: "Copy all", exact: true }).click();
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(fullText);
+      await expect(tip.getByRole("status")).toHaveText("Copied");
       await page.screenshot({ path: test.info().outputPath("condition-tooltip.png") });
+      // Clicking Copy all does not pin it; leaving the card closes it.
+      await page.mouse.move(box.x + 10, box.y - 10);
+      await expect(tip).toBeHidden();
+      await hover(condition);
+      await expect(tip).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(tip).toBeHidden();
+      await page.mouse.move(box.x + p.columns.indexOf(condition) * 160 + 25, box.y + 34);
+      await page.waitForTimeout(350);
+      await expect(tip).toBeHidden();
+      await hover("NAME");
+      await hover(condition);
+      await expect(tip).toBeVisible();
+      // A selection drag may leave the card: keep it until the mouse is released.
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 10, box.y - 10, { steps: 4 });
+      await page.waitForTimeout(350);
+      await expect(tip).toBeVisible();
+      await page.mouse.up();
+      await expect(tip).toBeHidden();
       await hover(constraint);
       await expect(tip).toBeVisible();
       await expect(tip).toContainText(/reason: (WebhookCheckPending|ConstraintSatisfied)/);
       if (shoot) {
+        // The card covers the next row, so leave it before hovering that cell.
+        await page.mouse.move(box.x + 10, box.y - 10);
+        await expect(tip).toBeHidden();
         await hover(constraint, 1); // this resource has no such constraint
         await expect(tip).toBeHidden();
       }
@@ -372,6 +425,61 @@ test.describe("columns (per resource type)", () => {
       await expect(tip).toBeHidden();
     });
   }
+
+  test("table tooltips refresh over the cell, freeze during selection and scroll long details", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    let changeDetails: (text: string) => void = () => { throw new Error("no frame received"); };
+    let seq = 1_000_000;
+    // Detail-only frames arrive through the real transport, at deterministic points in the interaction.
+    await page.routeWebSocket(/\/kw-ws$/, (ws) => {
+      const server = ws.connectToServer();
+      server.onMessage((m) => {
+        const msg = JSON.parse(String(m));
+        if (msg.event === "kw:frame") {
+          const data = msg.data as FramePayload;
+          const row = data.frame.rows?.find((r) => r.key === "w-web-0");
+          if (row) {
+            row.tooltips = { 0: "original detail" };
+            changeDetails = (text) => ws.send(JSON.stringify({ event: "kw:frame", data: {
+              pane: data.pane,
+              frame: { ...data.frame, columns: undefined, seq: seq++, rows: [{ ...row, tooltips: { 0: text } }] },
+            } }));
+          }
+        }
+        ws.send(JSON.stringify(msg));
+      });
+    });
+    await openTape(page, "e2e-wide", 2);
+    const box = (await page.locator("section[data-pane] canvas").first().boundingBox())!;
+    const tip = page.getByRole("dialog", { name: "cell details" });
+    const content = tip.locator(".select-text");
+    await page.mouse.move(box.x + 20, box.y + 34);
+    await expect(content).toHaveText("original detail");
+    changeDetails("updated detail");
+    await expect(content).toHaveText("updated detail");
+    await content.dblclick({ position: { x: 20, y: 14 } });
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("updated");
+    const long = "message:\n" + Array.from({ length: 80 }, (_, i) => "detail line " + i).join("\n");
+    changeDetails(long);
+    await page.waitForTimeout(350);
+    await expect(content).toHaveText("updated detail");
+    await page.keyboard.press("ControlOrMeta+C");
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("updated");
+    await page.mouse.move(box.x + 10, box.y - 10);
+    await expect(tip).toBeHidden();
+    await page.mouse.move(box.x + 20, box.y + 34);
+    await expect(content).toHaveText(long);
+    const bounds = (await tip.boundingBox())!;
+    expect(bounds.y).toBeGreaterThanOrEqual(box.y + 46); // source cell stays uncovered
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    await content.hover();
+    await page.mouse.wheel(0, 500);
+    await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await tip.getByRole("button", { name: "Copy all" }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(long);
+    await page.keyboard.press("Escape");
+    await expect(tip).toBeHidden();
+  });
 
   for (const { resource, count, conditions } of [
     { resource: "managedseeds", count: 1, conditions: ["SeedRegistered"] },
@@ -395,9 +503,9 @@ test.describe("columns (per resource type)", () => {
       await expect.poll(async () => (await focused(page)).view?.widths?.[shown[0]!]).toBe(140);
       const canvas = (await page.locator("section[data-pane] canvas").first().boundingBox())!;
       await page.mouse.move(canvas.x + defaults.length * 140 + 20, canvas.y + 34);
-      await expect(page.getByRole("tooltip")).toBeVisible();
-      await expect(page.getByRole("tooltip")).toContainText("type: " + conditions[0]);
-      await expect(page.getByRole("tooltip")).toContainText("status: True");
+      await expect(page.getByRole("dialog", { name: "cell details" })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "cell details" })).toContainText("type: " + conditions[0]);
+      await expect(page.getByRole("dialog", { name: "cell details" })).toContainText("status: True");
       await page.keyboard.press("ControlOrMeta+D");
       await expect.poll(async () => (await focused(page)).columns).toEqual(shown);
       await page.keyboard.press("o");
@@ -6668,6 +6776,127 @@ test.describe("logs", () => {
     await expect.poll(() => screen(page)).toContain("filler line 599");
     await expect.poll(atBottom).toBe(true);
     expect((await inspect(page)).focus).toBe("logs");
+  });
+
+  test("growing logs append without losing selection; queued batches, find and clear stay consistent", async ({ page }) => {
+    await openLogs(page);
+    await select(page, "lg-api-0");
+    await tail(page);
+    await expect.poll(() => screen(page)).toContain("api-0 app serving request /healthz");
+    const session = Object.values((await inspect(page)).panes).find((p) => p.logs)!.logs!.session;
+    const push = (batches: string[][], clearBetween = false) => page.evaluate(({ session, batches, clearBetween }) => {
+      const buffers = (window as unknown as { __kw: { logBuffers: {
+        get(id: string): { streams: { id: string }[] };
+        pushLines(id: string, lines: { stream: string; text: string }[]): void;
+        clear(id: string): void;
+      } } }).__kw.logBuffers;
+      const stream = buffers.get(session).streams[0]!.id;
+      for (let i = 0; i < batches.length; i++) {
+        if (clearBetween && i > 0) buffers.clear(session);
+        buffers.pushLines(session, batches[i]!.map((text) => ({ stream, text })));
+      }
+    }, { session, batches, clearBetween });
+
+    // Several batches in one JS task: xterm hasn't parsed the first write
+    // when the others arrive. The next draw must append them exactly once.
+    await push([Array.from({ length: 2000 }, (_, i) => "backlog " + i), ["queued one"], ["queued two"]]);
+    await expect.poll(() => screen(page)).toContain("queued two");
+    const lines = (await screen(page)).split("\n");
+    expect(lines.filter((s) => s.startsWith("backlog "))).toHaveLength(2000);
+    expect(lines.filter((s) => s.startsWith("queued "))).toEqual(["queued one", "queued two"]);
+
+    await page.keyboard.press("Home");
+    await expect.poll(async () => (await inspect(page)).logs![session]!.viewportY).toBe(0);
+    await dragFirstRow(page, "[data-logview]");
+    const selection = page.locator("[data-logview] .xterm-selection > div").first();
+    await expect(selection).toBeVisible();
+    await push([["live needle one"], ["live needle two"]]);
+    await expect.poll(() => screen(page)).toContain("live needle two");
+    // A full clear/rewrite would discard the mouse selection.
+    await expect(selection).toBeVisible();
+    expect((await inspect(page)).logs![session]!.viewportY).toBe(0);
+
+    await page.keyboard.press("ControlOrMeta+F");
+    const find = page.getByRole("search", { name: "find in terminal" });
+    await find.getByRole("textbox", { name: "find" }).fill("live needle");
+    await expect(find.getByLabel("matches")).toHaveText(/ of 2$/);
+    await push([["live needle three"]]);
+    await expect(find.getByLabel("matches")).toHaveText(/ of 3$/);
+    await page.keyboard.press("Escape");
+
+    // A clear during a pending append must wait for the old write, then
+    // replace it. None of the old backlog may reappear afterward.
+    await push([["about to be cleared"], ["fresh after clear"]], true);
+    await expect.poll(() => screen(page)).toBe("fresh after clear");
+    await push([["fresh appended"]]);
+    await expect.poll(() => screen(page)).toBe("fresh after clear\nfresh appended");
+
+    // Changing a filter still rebuilds history; subsequent batches use it.
+    await page.keyboard.press("/");
+    await page.locator("input:focus").fill("!hidden");
+    await page.keyboard.press("Enter");
+    await push([["hidden new line"], ["visible new line"]]);
+    await expect.poll(() => screen(page)).toBe("fresh after clear\nfresh appended\nvisible new line");
+    await page.keyboard.press("/");
+    await page.locator("input:focus").fill("");
+    await expect.poll(() => screen(page)).toContain("hidden new line");
+  });
+
+  test("log history grows to twice its target, compacts together with the display, then appends again", async ({ page }) => {
+    await openLogs(page);
+    await select(page, "lg-api-0");
+    await tail(page);
+    await expect.poll(() => screen(page)).toContain("api-0 app serving request /healthz");
+    const session = Object.values((await inspect(page)).panes).find((p) => p.logs)!.logs!.session;
+    await page.evaluate((id) => {
+      const b = (window as unknown as { __kw: { logBuffers: { setTarget(n: number): void; clear(id: string): void } } }).__kw.logBuffers;
+      b.setTarget(1000);
+      b.clear(id);
+    }, session);
+    const push = (from: number, count: number) => page.evaluate(({ session, from, count }) => {
+      const b = (window as unknown as { __kw: { logBuffers: {
+        get(id: string): { streams: { id: string }[] };
+        pushLines(id: string, lines: { stream: string; text: string }[]): void;
+      } } }).__kw.logBuffers;
+      const stream = b.get(session).streams[0]!.id;
+      b.pushLines(session, Array.from({ length: count }, (_, i) => ({ stream, text: from + i === 0 ? "oldest sentinel" : "retained " + (from + i) })));
+    }, { session, from, count });
+
+    await push(0, 1000);
+    await expect.poll(() => screen(page)).toContain("retained 999");
+    await push(1000, 999);
+    await expect.poll(() => screen(page)).toContain("retained 1998");
+    expect((await inspect(page)).logs![session]!.lines).toBe(1999);
+    expect((await screen(page)).split("\n")).toHaveLength(1999);
+
+    // Rebuilding for a filter must keep the extra history, not silently cut
+    // back to the target while the raw buffer still contains those lines.
+    await page.keyboard.press("/");
+    await page.locator("input:focus").fill("oldest sentinel");
+    await expect.poll(() => screen(page)).toBe("oldest sentinel");
+    await page.locator("input:focus").fill("");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await screen(page)).split("\n").length).toBe(1999);
+    await page.keyboard.press("ControlOrMeta+F");
+    const find = page.getByRole("search", { name: "find in terminal" });
+    await find.getByRole("textbox", { name: "find" }).fill("oldest sentinel");
+    await expect(find.getByLabel("matches")).toHaveText("1 of 1");
+
+    await push(1999, 1); // exactly twice the target: one compaction
+    await expect.poll(async () => (await inspect(page)).logs![session]!.lines).toBe(1000);
+    await expect.poll(async () => (await screen(page)).split("\n")[0]).toBe("retained 1000");
+    expect((await screen(page)).split("\n")).toHaveLength(1000);
+    await expect(find.getByLabel("matches")).toHaveText("no results");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("End");
+    await push(2000, 1);
+    await expect.poll(() => screen(page)).toContain("retained 2000");
+    const view = (await inspect(page)).logs![session]!;
+    expect(view.lines).toBe(1001);
+    expect(view.viewportY + view.rows).toBeGreaterThanOrEqual(view.length);
+    expect(view.dropped).toBe(0);
+    expect(view.screen.split("\n")[0]).toBe("retained 1000");
+    expect(view.screen.split("\n")).toHaveLength(1001);
   });
 
   test("l asks first: containers, history, follow and timestamps; esc cancels", async ({ page }) => {

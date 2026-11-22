@@ -44,7 +44,7 @@ terminal:
 logs:
   tail: 100                 # lines per container before following, 1 … 10000
   maxStreams: 50            # containers followed at once, 1 … 500
-  buffer: 50000             # lines kept per log pane, 1000 … 5000000
+  buffer: 50000             # retained lines per log pane, 1000 … 5000000; grows to twice this, then trims back
 
 history:
   budget: 512Mi             # memory for recorded changes per source, 1Mi … 64Gi; the oldest go first

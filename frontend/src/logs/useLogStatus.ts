@@ -7,7 +7,7 @@ export interface LogStatus {
   total: number;
   /** Lines the filter shows. */
   shown: number;
-  /** Max lines the buffer keeps. */
+  /** Compaction threshold (twice the retained target). */
   max: number;
   /** Lines dropped (batch overflow). */
   dropped: number;

@@ -111,7 +111,7 @@ const saveWidthsAfter = 300;
 export function Table({ serverId, grep, selected, focused, type, onSelect, onMark, onContextMenu, onHeaderMenu, onColumnMoved, sort, onSort }: Props) {
   const ref = useRef<DataEditorRef>(null);
   const data = useRef<PaneData>(paneData.get(serverId));
-  const refreshTooltip = useRef(() => {});
+  const refreshTooltip = useRef<(show?: boolean) => void>(() => {});
   const [, force] = useReducer((x: number) => x + 1, 0);
   // the canvas can't use CSS variables: re-read the tokens whenever the theme changes
   const themeGen = useConfig((s) => s.themeGen);
@@ -257,7 +257,7 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
     hovered.current = undefined;
     tooltip.current?.hide();
   };
-  refreshTooltip.current = () => {
+  refreshTooltip.current = (show = false) => {
     let tip = "";
     const h = hovered.current;
     if (h) {
@@ -270,28 +270,30 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
         if (text && measurer()(text) > h.bounds.width - 2 * (theme.cellHorizontalPadding ?? 8)) tip = text;
       }
     }
-    if (tip && h) tooltip.current?.show(tip, h.bounds);
+    if (tip && h) {
+      if (show) tooltip.current?.show(tip, h.bounds);
+      else tooltip.current?.update(tip, h.bounds);
+    } else if (show) tooltip.current?.leave();
     else tooltip.current?.hide();
   };
   const onItemHovered = (args: GridMouseEventArgs) => {
-    if (args.kind !== "cell") return clearTooltip();
+    if (args.kind !== "cell") return tooltip.current?.leave();
+    if (tooltip.current?.interacting()) return;
     const [col, row] = args.location;
     const d = data.current;
     const r = rowAt(d, row);
     const column = d.columns[col];
-    if (!r || !column) return clearTooltip();
+    if (!r || !column) return tooltip.current?.leave();
     hovered.current = { col, row, key: r.key, column: column.name, bounds: args.bounds };
-    refreshTooltip.current();
+    refreshTooltip.current(true);
   };
   useEffect(() => {
     // A resized or scrolled window changes the anchor even without a new cell hover.
     window.addEventListener("resize", clearTooltip);
     window.addEventListener("blur", clearTooltip);
-    window.addEventListener("keydown", clearTooltip, true);
     return () => {
       window.removeEventListener("resize", clearTooltip);
       window.removeEventListener("blur", clearTooltip);
-      window.removeEventListener("keydown", clearTooltip, true);
     };
   }, []);
   useEffect(() => clearTooltip(), [serverId]);
@@ -480,7 +482,7 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
   };
 
   return (
-    <div className="contents" onMouseDown={onMouseDown} onMouseLeave={clearTooltip}>
+    <div className="contents" onMouseDown={onMouseDown} onMouseLeave={() => tooltip.current?.leave()}>
     <DataEditor
       ref={ref}
       width="100%"

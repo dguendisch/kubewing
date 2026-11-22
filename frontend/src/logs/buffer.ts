@@ -1,13 +1,13 @@
 /**
  * Multi-pod log buffers, outside React (high-frequency, like term/sessions).
  * The bridge pushes line batches and stream-set changes per session; a log
- * pane keeps a bounded ring of lines so the live filter and the timestamp
+ * pane keeps a bounded history of lines so the live filter and the timestamp
  * toggle can re-render from it, and so a pane that remounts (StrictMode, a
  * pane moving) shows the same backlog instead of an empty screen.
  */
 import type { LogLine, LogStream } from "../transport/types";
 
-/** Default lines kept per log pane, as config.DefaultLogBuffer. */
+/** Default retained target per log pane; compacts at twice this size. */
 export const DEFAULT_LOG_BUFFER = 50_000;
 
 type Listener = () => void;
@@ -23,14 +23,29 @@ interface Buf {
 class LogBuffers {
   private bufs = new Map<string, Buf>();
   private listeners = new Map<string, Set<Listener>>();
-  private max = DEFAULT_LOG_BUFFER;
+  private target = DEFAULT_LOG_BUFFER;
 
-  setMax(lines: number) {
-    this.max = Math.max(1, lines);
+  setTarget(lines: number) {
+    const target = Math.max(1, lines);
+    if (target === this.target) return;
+    this.target = target;
+    // A lower target applies to quiet/ended panes too. Notify even without
+    // compaction so the status snapshot takes the new maximum.
+    for (const [id, b] of this.bufs) {
+      this.compact(b);
+      b.seq++;
+      this.emit(id);
+    }
   }
 
   maxLines(): number {
-    return this.max;
+    return this.target * 2;
+  }
+
+  /** Remove history in batches, leaving room for another target's worth of
+   * appends before the terminal needs to rebuild again. */
+  private compact(b: Buf) {
+    if (b.lines.length >= this.maxLines()) b.lines.splice(0, b.lines.length - this.target);
   }
 
   private buf(id: string): Buf {
@@ -42,11 +57,11 @@ class LogBuffers {
     return b;
   }
 
-  /** Appends a batch of lines, drops the oldest beyond the cap. */
+  /** Append until twice the target, then keep just the newest target lines. */
   pushLines(id: string, lines: LogLine[], dropped = 0) {
     const b = this.buf(id);
     b.lines.push(...lines);
-    if (b.lines.length > this.max) b.lines.splice(0, b.lines.length - this.max);
+    this.compact(b);
     b.dropped += dropped;
     b.seq++;
     this.emit(id);
@@ -95,7 +110,7 @@ class LogBuffers {
     const b = this.buf(id);
     const fresh = b.seq > 0;
     b.lines = [...from.lines, ...b.lines];
-    if (b.lines.length > this.max) b.lines.splice(0, b.lines.length - this.max);
+    this.compact(b);
     if (!fresh || b.streams.length === 0) b.streams = from.streams;
     b.dropped += from.dropped;
     b.seq++;

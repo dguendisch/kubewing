@@ -5,7 +5,9 @@
 - any resource with status conditions or constraints can show them as columns, including shoots, seeds, managed seeds and managed resources, with reason/message/timestamps in tooltips
 
 ### Changed
+- log panes append new lines without redrawing their existing history, preserving selection while output arrives; history grows to twice `logs.buffer`
 - the kubeconfig trust review highlights the important sections
+- table tooltips stay open when hovered, with selectable text, **Copy all**, and scrolling for long details; move away or press `Esc` to dismiss
 
 ## [0.8.1] - 2026-11-20
 ### Added

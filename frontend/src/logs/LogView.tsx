@@ -11,7 +11,7 @@ import { useConfig } from "../store/config";
 import { font } from "../store/font";
 import { copyOnSelect } from "../term/copyOnSelect";
 import { logBuffers } from "./buffer";
-import { filterTerms, renderLines } from "./render";
+import { LogUpdates } from "./updates";
 
 /** Open log terminals by session, for the test introspection hook (inspect.ts). */
 export const openLogViews = new Map<string, XTerm>();
@@ -59,9 +59,9 @@ interface Props {
 
 /**
  * Read-only xterm for a log session. Unlike the exec Terminal it never takes
- * input; it re-renders its whole screen from logs/buffer whenever the buffer,
- * the filter or the timestamp toggle changes, so a filter hides past lines
- * too (stern-style). The buffer lives outside React, so a remount replays it.
+ * input; new lines append, while changed display options or a trimmed/cleared
+ * buffer rebuild the retained history. The buffer lives outside React, so a
+ * remount replays it and a filter hides past lines too (stern-style).
  */
 export function LogView({ session, focused, filter, timestamps, prefix, find, onFindResult, onFocus }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -77,7 +77,7 @@ export function LogView({ session, focused, filter, timestamps, prefix, find, on
   const opts = useRef({ filter, timestamps, prefix });
   opts.current = { filter, timestamps, prefix };
 
-  // redraw the whole screen from the buffer with the current filter/options
+  // bring the terminal up to date with the buffer and current filter/options
   const redraw = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -128,25 +128,28 @@ export function LogView({ session, focused, filter, timestamps, prefix, find, on
       if (host.current?.offsetWidth) fit.fit();
     };
 
-    // one redraw at a time: clear() is immediate but write() is parsed later, so
-    // a redraw while one is in flight is queued (and coalesced) until it's done
+    // One write at a time: clear() is immediate but write() is parsed later.
+    // Coalesce updates until parsing finishes, including an option change or
+    // clear during an append, so a stale write can't land after a rebuild.
+    const updates = new LogUpdates();
     let drawing = false;
     let dirty = false;
     const draw = () => {
       if (drawing) return void (dirty = true);
+      const update = updates.next(logBuffers.get(session), opts.current);
+      if (!update.reset && !update.text) return;
       drawing = true;
-      const b = logBuffers.get(session);
-      const o = opts.current;
-      // at the bottom the view follows new lines; scrolled up it stays put (clear() resets it to the top)
+      // Appends let xterm preserve selection and follow/scroll position itself.
+      // Only a rebuild needs to restore the viewport after clear() resets it.
       const top = t.buffer.active.viewportY;
       const atBottom = top + t.rows >= t.buffer.active.length - 1;
-      t.clear(); // keeps the current line; reset() flickers the viewport
-      t.write("\x1b[2J\x1b[H");
-      const lines = renderLines(b.lines, { prefix: o.prefix, timestamps: o.timestamps, terms: filterTerms(o.filter), streams: b.streams });
-      t.write(lines.join(""), () => {
+      if (update.reset) t.clear(); // keeps the current line; reset() flickers the viewport
+      t.write((update.reset ? "\x1b[2J\x1b[H" : "") + update.text, () => {
         if (term.current !== t) return;
-        if (atBottom) t.scrollToBottom();
-        else t.scrollToLine(top);
+        if (update.reset) {
+          if (atBottom) t.scrollToBottom();
+          else t.scrollToLine(top);
+        }
         drawing = false;
         if (dirty) {
           dirty = false;

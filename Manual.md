@@ -231,7 +231,7 @@ A live table for any resource type, with kubectl's columns (taken from the serve
 | `PgDn` / `PgUp` | page down / up |
 | `g` / `G`, `⌥↑` / `⌥↓` | first / last row |
 
-A cell whose text doesn't fit shows it whole as a tooltip.
+A cell whose text doesn't fit shows it whole as a tooltip. Move into a table tooltip to select text and copy it with `⌘C`, or click **Copy all**. Long details scroll inside the card. It stays open while the pointer is over the cell or card, or while dragging a selection; moving away closes it after a short delay. `Esc` closes it immediately until you leave and re-enter the cell.
 
 ### Columns
 
@@ -736,12 +736,14 @@ The log pane opens below.
 |---|---|
 | `/` | live filter: fzf-like as the table's grep, matched against pod, container and text; hides non-matching lines (past ones too) and highlights matches; its text comes selected (typing replaces it); `⏎` or `Esc` goes back to the lines |
 | `t` | RFC 3339 timestamps on / off |
-| `⌘K` | clear the buffer (kept to `logs.buffer` lines, default 50 000) |
+| `⌘K` | clear the retained log history |
 | `⌘F` | find (next/previous, case, whole word, regex) in the lines shown, also straight from the filter field |
 | `↑` / `↓`, `PgUp` / `PgDn` | scroll a line / a page |
 | `Home` / `End`, `⌥↑` / `⌥↓` | first / latest line |
 | `⏎` | back to the latest line |
 | `⌃D` / `⌃⇧D` | close the pane |
+
+Each pane retains its fetched history and new lines together, including lines hidden by the filter. `logs.buffer` sets the retained target (default 50 000): history grows to twice that size, then discards the oldest lines to return to the target. With the defaults, it grows to 100 000 lines, then keeps the newest 50 000. All retained lines stay available for scrolling, filtering and search. Removing old history in batches keeps busy panes appending smoothly between these occasional rebuilds.
 
 With `terminal.copyOnSelect: true`, selecting text with the mouse copies it as you release the button (see [Shells](#13-shells-exec-debug-containers-node-shells-local-terminals)).
 
@@ -1024,7 +1026,7 @@ terminal:
 logs:
   tail: 100                 # lines per container before following, 1 … 10000
   maxStreams: 50            # containers followed at once
-  buffer: 50000             # lines kept per log pane, 1000 … 5000000
+  buffer: 50000             # retained lines per log pane, 1000 … 5000000; grows to twice this, then trims back
 
 history:
   budget: 512Mi             # memory for recorded changes, 1Mi … 64Gi; a reload applies it at once

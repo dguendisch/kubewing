@@ -3,6 +3,7 @@ import { useKubeconfigTrust } from "../transport/trust";
 import { dispatch, openLaunch } from "../commands";
 import { useConfig } from "../store/config";
 import { bridge, paneData, useUI } from "../store/store";
+import { tooltipKeys } from "../grid/tooltipKeys";
 import * as S from "../store/state";
 import { chord, commandIds, editorModal, editorMoves, fieldReserved, keyContexts, resolveIn, suppressedDefaults, type CommandId } from "./keymap";
 
@@ -22,6 +23,19 @@ export function useKeys() {
     const onKey = (e: KeyboardEvent) => {
       if (useKubeconfigTrust.getState().requests.length) return;
       const c = chord(e);
+      const tip = tooltipKeys.current;
+      if (tip) {
+        if (c === "Escape" || ((c === "Meta+C" || c === "Ctrl+C") && tip.interacting())) {
+          if (c === "Escape") tip.dismiss();
+          else tip.copy();
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        // Selection and the copy button use browser keys while the card has focus.
+        if (e.target instanceof Element && e.target.closest('[role="dialog"][aria-label="cell details"]') && fieldReserved(c)) return;
+        if (!["Meta", "Control", "Shift", "Alt"].includes(e.key)) tip.dismiss();
+      }
       // an open Monaco find widget closes on Esc before the detail view does
       if (c === "Escape" && e.target instanceof Element && e.target.closest(".find-widget.visible")) return;
       // so does a field's open suggestion list (the filter bar's label and CEL fields) before the field
@@ -61,6 +75,8 @@ export function useKeys() {
     const editing = () => editorModal(useUI.getState().focus) || !!document.activeElement?.closest("[data-editor]");
     const offMenu = bridge().onCommand((c) => {
       if (useKubeconfigTrust.getState().requests.length) return;
+      if (c === "table.copy" && tooltipKeys.current?.interacting()) return tooltipKeys.current.copy();
+      tooltipKeys.current?.dismiss();
       if (known.has(c) && (!editing() || editorMoves(c as CommandId))) dispatch(c as CommandId);
     });
     const offLaunch = bridge().onLaunch(openLaunch);

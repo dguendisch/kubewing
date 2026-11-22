@@ -262,8 +262,8 @@ type Logs struct {
 	Tail int `json:"tail,omitempty"`
 	// MaxStreams caps concurrently followed containers (stern's --max-log-requests).
 	MaxStreams int `json:"maxStreams,omitempty"`
-	// Buffer is how many lines the frontend keeps per log pane (the live
-	// filter and timestamp toggle re-render from it).
+	// Buffer is the retained line target per log pane. At twice this many
+	// lines the frontend compacts back to Buffer, discarding the oldest.
 	Buffer int `json:"buffer,omitempty"`
 }
 
