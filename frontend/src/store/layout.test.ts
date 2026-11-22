@@ -1,10 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { leaf, paneIds, rects, remove, shares, split, valid, type Layout, type Rect } from "./layout";
+import { centerDivider, leaf, paneIds, rects, remove, shares, split, valid, type Layout, type Rect } from "./layout";
 
 const branch = (dir: "row" | "column", children: Layout[], sizes?: number[]): Layout => ({ type: "split", dir, children, sizes });
 const expectRect = (actual: Rect, expected: Rect) => {
   for (const key of ["x", "y", "w", "h"] as const) expect(actual[key]).toBeCloseTo(expected[key], 10);
 };
+
+describe("centering a divider beside a pane group", () => {
+  for (const dir of ["row", "column"] as const) {
+    it(dir + ": preserves the group's proportions and stops at its smallest pane's minimum", () => {
+      const group = branch(dir === "row" ? "column" : "row", [leaf("b"), branch(dir, [leaf("c"), leaf("d")], [1, 5])]);
+      const l = branch(dir, [leaf("a"), group, leaf("e")], [2, 7, 1]);
+      for (const extent of [1000, 2000]) {
+        const box = dir === "row" ? { width: extent, height: 800 } : { width: 800, height: extent };
+        const result = centerDivider(l, "a", "b", box);
+        const r = rects(result);
+        const axis = dir === "row" ? "w" : "h";
+        expect(r.get("a")![axis]).toBeCloseTo(extent === 1000 ? 0.3 : 0.45);
+        expect(r.get("c")![axis] * extent).toBeCloseTo(extent === 1000 ? 100 : 150);
+        expect(r.get("d")![axis] / r.get("c")![axis]).toBeCloseTo(5);
+        expectRect(r.get("e")!, rects(l).get("e")!);
+        expect(valid(result)).toBe(true);
+      }
+    });
+  }
+});
 
 describe("removing a pane grows only its neighbors", () => {
   for (const dir of ["row", "column"] as const) {

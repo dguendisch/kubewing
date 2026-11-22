@@ -3,6 +3,18 @@ import { activeTab } from "../store/state";
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 
+/** One pane from each of the two views adjacent to a dockview sash (a view may itself be a split). */
+export function sashPanes(target: EventTarget): [string, string] | undefined {
+  if (!(target instanceof HTMLElement) || !target.classList.contains("dv-sash")) return;
+  const sashes = target.parentElement;
+  const views = sashes?.parentElement?.querySelector(":scope > .dv-view-container")?.children;
+  if (!sashes || !views) return;
+  const i = [...sashes.children].indexOf(target);
+  const before = views[i]?.querySelector<HTMLElement>("section[data-pane]")?.dataset.pane;
+  const after = views[i + 1]?.querySelector<HTMLElement>("section[data-pane]")?.dataset.pane;
+  return before && after ? [before, after] : undefined;
+}
+
 /**
  * The color a divider (dockview's sash) takes while hovered or dragged: that of
  * the pane frames along it when they agree, else the focused pane's frame (the

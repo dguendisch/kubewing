@@ -278,6 +278,42 @@ type Split = Extract<Layout, { type: "split" }>;
 /** dockview's smallest pane (MINIMUM_DOCKVIEW_GROUP_PANEL_WIDTH/HEIGHT), in pixels: a resize stops there. */
 export const MIN_PANE_PX = 100;
 
+/** Smallest extent along an axis that preserves every descendant's share. */
+function minimumExtent(n: Layout, axis: "row" | "column", min: number): number {
+  return n.type === "pane"
+    ? min
+    : n.dir === axis
+      ? Math.max(...shares(n).map((g, j) => minimumExtent(n.children[j]!, axis, min) / g))
+      : Math.max(...n.children.map((c) => minimumExtent(c, axis, min)));
+}
+
+/** Centers the divider between the branches containing these panes, leaving other branches in place. */
+export function centerDivider(l: Layout, before: string, after: string, box: { width: number; height: number }): Layout {
+  if (l.type === "pane") return l;
+  const i = l.children.findIndex((c) => paneIds(c).includes(before));
+  const j = l.children.findIndex((c) => paneIds(c).includes(after));
+  if (i < 0 || j < 0) return l;
+  const sizes = shares(l);
+  if (i === j) {
+    const child = l.children[i]!;
+    const sub = l.dir === "row" ? { ...box, width: box.width * sizes[i]! } : { ...box, height: box.height * sizes[i]! };
+    const centered = centerDivider(child, before, after, sub);
+    return centered === child ? l : { ...l, children: l.children.map((c, k) => k === i ? centered : c) };
+  }
+  if (j !== i + 1) return l;
+  const extent = l.dir === "row" ? box.width : box.height;
+  if (extent <= 0) return l;
+  const total = sizes[i]! + sizes[j]!;
+  const low = minimumExtent(l.children[i]!, l.dir, MIN_PANE_PX) / extent;
+  const high = total - minimumExtent(l.children[j]!, l.dir, MIN_PANE_PX) / extent;
+  if (low > high) return l;
+  const half = Math.max(low, Math.min(total / 2, high));
+  if (Math.abs(half - sizes[i]!) <= EPS) return l;
+  sizes[i] = half;
+  sizes[j] = total - half;
+  return { ...l, sizes };
+}
+
 /**
  * ⌘⌃arrows (as tmux's resize-pane): moves a divider of pane `id` by `step`
  * in `dir`. That's the pane's top (left) divider, its anchor, so ⌘⌃↑ grows
@@ -307,15 +343,8 @@ export function resize(l: Layout, id: string, dir: Direction, step: number, min:
   if (!at) return l;
   const k = before ? at.i - 1 : at.i; // the divider between children k and k+1
   const f = shares(at.node);
-  // a child's smallest extent: a split along the axis shrinks its children by their shares
-  const minOf = (n: Layout): number =>
-    n.type === "pane"
-      ? min
-      : n.dir === axis
-        ? Math.max(...shares(n).map((g, j) => minOf(n.children[j]!) / g))
-        : Math.max(...n.children.map(minOf));
   const want = ((dir === "right" || dir === "down" ? 1 : -1) * step) / at.extent;
-  const d = Math.min(Math.max(want, minOf(at.node.children[k]!) / at.extent - f[k]!), f[k + 1]! - minOf(at.node.children[k + 1]!) / at.extent);
+  const d = Math.min(Math.max(want, minimumExtent(at.node.children[k]!, axis, min) / at.extent - f[k]!), f[k + 1]! - minimumExtent(at.node.children[k + 1]!, axis, min) / at.extent);
   if (Math.abs(d) <= EPS || Math.sign(d) !== Math.sign(want)) return l;
   const sizes = [...f];
   sizes[k]! += d;

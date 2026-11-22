@@ -2,13 +2,13 @@ import { useEffect, useRef } from "react";
 import { DockviewReact, type DockviewApi, type DockviewReadyEvent, type IDockviewPanelProps, type SerializedDockview } from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
 import { fromDockview, sameLayout, toDockview, type DockLayout } from "../store/dock";
-import { paneIds } from "../store/layout";
+import { centerDivider, paneIds } from "../store/layout";
 import { setUI, useUI } from "../store/store";
 import * as S from "../store/state";
 import { Crashed } from "./Crashed";
 import { Pane } from "./Pane";
 import { refocusEditor } from "../editor/focus";
-import { paintSash } from "./sash";
+import { paintSash, sashPanes } from "./sash";
 
 const components = {
   pane: ({ api }: IDockviewPanelProps) => (
@@ -49,7 +49,7 @@ export function Dock({ tabId, active }: { tabId: string; active: boolean }) {
   const sized = () => !!api.current && !!box();
   const storeTab = () => useUI.getState().tabs.find((x) => x.id === tabId);
 
-  const push = () => {
+  const push = (force = false) => {
     const a = api.current;
     const t = storeTab();
     const b = box();
@@ -58,7 +58,7 @@ export function Dock({ tabId, active }: { tabId: string; active: boolean }) {
     if (a.width !== b.width || a.height !== b.height) a.layout(b.width, b.height);
     // toJSON serializes the layout as it is without the maximized pane
     const shown = fromDockview(a.toJSON() as unknown as DockLayout);
-    if (!shown || !sameLayout(shown, t.layout)) {
+    if (force || !shown || !sameLayout(shown, t.layout)) {
       a.fromJSON(toDockview(t.layout, t.focused, b) as unknown as SerializedDockview, { reuseExistingPanels: true });
       for (const g of a.groups) g.header.hidden = true; // each pane draws its own header
     }
@@ -93,6 +93,21 @@ export function Dock({ tabId, active }: { tabId: string; active: boolean }) {
     });
   };
 
+  const centerSash = (target: EventTarget) => {
+    const panes = sashPanes(target);
+    const b = box();
+    if (!panes || !b || !active || !live.current) return;
+    const t = S.activeTab(useUI.getState());
+    if (t.id !== tabId || t.maximized) return;
+    // Tiny drags may be below pull's rounding tolerance: use the displayed sizes.
+    const shown = api.current && fromDockview(api.current.toJSON() as unknown as DockLayout);
+    const current = shown ?? t.layout;
+    const centered = centerDivider(current, ...panes, b);
+    if (centered === current) return;
+    setUI((s) => S.setLayout(s, centered));
+    push(true); // even a few pixels off center, below sameLayout's rounding tolerance
+  };
+
   // store → dockview whenever the tree changes, and when the tab is shown again
   useEffect(() => {
     if (!active) {
@@ -110,7 +125,7 @@ export function Dock({ tabId, active }: { tabId: string; active: boolean }) {
   }, [layout, maximized, active]);
 
   return (
-    <div ref={host} data-dock={tabId} className="h-full w-full" onPointerOver={(e) => paintSash(e.target, host.current)}>
+    <div ref={host} data-dock={tabId} className="h-full w-full" onPointerOver={(e) => paintSash(e.target, host.current)} onDoubleClick={(e) => centerSash(e.target)}>
     <DockviewReact
       className="kw-dock h-full w-full"
       components={components}

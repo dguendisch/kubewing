@@ -2536,6 +2536,68 @@ test.describe("dockview layout", () => {
 
   for (const axis of ["row", "column"] as const) {
     for (const nested of [false, true]) {
+      test("double-clicking a divider centers only its adjacent panes: " + axis + (nested ? " nested" : " flat"), async ({ page }) => {
+        await openTape(page);
+        const along = axis === "row" ? "ControlOrMeta+Shift+D" : "ControlOrMeta+D";
+        const across = axis === "row" ? "ControlOrMeta+D" : "ControlOrMeta+Shift+D";
+        // v1 | v2 | v3, or v1 / (v2 | v3 | v4); also transposed.
+        if (nested) await page.keyboard.press(across);
+        await page.keyboard.press(along);
+        await page.keyboard.press(along);
+        const count = nested ? 4 : 3;
+        await expect(page.locator("section[data-pane]")).toHaveCount(count);
+        const box = async (id: string) => (await page.locator('[data-pane="' + id + '"]').boundingBox())!;
+        const beforeId = nested ? "v2" : "v1";
+        const afterId = nested ? "v3" : "v2";
+        const untouched = nested ? ["v1", "v4"] : ["v3"];
+        const extent = axis === "row" ? "width" : "height";
+        const position = axis === "row" ? "x" : "y";
+        const sash = page.locator(".dv-split-view-container.dv-" + (axis === "row" ? "horizontal" : "vertical") + " > .dv-sash-container > .dv-sash").first();
+        const b = (await sash.boundingBox())!;
+        const x = b.x + b.width / 2;
+        const y = b.y + b.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + (axis === "row" ? 60 : 0), y + (axis === "column" ? 60 : 0), { steps: 5 });
+        await page.mouse.up();
+        const first = await box(beforeId);
+        const second = await box(afterId);
+        expect(Math.abs(first[extent] - second[extent])).toBeGreaterThan(50);
+        const others = await Promise.all(untouched.map(box));
+        const focus = (await inspect(page)).focusedPane;
+        await sash.dblclick();
+        const check = async () => {
+          await expect.poll(async () => Math.abs((await box(beforeId))[extent] - (await box(afterId))[extent])).toBeLessThan(2);
+          const a = await box(beforeId);
+          const b = await box(afterId);
+          expect(Math.abs(a[position] - first[position])).toBeLessThan(2);
+          expect(Math.abs(b[position] + b[extent] - second[position] - second[extent])).toBeLessThan(2);
+          for (const [i, id] of untouched.entries()) {
+            const after = await box(id);
+            for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(after[k] - others[i]![k])).toBeLessThan(2);
+          }
+        };
+        await check();
+        expect((await inspect(page)).focusedPane).toBe(focus);
+        const centered = (await inspect(page)).tabs[0]!.layout;
+        await page.keyboard.press("ControlOrMeta+T");
+        await page.keyboard.press("ControlOrMeta+1");
+        await check();
+        expect((await inspect(page)).tabs[0]!.layout).toEqual(centered);
+        // A tiny drag can be below the store/dock comparison tolerance:
+        // centering must still move the displayed divider.
+        const seam = (await sash.boundingBox())!;
+        const sx = seam.x + seam.width / 2;
+        const sy = seam.y + seam.height / 2;
+        await page.mouse.move(sx, sy);
+        await page.mouse.down();
+        await page.mouse.move(sx + (axis === "row" ? 3 : 0), sy + (axis === "column" ? 3 : 0), { steps: 2 });
+        await page.mouse.up();
+        expect(Math.abs((await box(beforeId))[extent] - (await box(afterId))[extent])).toBeGreaterThan(2);
+        await sash.dblclick();
+        await check();
+      });
+
       test("closing a pane preserves nonadjacent panes: " + axis + (nested ? " nested" : " flat"), async ({ page }) => {
         await openTape(page);
         const along = axis === "row" ? "ControlOrMeta+Shift+D" : "ControlOrMeta+D";

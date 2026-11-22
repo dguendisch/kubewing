@@ -5,7 +5,6 @@ What's not done yet. What works is in the [Manual](Manual.md), how it's built in
 ## Next up
 - bug: when a kubeconfig changes (e.g. different kapi IP), kubewing seems to insist on the old one until I use a new process
 - bug: is there some timeout when switching cp <-> shoot? Maybe when it doesn't finish in 5secs it stays on the current one?
-- nit: double click on a pane divider to center it
 - Do some coloring on "describe" output (distinguish keys from values, maybe use health coloring for relevant sections)
 - opening the yaml viewer should auto-collapse the "last-applied-configuration" field
 - **Reverse references ("used by"):** the field reference rules (`refs.yaml`) read backwards: pods using this secret/configmap/claim, bindings granting this role, attachments of this volume. A `⌘J` section run on request (like the owned scan): a reverse step lists the referring kinds in full unless the field is metadata. `**` patterns expand to concrete paths per listed kind (pod, workload templates, cron job), which also build the target pane's CEL filter.
