@@ -29,6 +29,7 @@ import "monaco-editor/languages/definitions/yaml/register.js";
 import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
 import { yamlFoldingRanges } from "./yamlFolding";
 import { jsonConf, jsonLanguage } from "./json";
+import { describeTokens } from "./describe";
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
@@ -45,5 +46,8 @@ monaco.editor.addKeybindingRules([
 monaco.languages.register({ id: "json" });
 monaco.languages.setMonarchTokensProvider("json", jsonLanguage);
 monaco.languages.setLanguageConfiguration("json", jsonConf);
+
+monaco.languages.register({ id: "kubectl-describe" });
+monaco.languages.setTokensProvider("kubectl-describe", describeTokens);
 
 export { monaco };

@@ -6,6 +6,7 @@
 - any resource with status conditions or constraints can show them as columns, including shoots, seeds, managed seeds and managed resources, with reason/message/timestamps in tooltips
 
 ### Changed
+- describe output uses a consistent kubecolor-style palette: distinct field and label keys, green healthy states, and one color for numbers and CPU/memory quantities, including in describe diffs
 - the YAML viewer and editor initially collapse `kubectl.kubernetes.io/last-applied-configuration` when it has foldable content
 - log panes append new lines without redrawing their existing history, preserving selection while output arrives; history grows to twice `logs.buffer`
 - the kubeconfig trust review highlights the important sections

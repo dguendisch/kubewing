@@ -346,9 +346,9 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
           ) : diff && !described.prevNorm ? (
             <div className="p-3 text-fg-muted">first describe of this object in this session: nothing to compare yet. r re-runs it; the diff then shows what changed since this look.</div>
           ) : diff ? (
-            <Viewer key="describe-diff" label="describe diff" language="plaintext" original={described.prevNorm} value={described.curNorm!} {...viewer} />
+            <Viewer key="describe-diff" label="describe diff" language="kubectl-describe" original={described.prevNorm} value={described.curNorm!} {...viewer} />
           ) : (
-            <Viewer key="describe" label="describe" language="plaintext" value={described.text} {...viewer} />
+            <Viewer key="describe" label="describe" language="kubectl-describe" value={described.text} {...viewer} />
           )
         ) : !data ? (
           <div className="p-3">loading…</div>

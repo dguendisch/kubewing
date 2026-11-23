@@ -1,0 +1,89 @@
+# Pod and node describe layouts: metadata, healthy and failing containers,
+# conditions, resource quantities and tables. Returned verbatim by the actor.
+pipeline:
+  source: {resource: pods}
+columns:
+  - {name: Name, type: string, priority: 0}
+  - {name: Status, type: string, priority: 0}
+initial:
+  - object:
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: describe-colors
+        namespace: shop
+        uid: describe-colors
+        annotations:
+          kubewing.test/describe: |
+            Name:             describe-colors
+            Namespace:        shop
+            Labels:           result=Failed
+                              app=web
+            Annotations:      example.com/team: platform
+            Status:           Running
+            Containers:
+              app:
+                State:          Waiting
+                  Reason:       CrashLoopBackOff
+                Last State:     Terminated
+                  Reason:       OOMKilled
+                  Exit Code:    137
+                Ready:          False
+                Restart Count:  4
+                Limits:
+                  cpu:          1
+                  memory:       128Mi
+                Requests:
+                  cpu:          250m
+                  memory:       64Mi
+                Environment:
+                  MODE:         production
+                  ENABLED:      true
+              sidecar:
+                State:          Running
+                Ready:          True
+            Conditions:
+              Type          Status
+              Ready         False
+              PodScheduled  True
+            Events:
+              Type     Reason   Age   From     Message
+              ----     ------   ----  ----     -------
+              Warning  BackOff  2m    kubelet  Back-off restarting failed container
+      spec:
+        containers: [{name: app, image: example.invalid/app:v1}]
+      status: {phase: Pending}
+    cells: [describe-colors, Pending]
+  - object:
+      apiVersion: v1
+      kind: Node
+      metadata:
+        name: describe-node
+        uid: describe-node
+        annotations:
+          kubewing.test/describe: |
+            Name:               describe-node
+            Labels:             kubernetes.io/arch=arm64
+                                kubernetes.io/os=linux
+            Annotations:        <none>
+            Conditions:
+              Type          Status  Reason
+              ----          ------  ------
+              Ready         True    KubeletReady
+              DiskPressure  False   KubeletHasNoDiskPressure
+            Capacity:
+              cpu:                8
+              memory:             32Gi
+              ephemeral-storage:  100Gi
+            Allocatable:
+              cpu:                7800m
+              memory:             30Gi
+              ephemeral-storage:  90Gi
+            Allocated resources:
+              Resource  Requests    Limits
+              --------  --------    ------
+              cpu       250m (3%)   1 (12%)
+              memory    128Mi (0%)  1Gi (3%)
+            Events:               <none>
+      status: {}
+    cells: [describe-node, Ready]

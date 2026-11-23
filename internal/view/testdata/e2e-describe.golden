@@ -1,0 +1,43 @@
+--- frame 0
+{
+  "seq": 1,
+  "columns": [
+    {
+      "name": "NAMESPACE"
+    },
+    {
+      "name": "NAME"
+    },
+    {
+      "name": "STATUS"
+    }
+  ],
+  "total": 2,
+  "offset": 0,
+  "order": [
+    "describe-node",
+    "describe-colors"
+  ],
+  "rows": [
+    {
+      "key": "describe-node",
+      "cells": [
+        "",
+        "describe-node",
+        "Ready"
+      ]
+    },
+    {
+      "key": "describe-colors",
+      "cells": [
+        "shop",
+        "describe-colors",
+        "Pending"
+      ]
+    }
+  ],
+  "status": {
+    "synced": true,
+    "objects": 2
+  }
+}

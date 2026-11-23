@@ -22,6 +22,13 @@
   --color-warn: #e5a448;
   --color-bad: #f47067;
   --color-hidden: #c586c0;
+  /* kubecolor's describe palette: structural keys cycle by depth, entry keys stay fg;
+     numbers and quantities share one color, true and healthy states share green. */
+  --color-describe-key: #64c8d2;
+  --color-describe-key-alt: #46a5b1;
+  --color-describe-string: var(--color-changed);
+  --color-describe-number: var(--color-hidden);
+  --color-describe-ok: var(--color-connected);
   --color-match: #6a8caf;
   --color-marked: #4a7fc1; /* rows marked for an action on many rows */
   --color-prod: #f14c4c;

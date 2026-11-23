@@ -507,6 +507,7 @@ The YAML viewer and editor initially collapse `kubectl.kubernetes.io/last-applie
 
 In the describe view:
 
+- Coloring follows kubecolor’s key/value rules: field names alternate cyan shades by nesting depth; label, annotation and environment keys stay neutral; string values are warm yellow. Numbers and Kubernetes quantities share purple (`1`, `250m`, `128Mi`, including resource tables). `True` and healthy states such as `Running` are green; `False` and failures are red, warnings amber, and empty placeholders dimmed. Health context takes precedence over the boolean: `DiskPressure=False` is green. Both sides of describe diffs use the same palette.
 - `r` re-runs describe.
 - `d` diffs it against your previous look at the same object (this session). Unlike the object diff it shows what describe adds (events, counts). Relative times (event ages, heartbeats, lease renewals) are blanked and tables re-aligned, so only real changes show. It compares looks, not the watch history: changes between two looks are summed up.
 
@@ -1126,7 +1127,7 @@ A reload (`⌘⇧,`, or saving in `⌘,`) applies changes at once, to open panes
 
 Two themes are built in: the default one (dark grey with an orange accent) and `blue` (navy with a blue accent); select it with `theme: blue`. Both draw drop shadows below menus and dialogs.
 
-`themes/<name>.yaml` overrides the tokens in [theme.css](frontend/src/theme.css) (colors such as `bg-tab` (the active tab's button), `prod`, `changed`, `added`, `deleted`, `match`, and the [status colors](#columns) `ok`, `warn`, `bad`); select it with `theme: <name>`. A `themes/blue.yaml` changes single tokens of the built-in blue theme. The `shadow` token colors the drop shadow below menus and dialogs; `shadow: "#0000"` turns it off.
+`themes/<name>.yaml` overrides the tokens in [theme.css](frontend/src/theme.css) (colors such as `bg-tab` (the active tab's button), `prod`, `changed`, `added`, `deleted`, `match`, and the [status colors](#columns) `ok`, `warn`, `bad`); select it with `theme: <name>`. A `themes/blue.yaml` changes single tokens of the built-in blue theme. Describe has its own `describe-key`, `describe-key-alt`, `describe-string`, `describe-number` and `describe-ok` tokens; warning and error colors use `warn` and `bad`. The `shadow` token colors the drop shadow below menus and dialogs; `shadow: "#0000"` turns it off.
 
 ---
 

@@ -23,6 +23,14 @@ export function defineTheme(m: MonacoApi) {
       { token: "string", foreground: c("added").replace("#", "") },
       { token: "number", foreground: c("changed").replace("#", "") },
       { token: "comment", foreground: c("fg-muted").replace("#", "") },
+      ...Object.entries({
+        plain: "fg", "entry-key": "fg", duration: "fg", "table-heading": "fg",
+        key: "describe-key", "key-alt": "describe-key-alt", heading: "describe-key", "heading-alt": "describe-key-alt",
+        string: "describe-string", number: "describe-number", muted: "fg-muted",
+        true: "describe-ok", false: "bad", ok: "describe-ok", warn: "warn", bad: "bad",
+      }).map(([scope, color]) => ({
+        token: "describe." + scope, foreground: c(color).replace("#", ""), fontStyle: scope.includes("heading") ? "bold" : "",
+      })),
     ],
     colors: {
       "editor.background": c("bg-elev"),
@@ -151,7 +159,7 @@ interface Props {
   /** Shown text; with `original` the viewer is a side-by-side diff (original → value). */
   value: string;
   original?: string;
-  language?: "yaml" | "json" | "plaintext";
+  language?: "yaml" | "json" | "plaintext" | "kubectl-describe";
   label: string;
   /**
    * Whose cursor (YAML or JSON only) and diff navigation it has: a pane's object
@@ -253,7 +261,7 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
   const mode = original === undefined ? "single" : "diff";
   const wrap = useUI((s) => s.wrap);
   // a cursor for line commands: YAML, or JSON (YAML reads it too: a decoded value's ⏎ deeper)
-  const fields = language !== "plaintext";
+  const fields = language === "yaml" || language === "json";
   const editor = useRef<{ updateOptions(o: Monaco.editor.IEditorOptions): void; focus(): void }>(undefined);
   // the latest callbacks and texts, for the editor created once per mode
   const live = useRef({ onFocus, value, original, refs, onBlame });

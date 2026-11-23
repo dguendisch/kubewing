@@ -3659,6 +3659,65 @@ test.describe("object actions", () => {
     await expect.poll(async () => (await focused(page)).rows.map((r) => r.key)).toEqual(["n-2", "n-3"]);
   });
 
+  test("describe uses consistent colors for field and entry keys, healthy values and resource quantities", async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1400, height: 1000 });
+    await openTape(page, "e2e-describe", 2);
+    await select(page, "describe-colors");
+    await page.keyboard.press("d");
+    const dialog = page.getByRole("region", { name: "object detail" });
+    const lines = dialog.locator(".view-lines");
+    const colors = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      document.body.append(probe);
+      const values = Object.fromEntries(["describe-key", "describe-string", "describe-number", "describe-ok", "fg", "warn", "bad"].map((name) => {
+        probe.style.color = "var(--color-" + name + ")";
+        return [name, getComputedStyle(probe).color];
+      }));
+      probe.remove();
+      return values;
+    });
+    expect(colors["describe-key"]).not.toBe(colors.fg);
+    expect(colors["describe-ok"]).not.toBe(colors.fg);
+    expect(colors["describe-number"]).not.toBe(colors["describe-string"]);
+    await expect(lines.getByText("Name", { exact: true })).toHaveCSS("color", colors["describe-key"]!);
+    await page.screenshot({ path: testInfo.outputPath("describe.png") });
+    // Neutral entry keys can share a span with the field's colon and padding.
+    await expect(lines.getByText(/result=$/)).toHaveCSS("color", colors.fg!);
+    await expect(lines.getByText(/app=$/)).toHaveCSS("color", colors.fg!);
+    await expect(lines.getByText(/example\.com\/team:\s*$/)).toHaveCSS("color", colors.fg!);
+    await expect(lines.getByText("MODE:", { exact: true })).toHaveCSS("color", colors.fg!);
+    for (const value of ["Failed", "web", "platform", "production"]) {
+      await expect(lines.getByText(value, { exact: true })).toHaveCSS("color", colors["describe-string"]!);
+    }
+    await expect(lines.getByText("Containers", { exact: true })).toHaveCSS("font-weight", "700");
+    const running = lines.getByText("Running", { exact: true });
+    await expect(running).toHaveCount(2);
+    for (const span of await running.all()) await expect(span).toHaveCSS("color", colors["describe-ok"]!);
+    const ready = lines.getByText("True", { exact: true });
+    await expect(ready).toHaveCount(2);
+    for (const span of await ready.all()) await expect(span).toHaveCSS("color", colors["describe-ok"]!);
+    await expect(lines.getByText("true", { exact: true })).toHaveCSS("color", colors["describe-ok"]!);
+    await expect(lines.getByText("Waiting", { exact: true })).toHaveCSS("color", colors.warn!);
+    await expect(lines.getByText("CrashLoopBackOff", { exact: true })).toHaveCSS("color", colors.bad!);
+    await expect(lines.getByText("OOMKilled", { exact: true })).toHaveCSS("color", colors.bad!);
+    await expect(lines.getByText("137", { exact: true })).toHaveCSS("color", colors.bad!);
+    await expect(lines.getByText("Warning", { exact: true })).toHaveCSS("color", colors.warn!);
+    await expect(lines.getByText("BackOff", { exact: true })).toHaveCSS("color", colors.bad!);
+    for (const value of ["1", "128Mi", "250m", "64Mi"]) {
+      await expect(lines.getByText(value, { exact: true })).toHaveCSS("color", colors["describe-number"]!);
+    }
+    await page.keyboard.press("Escape");
+    await select(page, "describe-node");
+    await page.keyboard.press("d");
+    const condition = dialog.locator(".view-line").filter({ hasText: "DiskPressure" });
+    await expect(condition.getByText("False", { exact: true })).toHaveCSS("color", colors["describe-ok"]!);
+    await expect(lines.getByText("True", { exact: true })).toHaveCSS("color", colors["describe-ok"]!);
+    for (const value of ["8", "32Gi", "7800m", "30Gi", "250m", "1", "128Mi", "1Gi", "12%", "0%"]) {
+      await expect(lines.getByText(value, { exact: true })).toHaveCSS("color", colors["describe-number"]!);
+    }
+    await page.screenshot({ path: testInfo.outputPath("describe-node.png") });
+  });
+
   test("d describes in Monaco; y back to yaml", async ({ page }) => {
     await openStatic(page);
     await select(page, "s-web-1");
@@ -3733,6 +3792,12 @@ test.describe("object actions", () => {
     await expect(dialog).toContainText(/describe diff \(look \d+s ago → now, times ignored\)/);
     await expect(diff.locator(".editor.original .view-lines")).toContainText(`(x${n})`);
     await expect(diff.locator(".editor.modified .view-lines")).toContainText(`(x${n + 1})`);
+    for (const side of ["original", "modified"]) {
+      const lines = diff.locator(".editor." + side + " .view-lines");
+      // The dedicated tokenizer is active in both models, including normalized tables.
+      await expect(lines.getByText("Name", { exact: true })).toBeVisible();
+      await expect(lines.getByText("Type", { exact: true })).toHaveCSS("font-weight", "700");
+    }
     // ages are blanked on both sides: no "7s"/"14s" anywhere
     await expect(diff.locator(".view-lines").first()).not.toContainText(/\d+s \(x/);
     // exactly one changed line pair (the event row)
