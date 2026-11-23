@@ -75,6 +75,7 @@ export type CommandId =
   | "config.edit"
   | "config.editKeys"
   | "source.reconnect"
+  | "source.connection"
   | "source.refresh"
   | "object.delete"
   | "object.diff"
@@ -165,7 +166,7 @@ export const commandIds: readonly CommandId[] = [
   "row.down", "row.up", "row.pageDown", "row.pageUp", "row.first", "row.last",
   "mark.toggle", "mark.down", "mark.up", "mark.pageDown", "mark.pageUp", "mark.first", "mark.last", "mark.all",
   "detail.open", "detail.openSplit", "detail.close", "detail.toggleDiff", "detail.showYaml", "detail.refresh", "detail.toggleWrap", "detail.toggleBlame", "detail.decode", "diff.next", "diff.prev", "diff.older", "diff.newer",
-  "source.open", "cluster.open", "cluster.otherPlane", "config.reload", "config.edit", "config.editKeys", "source.reconnect", "source.refresh",
+  "source.open", "cluster.open", "cluster.otherPlane", "config.reload", "config.edit", "config.editKeys", "source.reconnect", "source.connection", "source.refresh",
   "object.delete", "object.diff", "object.copyName", "table.copy", "table.clearSelection", "object.copyCell", "object.menu", "object.jump", "object.events", "object.eventsSplit", "menu.run", "menu.runSplit", "menu.runTab", "history.back", "history.forward", "object.describe", "object.describeSplit", "object.exec", "object.edit", "object.editSplit", "object.debug", "object.opsPod", "terminal.splitDown", "terminal.splitRight", "object.portForward", "object.label", "object.annotate", "object.scale", "object.restart", "object.logs", "view.logs",
   "logs.focusFilter", "logs.blurFilter", "logs.toggleTimestamps", "logs.clear", "logs.find", "logs.findNext", "logs.findPrev", "logs.findClose",
   "logs.lineDown", "logs.lineUp", "logs.pageDown", "logs.pageUp", "logs.top", "logs.bottom",
@@ -243,6 +244,7 @@ export const defaultBindings: Binding[] = [
   // the focused pane's context: a fresh connection and fresh lists (after the network was down, a stuck watch);
   // global, as the browser's hard reload (and ⌘R is the webview's, suppressed)
   { key: "Meta+Shift+R", command: "source.reconnect" },
+  { key: "Ctrl+Shift+?", command: "source.connection" },
   // a listing (everything in a namespace) lists again: it isn't watched; what changed since is marked
   { key: "Meta+R", command: "source.refresh", when: ["table", "detail"] },
   // the label selector and CEL fields are a ⇥ further (filter.focusLabels / filter.focusCel: unbound, in the menu bar)
@@ -461,6 +463,9 @@ function fromCode(code: string | undefined): string | undefined {
  * for them.
  */
 export function chord(e: { key: string; code?: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean }): string {
+  // Keep the connection shortcut on the typed question mark across layouts
+  // (US Slash, German Minus), preserving its explicit Shift modifier.
+  if (e.key === "?" && e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey) return "Ctrl+Shift+?";
   let key = e.key;
   const physical = (e.metaKey || e.ctrlKey || e.altKey) && fromCode(e.code);
   if (physical) key = physical;
@@ -479,11 +484,11 @@ export function chord(e: { key: string; code?: string; metaKey?: boolean; ctrlKe
 /**
  * In a terminal every key belongs to the shell (⌃C, ⌃D, Esc, arrows …);
  * only ⌘ chords, ⌃⇥ MRU switching and ⌃⇧D (close a stuck shell's pane;
- * terminals send it as plain ⌃D anyway) reach the app.
+ * terminals send it as plain ⌃D anyway), and ⌃⇧? connection details reach the app.
  */
 export function terminalReserved(key: string): boolean {
   const mods = key.split("+").slice(0, -1);
-  return !mods.includes("Meta") && !/^Ctrl(\+Shift)?\+Tab$/.test(key) && key !== "Ctrl+Shift+D";
+  return !mods.includes("Meta") && !/^Ctrl(\+Shift)?\+Tab$/.test(key) && key !== "Ctrl+Shift+D" && key !== "Ctrl+Shift+?";
 }
 
 /**

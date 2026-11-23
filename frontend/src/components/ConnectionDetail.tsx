@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { reconnect } from "../commands";
+import { reconnect, toggleConnection } from "../commands";
 import { formatAge, syncProgress } from "../grid/cells";
 import type { PaneData } from "../grid/rowcache";
 import { prettyKey } from "../keys/keymap";
@@ -17,6 +17,7 @@ function stateName(st: Status) {
 /** The same entry opens details during the initial list and after it. */
 export function ConnectionStatus({ pane, st }: { pane: S.PaneState; st: Status }) {
   const open = useUI((s) => s.overlay?.kind === "connection" && s.overlay.pane === pane.id);
+  const key = useKey("source.connection");
   const name = stateName(st);
   const progress = !st?.synced && !st?.error && st?.loadTotal ? syncProgress(st.loaded ?? 0, st.loadTotal) : "";
   return (
@@ -26,13 +27,12 @@ export function ConnectionStatus({ pane, st }: { pane: S.PaneState; st: Status }
       aria-haspopup="dialog"
       aria-expanded={open}
       data-connection-anchor={pane.id}
-      title="Connection details, transferred data and reconnect"
+      title={`Connection details, transferred data and reconnect${key ? ` (${prettyKey(key)})` : ""}`}
       className="shrink-0 cursor-pointer hover:text-fg"
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => {
-        if (open) return setUI(S.closeOverlay);
         const b = e.currentTarget.getBoundingClientRect();
-        setUI((s) => S.openOverlay(S.closeOverlay(S.focusPane(s, pane.id)), { kind: "connection", pane: pane.id, at: { x: b.left, y: b.top } }));
+        toggleConnection(pane.id, { x: b.left, y: b.top });
       }}
     >
       <span aria-label={name}>

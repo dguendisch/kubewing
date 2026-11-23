@@ -357,6 +357,9 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       return zoom(0);
     case "source.reconnect":
       return void reconnect(pane.id);
+    case "source.connection":
+      if (!opts.repeat) return toggleConnection(pane.id);
+      return;
     case "source.refresh":
       return void refresh(pane.id);
     case "update.check":
@@ -1344,6 +1347,21 @@ function selectedKey(pane: S.PaneState): string | undefined {
   if (pane.object) return pane.object.key;
   const d = paneData.get(pane.serverId);
   return d.order[pane.selected - d.offset];
+}
+
+/** Mouse and keyboard share the connection pop-up, anchored above the pane's status. */
+export function toggleConnection(paneId: string, at?: { x: number; y: number }) {
+  const s = useUI.getState();
+  if (s.overlay?.kind === "connection" && s.overlay.pane === paneId) return setUI(S.closeOverlay);
+  if (!at) {
+    const anchor = document.querySelector(`[data-connection-anchor="${paneId}"]`);
+    const b = anchor?.getBoundingClientRect();
+    const p = document.querySelector(`section[data-pane="${paneId}"]`)?.getBoundingClientRect();
+    at = b && b.height > 0 && getComputedStyle(anchor!).visibility !== "hidden"
+      ? { x: b.left, y: b.top }
+      : { x: (p?.left ?? 0) + 8, y: (p?.bottom ?? window.innerHeight) - 8 };
+  }
+  setUI((x) => S.openOverlay(S.closeOverlay(S.focusPane(x, paneId)), { kind: "connection", pane: paneId, at }));
 }
 
 /** An object view has no row on screen to anchor a menu to (its table is hidden, or another pane's): below its header. */

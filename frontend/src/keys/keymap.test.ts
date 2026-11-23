@@ -2,6 +2,19 @@ import { describe, expect, it } from "vitest";
 import { canonicalKey, chord, collisions, commandIds, defaultBindings, fieldReserved, mergeBindings, keyContexts, prettyKey, resolve, resolveIn, suppressedDefaults } from "./keymap";
 
 describe("chord", () => {
+  it("opens connection details with Ctrl+Shift+? across keyboard layouts", () => {
+    for (const code of ["Slash", "Minus", undefined]) {
+      const key = chord({ key: "?", code, ctrlKey: true, shiftKey: true });
+      expect(key).toBe(canonicalKey("ctrl+shift+?"));
+      for (const focus of ["table", "filter", "detail", "terminal", "logs", "dialog"] as const) {
+        expect(resolve(key, focus)).toBe("source.connection");
+      }
+      expect(resolve(chord({ key: "?", code, shiftKey: true }), "table")).toBe("help.toggle");
+      const { bindings } = mergeBindings(defaultBindings, [{ key: "ctrl+shift+?", command: "none" }]);
+      expect(resolve(key, "table", bindings)).toBeUndefined();
+    }
+  });
+
   it("canonicalizes", () => {
     expect(chord({ key: "d", metaKey: true })).toBe("Meta+D");
     expect(chord({ key: "D", metaKey: true, shiftKey: true })).toBe("Meta+Shift+D");

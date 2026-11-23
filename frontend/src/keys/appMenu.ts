@@ -45,7 +45,7 @@ const layout: { title: string; entries: Entry[] }[] = [
   { title: APP_MENU, entries: [{ submenu: "Settings", entries: [["General…", "config.edit"], ["Keyboard Shortcuts…", "config.editKeys"]] }] },
   {
     title: "File",
-    entries: [["New Tab", "tab.new"], ["Open…", "source.open"], ["Open Cluster…", "cluster.open"], ["Shoot ⇄ Control Plane", "cluster.otherPlane"], null, ["Close Tab", "tab.close"], ["Close Pane", "pane.close"], null, ["Refresh Listing", "source.refresh"], ["Reconnect", "source.reconnect"], ["Reload Config", "config.reload"]],
+    entries: [["New Tab", "tab.new"], ["Open…", "source.open"], ["Open Cluster…", "cluster.open"], ["Shoot ⇄ Control Plane", "cluster.otherPlane"], null, ["Close Tab", "tab.close"], ["Close Pane", "pane.close"], null, ["Refresh Listing", "source.refresh"], ["Reconnect", "source.reconnect"], ["Connection Details", "source.connection"], ["Reload Config", "config.reload"]],
   },
   {
     title: "Object",

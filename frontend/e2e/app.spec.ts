@@ -1347,10 +1347,12 @@ test("connection details show live transfer totals and close back to the table",
   const entry = page.getByRole("status", { name: "pane status" }).getByRole("button", { name: "connection details" });
   const pop = page.getByRole("dialog", { name: "connection details" });
   // Tapes have no API connection; the real RPC must report this honestly.
-  await entry.click();
+  await page.keyboard.press("Control+Shift+?");
   await expect(pop).toContainText("Transfer statistics aren’t available");
-  await entry.click();
+  await expect(entry).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Control+Shift+?");
   await expect(pop).toHaveCount(0);
+  expect((await inspect(page)).focus).toBe("table");
   // Feed known traffic through the transport boundary to check live rendering.
   await page.evaluate(() => {
     const b = (window as unknown as { __kw: { bridge(): { connectionStats: () => Promise<unknown> } } }).__kw.bridge();

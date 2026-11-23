@@ -1,7 +1,7 @@
 # Changelog
 ## [Unreleased]
 ### Added
-- click connected, syncing or disconnected for live TCP byte totals (including HTTP headers, compressed traffic and TLS), uncompressed received size in parentheses, last-received time, the API server, sync progress and errors, and a reconnect button
+- click connected, syncing or disconnected, or press Ctrl+Shift+?, for live TCP byte totals (including HTTP headers, compressed traffic and TLS), uncompressed received size in parentheses, last-received time, the API server, sync progress and errors, and a reconnect button
 - double-click a pane divider to center it between its two adjacent panes
 - rename any table column in the column configurator
 - any resource with status conditions or constraints can show them as columns, including shoots, seeds, managed seeds and managed resources, with reason/message/timestamps in tooltips

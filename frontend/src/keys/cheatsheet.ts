@@ -47,6 +47,7 @@ const sections: { title: string; rows: Row[] }[] = [
       row("open a cluster: recent, gardenctl, dashboard URL, kubeconfig file", "cluster.open"),
       row("switch the pane between a Gardener shoot and its control plane", "cluster.otherPlane"),
       row("reconnect the pane's context (fresh connection and lists)", "source.reconnect"),
+      row("connection details and transferred data", "source.connection"),
       row("list everything in a namespace again (open it as resource all)", "source.refresh"),
       row("edit the settings (config.yaml), the reference beside them", "config.edit"),
       row("edit the key bindings (keybindings.yaml), every default beside them", "config.editKeys"),
