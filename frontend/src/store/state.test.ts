@@ -472,6 +472,39 @@ describe("server pane lifetime", () => {
     next = S.updatePane(s, "v1", (p) => ({ ...p, serverId: undefined })); // source replaced
     expect(S.orphanedServerPanes(s, next)).toEqual(["p1"]);
   });
+
+  it("Back and Forward retain both tables; branching releases only the abandoned forward table", () => {
+    const start = attach(S.initialState("dev"), "v1", "pods");
+    let away = S.pushHistory(start, "v1", "pod-key");
+    away = S.updatePane(away, "v1", (p) => ({ ...p, spec: { ...p.spec, resource: "deployments" }, serverId: "deployments", kind: "Deployment" }));
+    expect(S.orphanedServerPanes(start, away)).toEqual([]);
+    const back = S.moveHistory(away, "v1", "back", "deployment-key").state;
+    expect(back.panes.v1).toMatchObject({ serverId: "pods", spec: start.panes.v1!.spec, reselect: "pod-key", opening: false });
+    expect(back.panes.v1!.kind).toBeUndefined(); // don't keep the destination's resolved type
+    expect(S.orphanedServerPanes(away, back)).toEqual([]);
+    const forward = S.moveHistory(back, "v1", "forward", "pod-key").state;
+    expect(forward.panes.v1).toMatchObject({ serverId: "deployments", kind: "Deployment", reselect: "deployment-key" });
+    expect(S.orphanedServerPanes(back, forward)).toEqual([]);
+    const branch = S.pushHistory(back, "v1", "pod-key");
+    expect(S.orphanedServerPanes(back, branch)).toEqual(["deployments"]);
+    expect(new Set(S.orphanedServerPanes(forward, S.closePane(forward)))).toEqual(new Set(["pods", "deployments"]));
+  });
+
+  it("evicting old navigation entries releases their tables without releasing shared entries", () => {
+    let s = attach(S.initialState(), "v1", "oldest");
+    for (let i = 0; i < S.historyLimit; i++) {
+      s = S.updatePane(S.pushHistory(s, "v1", `k${i}`), "v1", (p) => ({ ...p, serverId: `p${i}` }));
+    }
+    const next = S.pushHistory(s, "v1", "latest");
+    expect(S.orphanedServerPanes(s, next)).toEqual(["oldest"]);
+    const shared = attach(S.splitPane(s, "row"), "v2", "oldest");
+    expect(S.orphanedServerPanes(shared, S.pushHistory(shared, "v1", "latest"))).toEqual([]);
+  });
+
+  it("a borrowed object view doesn't turn its table into an owned history entry", () => {
+    const s = S.openObjectSplit(attach(S.initialState(), "v1", "p1"), { key: "k", view: "yaml" });
+    expect(S.pushHistory(s, "v2", "k").panes.v2!.back![0]!.table).toBeUndefined();
+  });
 });
 
 describe("pipelineYAML", () => {
@@ -1145,12 +1178,12 @@ describe("object views (⏎ in place, ⇧⏎ in a split)", () => {
     expect(ids(s)).toEqual(["v1"]);
     expect(s.panes.v1!.object).toMatchObject({ key: "u1", view: "yaml", split: false });
     expect(s.focus).toBe("detail");
-    expect(s.panes.v1!.back).toEqual([{ spec: s.panes.v1!.spec, key: "u1", object: undefined }]);
+    expect(s.panes.v1!.back).toEqual([{ spec: s.panes.v1!.spec, key: "u1", object: undefined, table: { serverId: "p1", context: "kind", kind: "Pod", type: "pods", ambiguous: undefined } }]);
     s = apply(s, (x) => S.leaveObject(x, "v1"));
     expect(s.panes.v1!.object).toBeUndefined();
     expect(s.panes.v1!.serverId).toBe("p1"); // the same table, scrolled as it was
     expect(s.panes.v1!.back).toBeUndefined();
-    expect(s.panes.v1!.forward).toEqual([{ spec: s.panes.v1!.spec, key: "u1", object: expect.objectContaining({ key: "u1" }) }]);
+    expect(s.panes.v1!.forward).toMatchObject([{ spec: s.panes.v1!.spec, key: "u1", object: { key: "u1" }, table: { serverId: "p1" } }]);
     expect(s.focus).toBe("table");
   });
 

@@ -1592,7 +1592,7 @@ export async function moveHistory(dir: "back" | "forward", paneId = S.focusedPan
   if (!entry) return flash(pane.id, dir === "back" ? "nothing to go back to" : "nothing to go forward to");
   setUI(() => state);
   // into or out of an object view over the same table: that table is already there, as it was (row, scroll)
-  if (S.sameSource(pane.spec, entry.spec) && JSON.stringify(pane.spec) === JSON.stringify(entry.spec) && (pane.object || entry.object)) {
+  if (state.panes[pane.id]?.serverId === pane.serverId && S.sameSource(pane.spec, entry.spec) && JSON.stringify(pane.spec) === JSON.stringify(entry.spec) && (pane.object || entry.object)) {
     return setUI((x) => S.updatePane(x, pane.id, (p) => ({ ...p, reselect: undefined })));
   }
   await applySpec(pane.id, entry.spec, true);
@@ -1672,8 +1672,8 @@ export async function applySpec(paneId: string, spec: S.PaneSpec, keepReselect =
   if (S.emptySpec(spec)) return setUI((x) => S.updatePane(x, paneId, ({ object: _, ...q }) => ({ ...q, spec, error: undefined, selected: 0, serverId: undefined, leased: undefined, context: S.splitCluster(spec.context).context || undefined, kind: undefined, type: undefined, opening: false })));
   // a borrowed server pane (a split object view's) is the table's: never changed from here
   const keep = !!p.serverId && !p.leased && S.sameSource(p.spec, spec);
-  // a new source detaches the old server pane right away (the store closes it),
-  // so nothing ever shows the old data under the new spec
+  // A new source detaches the old table from the visible pane. Navigation
+  // history can still hold it; the store closes it when its last reference goes.
   setUI((x) =>
     S.updatePane(x, paneId, (q) => ({
       ...q,
@@ -1725,8 +1725,8 @@ export async function refresh(paneId: string) {
 }
 
 /**
- * A fresh connection to the pane's context (⌘⇧R, a click on the status line's
- * connection state): Go restarts every watch on it; panes on it whose open
+ * A fresh connection to the pane's context (⌘⇧R, or the connection pop-up):
+ * Go restarts every watch on it; panes on it whose open
  * failed (the network was down then) open again.
  */
 export async function reconnect(paneId: string) {

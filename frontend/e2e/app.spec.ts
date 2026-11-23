@@ -83,9 +83,17 @@ test("a large list shows its progress while syncing, until the objects arrive", 
   await page.keyboard.press("Enter");
   const status = page.getByRole("status", { name: "pane status" });
   await expect(status.getByLabel("syncing")).toHaveText("● syncing 35% (1,500/4,213)");
+  await status.getByRole("button", { name: "connection details" }).click();
+  const pop = page.getByRole("dialog", { name: "connection details" });
+  await expect(pop).toContainText("Initial list35% (1,500/4,213)");
+  await expect(pop.getByRole("button", { name: /^Reconnect/ })).toBeEnabled();
   await expect.poll(async () => (await focused(page)).status?.synced, tapeSteps).toBe(true);
   await expect(status.getByLabel("syncing")).toHaveCount(0);
   await expect(status).toContainText("1 shown / 1 objects");
+  await expect(pop).toContainText("Connection · connected");
+  await page.keyboard.press("Escape");
+  await expect(pop).toHaveCount(0);
+  expect((await inspect(page)).focus).toBe("table");
 });
 
 test.describe("columns (per resource type)", () => {
@@ -1334,10 +1342,85 @@ test("an error in the status line: its first line, a click shows all of it above
   await expect(pop).toHaveCount(0);
 });
 
-test("a failing watch shows disconnected; ⌘⇧R or a click on it reconnects", async ({ page }) => {
+test("connection details show live transfer totals and close back to the table", async ({ page }) => {
+  await openTape(page);
+  const entry = page.getByRole("status", { name: "pane status" }).getByRole("button", { name: "connection details" });
+  const pop = page.getByRole("dialog", { name: "connection details" });
+  // Tapes have no API connection; the real RPC must report this honestly.
+  await entry.click();
+  await expect(pop).toContainText("Transfer statistics aren’t available");
+  await entry.click();
+  await expect(pop).toHaveCount(0);
+  // Feed known traffic through the transport boundary to check live rendering.
+  await page.evaluate(() => {
+    const b = (window as unknown as { __kw: { bridge(): { connectionStats: () => Promise<unknown> } } }).__kw.bridge();
+    b.connectionStats = async () => ({ server: "https://api.example.test", receivedBytes: 1536, receivedUncompressedBytes: 8192, sentBytes: 128, startedAt: new Date(Date.now() - 600_000).toISOString(), lastReceivedAt: new Date(Date.now() - 300_000).toISOString() });
+  });
+  await entry.click();
+  await expect(entry).toHaveAttribute("aria-expanded", "true");
+  await expect(pop).toContainText("https://api.example.test");
+  await expect(pop.getByLabel("data received", { exact: true })).toHaveText("1.5 KiB (8.0 KiB uncompressed)");
+  await expect(pop.getByLabel("data sent", { exact: true })).toHaveText("128 B");
+  await expect(pop.getByLabel("last data received")).toHaveText("5m ago");
+  await expect(pop).toContainText("Connected since");
+  await expect(pop).not.toContainText("API TCP connections");
+  await expect(pop).not.toContainText("reloads every pane on this context");
+  const statsHelp = pop.getByRole("button", { name: "About connection statistics" });
+  await statsHelp.click();
+  const statsExplanation = pop.getByRole("dialog", { name: "About connection statistics" });
+  await expect(statsExplanation).toContainText("API TCP connections");
+  await expect(statsExplanation).toContainText("HTTP headers, compressed payloads");
+  await expect(statsExplanation).toContainText("A quiet watch can be healthy");
+  await page.keyboard.press("Escape");
+  await expect(statsExplanation).toHaveCount(0);
+  await expect(pop).toBeVisible();
+  await expect(statsHelp).toBeFocused();
+  await statsHelp.click();
+  // WebKit can blur the panel on a mouse press without focusing the button.
+  // Model that default behavior in Chromium too, unless the press cancels it.
+  await statsHelp.evaluate((button) => {
+    if (button.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }))) {
+      (document.activeElement as HTMLElement | null)?.blur();
+    }
+  });
+  await statsHelp.dispatchEvent("click");
+  await expect(statsExplanation).toHaveCount(0);
+  const reconnectHelp = pop.getByRole("button", { name: "About reconnect" });
+  await reconnectHelp.click();
+  const reconnectExplanation = pop.getByRole("dialog", { name: "About reconnect" });
+  await expect(reconnectExplanation).toContainText("reloads every pane on this context");
+  await reconnectHelp.click();
+  await expect(reconnectExplanation).toHaveCount(0);
+  await expect(reconnectHelp).toBeFocused();
+  await reconnectHelp.click();
+  await pop.getByLabel("data received", { exact: true }).click();
+  await expect(reconnectExplanation).toHaveCount(0);
+  await expect(pop).toBeVisible();
+  await page.evaluate(() => {
+    const b = (window as unknown as { __kw: { bridge(): { connectionStats: () => Promise<unknown> } } }).__kw.bridge();
+    b.connectionStats = async () => ({ server: "https://api.example.test", receivedBytes: 1048576, receivedUncompressedBytes: 4194304, sentBytes: 512, startedAt: new Date().toISOString() });
+  });
+  await expect(pop.getByLabel("data received", { exact: true })).toHaveText("1.0 MiB (4.0 MiB uncompressed)");
+  await expect(pop.getByLabel("data sent", { exact: true })).toHaveText("512 B");
+  await expect(pop.getByLabel("last data received")).toHaveText("No data received yet");
+  await page.evaluate(() => {
+    const b = (window as unknown as { __kw: { bridge(): { connectionStats: () => Promise<unknown> } } }).__kw.bridge();
+    b.connectionStats = async () => { throw new Error("test connection unavailable"); };
+  });
+  await expect(pop.getByRole("alert")).toContainText("test connection unavailable");
+  await page.keyboard.press("Escape");
+  await expect(pop).toHaveCount(0);
+  expect((await inspect(page)).focus).toBe("table");
+  await entry.click();
+  await expect(pop).toBeVisible();
+  await page.locator("section[data-pane] header").getByLabel("filter").click();
+  await expect(pop).toHaveCount(0);
+});
+
+test("a failing watch shows disconnected; ⌘⇧R or its connection pop-up reconnects", async ({ page }) => {
   await openTape(page, "e2e-disconnect", 1);
   const status = page.getByRole("status", { name: "pane status" });
-  const state = status.getByRole("button", { name: "reconnect" });
+  const state = status.getByRole("button", { name: "connection details" });
   await expect(state).toHaveText("● connected");
   // the watch fails: the rows stay, the state says so
   await expect(state).toHaveText("● disconnected", tapeSteps);
@@ -1346,10 +1429,17 @@ test("a failing watch shows disconnected; ⌘⇧R or a click on it reconnects", 
   // a reconnect lists anew: connected again (until the tape's failure comes again)
   await page.keyboard.press("ControlOrMeta+Shift+R");
   await expect(state).toHaveText("● connected");
-  await expect(status.getByLabel("message")).toHaveText("reconnected (current): 1 view reloading");
+  // The launch table is retained in navigation history and reconnects too.
+  await expect(status.getByLabel("message")).toHaveText("reconnected (current): 2 views reloading");
   await expect(status.getByRole("button", { name: "pane error" })).toHaveCount(0);
   await expect(state).toHaveText("● disconnected", tapeSteps);
   await state.click();
+  const pop = page.getByRole("dialog", { name: "connection details" });
+  await expect(pop).toBeVisible();
+  await expect(pop).toContainText("network is unreachable");
+  await expect(pop).toContainText("Retrying automatically");
+  await pop.getByRole("button", { name: /^Reconnect/ }).click();
+  await expect(pop).toHaveCount(0);
   await expect(state).toHaveText("● connected");
   // keys still go to the table
   expect((await inspect(page)).focus).toBe("table");
@@ -3880,6 +3970,27 @@ test.describe("object actions", () => {
       return w;
     };
 
+    test("navigation history keeps its tables when a pane moves to another window", async ({ page }) => {
+      await openStatic(page);
+      const original = (await focused(page)).serverId;
+      await page.keyboard.press("ControlOrMeta+O");
+      await page.getByRole("combobox", { name: "resource" }).fill("rel-pods");
+      await page.keyboard.press("Enter");
+      await expect.poll(async () => {
+        const p = await focused(page);
+        return p.spec.resource === "rel-pods" && p.status?.synced ? p.total : -1;
+      }).toBe(6);
+      const next = (await focused(page)).serverId;
+      const w = await detach(page, (await inspect(page)).focusedPane);
+      await expect.poll(async () => (await focused(w)).serverId).toBe(next);
+      await w.keyboard.press("ControlOrMeta+ArrowLeft");
+      await expect.poll(async () => (await focused(w)).serverId).toBe(original);
+      await expect.poll(async () => (await focused(w)).rows.some((r) => r.key === "s-web-1")).toBe(true);
+      await w.keyboard.press("ControlOrMeta+ArrowRight");
+      await expect.poll(async () => (await focused(w)).serverId).toBe(next);
+      await expect.poll(async () => (await focused(w)).total).toBe(6);
+    });
+
     test("a grip dropped outside the window detaches the pane into a window of its own: the same watch, its rows there, gone here", async ({ page }) => {
       await openStatic(page);
       await page.keyboard.press("ControlOrMeta+Shift+D"); // v1 | v2, the same listing
@@ -6015,6 +6126,7 @@ test.describe("jump to (⌘J)", () => {
     await openRel(page, "rel-pods", 6);
     await select(page, "rp-web-b");
     const startRow = (await focused(page)).selected;
+    const podsServer = (await focused(page)).serverId;
     await page.keyboard.press("ControlOrMeta+J");
     await expect(jump(page)).toMatchAriaSnapshot(`
       - menu "jump from web-7d9f-b":
@@ -6058,6 +6170,7 @@ test.describe("jump to (⌘J)", () => {
       return p.status?.synced ? `${p.spec.resource} ${(p.spec as { namespace?: string }).namespace} ${p.spec.filter} ${p.rows.map((r) => r.key)}` : "";
     }).toBe('rel-deployments shop o.metadata.name == "web" rd-web');
     await expect(page.getByLabel("cel")).toHaveValue('o.metadata.name == "web"');
+    const deploymentServer = (await focused(page)).serverId;
     await leads(page, "back", "rel-pods");
     await leads(page, "forward", null);
     // esc no longer goes back (it's for overlays and fields only)
@@ -6070,6 +6183,7 @@ test.describe("jump to (⌘J)", () => {
       return p.spec.resource === "rel-pods" && p.status?.synced ? p.rows[p.selected]?.key : "";
     };
     await expect.poll(pods).toBe("rp-web-b");
+    expect((await focused(page)).serverId).toBe(podsServer);
     expect((await focused(page)).selected).toBe(startRow);
     // behind it only the launch view, which ⌘O (openTape) left
     await leads(page, "back", "pods");
@@ -6082,9 +6196,11 @@ test.describe("jump to (⌘J)", () => {
     }).toBe('rel-deployments o.metadata.name == "web" rd-web');
     await leads(page, "back", "rel-pods");
     await leads(page, "forward", null);
+    expect((await focused(page)).serverId).toBe(deploymentServer);
     // and back again
     await page.keyboard.press("ControlOrMeta+ArrowLeft");
     await expect.poll(pods).toBe("rp-web-b");
+    expect((await focused(page)).serverId).toBe(podsServer);
   });
 
   test("v shows the row's events in place (by kind + name, its namespace only); ⌘← back to the row; also from the jump menu and for a node", async ({ page }) => {

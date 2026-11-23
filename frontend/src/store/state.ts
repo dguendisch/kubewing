@@ -115,12 +115,14 @@ export interface ObjectView {
   viaEdit?: boolean;
 }
 
-/** A view in a pane's jump history: its spec, the row selected there, and the object shown over it, if any. */
+/** A view in a pane's jump history, holding its live table until the entry is dropped. */
 export interface HistoryEntry {
   spec: PaneSpec;
   /** Row key (the row index moves with the data). */
   key?: string;
   object?: ObjectView;
+  /** The table's watch and cached rows survive navigation. Borrowed split views don't own one. */
+  table?: Pick<PaneState, "context" | "kind" | "type" | "ambiguous"> & { serverId: string };
 }
 
 /** History depth per pane and direction. */
@@ -224,6 +226,7 @@ export interface Overlay {
    *  opspod: node, image and host access of an ops pod (prepared on submit);
    *  jump: where the pane can go from a row (namespace, owners, owned);
    *  history: a pane's back or forward history (holding its ← / → button);
+   *  connection: API traffic and reconnect for the pane’s context;
    *  error: the full text of an error in the status line (a click on it);
    *  columns: the pane's columns (its resource type's), -o wide and custom ones;
    *  cells: which of the selected row's cells to copy;
@@ -232,7 +235,7 @@ export interface Overlay {
    *  logs: containers, history and follow of a log tail, before it starts;
    *  update: the release notes of a new version;
    *  config: config.yaml in an editor (⌘,), the reference beside it. */
-  kind: "open" | "clusters" | "confirm" | "portforward" | "forwards" | "menu" | "help" | "closeTab" | "closePane" | "container" | "debug" | "meta" | "opspod" | "jump" | "history" | "error" | "columns" | "cells" | "field" | "renameTab" | "renamePane" | "logs" | "update" | "config";
+  kind: "open" | "clusters" | "confirm" | "portforward" | "forwards" | "menu" | "help" | "closeTab" | "closePane" | "container" | "debug" | "meta" | "opspod" | "jump" | "history" | "connection" | "error" | "columns" | "cells" | "field" | "renameTab" | "renamePane" | "logs" | "update" | "config";
   /** history: which one. */
   dir?: "back" | "forward";
   /** error: which error (the source's, the CEL filter's, the pane's message). */
@@ -1238,6 +1241,7 @@ const overlayFocus: Record<Overlay["kind"], FocusContext> = {
   history: "menu",
   // no bindings of its own: ⌘C is the native copy of the selection there
   error: "dialog",
+  connection: "dialog",
   columns: "dialog",
   // a menu too: j/k, ⏎, Esc
   cells: "menu",
@@ -1370,7 +1374,7 @@ function back(s: UIState, paneId: string): UIState {
   const entry = p.back?.at(-1);
   // opened from the table, as the history says: the table comes back as it was (the same server pane)
   if (entry && !entry.object && sameSource(entry.spec, p.spec)) {
-    const forward = [...(p.forward ?? []), { spec: p.spec, key: p.object!.key, object: kept(p.object) }].slice(-historyLimit);
+    const forward = [...(p.forward ?? []), historyEntry(p, p.object!.key)].slice(-historyLimit);
     const { object: _, ...rest } = p;
     return updatePane(s, paneId, () => ({ ...rest, back: orNone(p.back!.slice(0, -1)), forward }));
   }
@@ -1417,12 +1421,17 @@ export function pipelineYAML(spec: PaneSpec): string {
   return JSON.stringify(p);
 }
 
-/** Server panes referenced by `prev` but no longer by `next` (UI pane closed or source replaced). */
+/** Server panes held by a pane: the one shown and those kept in navigation history. */
+export function paneServerIds(p: PaneState): string[] {
+  return [...new Set([p.serverId, ...(p.back ?? []).map((e) => e.table?.serverId), ...(p.forward ?? []).map((e) => e.table?.serverId)].filter((id): id is string => !!id))];
+}
+
+/** Server panes released by a pane closing, history eviction, or a source replacement without history. */
 export function orphanedServerPanes(prev: UIState, next: UIState): string[] {
   if (prev.panes === next.panes) return [];
-  const live = new Set(Object.values(next.panes).map((p) => p.serverId));
+  const live = new Set(Object.values(next.panes).flatMap(paneServerIds));
   // a split object view shares its table's: once each
-  return [...new Set(Object.values(prev.panes).flatMap((p) => (p.serverId && !live.has(p.serverId) ? [p.serverId] : [])))];
+  return [...new Set(Object.values(prev.panes).flatMap(paneServerIds))].filter((id) => !live.has(id));
 }
 
 export const sameSource = (a: PaneSpec, b: PaneSpec) =>
@@ -1452,6 +1461,14 @@ export function jumpSpec(from: PaneSpec, t: JumpTarget): PaneSpec {
 
 const orNone = <T>(l: T[]) => (l.length ? l : undefined);
 
+function historyEntry(p: PaneState, key: string | undefined): HistoryEntry {
+  const { serverId, context, kind, type, ambiguous } = p;
+  return {
+    spec: p.spec, key: p.object?.key ?? key, object: kept(p.object),
+    ...(serverId && !p.leased ? { table: { serverId, context, kind, type, ambiguous } } : {}),
+  };
+}
+
 /**
  * ⌘J ⏎: the pane shows the target instead; its current view (and the row
  * the jump started from) goes on the back history, and the forward history
@@ -1461,7 +1478,7 @@ const orNone = <T>(l: T[]) => (l.length ? l : undefined);
 export function pushHistory(s: UIState, paneId: string, key: string | undefined): UIState {
   return updatePane(s, paneId, (p) => ({
     ...p,
-    back: [...(p.back ?? []), { spec: p.spec, key: p.object?.key ?? key, object: kept(p.object) }].slice(-historyLimit),
+    back: [...(p.back ?? []), historyEntry(p, key)].slice(-historyLimit),
     forward: undefined,
     reselect: undefined,
   }));
@@ -1505,12 +1522,18 @@ export function moveHistory(s: UIState, paneId: string, dir: "back" | "forward",
   if (!p || !entry) return { state: s };
   const rest = from!.slice(0, -steps);
   const passed = from!.slice(-steps + 1 || from!.length).reverse();
-  const other = [...((dir === "back" ? p.forward : p.back) ?? []), { spec: p.spec, key: p.object?.key ?? key, object: kept(p.object) }, ...passed].slice(-historyLimit);
+  const other = [...((dir === "back" ? p.forward : p.back) ?? []), historyEntry(p, key), ...passed].slice(-historyLimit);
   const back = dir === "back" ? rest : other;
   const forward = dir === "back" ? other : rest;
   // the entry's object view comes back with it (decoded levels and all); its row is selected under it, for Esc
   return {
-    state: updatePane(s, paneId, (x) => ({ ...x, back: orNone(back), forward: orNone(forward), reselect: entry.key, object: entry.object })),
+    state: updatePane(s, paneId, (x) => ({
+      ...x, back: orNone(back), forward: orNone(forward), reselect: entry.key, object: entry.object,
+      ...(p.spec.context !== entry.spec.context || p.spec.namespace !== entry.spec.namespace ? { planeSwitch: undefined } : {}),
+      // Restore the spec and its table together: no old rows under a new source,
+      // and applySpec can restore stages without opening/listing a new watch.
+      ...(entry.table ? { ...entry.table, spec: entry.spec, leased: undefined, opening: false, error: undefined } : {}),
+    })),
     entry,
   };
 }

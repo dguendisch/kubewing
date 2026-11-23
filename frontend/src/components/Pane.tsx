@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { applySpec, markExtend, markToggle, moveColumn, openColumns, reconnect, refresh } from "../commands";
+import { applySpec, markExtend, markToggle, moveColumn, openColumns, refresh } from "../commands";
 import { RecordButton, TravelBadge, TravelBar, useKey, usePaneStatus } from "./Travel";
 import { Table } from "../grid/Table";
 import { rowAt, type PaneData } from "../grid/rowcache";
@@ -7,7 +7,7 @@ import type { SafetyRule } from "../transport/types";
 import { loadRule, ruleKey, useRules } from "../store/rules";
 import { bridge, paneData, setUI, useContexts, useUI } from "../store/store";
 import { useConfig } from "../store/config";
-import { formatAge, syncProgress } from "../grid/cells";
+import { formatAge } from "../grid/cells";
 import { prettyKey } from "../keys/keymap";
 import { bottomCorners, paneIds } from "../store/layout";
 import * as S from "../store/state";
@@ -20,6 +20,7 @@ import { DraftField } from "./DraftField";
 import { HistoryButtons } from "./HistoryNav";
 import { Grip } from "./PaneDrag";
 import { StatusError, StatusMessage } from "./ErrorDetail";
+import { ConnectionStatus } from "./ConnectionDetail";
 import { liveGrep } from "./grep";
 import { ruleColor } from "./safetyStyle";
 import { PaneName } from "./NameField";
@@ -773,38 +774,6 @@ function HideHealthy({ pane, apply }: { pane: S.PaneState; apply: (patch: Partia
   );
 }
 
-/** The not-yet-synced marker: connected's dot, pulsing while the initial list loads; a still ring once the
- *  source reports an error, since the error beside it is then the news. With the list's progress (a large
- *  unfiltered list, page by page), how far it got. */
-function Syncing({ stalled, loaded, total }: { stalled: boolean; loaded?: number; total?: number }) {
-  const progress = !stalled && !!total ? syncProgress(loaded ?? 0, total) : "";
-  return (
-    <span aria-label="syncing" title={progress ? `the initial list: ${(loaded ?? 0).toLocaleString("en-US")} of ${total!.toLocaleString("en-US")} objects so far` : undefined}>
-      {stalled ? "○" : <span className="text-accent motion-safe:animate-pulse">●</span>} syncing{progress ? ` ${progress}` : ""}
-    </span>
-  );
-}
-
-/**
- * The connection state once synced: connected, or disconnected while the watch fails (it keeps retrying,
- * the objects shown are the last ones it got). A click reconnects, as ⌘⇧R.
- */
-function Connection({ paneId, down }: { paneId: string; down: boolean }) {
-  const key = useKey("source.reconnect");
-  return (
-    <button
-      type="button"
-      aria-label="reconnect"
-      title={`${down ? "updates stopped: the watch fails and retries; the rows are the last ones it got. " : ""}Click to reconnect: a fresh connection and fresh lists for every pane on this context${key ? ` (${prettyKey(key)})` : ""}`}
-      className="shrink-0 cursor-pointer hover:text-fg"
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={() => void reconnect(paneId)}
-    >
-      <span className={down ? "text-deleted" : "text-connected"}>●</span> {down ? "disconnected" : "connected"}
-    </button>
-  );
-}
-
 /**
  * A listing's state in place of the connection: listing (n of m types), then when it was listed
  * (ticking); a click lists again, as ⌘R.
@@ -913,7 +882,7 @@ function StatusLine({ pane }: { pane: S.PaneState }) {
   const st = d?.status;
   return (
     <footer role="status" className="flex gap-3 border-t border-border bg-bg-elev px-2 py-0.5 text-fg-muted" aria-label="pane status">
-      {st?.snapshot ? <Listed paneId={pane.id} st={st} /> : st?.synced ? <Connection paneId={pane.id} down={!!st.error} /> : <Syncing stalled={!!st?.error} loaded={st?.loaded} total={st?.loadTotal} />}
+      {st?.snapshot ? <Listed paneId={pane.id} st={st} /> : <ConnectionStatus pane={pane} st={st} />}
       <span>
         {d?.total ?? 0} shown / {st?.objects ?? 0} objects
       </span>

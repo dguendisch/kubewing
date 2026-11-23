@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -40,6 +39,7 @@ type Cluster struct {
 	// both its mapping and the discovery cache.
 	deferred *restmapper.DeferredDiscoveryRESTMapper
 	disco    discovery.CachedDiscoveryInterface
+	traffic  *traffic
 }
 
 // Contexts lists the contexts of a cluster's kubeconfig (see SplitCluster),
@@ -80,15 +80,7 @@ func Connect(cluster string) (*Cluster, error) {
 	}
 	cfg.QPS, cfg.Burst = 50, 100
 	cfg.UserAgent = "kubewing"
-	// a dialer of its own makes client-go build a transport for this
-	// connection instead of sharing a cached one (by TLS settings, or an exec
-	// plugin's): after Reconnect, nothing reuses a stuck connection
-	cfg.Dial = (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext
-	hc, err := rest.HTTPClientFor(cfg)
-	if err != nil {
-		return nil, err
-	}
-	c, err := newCluster(ctxName, cfg, hc)
+	c, err := newCluster(ctxName, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +88,18 @@ func Connect(cluster string) (*Cluster, error) {
 	return c, nil
 }
 
-func newCluster(ctxName string, cfg *rest.Config, hc *http.Client) (*Cluster, error) {
+func newCluster(ctxName string, cfg *rest.Config) (*Cluster, error) {
+	cfg = rest.CopyConfig(cfg)
+	counts := newTraffic(cfg.Host)
+	// Count raw socket bytes below TLS, HTTP framing and decompression.
+	// A dialer of its own also isolates client-go's cached transport, so
+	// reconnect creates a fresh pool and fresh counters.
+	cfg.Dial = counts.dialer(cfg.Dial)
+	hc, err := rest.HTTPClientFor(cfg)
+	if err != nil {
+		return nil, err
+	}
+	hc.Transport = &trafficTransport{base: hc.Transport, traffic: counts}
 	dc, err := discovery.NewDiscoveryClientForConfigAndClient(cfg, hc)
 	if err != nil {
 		return nil, err
@@ -104,7 +107,7 @@ func newCluster(ctxName string, cfg *rest.Config, hc *http.Client) (*Cluster, er
 	cached := memory.NewMemCacheClient(dc)
 	deferred := restmapper.NewDeferredDiscoveryRESTMapper(cached)
 	mapper := restmapper.NewShortcutExpander(deferred, cached, nil)
-	return &Cluster{Context: ctxName, Config: cfg, http: hc, mapper: mapper, deferred: deferred, disco: cached}, nil
+	return &Cluster{Context: ctxName, Config: cfg, http: hc, mapper: mapper, deferred: deferred, disco: cached, traffic: counts}, nil
 }
 
 // Resolved is a resolved resource.

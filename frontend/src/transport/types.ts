@@ -1189,6 +1189,8 @@ export interface Transport {
   saveConfig(file: EditableFile, text: string): Promise<Config>;
   /** Drops the connection to a cluster ("" = current) and restarts its watches; resolves to how many restarted. */
   reconnect(cluster: string): Promise<number>;
+  /** Traffic on an existing shared API client; null when unavailable. Does not connect. */
+  connectionStats(cluster: string): Promise<ConnectionStats | null>;
   /** Lists a listing pane's source again (refused for live panes). */
   refresh(pane: string): Promise<void>;
   /** The types the last listing of a pane couldn't list. */
@@ -1228,4 +1230,14 @@ export interface Transport {
   /** kubewing was launched again from a terminal: open a tab on its kubeconfig. */
   onLaunch(cb: (l: Launch) => void): () => void;
   onUpdate(cb: (s: UpdateStatus) => void): () => void;
+}
+
+/** TCP stream totals and decompressed response bodies, since this context's API client was created. */
+export interface ConnectionStats {
+  server: string;
+  startedAt: string;
+  receivedBytes: number;
+  receivedUncompressedBytes: number;
+  sentBytes: number;
+  lastReceivedAt?: string;
 }

@@ -195,13 +195,17 @@ While a pane's first list is still loading, the dot pulses and says **syncing**.
 
 When a synced watch starts failing (the network is down, the API server is unreachable), the state turns red and says **disconnected**. The rows stay as they last were, and the watch keeps retrying with a growing pause (up to 30 s).
 
-**Reconnect** (`⌘⇧R`, a click on **connected**/**disconnected**, or File → Reconnect) doesn't wait for the retry: it drops the connection to the focused pane's context and lists every resource shown from that context again, over a fresh connection. Use it after the network comes back, or when a pane looks stuck while still saying connected. Panes keep their rows, filters and recorded history; whatever changed in the meantime shows as changes. Panes on that context whose open had failed open again. Shells, port-forwards and log tails keep their own connection.
+Click **connected**, **syncing** or **disconnected** for a connection pop-up. It shows the context and API server, data received and sent, when data last arrived, and **Connected since**. The **?** button at the right of the last statistics row explains what they include; the **?** aligned below it on the **Reconnect** row explains that action. Each opens a separate help pop-up; clicking its **?** again hides it, and `Esc` closes the help first. Totals update every second while open and count bytes read and written on the current context’s API TCP connections, including discovery, lists, watches and log tails across panes and navigation history. Counting happens below TLS and decompression: HTTP headers, compressed payloads, and TLS handshakes and records are included, so even a read-only GET increases **Sent**. **Received** also shows the uncompressed response body size in parentheses, counted as data is read after decompression; this value excludes headers and protocol overhead. The main totals are TCP stream bytes, without TCP/IP packet headers, acknowledgements or retransmissions. Separate shell/exec and port-forward connections are excluded. Reconnect starts new totals. A source without an API connection (such as a demo tape) says statistics aren't available.
+
+The pop-up also shows initial-list progress and the current error, if any. **Last data received** includes all traffic on those API connections, including watch bookmarks and protocol traffic: an old timestamp can be normal for a quiet cluster and doesn't by itself mean the connection failed. `Esc`, the close button, or a click elsewhere closes the pop-up.
+
+**Reconnect** (`⌘⇧R`, the button in the connection pop-up, or File → Reconnect) doesn't wait for the retry: it drops the connection to the focused pane's context and lists every resource shown from that context again, over a fresh connection. Use it after the network comes back, or when a pane looks stuck while still saying connected. Panes keep their rows, filters and recorded history; whatever changed in the meantime shows as changes. Panes on that context whose open had failed open again. Shells, port-forwards and log tails keep their own connection.
 
 Errors (a failed list or watch, a CEL filter failing on some objects, an action refused, such as a delete denied by an admission webhook) show their first line, wrapped to at most two lines. A click opens the full message, selectable (`⌘C`) or with **copy all**; `Esc` or a click elsewhere closes it. When client-go only says "the server rejected our request for an unknown reason", kubewing adds what the server actually answered and its HTTP status.
 
 ### Watches are shared
 
-Every source is one watch (`as=Table;includeObject=Object`), so cells and objects always come from the same resourceVersion. Panes on the same source share that watch; it stops when the last pane using it closes.
+Every source is one watch (`as=Table;includeObject=Object`), so cells and objects always come from the same resourceVersion. Panes on the same source share that watch; it stops when no pane or navigation-history entry holds it.
 
 ### Everything in a namespace: `all`
 
@@ -650,7 +654,7 @@ The jump menu reads metadata only: it works on read-only contexts and on deleted
 
 ### Back and forward: `⌘←` / `⌘→`
 
-Each pane keeps a history, as a browser does. Jumps and `⌘O` to a new source are steps; filter edits belong to the view they're on and come back with it.
+Each pane keeps a history, as a browser does. Jumps and `⌘O` to a new source are steps; filter edits belong to the view they're on and come back with it. Loaded tables keep their watches while in that history, so Back and Forward reuse their objects instead of listing everything again. History keeps up to 50 entries per direction; dropping an entry or closing its pane releases its table when nothing else uses it. The tables move with the pane to another window.
 
 - `⌘←` goes back, `⌘→` forward, each time with the row that view had selected. (In the YAML view, the editor and text fields they stay start/end of line: `Esc` leaves the YAML view first.)
 - The header's `←` / `→` buttons do the same; holding one (or a right-click) lists that history, nearest first, with its filters. `j`/`k` move, `⏎` or a click goes there at once.
@@ -1158,7 +1162,7 @@ The most used keys:
 - **Where's the log?** `kubewing.log` in the state directory (default `~/.kubewing/`), rotated to `kubewing.log.1` at 10 MiB. Or start with `-wait` to see it in the terminal.
 - **A pane shows an error.** Click the status line's error to see the full message, including what the server answered.
 - **A pane says `connection refused` on `127.0.0.1` or `localhost`.** The context points at a local cluster (kind, minikube, …) that's stopped, or that's gone while its kubeconfig entry stayed behind. The pane says so, and its button opens `⌘⇧O` to replace the pane with another cluster. Start the cluster again, or remove its context (`kind delete cluster` does both: cluster and context). `kubectl config unset current-context` makes kubewing start with `⌘⇧O`.
-- **A pane says disconnected, or looks stuck.** Press `⌘⇧R` (or click the connection state) to reconnect its context.
+- **A pane says disconnected, or looks stuck.** Press `⌘⇧R`, or click the connection state and choose **Reconnect**, to reconnect its context.
 - **Completion doesn't know a resource.** The catalog loads once a pane is open on that context and follows CRD changes; unknown text in `⌘O` still opens as typed.
 - **A config change has no effect.** Press `⌘⇧,` and check the banner: invalid parts are reported and skipped.
 - **Launching kubewing again only brought the window to the front.** That's the single-instance behavior: it opened a tab there. Use `-new-process` for a separate one.

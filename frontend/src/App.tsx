@@ -8,6 +8,7 @@ import { ContextMenu } from "./components/ContextMenu";
 import { JumpMenu } from "./components/JumpMenu";
 import { HistoryList } from "./components/HistoryNav";
 import { FieldList } from "./components/Travel";
+import { ConnectionDetail } from "./components/ConnectionDetail";
 import { ErrorDetail } from "./components/ErrorDetail";
 import { DebugDialog } from "./components/Debug";
 import { MetaDialog } from "./components/Meta";
@@ -177,6 +178,7 @@ function Window() {
       <JumpMenu />
       <HistoryList />
       <ErrorDetail />
+      <ConnectionDetail />
       <ContainerPicker />
       <CellPicker />
       <DebugDialog />

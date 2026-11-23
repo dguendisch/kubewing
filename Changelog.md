@@ -1,6 +1,7 @@
 # Changelog
 ## [Unreleased]
 ### Added
+- click connected, syncing or disconnected for live TCP byte totals (including HTTP headers, compressed traffic and TLS), uncompressed received size in parentheses, last-received time, the API server, sync progress and errors, and a reconnect button
 - double-click a pane divider to center it between its two adjacent panes
 - rename any table column in the column configurator
 - any resource with status conditions or constraints can show them as columns, including shoots, seeds, managed seeds and managed resources, with reason/message/timestamps in tooltips
@@ -13,6 +14,7 @@
 - table tooltips stay open when hovered, with selectable text, **Copy all**, and scrolling for long details; move away or press `Esc` to dismiss
 
 ### Fixed
+- Back and Forward after a jump reuse the loaded tables and their watches instead of fetching every object again
 - switching between a shoot and its control plane keeps the resolving message visible until the lookup finishes; failures stay visible until dismissed or retried
 - closing a pane expands only adjacent panes, keeping other panes in place even in nested splits
 

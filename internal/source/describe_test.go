@@ -43,7 +43,7 @@ func describeServer(t *testing.T) *httptest.Server {
 func TestDescribePodWithEvents(t *testing.T) {
 	srv := describeServer(t)
 	defer srv.Close()
-	c, err := newCluster("test", &rest.Config{Host: srv.URL}, srv.Client())
+	c, err := newCluster("test", &rest.Config{Host: srv.URL})
 	if err != nil {
 		t.Fatal(err)
 	}

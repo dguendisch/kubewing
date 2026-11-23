@@ -277,6 +277,17 @@ func (s *Service) SaveConfig(file, text string) (config.Effective, error) {
 	return s.ReloadConfig(), nil
 }
 
+// ConnectionStats returns the existing API client's traffic, or nil for a
+// source without one (tapes, or a context that hasn't connected yet).
+func (s *Service) ConnectionStats(cluster string) *source.ConnectionStats {
+	if p, ok := s.reg.Opener().(interface {
+		ConnectionStats(string) *source.ConnectionStats
+	}); ok {
+		return p.ConnectionStats(cluster)
+	}
+	return nil
+}
+
 // Reconnect drops the connection to a cluster ("" = current) and restarts
 // every watch on it with a fresh list (after the network was down, or a
 // watch got stuck): the panes keep their objects, a list that differs

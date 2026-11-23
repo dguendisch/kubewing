@@ -96,6 +96,7 @@ export function wailsTransport(): Transport {
     checkConfig: (f, t) => call("CheckConfig", f, t),
     saveConfig: (f, t) => call("SaveConfig", f, t),
     reconnect: (c) => call("Reconnect", c),
+    connectionStats: (c) => call("ConnectionStats", c),
     refresh: (p) => call("Refresh", p),
     skipped: (p) => call("Skipped", p),
     setMenu: (m) => call("SetMenu", m),

@@ -123,7 +123,7 @@ export function connect(t: Transport) {
     if (next.bindings !== prev.bindings) sendMenu(next.bindings);
   });
   // A server pane lives as long as UI state references it, not as long as a
-  // component is mounted: hidden tabs and panes re-parented by a split keep their data.
+  // component is mounted: hidden tabs, navigation history and panes re-parented by a split keep their data.
   // What was handed to another window lives on there.
   useUI.subscribe((next, prev) => {
     // a detached window whose last pane closed or left closes too

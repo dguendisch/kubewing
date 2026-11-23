@@ -62,9 +62,9 @@ async function handOver(paneIds: string[], target: string, send: (panes: PaneHan
   const moving = paneIds.map((id) => all[id]).filter((p): p is S.PaneState => !!p);
   if (!moving.length) return;
   // a split object view borrows its table's watch: it keeps it if its table comes along, else it opens its own there
-  const owned = new Set(moving.filter((p) => p.serverId && !p.leased).map((p) => p.serverId));
-  const panes = moving.map((p) => (p.leased && !owned.has(p.serverId) ? { ...p, serverId: undefined, leased: undefined, opening: false } : p));
-  const servers = [...new Set(panes.map((p) => p.serverId).filter((x): x is string => !!x))];
+  const owned = new Set(moving.flatMap((p) => S.paneServerIds(p).filter((id) => id !== p.serverId || !p.leased)));
+  const panes = moving.map((p) => (p.leased && (!p.serverId || !owned.has(p.serverId)) ? { ...p, serverId: undefined, leased: undefined, opening: false } : p));
+  const servers = [...new Set(panes.flatMap(S.paneServerIds))];
   const sessionIds = panes.map(sessionOf).filter((x): x is string => !!x);
   const ids = [...servers, ...sessionIds];
   for (const id of ids) handedOff.add(id);
@@ -165,7 +165,7 @@ function restore(h: PaneHandoff) {
 /** Once the panes are in the layout: complete frames, and the exits of sessions that ended on the way. */
 function settle(panes: S.PaneState[]) {
   // the next frame has everything, not only what changed since the last one the old window got
-  for (const id of new Set(panes.map((p) => p.serverId).filter((x): x is string => !!x))) void bridge().resync(id).catch(() => {});
+  for (const id of new Set(panes.flatMap(S.paneServerIds))) void bridge().resync(id).catch(() => {});
   for (const p of panes) {
     const session = sessionOf(p);
     const exit = session ? earlyExits.get(session) : undefined;
