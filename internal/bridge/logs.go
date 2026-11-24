@@ -19,7 +19,7 @@ import (
 )
 
 // LogsEvent carries a log session's output: its stream set when it changes,
-// and batches of parsed lines. The last event carries Exit.
+// and batches of parsed lines. Exit marks a completed read or closed session.
 const LogsEvent = "kw:logs"
 
 // logsFlush batches lines like the exec batcher, so a chatty set of pods
@@ -41,8 +41,10 @@ type LogsPayload struct {
 	Lines []logs.Line `json:"lines,omitempty"`
 	// Dropped counts lines dropped since the last event (batch overflow).
 	Dropped int `json:"dropped,omitempty"`
-	// Exit is set on the last event: "" while running, else why it ended.
+	// Exit marks a completed read or closed session; Follow clears it on resume.
 	Exit string `json:"exit,omitempty"`
+	// Follow is set when the user pauses or resumes this session.
+	Follow *bool `json:"follow,omitempty"`
 }
 
 // LogsResult describes a started log tail.
@@ -57,7 +59,8 @@ type LogsResult struct {
 // History picks where each stream starts: Tail lines back (0 = the configured
 // logs.tail), Since ago (a Go duration, "10m"), or All of it; at most one of
 // Since and All. Follow keeps streaming (and picks up pods that appear later);
-// without it each container's log is read once and the session ends.
+// without it each container's log is read once. The session stays available
+// for LogsFollow until its pane is closed.
 // Previous reads each container's previous, terminated instance instead
 // (kubectl logs -p): read once, whatever Follow says.
 type LogsOptions struct {
@@ -462,13 +465,14 @@ func (s *Service) LogsStartIn(callCtx context.Context, paneID, key, scope string
 		subs = append(subs, sub)
 	}
 
-	id := s.startLogSession(windowOf(callCtx), func(ctx context.Context, sink logs.Sink) {
-		// ending on its own (not following, a watch closed) stops the feeders too
+	id := s.startLogSession(windowOf(callCtx), func(ctx context.Context, sink *logSink, controls <-chan logFollowRequest) {
+		// Closing the session or its watch stops the feeders too. Paused sessions
+		// keep the current pod set so resuming includes pods that appeared meanwhile.
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		defer closeAll()
 		t := logs.New(ctx, s.opts.Actor, opts, sink)
-		defer t.Close()
+		defer func() { t.Close(); t.Wait() }()
 		sets := make([]*podSet, len(g.sources))
 		for i, c := range g.sources {
 			sets[i] = newPodSet(c, s.logsView(c, subs[i]))
@@ -496,10 +500,44 @@ func (s *Service) LogsStartIn(callCtx context.Context, paneID, key, scope string
 		}
 		listed := make([]bool, len(sets))
 		pending := len(sets) // sources whose first list hasn't come yet
+		following := !opts.NoFollow
+		started := false
+		var readDone <-chan struct{}
 		for {
 			select {
 			case <-ctx.Done():
 				return
+			case <-readDone:
+				readDone = nil
+				if opts.Previous {
+					return
+				}
+				sink.flush()
+				sink.emit(LogsPayload{Exit: "0"})
+			case req := <-controls:
+				if opts.Previous {
+					req.done <- fmt.Errorf("the previous instance's logs cannot be followed")
+					continue
+				}
+				if req.follow != following {
+					t.Pause()
+					if readDone != nil {
+						<-readDone
+					}
+					readDone = nil
+					following = req.follow
+					started = true
+					if following {
+						ev := source.Event{Type: source.Relist}
+						if pending == 0 {
+							ev = mergePods(sets)
+						}
+						t.Resume(ev)
+					}
+				}
+				sink.flush()
+				sink.emit(LogsPayload{Follow: &req.follow})
+				req.done <- nil
 			case e := <-events:
 				if !e.ok {
 					return
@@ -514,13 +552,19 @@ func (s *Service) LogsStartIn(callCtx context.Context, paneID, key, scope string
 				if pending > 0 {
 					continue // start once every source has listed: no pod is dropped as missing meanwhile
 				}
-				if opts.NoFollow {
+				if !following {
+					if started {
+						continue
+					}
 					// not following: the pods of the first lists, each read once
-					closeAll()
 					t.Apply(mergePods(sets))
-					t.Wait()
-					return
+					started = true
+					done := make(chan struct{})
+					readDone = done
+					go func() { t.Wait(); close(done) }()
+					continue
 				}
+				started = true
 				t.Apply(mergePods(sets))
 			}
 		}
@@ -710,12 +754,13 @@ func (k *logSink) close() {
 // startLogSession registers a log session (no TTY: only a cancel) and runs
 // run in the background, wiring its sink to LogsEvents. SessionClose and
 // Shutdown cancel it, like an exec session.
-func (s *Service) startLogSession(window string, run func(context.Context, logs.Sink)) string {
+func (s *Service) startLogSession(window string, run func(context.Context, *logSink, <-chan logFollowRequest)) string {
 	s.mu.Lock()
 	s.next++
 	id := fmt.Sprintf("s%d", s.next)
 	ctx, cancel := context.WithCancel(context.Background())
-	ss := &session{id: id, cancel: cancel}
+	done := make(chan struct{})
+	ss := &session{id: id, cancel: cancel, logFollow: make(chan logFollowRequest), logDone: done}
 	s.sessions[id] = ss
 	s.mu.Unlock()
 	s.win.Own(id, window) // before its first lines
@@ -727,7 +772,8 @@ func (s *Service) startLogSession(window string, run func(context.Context, logs.
 	s.running.Add(1)
 	go func() {
 		defer s.running.Done()
-		run(ctx, sink)
+		defer close(done)
+		run(ctx, sink, ss.logFollow)
 		sink.close()
 		s.endSession(ss)
 		exit := exitText(ctx, nil)
@@ -735,4 +781,32 @@ func (s *Service) startLogSession(window string, run func(context.Context, logs.
 		s.win.Disown(id)
 	}()
 	return id
+}
+
+type logFollowRequest struct {
+	follow bool
+	done   chan error
+}
+
+// LogsFollow pauses or resumes a log session without discarding its history.
+func (s *Service) LogsFollow(id string, follow bool) error {
+	ss, err := s.session(id)
+	if err != nil {
+		return err
+	}
+	if ss.logFollow == nil {
+		return fmt.Errorf("session %s is not a log session", id)
+	}
+	req := logFollowRequest{follow: follow, done: make(chan error, 1)}
+	select {
+	case ss.logFollow <- req:
+	case <-ss.logDone:
+		return fmt.Errorf("log session ended")
+	}
+	select {
+	case err := <-req.done:
+		return err
+	case <-ss.logDone:
+		return fmt.Errorf("log session ended")
+	}
 }

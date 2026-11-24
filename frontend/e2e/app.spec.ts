@@ -7319,6 +7319,7 @@ test.describe("logs", () => {
     expect(await screen(page)).not.toContain("serving request");
     const pane = Object.values((await inspect(page)).panes).find((p) => p.logs)!;
     expect(pane.logs).toMatchObject({ follow: false, previous: true });
+    await expect(page.getByRole("checkbox", { name: "follow", exact: true })).toBeDisabled();
     await expect(page.getByRole("status", { name: "logs status" })).toContainText("previous instance");
     await expect.poll(async () => Object.values((await inspect(page)).panes).find((p) => p.logs)?.logs?.exited).toBe("ended");
     // ended: the hint names the key that closes the log pane (⌃D), not ⌘W (that closes the tab)
@@ -7336,6 +7337,37 @@ test.describe("logs", () => {
     // the footer counts the followed stream (it once kept the count from before the stream set arrived)
     await expect(status).toContainText("1 container in 1 pod");
   });
+
+  for (const initiallyFollowing of [true, false]) {
+    test(`the log viewer toggles follow while preserving history (initial follow ${initiallyFollowing})`, async ({ page }) => {
+      await openLogs(page);
+      await select(page, "lg-api-0");
+      await page.keyboard.press("l");
+      const dialog = page.getByRole("dialog", { name: "logs" });
+      await expect(dialog.getByRole("textbox", { name: "history" })).toBeFocused();
+      if (!initiallyFollowing) await dialog.getByRole("checkbox", { name: "follow" }).uncheck();
+      await dialog.getByRole("button", { name: "start", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect.poll(() => screen(page)).toContain("serving request /healthz");
+      const pane = async () => Object.values((await inspect(page)).panes).find((p) => p.logs)!;
+      if (!initiallyFollowing) await expect.poll(async () => (await pane()).logs!.exited).toBe("ended");
+      const session = (await pane()).logs!.session;
+      const history = await screen(page);
+      const follow = page.getByRole("checkbox", { name: "follow", exact: true });
+      const status = page.getByRole("status", { name: "logs status" });
+      await expect(follow).toBeChecked({ checked: initiallyFollowing });
+      for (const enabled of [!initiallyFollowing, initiallyFollowing, !initiallyFollowing]) {
+        await follow.setChecked(enabled);
+        await expect(follow).toBeEnabled();
+        await expect.poll(async () => (await pane()).logs!.follow).toBe(enabled);
+        await expect(status).toContainText(enabled ? "1 container in 1 pod" : "not following");
+        if (enabled) await expect(status).not.toContainText("not following");
+        expect((await pane()).logs!.exited).toBeUndefined();
+        expect((await pane()).logs!.session).toBe(session);
+        await expect.poll(() => screen(page)).toBe(history);
+      }
+    });
+  }
 
   test("closing the pane ends the session", async ({ page }) => {
     await openLogs(page);

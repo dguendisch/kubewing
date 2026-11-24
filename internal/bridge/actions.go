@@ -256,9 +256,11 @@ type session struct {
 	// input feeds stdin through one writer goroutine: keystrokes stay in
 	// order (a goroutine per write would race on the pipe) and SessionInput
 	// never blocks on a remote that isn't reading yet
-	input  chan []byte
-	resize chan source.TerminalSize
-	cancel context.CancelFunc
+	input     chan []byte
+	resize    chan source.TerminalSize
+	cancel    context.CancelFunc
+	logFollow chan logFollowRequest
+	logDone   <-chan struct{}
 
 	mu     sync.Mutex
 	closed bool

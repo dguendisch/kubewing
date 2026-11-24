@@ -5,6 +5,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
@@ -106,6 +107,8 @@ type lineWriter struct {
 	f      *follower
 	cap    int
 	buf    []byte
+	resume *time.Time
+	skip   int
 }
 
 func (w *lineWriter) Write(p []byte) (int, error) {
@@ -140,6 +143,19 @@ func (w *lineWriter) flush() {
 func (w *lineWriter) emit(line []byte, truncated bool) {
 	s := strings.TrimRight(string(line), "\r")
 	ts, text := splitTimestamp(s)
+	// SinceTime may include the resume timestamp. Skip only the lines already
+	// emitted at that boundary, retaining new lines with the same timestamp.
+	if w.resume != nil && ts != "" {
+		if at, err := time.Parse(time.RFC3339Nano, ts); err == nil {
+			if at.Before(*w.resume) {
+				return
+			}
+			if at.Equal(*w.resume) && w.skip > 0 {
+				w.skip--
+				return
+			}
+		}
+	}
 	if truncated {
 		text += " …(truncated)"
 	}

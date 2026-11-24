@@ -259,6 +259,21 @@ function LogPane({ pane, id, logs, rule }: { pane: S.PaneState; id: string; logs
   const filterFocused = useUI((s) => focused && s.focus === "logsfilter");
   const [findResult, setFindResult] = useState<{ index: number; count: number }>();
   const st = useLogStatus(logs.session, logs.filter);
+  const [pendingFollow, setPendingFollow] = useState<boolean>();
+  const [followError, setFollowError] = useState<string>();
+  const setFollow = async (follow: boolean) => {
+    if (pendingFollow !== undefined) return;
+    setPendingFollow(follow);
+    setFollowError(undefined);
+    try {
+      await bridge().logsFollow(logs.session, follow);
+      setUI((s) => S.logsFollowing(s, logs.session, follow));
+    } catch (e) {
+      setFollowError(String((e as Error)?.message ?? e));
+    } finally {
+      setPendingFollow(undefined);
+    }
+  };
   return (
     <>
       <header className="flex items-center gap-2 border-b border-border bg-bg-elev px-2 py-1">
@@ -267,9 +282,16 @@ function LogPane({ pane, id, logs, rule }: { pane: S.PaneState; id: string; logs
         <PaneLocation pane={pane} fallback={pane.context ?? ""} />
         <span className="font-semibold text-accent">logs</span>
         <span>{logs.title}</span>
+        <label className="flex items-center gap-1.5 text-fg-muted" title={logs.previous ? "the previous instance's logs are read once" : "receive new log lines"}>
+          <input type="checkbox" checked={pendingFollow ?? (logs.follow && !logs.previous)} disabled={pendingFollow !== undefined || logs.previous} onChange={(e) => void setFollow(e.target.checked)} className="accent-accent" />
+          follow
+        </label>
         <LogFilter paneId={id} value={logs.filter} focused={filterFocused} shown={st.shown} total={st.total} />
         {logs.exited !== undefined ? <LogEnded /> : null}
       </header>
+      {followError ? (
+        <div role="alert" className="px-2 text-deleted select-text">{followError}</div>
+      ) : null}
       <div className="relative min-h-0 flex-1 bg-bg">
         <FindBar paneId={id} result={findResult} kind="logs" />
         <LogView
@@ -314,7 +336,7 @@ function LogFollowing({ follow, previous, live }: { follow: boolean; previous: b
       </span>
     );
   return (
-    <span title={follow ? "every followed container ended" : "started without follow: the logs were read once"}>
+    <span title={follow ? "every followed container ended" : "follow is off: enable it to receive new log lines"}>
       <span>●</span> not following
     </span>
   );

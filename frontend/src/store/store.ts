@@ -8,7 +8,7 @@ import type { Binding } from "../keys/keymap";
 import { applyConfig, useConfig } from "./config";
 import { clearRules } from "./rules";
 import { clearLocations } from "./location";
-import { checkFollow, contextNamespace, emptyState, initialState, pickClusterState, logsEnded, orphanedEdits, orphanedServerPanes, orphanedSessions, paneFocus, sessionEnded, touchTab, type UIState } from "./state";
+import { checkFollow, contextNamespace, emptyState, initialState, pickClusterState, logsEnded, logsFollowing, orphanedEdits, orphanedServerPanes, orphanedSessions, paneFocus, sessionEnded, touchTab, type UIState } from "./state";
 import { logBuffers } from "../logs/buffer";
 import { useUpdate } from "../update/update";
 import { earlyExits, forgetSeq, handedOff, receivedSeq } from "./streams";
@@ -93,6 +93,10 @@ export function connect(t: Transport) {
   });
   t.onLogs((p) => {
     receivedSeq(p.id, p.seq);
+    if (p.follow !== undefined) {
+      earlyExits.delete(p.id);
+      setUI((x) => logsFollowing(x, p.id, p.follow!));
+    }
     if (p.streams) logBuffers.setStreams(p.id, p.streams);
     if (p.lines?.length || p.dropped) logBuffers.pushLines(p.id, p.lines ?? [], p.dropped);
     if (p.exit !== undefined && p.exit !== "") {

@@ -45,12 +45,12 @@ func (f *fakeActor) Logs(ctx context.Context, _, _, pod, container string, o sou
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for i, l := range lines {
 		ts := base.Add(time.Duration(i) * time.Second)
-		if o.SinceTime != nil && !ts.After(*o.SinceTime) {
+		if o.SinceTime != nil && ts.Before(*o.SinceTime) {
 			continue
 		}
 		fmt.Fprintf(w, "%s %s\n", ts.Format(time.RFC3339Nano), l)
 	}
-	if !follow {
+	if !follow || o.NoFollow {
 		return nil
 	}
 	select {
@@ -163,6 +163,55 @@ func TestInitialTailAndFollow(t *testing.T) {
 	fa.mu.Unlock()
 	if tail == nil || *tail != 100 {
 		t.Errorf("tail = %v, want 100", tail)
+	}
+}
+
+func TestPauseResume(t *testing.T) {
+	for _, noFollow := range []bool{false, true} {
+		t.Run(fmt.Sprintf("initialNoFollow=%v", noFollow), func(t *testing.T) {
+			fa := newFakeActor()
+			fa.follow = true
+			fa.streams["p/app"] = []string{"one", "two"}
+			sink := &recordSink{}
+			tl := New(context.Background(), fa, Options{NoFollow: noFollow}, sink)
+			defer func() { tl.Close(); tl.Wait() }()
+			pods := source.Event{Type: source.Relist, Items: []source.Item{item(pod("u1", "ns", "p", map[string]bool{"app": true}, ""))}}
+			tl.Apply(pods)
+			eventually(t, func() bool { return len(sink.texts()) == 2 }, "initial history")
+			color := tl.Streams()[0].Color
+			tl.Pause()
+			if tl.Streams()[0].State != Ended {
+				t.Fatal("paused stream still following")
+			}
+			fa.mu.Lock()
+			fa.streams["p/app"] = []string{"one", "two", "three"}
+			fa.mu.Unlock()
+			tl.Resume(pods)
+			eventually(t, func() bool { return slices.Contains(sink.texts(), "three") }, "catch up after resume")
+			if got := sink.texts(); !slices.Equal(got, []string{"one", "two", "three"}) {
+				t.Fatalf("resume duplicated history: %v", got)
+			}
+			if st := tl.Streams()[0]; st.State != Following || st.Color != color {
+				t.Fatalf("resumed stream = %+v", st)
+			}
+			fa.mu.Lock()
+			second := fa.calls[1].opts
+			fa.mu.Unlock()
+			if second.NoFollow || second.SinceTime == nil || second.TailLines != nil {
+				t.Fatalf("resume options = %+v", second)
+			}
+			// A further pause/resume reconciles pods that changed while paused.
+			tl.Pause()
+			fa.mu.Lock()
+			fa.streams["q/app"] = []string{"new pod"}
+			fa.mu.Unlock()
+			pods.Items = []source.Item{item(pod("u2", "ns", "q", map[string]bool{"app": true}, ""))}
+			tl.Resume(pods)
+			eventually(t, func() bool { return slices.Contains(sink.texts(), "new pod") }, "new pod after resume")
+			if st := tl.Streams(); len(st) != 2 || st[0].State != Ended || st[1].Pod != "q" || st[1].State != Following {
+				t.Fatalf("resumed stale pods: %+v", st)
+			}
+		})
 	}
 }
 

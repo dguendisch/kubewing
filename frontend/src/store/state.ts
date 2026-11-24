@@ -157,7 +157,7 @@ export interface Logs {
   filter: string;
   /** Show the RFC 3339 timestamp per line. */
   timestamps: boolean;
-  /** Started following (new lines stream in); false = the logs were read once. */
+  /** Follow new lines; false while paused or after a read without follow. */
   follow: boolean;
   /** The previous, terminated instance's logs (kubectl logs -p), read once. */
   previous?: boolean;
@@ -727,6 +727,13 @@ export function logsEnded(s: UIState, session: string, exit: string): UIState {
   // a log tail has no meaningful exit code; "0" (every follower stopped) reads as "ended"
   const text = exit === "0" || exit === "" ? "ended" : exit;
   return updatePane(s, pane.id, (p) => ({ ...p, logs: { ...p.logs!, exited: text } }));
+}
+
+/** A log session was paused or resumed, keeping its buffer and display options. */
+export function logsFollowing(s: UIState, session: string, follow: boolean): UIState {
+  const pane = Object.values(s.panes).find((p) => p.logs?.session === session);
+  if (!pane) return s;
+  return updatePane(s, pane.id, (p) => ({ ...p, logs: { ...p.logs!, follow, exited: undefined } }));
 }
 
 /** The user typed into a terminal pane (see Term.typed). */

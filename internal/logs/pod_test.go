@@ -3,6 +3,7 @@ package logs
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSplitTimestamp(t *testing.T) {
@@ -65,6 +66,18 @@ func TestLineWriter(t *testing.T) {
 }
 
 type sinkFunc func(Line)
+
+func TestResumeAtSharedTimestamp(t *testing.T) {
+	var got []Line
+	tl := &Tailer{sink: sinkFunc(func(l Line) { got = append(got, l) })}
+	f := &follower{stream: Stream{ID: "s"}, lastTS: "2026-01-01T00:00:00Z", lastCount: 2}
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	w := &lineWriter{tailer: tl, f: f, cap: 1024, resume: &at, skip: 2}
+	w.Write([]byte("2026-01-01T00:00:00Z old one\n2026-01-01T00:00:00Z old two\n2026-01-01T00:00:00Z new\n"))
+	if len(got) != 1 || got[0].Text != "new" || f.lastCount != 3 {
+		t.Fatalf("resume = %+v, count = %d", got, f.lastCount)
+	}
+}
 
 func (f sinkFunc) Line(l Line)    { f(l) }
 func (sinkFunc) Streams([]Stream) {}

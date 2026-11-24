@@ -88,6 +88,7 @@ export function wailsTransport(): Transport {
     portForwardStop: (id) => call("PortForwardStop", id),
     logsTargets: (p, k, scope) => call("LogsTargets", p, k, scope),
     logsStart: (p, k, scope, o) => call("LogsStart", p, k, scope, o),
+    logsFollow: (id, follow) => call("LogsFollow", id, follow),
     copyText: async (t) => void (await Clipboard.SetText(t)),
     pasteText: () => Clipboard.Text(),
     config: () => call("Config"),

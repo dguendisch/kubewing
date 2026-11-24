@@ -129,7 +129,8 @@ type follower struct {
 	running bool
 	// lastTS is the timestamp of the last line emitted, to resume after a
 	// reconnect without repeating it. Guarded by Tailer.mu.
-	lastTS string
+	lastTS    string
+	lastCount int // emitted lines sharing lastTS (SinceTime can include them again)
 	// hasPrevious is whether the container had a previous instance when
 	// found (Options.Previous reads only those). Set at start.
 	hasPrevious bool
@@ -161,6 +162,37 @@ func New(ctx context.Context, actor LogStreamer, o Options, sink Sink) *Tailer {
 // Wait blocks until every follower started so far has returned: for a
 // NoFollow tailer, until each stream is read. Don't call Apply concurrently.
 func (t *Tailer) Wait() { t.running.Wait() }
+
+// Pause stops incoming logs, retaining the cursors and stream colors for Resume.
+// The caller must serialize Pause/Resume with Apply.
+func (t *Tailer) Pause() {
+	t.mu.Lock()
+	for _, f := range t.followers {
+		if f.cancel != nil {
+			f.cancel()
+		}
+	}
+	t.mu.Unlock()
+	t.Wait()
+	t.mu.Lock()
+	for _, f := range t.followers {
+		f.cancel = nil
+		f.stream.State = Ended
+	}
+	streams := t.snapshotLocked()
+	t.mu.Unlock()
+	t.sink.Streams(streams)
+}
+
+// Resume follows the current pods from the retained cursors. This also works
+// after the initial, non-following read has completed.
+func (t *Tailer) Resume(ev source.Event) {
+	t.Pause()
+	t.mu.Lock()
+	t.opts.NoFollow = false
+	t.mu.Unlock()
+	t.Apply(ev)
+}
 
 // Close stops every follower.
 func (t *Tailer) Close() {
@@ -220,6 +252,13 @@ func (t *Tailer) reconcilePod(obj *unstructured.Unstructured) {
 		id := uid + "/" + c.name
 		seen[id] = true
 		if f, ok := t.followers[id]; ok {
+			if f.cancel == nil {
+				if len(t.active()) < t.opts.MaxStreams {
+					t.followers[id] = t.startFollower(id, uid, ns, pod, c.name, c.running && !deleting, c.hasPrevious)
+					changed = true
+				}
+				continue
+			}
 			if f.running != (c.running && !deleting) {
 				f.running = c.running && !deleting
 				f.stream.State = Following
@@ -265,6 +304,9 @@ func (t *Tailer) startFollower(id, uid, ns, pod, container string, running, hasP
 		stream: Stream{ID: id, Pod: pod, Namespace: ns, Container: container, Color: color, State: Following},
 		cancel: cancel, running: running, hasPrevious: hasPrevious,
 	}
+	if previous := t.followers[id]; previous != nil {
+		f.lastTS, f.lastCount = previous.lastTS, previous.lastCount
+	}
 	t.running.Add(1)
 	go func() {
 		defer t.running.Done()
@@ -296,7 +338,9 @@ func (t *Tailer) run(ctx context.Context, f *follower) {
 		first = false
 		lo.NoFollow = t.opts.NoFollow
 		lo.Previous = t.opts.Previous
-		w := &lineWriter{tailer: t, f: f, cap: t.opts.LineCap}
+		t.mu.Lock()
+		w := &lineWriter{tailer: t, f: f, cap: t.opts.LineCap, resume: lo.SinceTime, skip: f.lastCount}
+		t.mu.Unlock()
 		err := t.actor.Logs(ctx, t.opts.Cluster, f.stream.Namespace, f.stream.Pod, f.stream.Container, lo, w)
 		w.flush()
 		if ctx.Err() != nil {
@@ -364,6 +408,11 @@ func (t *Tailer) emitMarker(f *follower, text string) {
 func (t *Tailer) emit(f *follower, ts, text string) {
 	if ts != "" {
 		t.mu.Lock()
+		if ts == f.lastTS {
+			f.lastCount++
+		} else {
+			f.lastCount = 1
+		}
 		f.lastTS = ts
 		t.mu.Unlock()
 	}

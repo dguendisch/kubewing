@@ -956,8 +956,10 @@ export interface LogsPayload {
   lines?: LogLine[];
   /** Lines dropped since the last event (batch overflow). */
   dropped?: number;
-  /** Set on the last event. */
+  /** A completed read or closed session; cleared when following resumes. */
   exit?: string;
+  /** Set when following is paused or resumed; clears the previous exit. */
+  follow?: boolean;
 }
 
 /** Mirrors bridge.LogsOptions: the log dialog's choices. */
@@ -1175,6 +1177,8 @@ export interface Transport {
   logsTargets(pane: string, key: string, scope: LogsScope): Promise<LogsTargets>;
   /** Starts a log tail: the row's pods, every pod the (pods) pane shows, or the marked rows' pods together. */
   logsStart(pane: string, key: string, scope: LogsScope, opts: LogsOptions): Promise<LogsResult>;
+  /** Pause/resume incoming logs, preserving the session and its history. */
+  logsFollow(id: string, follow: boolean): Promise<void>;
   /** Puts text on the system clipboard. */
   copyText(text: string): Promise<void>;
   /** The system clipboard's text. */

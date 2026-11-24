@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +27,7 @@ func logsSetup(t *testing.T) (*Service, *eventLog, OpenResult) {
 	cfg := config.Defaults("")
 	log := &eventLog{events: map[string][]any{}}
 	svc := New(source.NewRegistry(op), log, Options{Actor: op, Config: &cfg})
+	t.Cleanup(svc.Shutdown)
 	res, err := svc.Open("source: {resource: e2e-pod-logs, namespace: shop}")
 	if err != nil {
 		t.Fatal(err)
@@ -235,6 +237,41 @@ func TestLogsStartNoFollow(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("a log read without follow never ended")
+}
+
+func TestLogsFollowToggle(t *testing.T) {
+	for _, initiallyFollowing := range []bool{false, true} {
+		t.Run(fmt.Sprintf("initialFollow=%v", initiallyFollowing), func(t *testing.T) {
+			svc, log, res := logsSetup(t)
+			waitRow(t, log, res.Pane, "lg-api-0", func(view.RowData) bool { return true })
+			r, err := svc.LogsStart(res.Pane, "lg-api-0", LogsRow, LogsOptions{Follow: initiallyFollowing})
+			if err != nil {
+				t.Fatal(err)
+			}
+			waitLogs(t, log, r.Session, func(texts []string, _ []logs.Stream) bool { return len(texts) == 3 })
+			// The original table can close; follow belongs to the log session.
+			svc.Close(res.Pane)
+			for _, follow := range []bool{false, true, false, true} {
+				if err := svc.LogsFollow(r.Session, follow); err != nil {
+					t.Fatal(err)
+				}
+				want := logs.Ended
+				if follow {
+					want = logs.Following
+				}
+				texts, _ := waitLogs(t, log, r.Session, func(_ []string, st []logs.Stream) bool { return len(st) == 1 && st[0].State == want })
+				if len(texts) != 3 {
+					t.Fatalf("history repeated: %v", texts)
+				}
+			}
+			if err := svc.SessionClose(r.Session); err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.LogsFollow(r.Session, true); err == nil {
+				t.Fatal("closed session resumed")
+			}
+		})
+	}
 }
 
 // The dialog's history choice: the last lines, or since a duration ago.

@@ -253,6 +253,7 @@ func (a *App) LogsTargets(pane, key, scope string) (bridge.LogsTargets, error) {
 func (a *App) LogsStart(ctx context.Context, pane, key, scope string, o bridge.LogsOptions) (bridge.LogsResult, error) {
 	return a.svc.LogsStartIn(ctx, pane, key, scope, o)
 }
+func (a *App) LogsFollow(id string, follow bool) error { return a.svc.LogsFollow(id, follow) }
 
 // Windows (panes detached into windows of their own, see bridge/windows.go).
 
