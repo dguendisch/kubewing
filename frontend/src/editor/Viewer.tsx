@@ -5,6 +5,7 @@ import { useConfig } from "../store/config";
 import { font } from "../store/font";
 import { bridge, useUI } from "../store/store";
 import { showBlame, type BlameOf, type BlameState } from "./blame";
+import { changedRange } from "./changed";
 import { changeIndex } from "./diffnav";
 import { claimFocus } from "./focus";
 import { loadMonaco, type MonacoApi } from "./load";
@@ -250,8 +251,8 @@ export function addActions(ed: Monaco.editor.IStandaloneCodeEditor, actions: Con
 
 /**
  * Read-only Monaco viewer (YAML/JSON/text) or diff viewer of a pane's object
- * view. A new text in the same mode swaps the models: cursor and scroll
- * stay (a newer version, a followed row of the same shape).
+ * view. Updates edit the existing models so Monaco keeps the find widget,
+ * cursor, scroll and folds (a newer version, a followed row of the same shape).
  */
 export function Viewer({ value, original, language = "yaml", label, slot, autoFocus, contextActions, onFocus, viewState, refs, blame, onBlame }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -285,7 +286,7 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
       if (disposed || !host.current) return;
       defineTheme(m);
       if (mode === "single") {
-        let model = m.editor.createModel(live.current.value, language);
+        const model = m.editor.createModel(live.current.value, language);
         const ed = m.editor.create(host.current, { ...common, ...fontOptions(), ...wordWrap(useUI.getState().wrap), model, ariaLabel: label });
         editor.current = ed;
         single.current = ed;
@@ -308,11 +309,8 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
         ];
         swap.current = (value) => {
           const view = ed.saveViewState();
-          const old = model;
-          model = m.editor.createModel(value, language);
-          ed.setModel(model);
+          updateText(model, value);
           if (view) ed.restoreViewState(view);
-          old.dispose();
           if (fields) cur.text = value;
         };
         const acts = addActions(ed, contextActions);
@@ -337,8 +335,8 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
           model.dispose();
         };
       } else {
-        let a = m.editor.createModel(live.current.original ?? "", language);
-        let b = m.editor.createModel(live.current.value, language);
+        const a = m.editor.createModel(live.current.original ?? "", language);
+        const b = m.editor.createModel(live.current.value, language);
         // diffWordWrap follows wordWrap ("inherit")
         const ed = m.editor.createDiffEditor(host.current, { ...common, ...fontOptions(), ...wordWrap(useUI.getState().wrap), renderSideBySide: true, originalEditable: false, ariaLabel: label });
         editor.current = { updateOptions: (o) => ed.updateOptions(o), focus: () => ed.getModifiedEditor().focus() };
@@ -377,13 +375,10 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
           ed.getOriginalEditor().onDidFocusEditorText(() => live.current.onFocus?.()),
         ];
         swap.current = (value, original) => {
-          // one diff editor across versions: the models are swapped, the scroll position stays
-          const [oa, ob] = [a, b];
-          a = m.editor.createModel(original ?? "", language);
-          b = m.editor.createModel(value, language);
-          ed.setModel({ original: a, modified: b });
-          oa.dispose();
-          ob.dispose();
+          const view = ed.saveViewState();
+          updateText(a, original ?? "");
+          updateText(b, value);
+          if (view) ed.restoreViewState(view);
           if (fields) cur.text = value;
         };
         setNav(slot, { index: 0, total: 0, go });
@@ -416,7 +411,7 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
     };
   }, [slot, language, mode, contextActions?.map((a) => a.id).join(), refs?.serverId]);
 
-  // another text in the same viewer: its models swapped (the first is the one it was created with)
+  // another text in the same viewer (the first is the one it was created with)
   const shown = useRef({ value, original });
   useEffect(() => {
     if (shown.current.value === value && shown.current.original === original) return;
@@ -456,4 +451,15 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
   }, [themeGen]);
 
   return <div ref={host} data-viewer={mode} data-wrap={wrap} className="h-full w-full" />;
+}
+
+/** A refresh mustn't detach the model (resets find) or flush it (resets folds). */
+function updateText(model: Monaco.editor.ITextModel, value: string) {
+  const before = model.getValue();
+  if (before === value) return;
+  const r = changedRange(before, value);
+  model.applyEdits([{
+    range: { startLineNumber: r.from + 1, startColumn: 1, endLineNumber: r.to + 1, endColumn: model.getLineMaxColumn(r.to + 1) },
+    text: r.text,
+  }]);
 }

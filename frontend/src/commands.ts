@@ -333,6 +333,9 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       return setUI((x) => S.stepVersion(x, pane.id, cmd === "diff.older" ? -1 : 1, useDiffRange.getState()[viewSlot(pane.id, !!pane.object?.decode)]));
     case "detail.toggleWrap":
       return setUI((x) => ({ ...x, wrap: !x.wrap }));
+    case "detail.toggleFreeze":
+      if (!opts.repeat) objectFreezeControls.get(pane.id)?.();
+      return;
     case "detail.toggleBlame":
       return setUI((x) => ({ ...x, blame: !x.blame }));
     case "detail.refresh":
@@ -408,7 +411,10 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
 }
 
 /** Commands of the object view that don't apply to a decoded value (its keys are the object view's). */
-const decodeBlocked = new Set<CommandId>(["object.describe", "object.jump", "object.events", "detail.showYaml", "detail.toggleDiff", "detail.refresh", "filter.fromDetail", "filter.fromDetailNot", "travel.field"]);
+const decodeBlocked = new Set<CommandId>(["object.describe", "object.jump", "object.events", "detail.showYaml", "detail.toggleDiff", "detail.toggleFreeze", "detail.refresh", "filter.fromDetail", "filter.fromDetailNot", "travel.field"]);
+
+/** The loaded object viewers' local freeze toggles, shared by their buttons and shortcuts. */
+export const objectFreezeControls = new Map<string, () => void>();
 
 /** Row menu entries ⇧⏎ opens in a split: the views of the object. */
 const splitViews = new Map<CommandId, Pick<S.ObjectView, "view" | "diff">>([

@@ -184,6 +184,10 @@ In-memory, newest snapshot + reverse field-path deltas, per shared watch (`inter
 - **Time travel cost:** a step rebuilds the table from the history, ~50 ms for 10k objects with 10 versions each; quick presses merge into one step. Server cells are recorded with each version. Ages count from the moment shown (`nowOf` in `frontend/src/grid/rowcache.ts`).
 - **Later:** pinning objects/views against eviction; on-disk persistence (e.g. SQLite/Pebble), blocked on secrets landing on disk in plaintext — needs encryption or exclusion first.
 
+## Object viewer updates
+
+The object viewer polls `Object` every 2 s for live YAML and the newest diff. Its local **freeze** state stops polling and invalidates pending replies; unfreezing loads immediately. It resets on source, object, explicit version or describe changes, and on unmount (including entering edit). Switching YAML/diff keeps the same loaded `Detail`. Monaco models stay attached across refreshes: `changedRange` plus `ITextModel.applyEdits` updates only the differing lines without flushing the model, preserving find focus and folds; both single and diff viewers save/restore their view state.
+
 ## Field references
 
 Which fields name another object (`secretName`, `roleRef`, a shoot's `seedName`) is data, not code: rules in `internal/relations/refs.yaml` (embedded), extended by the user's `refs.yaml` (theirs first, same id replaces, `disable` drops). They drive the jump menu's field section (the references at a YAML view's or the editor's cursor), the marks and `⌘`-click in the viewer, and the direct references of the table's `⌘J`.

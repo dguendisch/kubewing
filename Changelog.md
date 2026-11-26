@@ -1,6 +1,7 @@
 # Changelog
 ## [Unreleased]
 ### Added
+- **freeze** / **unfreeze** (`f`) in the YAML and diff viewer's commands pauses live resource updates; unfreezing immediately refreshes the view
 - a follow checkbox in the log viewer pauses and resumes incoming logs while keeping the displayed history; `f` toggles it when no text field has focus
 - click connected, syncing or disconnected, or press Ctrl+Shift+?, for live TCP byte totals (including HTTP headers, compressed traffic and TLS), uncompressed received size in parentheses, last-received time, the API server, sync progress and errors, and a reconnect button
 - double-click a pane divider to center it between its two adjacent panes
@@ -16,6 +17,7 @@
 - table tooltips stay open when hovered, with selectable text, **Copy all**, and scrolling for long details; move away or press `Esc` to dismiss
 
 ### Fixed
+- live resource updates keep `⌘F` focused in YAML and diff viewers, preserving the search text and selection
 - Back and Forward after a jump reuse the loaded tables and their watches instead of fetching every object again
 - switching between a shoot and its control plane keeps the resolving message visible until the lookup finishes; failures stay visible until dismissed or retried
 - closing a pane expands only adjacent panes, keeping other panes in place even in nested splits

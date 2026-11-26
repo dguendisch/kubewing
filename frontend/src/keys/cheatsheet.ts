@@ -168,6 +168,7 @@ const sections: { title: string; rows: Row[] }[] = [
       rowIn("detail", "events of the object", "object.events"),
       rowIn("detail", "events of the object in a split to the right", "object.eventsSplit"),
       row("wrap long lines on / off", "detail.toggleWrap"),
+      row("freeze / unfreeze live YAML and diff updates", "detail.toggleFreeze"),
       row("blame on / off: who set each line (its field manager), beside the YAML; also in the editor", "detail.toggleBlame"),
       row("next / previous change (diff)", "diff.next", "diff.prev"),
       row("older / newer version (diff)", "diff.older", "diff.newer"),

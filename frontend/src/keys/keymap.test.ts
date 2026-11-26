@@ -81,6 +81,10 @@ describe("resolve", () => {
     expect(resolve("Ctrl+Tab", "switcher")).toBe("tab.mruNext"); // keeps stepping while ⌃ is held
     expect(resolve("Meta+F", "table")).toBe("filter.focus");
     expect(resolve("Meta+F", "detail")).toBeUndefined(); // Monaco's find
+    expect(resolve("F", "detail")).toBe("detail.toggleFreeze");
+    expect(resolve("F", "logs")).toBe("logs.toggleFollow");
+    expect(resolve("F", "edit")).toBeUndefined();
+    expect(resolve("F", "filter")).toBeUndefined();
     expect(resolve("Ctrl+D", "table")).toBe("pane.close");
     expect(resolve("Ctrl+D", "filter")).toBeUndefined(); // forward-delete in inputs
     expect(resolve("X", "forwards")).toBe("portforward.stop"); // x or ⌫ stops, as in the f dialog

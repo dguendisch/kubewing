@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { FramePayload } from "../src/transport/types";
+import type { Detail, FramePayload } from "../src/transport/types";
 
 type Inspect = {
   focus: string;
@@ -3124,6 +3124,104 @@ test.describe("detail view (Monaco)", () => {
     expect((await inspect(page)).objects).toEqual({});
     expect((await inspect(page)).focus).toBe("table");
   });
+
+  for (const diff of [false, true]) {
+    test(`${diff ? "diff" : "yaml"}: live refresh keeps find focused; freeze holds the snapshot and resumes immediately`, async ({ page }) => {
+      await page.clock.install();
+      await openApi1(page);
+      if (diff) {
+        await page.keyboard.press("d");
+        await expect(page.locator('[data-viewer="diff"] .monaco-diff-editor')).toBeVisible();
+      }
+      // Control successive replies without racing the tape's wall-clock steps.
+      type RefreshWindow = {
+        __kw: { bridge(): { object(...args: unknown[]): Promise<Detail> } };
+        refreshVersion: number;
+        refreshCalls: number;
+        holdRefresh?: boolean;
+        releaseRefresh?: () => void;
+      };
+      await page.evaluate(() => {
+        const w = window as unknown as RefreshWindow;
+        const b = w.__kw.bridge();
+        const object = b.object.bind(b);
+        w.refreshVersion = w.refreshCalls = 0;
+        b.object = async (...args) => {
+          w.refreshCalls++;
+          const d = await object(...args);
+          const text = (s: string) => s.replace("name: api-1", `name: api-1-refresh-${w.refreshVersion}`);
+          const next = { ...d, yaml: text(d.yaml), curNorm: text(d.curNorm), prevNorm: d.prevNorm && text(d.prevNorm) };
+          if (w.holdRefresh) await new Promise<void>((resolve) => { w.releaseRefresh = resolve; });
+          return next;
+        };
+      });
+      await page.keyboard.press("ControlOrMeta+F");
+      const view = page.getByRole("region", { name: "object detail" });
+      const find = view.locator(".find-widget.visible textarea").first();
+      await find.fill("api-1");
+      // Repeated actual text changes must leave both the input and its selection alone.
+      await find.press("Home");
+      await find.press("Shift+End");
+      for (const version of [1, 2, 3]) {
+        await page.evaluate((n) => { (window as unknown as RefreshWindow).refreshVersion = n; }, version);
+        await page.clock.fastForward(2100);
+        await expect(view.locator(".view-lines").last()).toContainText(`api-1-refresh-${version}`);
+        await expect(find).toBeFocused();
+        await expect(find).toHaveValue("api-1");
+        expect(await find.evaluate((e: HTMLTextAreaElement) => [e.selectionStart, e.selectionEnd])).toEqual([0, 5]);
+      }
+      // Freeze also discards an already pending reply.
+      await page.evaluate(() => {
+        const w = window as unknown as RefreshWindow;
+        w.refreshVersion = 4;
+        w.holdRefresh = true;
+      });
+      await page.clock.fastForward(2100);
+      await expect.poll(() => page.evaluate(() => !!(window as unknown as RefreshWindow).releaseRefresh)).toBe(true);
+      const freeze = view.getByRole("button", { name: "freeze updates" });
+      await expect(freeze).toHaveText("f: freeze");
+      await freeze.click();
+      await expect(freeze).toHaveAttribute("aria-pressed", "true");
+      await expect(freeze).toHaveText("f: unfreeze");
+      await expect(find).toBeFocused();
+      const calls = await page.evaluate(() => {
+        const w = window as unknown as RefreshWindow;
+        w.holdRefresh = false;
+        w.releaseRefresh!();
+        return w.refreshCalls;
+      });
+      await page.clock.fastForward(6100);
+      expect(await page.evaluate(() => (window as unknown as RefreshWindow).refreshCalls)).toBe(calls);
+      await expect(view.locator(".view-lines").last()).toContainText("api-1-refresh-3");
+      await freeze.click();
+      await expect(freeze).toHaveAttribute("aria-pressed", "false");
+      await expect(view.locator(".view-lines").last()).toContainText("api-1-refresh-4");
+      await expect(find).toBeFocused();
+      // Typing still goes to find, and Escape closes it without leaving the object.
+      await page.keyboard.type("refresh");
+      await expect(find).toHaveValue("refresh");
+      await expect(freeze).toHaveText("f: freeze"); // f is text while finding
+      await page.keyboard.press("Escape");
+      await expect(view.locator(".find-widget.visible")).toHaveCount(0);
+      expect(await viewing(page)).toBe(true);
+      await page.keyboard.down("f");
+      await expect(freeze).toHaveText("f: unfreeze");
+      await page.keyboard.down("f"); // key repeat mustn't toggle it back
+      await expect(freeze).toHaveAttribute("aria-pressed", "true");
+      await page.keyboard.up("f");
+      await page.keyboard.press("f");
+      await expect(freeze).toHaveText("f: freeze");
+      await page.keyboard.press("f");
+      await page.keyboard.press("d");
+      await expect(freeze).toHaveAttribute("aria-pressed", "true");
+      await page.clock.fastForward(2100);
+      await expect(view.locator(".view-lines").last()).toContainText("api-1-refresh-4");
+      // Leaving the object clears the freeze for the next opening.
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Enter");
+      await expect(freeze).toHaveAttribute("aria-pressed", "false");
+    });
+  }
 });
 
 // e2e-versions: deployment web scaled 1 → 2 (1s) → 3 (1.5s), then a new image (2s): four versions.

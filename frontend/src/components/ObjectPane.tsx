@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
-import { dispatch, editSlot, editUp, flash, jumpToField } from "../commands";
+import { dispatch, editSlot, editUp, flash, jumpToField, objectFreezeControls } from "../commands";
 import { Editor } from "../editor/Editor";
 import type { BlameState } from "../editor/blame";
 import { setDiffRange, useDiffNavOf, viewSlot, Viewer, type ContextAction, type FieldRefs, type ViewState } from "../editor/Viewer";
@@ -221,6 +221,7 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
   const describe = o.view === "describe";
   const gen = o.describeGen ?? 0;
   const version = o.version;
+  const [frozen, setFrozen] = useState(false);
   const follow = !!o.diff && !describe && version === undefined;
   const key = o.key;
   const st = usePaneStatus(serverId);
@@ -229,8 +230,10 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
 
   // another source: start over; another row (following) or version: keep showing the last one until it's there
   useEffect(() => setData(undefined), [serverId]);
+  // Freeze belongs to this object/version; navigation starts following again.
+  useEffect(() => setFrozen(false), [serverId, key, version, describe]);
   useEffect(() => {
-    if (!serverId || describe) return;
+    if (!serverId || describe || frozen) return;
     let live = true;
     const load = () =>
       bridge()
@@ -252,7 +255,7 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
       live = false;
       clearInterval(t);
     };
-  }, [key, serverId, version, follow, describe, !!o.diff, synced]);
+  }, [key, serverId, version, follow, describe, !!o.diff, synced, frozen]);
 
   const info = data && "yaml" in data && o.diff ? data.diff : undefined;
   useEffect(() => {
@@ -261,6 +264,15 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
   }, [pane.id, info?.to, info?.first, info?.last]);
   // the loaded object is another one than asked for (following moved on): it's on its way
   const stale = data && "yaml" in data && data.key !== key;
+  const canFreeze = !describe && !o.decode && !!data && "yaml" in data && !stale;
+  useEffect(() => {
+    if (!canFreeze) return;
+    const toggle = () => setFrozen((v) => !v);
+    objectFreezeControls.set(pane.id, toggle);
+    return () => {
+      if (objectFreezeControls.get(pane.id) === toggle) objectFreezeControls.delete(pane.id);
+    };
+  }, [pane.id, canFreeze]);
 
   // d toggles text ↔ diff without a new look; r (describeGen) takes one
   useEffect(() => {
@@ -284,6 +296,8 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
   const fieldKey = useKey("travel.field");
   const decodeKey = useKey("detail.decode");
   const blameKey = useKey("detail.toggleBlame");
+  const freezeKey = useKey("detail.toggleFreeze");
+  const freezeHint = `${freezeKey ? `${prettyKey(freezeKey)}: ` : ""}${frozen ? "unfreeze" : "freeze"}`;
   const blaming = useUI((s) => !!s.blame);
   const [blamed, setBlamed] = useState<BlameState>({});
   const diff = !!o.diff;
@@ -332,8 +346,28 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
           </span>
         ) : null}
         {diff ? <DiffNav paneId={pane.id} /> : null}
-        <span className="ml-auto min-w-0 truncate" title={hints}>
-          {hints}
+        <span className="ml-auto flex min-w-0 items-center gap-1">
+          <span className="min-w-0 truncate" title={hints}>{hints}</span>
+          {!describe ? (
+            <>
+              <span aria-hidden>·</span>
+              <button
+                type="button"
+                aria-label="freeze updates"
+                aria-pressed={frozen}
+                title={frozen ? "unfreeze: resume live updates" : "freeze: pause live updates"}
+                disabled={!canFreeze}
+                className="shrink-0 enabled:hover:text-fg disabled:opacity-40"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  focus();
+                  dispatch("detail.toggleFreeze");
+                }}
+              >
+                {freezeHint}
+              </button>
+            </>
+          ) : null}
         </span>
       </div>
       {diff && !describe && info?.changes?.length ? <Changes changes={info.changes} /> : null}
@@ -361,7 +395,7 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
               : `version ${info.to} is the oldest${info.to > 1 ? " kept" : " seen since watch start"}: nothing before it to compare (] newer)`}
           </div>
         ) : diff ? (
-          // one diff editor across versions and followed rows: the models are swapped, the scroll position stays
+          // one diff editor and its models across versions and followed rows
           <Viewer key="diff" label="diff" original={data.prevNorm} value={data.curNorm} contextActions={actions} refs={refs} {...viewer} />
         ) : (
           <Viewer key="yaml" label="yaml" value={data.yaml} viewState={viewState} contextActions={actions} refs={refs} blame={serverId ? { serverId, key: data.key } : undefined} onBlame={setBlamed} {...viewer} />
