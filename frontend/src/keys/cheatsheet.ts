@@ -202,6 +202,7 @@ const sections: { title: string; rows: Row[] }[] = [
       row("filter the lines (fzf-like; !x excludes, ^x / x$ anchor, a | b either)", "logs.focusFilter"),
       row("leave the filter", "logs.blurFilter"),
       row("timestamps on / off", "logs.toggleTimestamps"),
+      row("follow on / off", "logs.toggleFollow"),
       row("clear the buffer", "logs.clear"),
       row("find", "logs.find"),
       row("next / previous match", "logs.findNext", "logs.findPrev"),

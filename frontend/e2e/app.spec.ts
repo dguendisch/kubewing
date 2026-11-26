@@ -7369,6 +7369,54 @@ test.describe("logs", () => {
     });
   }
 
+  test("f toggles log follow, while grep, find and other fields keep it as text", async ({ page }) => {
+    await openLogs(page);
+    await select(page, "lg-api-0");
+    await tail(page);
+    await expect.poll(() => screen(page)).toContain("serving request /healthz");
+    const follow = page.getByRole("checkbox", { name: "follow", exact: true });
+    const status = page.getByRole("status", { name: "logs status" });
+    await page.keyboard.press("f");
+    await expect(follow).not.toBeChecked();
+    await expect(follow).toBeEnabled();
+    await expect(status).toContainText("0 containers");
+    await page.keyboard.press("f");
+    await expect(follow).toBeChecked();
+    await expect(follow).toBeEnabled();
+    await expect(status).toContainText("1 container in 1 pod");
+
+    await page.keyboard.press("/");
+    const grep = page.getByRole("textbox", { name: "grep", exact: true }).last();
+    await expect(grep).toBeFocused();
+    await page.keyboard.press("f");
+    await expect(grep).toHaveValue("f");
+    await expect(follow).toBeChecked();
+    await grep.fill("");
+    await page.keyboard.press("Escape");
+
+    await page.keyboard.press("Meta+f");
+    const find = page.getByRole("textbox", { name: "find", exact: true });
+    await expect(find).toBeFocused();
+    await page.keyboard.press("f");
+    await expect(find).toHaveValue("f");
+    await expect(follow).toBeChecked();
+    await page.keyboard.press("Escape");
+
+    await page.keyboard.press("Meta+i");
+    const name = page.getByRole("textbox", { name: "pane name", exact: true });
+    await expect(name).toBeFocused();
+    await page.keyboard.press("f");
+    await expect(name).toHaveValue("f");
+    await expect(follow).toBeChecked();
+    await page.keyboard.press("Escape");
+
+    await page.keyboard.press("Alt+Meta+ArrowUp");
+    await expect.poll(async () => (await inspect(page)).focus).toBe("table");
+    await page.keyboard.press("f");
+    await expect(page.getByRole("dialog", { name: "port-forward" })).toBeVisible();
+    await expect(follow).toBeChecked();
+  });
+
   test("closing the pane ends the session", async ({ page }) => {
     await openLogs(page);
     await select(page, "lg-api-0");

@@ -111,6 +111,7 @@ export type CommandId =
   | "logs.focusFilter"
   | "logs.blurFilter"
   | "logs.toggleTimestamps"
+  | "logs.toggleFollow"
   | "logs.clear"
   | "logs.find"
   | "logs.findNext"
@@ -168,7 +169,7 @@ export const commandIds: readonly CommandId[] = [
   "detail.open", "detail.openSplit", "detail.close", "detail.toggleDiff", "detail.showYaml", "detail.refresh", "detail.toggleWrap", "detail.toggleBlame", "detail.decode", "diff.next", "diff.prev", "diff.older", "diff.newer",
   "source.open", "cluster.open", "cluster.otherPlane", "config.reload", "config.edit", "config.editKeys", "source.reconnect", "source.connection", "source.refresh",
   "object.delete", "object.diff", "object.copyName", "table.copy", "table.clearSelection", "object.copyCell", "object.menu", "object.jump", "object.events", "object.eventsSplit", "menu.run", "menu.runSplit", "menu.runTab", "history.back", "history.forward", "object.describe", "object.describeSplit", "object.exec", "object.edit", "object.editSplit", "object.debug", "object.opsPod", "terminal.splitDown", "terminal.splitRight", "object.portForward", "object.label", "object.annotate", "object.scale", "object.restart", "object.logs", "view.logs",
-  "logs.focusFilter", "logs.blurFilter", "logs.toggleTimestamps", "logs.clear", "logs.find", "logs.findNext", "logs.findPrev", "logs.findClose",
+  "logs.focusFilter", "logs.blurFilter", "logs.toggleTimestamps", "logs.toggleFollow", "logs.clear", "logs.find", "logs.findNext", "logs.findPrev", "logs.findClose",
   "logs.lineDown", "logs.lineUp", "logs.pageDown", "logs.pageUp", "logs.top", "logs.bottom",
   "portforward.list", "portforward.stop", "confirm.accept", "confirm.cancel", "help.toggle", "help.find", "help.findNext", "help.findPrev", "help.findClose", "update.check", "edit.submit", "edit.back", "edit.decode",
   "term.find", "term.findNext", "term.findPrev", "term.findClose",
@@ -382,11 +383,12 @@ export const defaultBindings: Binding[] = [
   // logs (stern-like): l tails the selected row's pods, ⌥L every pod the pods pane shows
   { key: "L", command: "object.logs", when: ["table"] },
   { key: "Alt+L", command: "view.logs", when: ["table"] },
-  // in a log pane: / focuses the filter, t toggles timestamps, ⌘K clears, ⌘F finds
+  // in a log pane: / focuses the filter, f toggles follow, t timestamps, ⌘K clears, ⌘F finds
   { key: "/", command: "logs.focusFilter", when: ["logs"] },
   { key: "Escape", command: "logs.blurFilter", when: ["logsfilter"] },
   { key: "Enter", command: "logs.blurFilter", when: ["logsfilter"] },
   { key: "T", command: "logs.toggleTimestamps", when: ["logs"] },
+  { key: "F", command: "logs.toggleFollow", when: ["logs"] },
   { key: "Meta+K", command: "logs.clear", when: ["logs"] },
   { key: "Meta+F", command: "logs.find", when: ["logs", "logsfilter", "logsfind"] },
   { key: "Meta+G", command: "logs.findNext", when: ["logs", "logsfilter", "logsfind"] },

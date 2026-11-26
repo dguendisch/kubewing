@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { applySpec, markExtend, markToggle, moveColumn, openColumns, refresh } from "../commands";
+import { applySpec, logFollowControls, markExtend, markToggle, moveColumn, openColumns, refresh } from "../commands";
 import { RecordButton, TravelBadge, TravelBar, useKey, usePaneStatus } from "./Travel";
 import { Table } from "../grid/Table";
 import { rowAt, type PaneData } from "../grid/rowcache";
@@ -261,6 +261,7 @@ function LogPane({ pane, id, logs, rule }: { pane: S.PaneState; id: string; logs
   const st = useLogStatus(logs.session, logs.filter);
   const [pendingFollow, setPendingFollow] = useState<boolean>();
   const [followError, setFollowError] = useState<string>();
+  const followKey = useConfig((c) => c.bindings.find((b) => b.command === "logs.toggleFollow")?.key);
   const setFollow = async (follow: boolean) => {
     if (pendingFollow !== undefined) return;
     setPendingFollow(follow);
@@ -274,6 +275,15 @@ function LogPane({ pane, id, logs, rule }: { pane: S.PaneState; id: string; logs
       setPendingFollow(undefined);
     }
   };
+  const followControl = useRef(setFollow);
+  followControl.current = setFollow;
+  useEffect(() => {
+    const control = (follow: boolean) => void followControl.current(follow);
+    logFollowControls.set(logs.session, control);
+    return () => {
+      if (logFollowControls.get(logs.session) === control) logFollowControls.delete(logs.session);
+    };
+  }, [logs.session]);
   return (
     <>
       <header className="flex items-center gap-2 border-b border-border bg-bg-elev px-2 py-1">
@@ -285,6 +295,7 @@ function LogPane({ pane, id, logs, rule }: { pane: S.PaneState; id: string; logs
         <label className="flex items-center gap-1.5 text-fg-muted" title={logs.previous ? "the previous instance's logs are read once" : "receive new log lines"}>
           <input type="checkbox" checked={pendingFollow ?? (logs.follow && !logs.previous)} disabled={pendingFollow !== undefined || logs.previous} onChange={(e) => void setFollow(e.target.checked)} className="accent-accent" />
           follow
+          {followKey ? <span aria-hidden="true" className="text-small">{prettyKey(followKey)}</span> : null}
         </label>
         <LogFilter paneId={id} value={logs.filter} focused={filterFocused} shown={st.shown} total={st.total} />
         {logs.exited !== undefined ? <LogEnded /> : null}

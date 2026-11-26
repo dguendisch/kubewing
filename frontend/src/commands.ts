@@ -256,6 +256,9 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       return setUI((x) => (x.focus === "logsfilter" ? { ...x, focus: "logs" } : x));
     case "logs.toggleTimestamps":
       return setUI((x) => S.toggleLogTimestamps(x, pane.id));
+    case "logs.toggleFollow":
+      if (!opts.repeat && pane.logs && !pane.logs.previous) logFollowControls.get(pane.logs.session)?.(!pane.logs.follow);
+      return;
     case "logs.clear":
       if (pane.logs) logBuffers.clear(pane.logs.session);
       return;
@@ -463,6 +466,8 @@ export const finders = new Map<string, (dir: "next" | "prev") => void>();
 export type LogScroll = "lineDown" | "lineUp" | "pageDown" | "pageUp" | "top" | "bottom";
 /** Per log session: scrolls its view (registered by the open xterm). */
 export const scrollers = new Map<string, (to: LogScroll) => void>();
+/** Per log session: shares the checkbox's pending state and errors with its shortcut. */
+export const logFollowControls = new Map<string, (follow: boolean) => void>();
 
 /**
  * l / ⌥L: the log dialog for a row's pods, or with rows marked for theirs
