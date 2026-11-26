@@ -110,6 +110,8 @@ type colSpec struct {
 	metricFrom metricSource
 	// condition: a status condition or constraint, looked up by type.
 	condition *conditionColumn
+	// tooltip reads details from the same raw object version as the row.
+	tooltip func(obj map[string]any) string
 }
 
 type entry struct {
@@ -335,6 +337,7 @@ func compileColumns(in []pipeline.Column) ([]colSpec, error) {
 		var err error
 		if c.Path != "" {
 			cs.path, err = expr.CompilePath(c.Path)
+			cs.tooltip = statusPathTooltip(c.Path)
 		} else {
 			cs.program, err = expr.Compile(c.Expr)
 		}
@@ -504,6 +507,7 @@ func serverColumns(defs []metav1.TableColumnDefinition, namespaced bool, kind st
 	}
 	for i, d := range defs {
 		cs := colSpec{info: ColumnInfo{Name: strings.ToUpper(d.Name)}, priority: d.Priority, cellIndex: i}
+		cs.tooltip = statusColumnTooltip(d.Name)
 		switch d.Type {
 		case "integer", "number":
 			cs.numeric = true
@@ -990,8 +994,8 @@ func (v *View) compare(col int, a, b *entry) int {
 func (v *View) rowData(e *entry, now time.Time) RowData {
 	r := RowData{Key: e.key, Cells: e.cells, Marked: v.marks[e.key]}
 	for i, c := range v.cols {
-		if c.condition != nil {
-			if tip := c.condition.tooltip(e.item.Object.Object); tip != "" {
+		if c.tooltip != nil {
+			if tip := c.tooltip(e.item.Object.Object); tip != "" {
 				if r.Tooltips == nil {
 					r.Tooltips = map[int]string{}
 				}

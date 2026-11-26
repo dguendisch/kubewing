@@ -1,0 +1,52 @@
+--- frame 0
+{
+  "seq": 1,
+  "columns": [
+    {
+      "name": "NAMESPACE"
+    },
+    {
+      "name": "NAME"
+    },
+    {
+      "name": "LAST OPERATION"
+    },
+    {
+      "name": "LAST ERROR"
+    }
+  ],
+  "total": 2,
+  "offset": 0,
+  "order": [
+    "operation-deleting",
+    "operation-empty"
+  ],
+  "rows": [
+    {
+      "key": "operation-deleting",
+      "cells": [
+        "garden",
+        "deleting",
+        "Delete Failed (48%)",
+        "2 errors"
+      ],
+      "tooltips": {
+        "2": "type: Delete\nstate: Failed\nprogress: 48\ndescription: Flow \"Shoot cluster deletion\" encountered task errors: [task \"Waiting until shoot worker nodes have been terminated\" failed: Failed to delete Worker shoot--test--cluster/cluster: Error deleting Worker: failed while waiting for all machine resources to be deleted: machine shoot--test--cluster-worker-1-z1-7dd8d-b5jk9 failed: VM deletion failed due to - machine codes error: code = [Internal] message = [Expected HTTP response code [202 204] when accessing [DELETE https://volume.example:443/v3/project/volumes/disk], but got 400 instead: {\"badRequest\": {\"code\": 400, \"message\": \"Invalid volume: Volume status must be available or error or error_restoring or error_extending or error_managing and must not be migrating, attached, belong to a group, have snapshots, awaiting a transfer, or be disassociated from snapshots after volume transfer.\"}}]. Aborting operation. Initiate VM deletion]\nlastUpdateTime: 2026-11-20T06:26:01Z",
+        "3": "taskID: Waiting until shoot worker nodes have been terminated\ndescription: task \"Waiting until shoot worker nodes have been terminated\" failed: Failed to delete Worker shoot--test--cluster/cluster: Error deleting Worker: failed while waiting for all machine resources to be deleted: machine shoot--test--cluster-worker-1-z1-7dd8d-b5jk9 failed: VM deletion failed due to - machine codes error: code = [Internal] message = [Expected HTTP response code [202 204] when accessing [DELETE https://volume.example:443/v3/project/volumes/disk], but got 400 instead: {\"badRequest\": {\"code\": 400, \"message\": \"Invalid volume: Volume status must be available or error or error_restoring or error_extending or error_managing and must not be migrating, attached, belong to a group, have snapshots, awaiting a transfer, or be disassociated from snapshots after volume transfer.\"}}]. Aborting operation. Initiate VM deletion\nlastUpdateTime: 2026-11-20T06:26:01Z\n\ntaskID: Delete network\ndescription: Network still in use.\ncodes: [\"ERR_INFRA_DEPENDENCIES\"]\nlastUpdateTime: 2026-11-20T06:26:02Z"
+      }
+    },
+    {
+      "key": "operation-empty",
+      "cells": [
+        "garden",
+        "empty",
+        "",
+        ""
+      ]
+    }
+  ],
+  "status": {
+    "synced": true,
+    "objects": 2
+  }
+}

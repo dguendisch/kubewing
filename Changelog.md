@@ -1,6 +1,7 @@
 # Changelog
 ## [Unreleased]
 ### Added
+- last operation and error columns show full descriptions, progress, task IDs and timestamps in selectable, copyable tooltips, including every entry when there are multiple errors
 - **freeze** / **unfreeze** (`f`) in the YAML and diff viewer's commands pauses live resource updates; unfreezing immediately refreshes the view
 - a follow checkbox in the log viewer pauses and resumes incoming logs while keeping the displayed history; `f` toggles it when no text field has focus
 - click connected, syncing or disconnected, or press Ctrl+Shift+?, for live TCP byte totals (including HTTP headers, compressed traffic and TLS), uncompressed received size in parentheses, last-received time, the API server, sync progress and errors, and a reconnect button

@@ -102,7 +102,7 @@ test.describe("columns (per resource type)", () => {
     await page.evaluate(async () => {
       const b = (window as unknown as { __kw: { bridge(): { setTypeMetrics(t: string, g: string, c: null, p: null): Promise<void>; setColumnWidths(t: string, w: null): Promise<void>; setColumnTitles(t: string, n: null): Promise<void> } } }).__kw.bridge();
       // the columns and both metric groups' saved places
-      for (const t of ["e2e-wide", "nodes", "e2e-shoot-conditions", "e2e-seed-conditions", "managedseeds", "managedresources"]) {
+      for (const t of ["e2e-wide", "nodes", "e2e-shoot-conditions", "e2e-seed-conditions", "e2e-operation-details", "managedseeds", "managedresources"]) {
         await b.setTypeMetrics(t, "usage", null, null);
         await b.setTypeMetrics(t, "alloc", null, null);
         await b.setColumnWidths(t, null);
@@ -433,6 +433,44 @@ test.describe("columns (per resource type)", () => {
       await expect(tip).toBeHidden();
     });
   }
+
+  test("last operation and error tooltips show full deletion details and copy all errors", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openTape(page, "e2e-operation-details", 2);
+    const p = await focused(page);
+    await page.evaluate(async ({ type, columns }) => {
+      const b = (window as unknown as { __kw: { bridge(): { setColumnWidths(t: string, w: Record<string, number>): Promise<void> } } }).__kw.bridge();
+      await b.setColumnWidths(type!, Object.fromEntries(columns.map((c) => [c, 160])));
+    }, { type: p.type, columns: p.columns });
+    await expect.poll(async () => (await focused(page)).view?.widths?.["LAST OPERATION"]).toBe(160);
+    const box = (await page.locator("section[data-pane] canvas").first().boundingBox())!;
+    const tip = page.getByRole("dialog", { name: "cell details" });
+    const hover = async (column: string, row = 0) => {
+      await page.mouse.move(box.x + p.columns.indexOf(column) * 160 + 20, box.y + 34 + row * 22);
+    };
+    for (const column of ["LAST OPERATION", "LAST ERROR"]) {
+      await hover(column);
+      await expect(tip).toBeVisible();
+      await expect(tip).toContainText("lastUpdateTime: 2026-11-20T06:26:01Z");
+      await expect(tip).toContainText("DELETE https://volume.example:443/v3/project/volumes/disk");
+      await expect(tip).toContainText("Aborting operation. Initiate VM deletion");
+      if (column === "LAST OPERATION") {
+        await expect(tip).toContainText("type: Delete\nstate: Failed\nprogress: 48");
+      } else {
+        await expect(tip).toContainText("taskID: Waiting until shoot worker nodes have been terminated");
+        await expect(tip).toContainText("taskID: Delete network\ndescription: Network still in use.");
+        await expect(tip).toContainText('codes: ["ERR_INFRA_DEPENDENCIES"]');
+      }
+      const text = await tip.locator(".select-text").innerText();
+      await tip.getByRole("button", { name: "Copy all", exact: true }).click();
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(text);
+      await page.screenshot({ path: test.info().outputPath(column.toLowerCase().replaceAll(" ", "-") + ".png") });
+      await page.keyboard.press("Escape");
+      await expect(tip).toBeHidden();
+      await hover(column, 1);
+      await expect(tip).toBeHidden();
+    }
+  });
 
   test("table tooltips refresh over the cell, freeze during selection and scroll long details", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
