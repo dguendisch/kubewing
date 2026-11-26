@@ -56,7 +56,7 @@ const runs: [string, S.ClusterTarget][] = [
 /**
  * One field above the list. Empty, the list holds the recently opened
  * clusters (and gardenctl sessions' targets), the latest first, then the
- * gardens; typing ranks them, a text gardenctl's patterns match (a
+ * gardens; typing filters them in that order, a text gardenctl's patterns match (a
  * dashboard URL, an API host, shoot--project--name) adds its targets on top,
  * a path (/…, ~/…) a kubeconfig file. ↑/↓ move; as in the ⌘J menu, ⏎ opens
  * in the focused pane, ⇧⏎ in a split below, ⌘⏎ in a new tab (a click, ⇧-click,
@@ -106,7 +106,7 @@ function Picker({ paneId }: { paneId: string }) {
     [list, matches, text, choices, now, plane],
   );
   // a new list (typed text, matches arriving, a forgotten entry): the highlight stays on its
-  // entry while the text is empty (browsing), else goes to the best pickable match; a toggled
+  // entry while the text is empty (browsing), else goes to the first pickable match; a toggled
   // plane keeps it on its line
   const [prev, setPrev] = useState({ shown, plane });
   if (prev.shown !== shown) {

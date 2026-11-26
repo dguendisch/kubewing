@@ -44,10 +44,31 @@ describe("cluster list", () => {
     expect(onPlane(paired, "shoot")).toBe(shoot);
   });
 
-  it("typing ranks by shoot, project, context, technical id", () => {
+  it("typing filters by shoot, project, context, technical id", () => {
     expect(items(list, [], "kind", now)[0]!.entry).toBe(kc);
     expect(items(list, [], "shoot--foo--bar", now)[0]!.entry).toBe(shoot);
     expect(items(list, [], "foo", now, "controlPlane")[0]!.label).toBe("bar · control plane");
+  });
+
+  it.each(["shoot", "controlPlane"] as const)("search keeps last-used order on the %s plane, even with a result limit", (plane) => {
+    const staging = "sap-landscape-staging";
+    const seed = e({ garden: staging, seed: "gcp-ha", used: "2026-11-02T11:57:00Z", from: "gardenctl" });
+    const target = e({ garden: staging, project: "it", shoot: "tmzxw-6bs-mgr", used: "2026-10-30T12:00:00Z" });
+    const pair = e({ ...target, controlPlane: true, used: "2026-11-02T11:56:00Z", alt: target });
+    const usedGarden = e({ garden: staging, used: "2026-11-02T09:00:00Z" });
+    const olderContext = e({ context: "staging-runtime-garden", used: "2026-11-01T12:00:00Z" });
+    const olderProject = e({ garden: "sap-landscape-live", project: "kyma-stage", shoot: "c-64fe9fe", used: "2026-10-31T12:00:00Z" });
+    const unusedGarden = e({ garden: "stag", from: "garden" });
+    const recent = [seed, pair, usedGarden, olderContext, olderProject];
+    const clusters = { recent: [e({ context: "prod", used: now.toISOString() }), ...recent], gardens: [unusedGarden] };
+
+    // Prefix, shorter-alias and exact matches must not overtake more recently used clusters.
+    const found = items(clusters, [], " STAG ", now, plane);
+    expect(found.map((i) => i.row)).toEqual([...recent, unusedGarden]);
+    expect(found[1]!.entry).toBe(plane === "shoot" ? target : pair);
+    expect(found[1]!.detail).toContain("4m ago");
+    expect(found.find((i) => i.row === olderContext)!.hits).toEqual([0, 1, 2, 3]);
+    expect(items(clusters, [], "stag", now, plane, 2).map((i) => i.row)).toEqual([seed, pair]);
   });
 
   it("a pasted URL: its targets only", () => {
@@ -55,7 +76,7 @@ describe("cluster list", () => {
     const got = items(list, m, "https://dashboard.example/namespace/garden-foo/shoots/bar", now);
     expect(got.map((i) => i.row)).toEqual(m);
     expect(items(list, m, "https://dashboard.example/namespace/garden-foo/shoots/bar", now, "controlPlane")[0]!.entry).toBe(m[0]!.alt);
-    // a plain word that matched a pattern still ranks the recent ones below
+    // a plain word that matched a pattern still filters the recent ones below
     expect(items(list, m.slice(0, 1), "bar", now).length).toBeGreaterThan(1);
   });
 

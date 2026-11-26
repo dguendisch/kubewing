@@ -22,6 +22,7 @@
 - table tooltips stay open when hovered, with selectable text, **Copy all**, and scrolling for long details; move away or press `Esc` to dismiss
 
 ### Fixed
+- searching in the open cluster dialog (`⌘⇧O`) keeps matching clusters in last-used order, newest first
 - live resource updates keep `⌘F` focused in YAML and diff viewers, preserving the search text and selection
 - Back and Forward after a jump reuse the loaded tables and their watches instead of fetching every object again
 - switching between a shoot and its control plane keeps the resolving message visible until the lookup finishes; failures stay visible until dismissed or retried

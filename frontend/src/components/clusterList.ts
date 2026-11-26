@@ -1,6 +1,6 @@
 /**
- * ⌘⇧O: the clusters dialog's list, pure (unit-tested). What's typed ranks the
- * recent clusters and gardens (complete.ts rank); a text gardenctl's patterns
+ * ⌘⇧O: the clusters dialog's list, pure (unit-tested). What's typed filters the
+ * recent clusters and gardens, preserving recency; a text gardenctl's patterns
  * match (a dashboard URL …) adds its targets on top, a path a kubeconfig file.
  */
 import { rank, type Candidate } from "../complete/complete";
@@ -93,8 +93,8 @@ export function pathEntry(text: string): ClusterEntry {
 
 /**
  * The dialog's list for a text: pattern matches first (they are what was
- * pasted), then a kubeconfig path, then recent clusters and gardens ranked
- * by the text (all of them, recent first, when it's empty).
+ * pasted), then a kubeconfig path, then matching recent clusters (latest first)
+ * and gardens. Empty text keeps them all.
  */
 export function items(list: ClusterList | undefined, matches: ClusterEntry[], text: string, now: Date, plane: Plane = "shoot", limit = 100): Item[] {
   const out: Item[] = [];
@@ -104,15 +104,18 @@ export function items(list: ClusterList | undefined, matches: ClusterEntry[], te
     const e = pathEntry(q);
     out.push({ entry: e, row: e, label: `kubeconfig ${q}`, detail: "its current context", hits: [] });
   }
-  // a pasted URL ranks nothing else (its letters would match everything fuzzily)
+  // a pasted URL offers only its targets (its letters would match everything fuzzily)
   if (matches.length && /[/:]/.test(q)) return out;
   if (isPath(q)) return out;
   const all = [...(list?.recent ?? []), ...(list?.gardens ?? [])];
-  const cands: (Candidate & { i: number })[] = all.map((e, i) => {
+  const cands: Candidate[] = all.map((e, i) => {
     const it = item(e, plane, now);
-    return { value: String(i), label: it.label, detail: it.detail, aliases: aliases(e), i };
+    return { value: String(i), label: it.label, detail: it.detail, aliases: aliases(e) };
   });
-  for (const m of rank(q, cands, limit)) {
+  // Reuse matching and highlights, but preserve Go's recency order, including paired planes.
+  // Restore that order before limiting so stronger text matches cannot displace newer clusters.
+  const filtered = rank(q, cands, cands.length).sort((a, b) => Number(a.candidate.value) - Number(b.candidate.value));
+  for (const m of filtered) {
     const row = all[Number(m.candidate.value)]!;
     out.push({ entry: onPlane(row, plane), row, label: m.candidate.label, detail: m.candidate.detail ?? "", hits: m.hits });
   }
