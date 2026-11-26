@@ -1,0 +1,16 @@
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -332,8 +332,11 @@
+         const Prev = struct { cell: *Cell, left: size.CellCountInt };
+         const prev: Prev = prev: {
+             const left: size.CellCountInt = left: {
+-                // If we have wraparound, then we always use the prev col
+-                if (self.modes.get(.wraparound)) break :left 1;
++                // A pending wrap leaves the cursor on the last printed cell,
++                // so a combining character belongs there, not one cell left.
++                if (self.modes.get(.wraparound)) {
++                    break :left @intFromBool(!self.screens.active.cursor.pending_wrap);
++                }
+ 
+                 // If we do not have wraparound, the logic is trickier. If
+                 // we're not on the last column, then we just use the previous

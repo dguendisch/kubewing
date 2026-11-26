@@ -63,7 +63,7 @@ func ShellKubeconfig(cluster, namespace string) (env string, cleanup func(), err
 }
 
 // shellEnv is kubewing's environment for a local shell: $KUBECONFIG, the
-// terminal's identity (xterm.js, not the terminal kubewing was launched
+// terminal's identity (Ghostty Web, not the terminal kubewing was launched
 // from), a UTF-8 locale when none is set (launched from the Dock), and env
 // ("K=V", e.g. its own $GCTL_SESSION_ID), which replaces what's inherited.
 func shellEnv(environ []string, kubeconfig string, env []string) []string {

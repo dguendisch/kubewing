@@ -51,8 +51,7 @@ export function inspect() {
     // per session: scrollback setting, lines held (screen + scrollback), the oldest line's text and the font
     terminals: Object.fromEntries(
       [...openTerminals].map(([id, t]) => {
-        const b = t.buffer.active;
-        return [id, { scrollback: t.options.scrollback, lines: b.length, first: b.getLine(0)?.translateToString(true), fontSize: t.options.fontSize, fontFamily: t.options.fontFamily }];
+        return [id, { scrollback: t.options.scrollback, lines: t.length, first: t.getRow(0).text, screen: t.text(t.viewportY, t.viewportY + t.rows), selection: t.getSelection(), viewportY: t.viewportY, rows: t.rows, cols: t.cols, cellHeight: t.renderer?.getMetrics().height, fontSize: t.options.fontSize, fontFamily: t.options.fontFamily }];
       }),
     ),
     // per log session: lines buffered, streams followed, the rendered screen text and the viewport's
@@ -60,13 +59,7 @@ export function inspect() {
     logs: Object.fromEntries(
       [...openLogViews].map(([id, t]) => {
         const buf = logBuffers.get(id);
-        const b = t.buffer.active;
-        const screen: string[] = [];
-        for (let i = 0; i < b.length; i++) {
-          const line = b.getLine(i)?.translateToString(true);
-          if (line) screen.push(line);
-        }
-        return [id, { lines: buf.lines.length, streams: buf.streams, dropped: buf.dropped, screen: screen.join("\n"), viewportY: b.viewportY, length: b.length, rows: t.rows }];
+        return [id, { lines: buf.lines.length, streams: buf.streams, dropped: buf.dropped, screen: t.text().split("\n").filter(Boolean).join("\n"), selection: t.getSelection(), viewportY: t.viewportY, length: t.length, rows: t.rows }];
       }),
     ),
     panes: Object.fromEntries(

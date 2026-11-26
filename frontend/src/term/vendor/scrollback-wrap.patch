@@ -1,0 +1,22 @@
+--- a/src/terminal/c/terminal.zig
++++ b/src/terminal/c/terminal.zig
+@@ -928,8 +928,17 @@
+     const wrapper: *const TerminalWrapper = @ptrCast(@alignCast(ptr orelse return false));
+     const pages = &wrapper.terminal.screens.active.pages;
+     
+-    // Get pin for this row in active area
+-    const pin = pages.pin(.{ .active = .{ .y = @intCast(y) } }) orelse return false;
++    // Preserve the active-screen API; negative rows address history relative
++    // to the screen (-1 is the newest history row). Query the next row to
++    // find whether a line wraps forward, including across the history boundary.
++    const pin = if (y < 0) history: {
++        const offset = getScrollbackLength(ptr) + y;
++        if (offset < 0) return false;
++        break :history pages.pin(.{ .history = .{ .y = @intCast(offset) } }) orelse return false;
++    } else active: {
++        if (y >= wrapper.terminal.rows) return false;
++        break :active pages.pin(.{ .active = .{ .y = @intCast(y) } }) orelse return false;
++    };
+     const rac = pin.rowAndCell();
+     
+     // wrap_continuation means this row continues from the previous row

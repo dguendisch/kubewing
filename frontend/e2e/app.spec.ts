@@ -15,10 +15,20 @@ type Inspect = {
   activeTab: number;
   tabs: { id: string; name?: string; focused: string; layout: unknown }[];
   panes: Record<string, { spec: { resource: string; grep: string; filter: string; labelSelector?: string; sort?: string }; serverId?: string; total: number; selected: number; type?: string; view?: { columns?: { name: string; path?: string; expr?: string }[]; widths?: Record<string, number> }; columns: string[]; rows: { key: string; cells: string[]; mark?: string; changed?: number[]; marked?: boolean }[]; status?: { synced: boolean; at?: string; recording?: boolean; marked?: number }; textSel?: { key: string; column: string; text: string; start: number; end: number; age?: boolean }; logs?: { session: string; title: string; filter: string; timestamps: boolean; follow: boolean; exited?: string } }>;
+  terminals: Record<string, { screen: string; selection: string; rows: number; cols: number; cellHeight: number; viewportY: number }>;
   logs?: Record<string, { lines: number; streams: { pod: string; container: string; state: string }[]; dropped: number; screen: string; viewportY: number; length: number; rows: number }>;
 };
 
 const inspect = (page: Page) => page.evaluate(() => (window as unknown as { __kw: { inspect(): Inspect } }).__kw.inspect());
+
+/** Rendered terminal text from the emulator; Ghostty renders to a canvas. */
+const terminalScreens = async (page: Page) => Object.values((await inspect(page)).terminals).map((t) => t.screen);
+const terminalText = async (page: Page, pane?: string) => {
+  const s = await inspect(page);
+  if (!pane) return Object.values(s.terminals).map((t) => t.screen).join("\n");
+  const id = (s.panes[pane] as unknown as { term?: { session: string } })?.term?.session;
+  return id ? s.terminals[id]?.screen ?? "" : "";
+};
 
 /** Waits until the app is mounted, key handling is live and the first pane is connected. */
 async function ready(page: Page) {
@@ -2496,14 +2506,14 @@ test.describe("font (config.yaml font)", () => {
     await openTape(page);
     await page.keyboard.press("Control+T");
     await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
-    await expect(page.locator("[data-terminal] .xterm-rows")).toContainText("local:tape$");
+    await expect.poll(() => terminalText(page)).toContain("local:tape$");
     const term = async () => {
       const s = await inspect(page);
       const id = (s.panes[s.focusedPane] as unknown as { term: { session: string } }).term.session;
       return (s as unknown as { terminals: Record<string, { fontSize: number; fontFamily: string }> }).terminals[id]!;
     };
     await expect.poll(async () => (await term()).fontSize).toBe(12);
-    const rowHeight = () => page.locator("[data-terminal] .xterm-rows > div").first().evaluate((el) => el.getBoundingClientRect().height);
+    const rowHeight = async () => Object.values((await inspect(page)).terminals)[0]!.cellHeight;
     const before = await rowHeight();
     await setFont(page, { family: "Courier New", size: 18 });
     await expect.poll(async () => (await term()).fontSize).toBe(18);
@@ -3830,7 +3840,7 @@ test.describe("object actions", () => {
     await page.keyboard.press("g");
     for (let i = 0; i < rows.findIndex((r) => r.key === key); i++) await page.keyboard.press("j");
   }
-  const termText = (page: Page) => page.locator("[data-terminal] .xterm-rows").innerText();
+  const termText = terminalText;
 
   // web-3 is the tape's only healthy pod; the config maps aren't pods and stay
   test("h hides healthy pods, the header checkbox shows and toggles it", async ({ page }) => {
@@ -4425,7 +4435,7 @@ test.describe("object actions", () => {
     await expect(field).toBeFocused(); // toggles keep the focus in the field
     await bar.getByRole("button", { name: /whole word/ }).click();
     // a click into the terminal: the bar stays, but ⏎ is the shell's again
-    await page.locator(".xterm").click();
+    await page.locator("[data-terminal] canvas").click();
     await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
     await expect(bar).toBeVisible();
     await page.keyboard.type("echo hi");
@@ -4480,7 +4490,7 @@ test.describe("object actions", () => {
     await expect.poll(async () => (await inspect(page)).focus).toBe("table");
     await page.keyboard.press("x");
     await expect.poll(shells).toBe(2);
-    await expect.poll(async () => (await page.locator("[data-terminal] .xterm-rows").allInnerTexts()).filter((t) => t.includes("$")).length).toBe(2);
+    await expect.poll(async () => (await terminalScreens(page)).filter((t) => t.includes("$")).length).toBe(2);
     // the bottom shell ends: the one above it gets the focus, and its pane moves in the DOM
     await page.keyboard.press("ControlOrMeta+BracketRight");
     await page.keyboard.press("Control+D");
@@ -5283,8 +5293,7 @@ test.describe("object actions", () => {
     await expect.poll(async () => Object.keys((await inspect(page)).panes).length).toBe(3);
     s = await inspect(page);
     expect(s.tabs[0]!.layout).toMatchObject({ type: "split", dir: "column", children: [{ type: "split", dir: "row", children: [{ id: table }, { id: s.focusedPane }] }, { id: below }] });
-    const right = page.locator(`section[data-pane="${s.focusedPane}"] [data-terminal] .xterm-rows`);
-    await expect.poll(() => right.innerText()).toContain('local terminal: context tape, namespace "shop"');
+    await expect.poll(() => terminalText(page, s.focusedPane)).toContain('local terminal: context tape, namespace "shop"');
     // exit closes it, as an exec's does
     await page.keyboard.type("exit");
     await page.keyboard.press("Enter");
@@ -5301,7 +5310,7 @@ test.describe("object actions", () => {
     await page.keyboard.press("Control+T");
     await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
     const first = (await inspect(page)).focusedPane;
-    const text = (id: string) => page.locator(`section[data-pane="${id}"] [data-terminal] .xterm-rows`).innerText();
+    const text = (id: string) => terminalText(page, id);
     await expect.poll(() => text(first)).toContain("local:tape$");
     // ⌘D: a clone below, a new shell (not the table it was opened from)
     await page.keyboard.press("ControlOrMeta+D");
@@ -5341,7 +5350,7 @@ test.describe("object actions", () => {
     await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
     await expect.poll(() => termText(page)).toContain("local:tape$");
     await page.evaluate(() => navigator.clipboard.writeText("echo pasted"));
-    const rows = page.locator("[data-terminal] .xterm-screen");
+    const rows = page.locator("[data-terminal] canvas");
     // off: a right-click pastes nothing
     await rows.click({ button: "right" });
     await page.waitForTimeout(200);
@@ -6149,10 +6158,10 @@ test.describe("context menu (⌘⏎, right-click)", () => {
     await page.getByRole("menu", { name: "exec into web-1" }).waitFor();
     await page.keyboard.press("Enter");
     await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
-    await expect.poll(() => page.locator("[data-terminal] .xterm-rows").innerText()).toContain("$");
+    await expect.poll(() => terminalText(page)).toContain("$");
     // the rows fit the host's content box: none is clipped at the bottom (the prompt line)
     const overflow = await page.locator("[data-terminal]").evaluate((host) => {
-      const screen = host.querySelector(".xterm-screen")!.getBoundingClientRect();
+      const screen = host.querySelector("canvas")!.getBoundingClientRect();
       return screen.bottom - (host.getBoundingClientRect().bottom - parseFloat(getComputedStyle(host).paddingBottom));
     });
     expect(overflow).toBeLessThanOrEqual(0.5);
@@ -7006,9 +7015,14 @@ test.describe("port-forward to a service", () => {
   });
 });
 
-/** Drags over the first rendered row of an xterm (a terminal's or a log pane's), left edge to right. */
+/** Drags over the first rendered row of a terminal (a terminal's or a log pane's), left edge to right. */
 async function dragFirstRow(page: Page, host: string) {
-  const b = (await page.locator(`${host} .xterm-rows > div`).first().boundingBox())!;
+  const canvas = page.locator(host + " canvas").first();
+  const b = (await canvas.boundingBox())!;
+  const height = await canvas.evaluate((el) => el.clientHeight);
+  const s = await inspect(page);
+  const rows = host.includes("logview") ? Object.values(s.logs!)[0]!.rows : Object.values(s.terminals)[0]!.rows;
+  b.height = height / rows;
   await page.mouse.move(b.x + 1, b.y + b.height / 2);
   await page.mouse.down();
   await page.mouse.move(b.x + b.width - 2, b.y + b.height / 2, { steps: 5 });
@@ -7091,6 +7105,80 @@ test.describe("logs", () => {
     // the pane keeps its keys
     expect((await inspect(page)).focus).toBe("logs");
     await setCopyOnSelect(page, false);
+  });
+
+  test("Ghostty finds a wrapped log message after it scrolls into history", async ({ page }) => {
+    await openLogs(page);
+    await select(page, "lg-api-0");
+    await tail(page);
+    await expect.poll(() => screen(page)).toContain("api-0 app starting");
+    const session = Object.values((await inspect(page)).panes).find((p) => p.logs)!.logs!.session;
+    const text = "wrapped log message " + "with spaces 界 é ".repeat(30) + "connection-refused";
+    await page.evaluate(({ session, text }) => {
+      const buffers = (window as unknown as { __kw: { logBuffers: {
+        get(id: string): { streams: { id: string }[] };
+        pushLines(id: string, lines: { stream: string; text: string }[]): void;
+      } } }).__kw.logBuffers;
+      const stream = buffers.get(session).streams[0]!.id;
+      buffers.pushLines(session, [text, "hard boundary", ...Array.from({ length: 200 }, (_, i) => "filler " + i)].map((text) => ({ stream, text })));
+    }, { session, text });
+    await expect.poll(() => screen(page)).toContain("filler 199");
+    await page.keyboard.press("Meta+f");
+    const find = page.getByRole("search", { name: "find in terminal" });
+    await find.getByRole("textbox", { name: "find" }).fill(text);
+    await expect(find.getByLabel("matches")).toHaveText("1 of 1");
+    await expect(page.locator("[data-logview] .kw-terminal-match.active").first()).toBeVisible();
+    await find.getByRole("textbox", { name: "find" }).fill("connection-refusedhard boundary");
+    await expect(find.getByLabel("matches")).toHaveText("no results");
+  });
+
+  test("closing logs then opening a debug shell starts with a clean screen and history", async ({ page }) => {
+    await openLogs(page);
+    await select(page, "lg-api-0");
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await tail(page);
+      await expect.poll(() => screen(page)).toContain("api-0 app starting");
+      const s = await inspect(page);
+      const session = s.panes[s.focusedPane]!.logs!.session;
+      await page.evaluate((id) => {
+        const buffers = (window as unknown as { __kw: { logBuffers: {
+          get(id: string): { streams: { id: string }[] };
+          pushLines(id: string, lines: { stream: string; text: string }[]): void;
+        } } }).__kw.logBuffers;
+        const stream = buffers.get(id).streams[0]!.id;
+        buffers.pushLines(id, Array.from({ length: 2000 }, (_, i) => ({ stream, text: "OLD LOG ONLY " + i })));
+      }, session);
+      await expect.poll(() => screen(page)).toContain("OLD LOG ONLY 1999");
+      await page.keyboard.press("Control+Shift+D");
+      await expect(page.locator("[data-logview]")).toHaveCount(0);
+      await expect.poll(async () => (await inspect(page)).focus).toBe("table");
+      await page.keyboard.press("b");
+      const dialog = page.getByRole("dialog", { name: "debug container" });
+      await expect(dialog.getByRole("combobox", { name: "image" })).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect.poll(() => terminalText(page)).toContain("api-0:debugger-");
+      const history = () => page.evaluate(() => {
+        const terms = (window as unknown as { __kw: { terminals: Map<string, { text(): string }> } }).__kw.terminals;
+        return [...terms.values()].map((t) => t.text()).join("\n");
+      });
+      expect(await history()).not.toContain("OLD LOG ONLY");
+      expect(await history()).not.toContain("api-0 app starting");
+      await expect(page.locator(".kw-terminal")).toHaveCount(1);
+      // A clear on open alone is insufficient: resizing allocates more WASM pages.
+      for (const width of [1000, 1600, 1400]) {
+        const cols = Object.values((await inspect(page)).terminals)[0]!.cols;
+        await page.setViewportSize({ width, height: 800 });
+        await expect.poll(async () => Object.values((await inspect(page)).terminals)[0]!.cols).not.toBe(cols);
+        expect(await history()).not.toContain("OLD LOG ONLY");
+        expect(await history()).toContain("tape shell in shop/api-0");
+      }
+      await page.keyboard.type("echo fresh shell");
+      await page.keyboard.press("Enter");
+      await expect.poll(() => terminalText(page)).toContain("echo fresh shell\necho fresh shell");
+      await page.keyboard.press("Control+Shift+D");
+      await expect(page.locator("[data-terminal]")).toHaveCount(0);
+      await expect.poll(async () => (await inspect(page)).focus).toBe("table");
+    }
   });
 
   test("⌥L tails every pod the pane shows; a label selector narrows it", async ({ page }) => {
@@ -7233,6 +7321,14 @@ test.describe("logs", () => {
     await push(500, 50);
     await expect.poll(() => screen(page)).toContain("filler line 549");
     expect((await view()).viewportY).toBe(0);
+    // A theme reload rebuilds the canvas without losing the scrolled position.
+    await page.evaluate(() => {
+      const kw = (window as unknown as { __kw: { config: { getState(): { config: { theme: object } } }; applyConfig(c: object): void } }).__kw;
+      const c = kw.config.getState().config;
+      kw.applyConfig({ ...c, theme: { ...c.theme, bg: "#182430" } });
+    });
+    await expect(page.locator("[data-logview] .kw-terminal")).toHaveCSS("background-color", "rgb(24, 36, 48)");
+    await expect.poll(async () => (await view()).viewportY).toBe(0);
     await page.keyboard.press("End");
     await expect.poll(atBottom).toBe(true);
     await page.keyboard.press("Home");
@@ -7265,7 +7361,7 @@ test.describe("logs", () => {
       }
     }, { session, batches, clearBetween });
 
-    // Several batches in one JS task: xterm hasn't parsed the first write
+    // Several batches in one JS task: the first write callback has not run
     // when the others arrive. The next draw must append them exactly once.
     await push([Array.from({ length: 2000 }, (_, i) => "backlog " + i), ["queued one"], ["queued two"]]);
     await expect.poll(() => screen(page)).toContain("queued two");
@@ -7276,7 +7372,7 @@ test.describe("logs", () => {
     await page.keyboard.press("Home");
     await expect.poll(async () => (await inspect(page)).logs![session]!.viewportY).toBe(0);
     await dragFirstRow(page, "[data-logview]");
-    const selection = page.locator("[data-logview] .xterm-selection > div").first();
+    const selection = page.locator("[data-logview] .kw-terminal-selection").first();
     await expect(selection).toBeVisible();
     await push([["live needle one"], ["live needle two"]]);
     await expect.poll(() => screen(page)).toContain("live needle two");
@@ -7722,7 +7818,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     // ⌃T: the local terminal targets the shoot for gardenctl too (its own session)
     await page.keyboard.press("Control+T");
     await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
-    await expect.poll(() => page.locator("[data-terminal] .xterm-rows").innerText()).toContain("gardenctl target: garden: tape-garden project: foo shoot: bar");
+    await expect.poll(() => terminalText(page)).toContain("gardenctl target: garden: tape-garden project: foo shoot: bar");
     await page.keyboard.type("exit");
     await page.keyboard.press("Enter");
     await expect.poll(async () => (await inspect(page)).focus).toBe("table");
@@ -8262,7 +8358,7 @@ test("a local cluster refusing the connection: the error hints at it, its button
 test.describe("marked rows", () => {
   const marked = async (page: Page) => (await focused(page)).rows.filter((r) => r.marked).map((r) => r.key);
   const status = (page: Page) => page.locator("section[data-pane]").first().getByLabel("marked rows");
-  const termText = (page: Page) => page.locator("[data-terminal] .xterm-rows").allInnerTexts();
+  const termText = terminalScreens;
   /** e2e-batch, synced: its rows less those other tests deleted (b-del-*: the backend is shared). */
   async function openBatch(page: Page) {
     await ready(page);

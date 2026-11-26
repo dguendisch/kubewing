@@ -1,4 +1,4 @@
-import type { Terminal as XTerm } from "@xterm/xterm";
+import type { Emulator } from "./Emulator";
 import { bridge } from "../store/store";
 import { useConfig } from "../store/config";
 
@@ -7,18 +7,16 @@ const enabled = () => !!useConfig.getState().config?.config.terminal?.pasteOnRig
 
 /**
  * Paste on right-click (terminal.pasteOnRightClick): a right-click in the
- * shell pastes the clipboard, as xterm's own paste does (bracketed paste when
- * the shell asks for it). Listened to in the capture phase on a wrapper of the
- * xterm element, so xterm's own right-click handling (selecting the word under
- * the pointer on macOS) doesn't run. A program that tracks the mouse (vim,
- * tmux, htop with mouse on) gets the click instead, as xterm reports it.
+ * shell pastes the clipboard, with bracketed paste when the shell asks for it.
+ * A program that tracks the mouse gets the click instead.
  * Returns the cleanup.
  */
-export function pasteOnRightClick(t: XTerm, el: HTMLElement): () => void {
+export function pasteOnRightClick(t: Emulator, el: HTMLElement): () => void {
   const menu = (e: MouseEvent) => {
-    if (!enabled() || t.modes.mouseTrackingMode !== "none") return;
+    if (!enabled() || t.hasMouseTracking()) return;
     e.preventDefault();
     e.stopPropagation();
+    t.focus();
     bridge()
       .pasteText()
       .then((text) => {

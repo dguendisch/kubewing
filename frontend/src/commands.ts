@@ -466,11 +466,11 @@ function closeEditor(s: S.UIState, paneId: string): S.UIState {
   return S.setObject(s, paneId, ({ edit: _, ...x }) => x);
 }
 
-/** Per terminal/log session: steps to the next/previous find match (registered by the open xterm). */
+/** Per terminal/log session: steps to the next/previous find match (registered by the open terminal). */
 export const finders = new Map<string, (dir: "next" | "prev") => void>();
 
 export type LogScroll = "lineDown" | "lineUp" | "pageDown" | "pageUp" | "top" | "bottom";
-/** Per log session: scrolls its view (registered by the open xterm). */
+/** Per log session: scrolls its view (registered by the open terminal). */
 export const scrollers = new Map<string, (to: LogScroll) => void>();
 /** Per log session: shares the checkbox's pending state and errors with its shortcut. */
 export const logFollowControls = new Map<string, (follow: boolean) => void>();

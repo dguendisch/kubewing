@@ -45,7 +45,7 @@ export interface ConfigState {
   /** Go-side load errors plus frontend validation (keybindings, theme tokens). */
   errors: string[];
   dismissed: boolean;
-  /** Bumped whenever the config is applied (theme tokens, font) or the font zoomed: the canvas grid, xterm and Monaco re-read colors and font on change. */
+  /** Bumped whenever the config is applied (theme tokens, font) or the font zoomed: the canvas grid, terminal and Monaco re-read colors and font on change. */
   themeGen: number;
 }
 
@@ -77,7 +77,7 @@ export function applyConfig(c: Config) {
   useConfig.setState((s) => ({ config: c, bindings: r.bindings, errors: r.errors, dismissed: false, themeGen: s.themeGen + 1 }));
 }
 
-/** ⌘+ / ⌘- / ⌘0: zooms the font for the session; the canvas grid, xterm and Monaco follow via themeGen. */
+/** ⌘+ / ⌘- / ⌘0: zooms the font for the session; the canvas grid, terminal and Monaco follow via themeGen. */
 export function zoom(step: 1 | -1 | 0) {
   if (zoomFont(step)) useConfig.setState((s) => ({ themeGen: s.themeGen + 1 }));
 }

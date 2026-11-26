@@ -4,7 +4,7 @@ import type { FontConfig } from "../transport/types";
  * The app's one font (config.yaml `font`): its family in front of theme.css's
  * default stack (--font-mono), its base size and ligatures, the size zoomed
  * by ⌘+/⌘- for the session (zoomFont). applyFont sets the CSS variables the
- * DOM uses; the canvas grid, xterm and Monaco can't read CSS, so they take
+ * DOM uses; the canvas grid, terminal and Monaco can't read CSS, so they take
  * font() whenever the config generation (themeGen) changes.
  */
 
@@ -104,7 +104,7 @@ export function gridHeights(size: number): { row: number; header: number } {
 
 /**
  * Applies a font config: the CSS variables (--font-mono, --kw-font-size,
- * --kw-ligatures) and font() for the canvas, xterm and Monaco, the size
+ * --kw-ligatures) and font() for the canvas, terminal and Monaco, the size
  * zoomed by the session's zoom. (Go reports a family that isn't installed:
  * WebKit's canvas can't see user fonts to tell.)
  */
@@ -125,7 +125,7 @@ export function applyFont(c: FontConfig | undefined) {
  * Zooms the font one px in (1) or out (-1), or back to font.size (0), in
  * every pane and tab, for as long as kubewing runs (a reload of the config
  * keeps it). Reports whether the size changed: the caller then bumps the
- * config generation, which the canvas grid, xterm and Monaco re-read.
+ * config generation, which the canvas grid, terminal and Monaco re-read.
  */
 export function zoomFont(step: 1 | -1 | 0): boolean {
   const before = font().size;

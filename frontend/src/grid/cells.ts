@@ -89,7 +89,7 @@ export function withAlpha(color: string, alpha: number): string {
 
 /**
  * #RRGGBB of a hex or RGB token, blended over bg at alpha (bg needed below 1;
- * xterm's search decorations take nothing else: no alpha, no CSS variables).
+ * Ghostty's WASM palette takes RGB values: no alpha, no CSS variables).
  */
 export function toHex(color: string, alpha = 1, bg?: string): string {
   const c = rgbOf(color, "toHex"), b = bg === undefined ? c : rgbOf(bg, "toHex");

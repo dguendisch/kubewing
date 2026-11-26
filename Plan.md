@@ -12,6 +12,8 @@ What's not done yet. What works is in the [Manual](Manual.md), how it's built in
 
 ## Follow-ups of done features
 
+- **Terminal renderer:** programming ligatures in shell/log canvases; native WKWebView input/clipboard smoke coverage.
+
 - **Hide healthy:** a "why not healthy" hint (the failing check of the rule, e.g. in the row tooltip or the YAML view); more Gardener kinds once asked for (BackupBucket/BackupEntry live in `extensions.gardener.cloud` and `core.gardener.cloud`, ControllerInstallation, ManagedSeed).
 - **Time travel:** pinning objects or views against eviction (within budget); linking the moment of splits (pods and nodes at the same time).
 - **Pane location:** clusters from a plain kubeconfig (not opened with `⌘⇧O`/`⌘J`, no gardenlogin) recognized from inside (a shoot's `kube-system/shoot-info` config map, a seed's gardenlet in `garden`), shared with the jump menu's follow-up.
@@ -111,7 +113,6 @@ Expand one level per request, with bounded concurrency, cancellation on pane clo
 1. Native tooltips into a copy-able/colored pop-over
 1. **Recipes** — guarded multi-step workflows (VPA reset, shoot force-delete).
 1. **AI chat** — e.g. via an Anthropic endpoint + API key; produces pipelines / proposed actions, never executes mutations without the safety model's confirmation.
-1. **Replace xterm** with ghostty(-web)?
 2. 1. **Keybinding & theme UI** — editors on top of the config files.
 1. **WKWebView smoke suite** — a few tests against the real app for what Chromium/Playwright can't reach: native menu accelerators (⌘W closes a tab, not the window; ⌘R doesn't reload; ⌘P opens no print dialog), menu clicks reaching the dispatcher, IME input in the filter fields. Needs a native harness (XCUITest or an in-app test hook sending real key events); Playwright has no WKWebView driver.
 1. Generated TS bindings check in CI; golden-guard hook on `testdata/`; invariant fuzzing (random key sequences and pipeline edits, checking focus, layout tree, bridge and frame budgets after every step).

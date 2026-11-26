@@ -1,6 +1,6 @@
 /**
  * Terminal session output, outside React (high-frequency, like pane frames):
- * the bridge pushes chunks, terminals write them straight into xterm.
+ * the bridge pushes chunks, terminals write them straight into terminal.
  * Each session keeps a bounded transcript that every attach replays, so
  * nothing is lost between starting a session and mounting its pane, and a
  * terminal that mounts again (React StrictMode, a pane moving) shows the same

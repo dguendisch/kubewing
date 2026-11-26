@@ -81,11 +81,11 @@ The monthly routine:
 
 1. `make outdated`: a look at what's behind, and whether anything is urgent (a vulnerability the code reaches can't wait for the month).
 2. `make update`, then `make e2e`. If something breaks, find the package (`git diff frontend/package-lock.json`, `go.mod`), hold it back (an exact version in `package.json`; `go get module@version` for Go) and note why in Plan.md.
-3. Run the app (`make run`) and click through: the tests don't cover Monaco, xterm, dockview and the grid's rendering everywhere.
+3. Run the app (`make run`) and click through: the tests don't cover Monaco, Ghostty Web, dockview and the grid's rendering everywhere.
 4. Commit the safe updates on their own.
 5. What `make outdated` still lists, one change each (a branch, `make test`, `make e2e`, the app), whenever there's time:
    - Majors (npm's "Latest" beyond "Wanted"), and any `0.x` minor (it may break).
-   - The held ones: the exact versions in `package.json` (Monaco, xterm, dockview, glide-data-grid) and wails. Wails' Go module and `@wailsio/runtime` change together, to the same version (`go get github.com/wailsapp/wails/v3@vX` and `npm install --save-exact @wailsio/runtime@X`); its download needs to run outside the sandbox (the module ships `.vscode/` folders). `internal/app/zoom_darwin.go` calls two of wails' private Objective-C methods (`zoomAnimationIsRunning`, `stepZoomAnimationAtTime:`): check they still exist in the new version (`grep` its `pkg/application/webview_window_darwin.m`), and try maximising a window in the app.
+   - The held ones: the exact versions in `package.json` (Monaco, Ghostty Web, dockview, glide-data-grid) and wails. Wails' Go module and `@wailsio/runtime` change together, to the same version (`go get github.com/wailsapp/wails/v3@vX` and `npm install --save-exact @wailsio/runtime@X`); its download needs to run outside the sandbox (the module ships `.vscode/` folders). `internal/app/zoom_darwin.go` calls two of wails' private Objective-C methods (`zoomAnimationIsRunning`, `stepZoomAnimationAtTime:`): check they still exist in the new version (`grep` its `pkg/application/webview_window_darwin.m`), and try maximising a window in the app.
    - A new Kubernetes minor: `go get k8s.io/api@v0.X k8s.io/apimachinery@v0.X …`, every `k8s.io/*` module in `go.mod` at once.
    - Node: `.node-version` should be a supported release, an LTS (even majors). The report says when it's past its end of life. Install that Node locally too: with Homebrew, `brew upgrade node` while its `node` formula is that major, else the versioned formula (`brew install node@26`, then `brew unlink node && brew link --overwrite node@26`, since `node@` formulae are keg-only). The native modules in `node_modules` are prebuilt N-API binaries and survive the switch; still, `make deps`, `make test` and `make e2e` afterwards.
    - Actions: the report prints the new `uses:` line (commit and version comment) to paste into the workflow. Read the action's release notes first; a dispatched run of the workflow (Actions → release → Run workflow) tries it without a release.
@@ -93,6 +93,8 @@ The monthly routine:
 6. A dependency change gets a line in `Changelog.md` only if users notice it (a fixed bug, a security fix in what kubewing does, a new minimum macOS).
 
 Held on purpose:
+
+- `ghostty-web` on 0.4.0: the shared terminal adapter uses its public VT, canvas, input and fit APIs. The bundled WASM in `frontend/src/term/vendor/` adds scrollback wrap access and fixes combining characters at a pending wrap; its README records the source revisions and rebuild procedure (`bash scripts/build-ghostty.sh` with Zig 0.15.2). Normal builds use the checked-in asset. On upgrades, check byte-based scrollback, graphemes while scrolled, keyboard/mouse protocols, clipboard settings, live config reloads and the bundled WASM asset. `make e2e GREP='Ghostty|terminal|shell|^logs'` covers these paths; also try the native app for WKWebView input, fonts and clipboard.
 
 - `marked` on 4.x: glide-data-grid brings that version anyway, and its lexer is all the release notes need (see Architecture.md).
 - `dompurify` (an override in `package.json`): monaco-editor's, pinned to a fixed version. Raise it when `npm audit` reports it, and drop the override once Monaco brings a newer one itself (`npm ls dompurify`).

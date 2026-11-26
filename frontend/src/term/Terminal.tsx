@@ -1,11 +1,11 @@
-import { useEffect, useRef } from "react";
-import { Terminal as XTerm, type ITheme } from "@xterm/xterm";
-import { FitAddon } from "@xterm/addon-fit";
-import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
+import { useEffect, useMemo, useRef } from "react";
+import { Emulator } from "./Emulator";
+import { Search, type SearchOptions } from "./Search";
+import { createGhostty, useGhosttyModule } from "./ghostty";
+import { terminalTheme } from "./theme";
+import { clipboardKey } from "./clipboard";
 import { finders } from "../commands";
-import { toHex } from "../grid/cells";
 import type { TermFind } from "../store/state";
-import "@xterm/xterm/css/xterm.css";
 import { chord, resolve } from "../keys/keymap";
 import { claimFocus } from "../editor/focus";
 import { useConfig } from "../store/config";
@@ -15,35 +15,7 @@ import { pasteOnRightClick } from "./pasteOnRightClick";
 import { DEFAULT_SCROLLBACK, sessions } from "./sessions";
 
 /** Open terminals by session, for the test introspection hook (inspect.ts). */
-export const openTerminals = new Map<string, XTerm>();
-
-const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
-
-function theme(): ITheme {
-  return {
-    background: token("bg"),
-    foreground: token("fg"),
-    cursor: token("accent"),
-    cursorAccent: token("bg"),
-    selectionBackground: token("bg-hover"),
-    red: token("deleted"),
-    green: token("added"),
-    yellow: token("changed"),
-    magenta: token("hidden"),
-  };
-}
-
-/** Match highlights from theme tokens; xterm takes #RRGGBB only. */
-function decorations(): ISearchOptions["decorations"] {
-  const bg = token("bg");
-  return {
-    matchBackground: toHex(token("changed"), 0.3, bg),
-    matchOverviewRuler: toHex(token("changed")),
-    activeMatchBackground: toHex(token("accent"), 0.55, bg),
-    activeMatchBorder: toHex(token("accent")),
-    activeMatchColorOverviewRuler: toHex(token("accent")),
-  };
-}
+export const openTerminals = new Map<string, Emulator>();
 
 interface Props {
   session: string;
@@ -59,16 +31,18 @@ interface Props {
 }
 
 /**
- * xterm.js terminal for one session. Every key goes to the shell except the
- * app's ⌘ chords (see keymap.terminalReserved), which xterm lets through to
+ * Ghostty Web terminal for one session. Every key goes to the shell except the
+ * app's ⌘ chords (see keymap.terminalReserved), which the terminal lets through to
  * the global handler. Output streams from `sessions`, bypassing React.
  */
 export function Terminal({ session, focused, find, onFindResult, onInput, onResize, onExit, onFocus }: Props) {
-  const host = useRef<HTMLDivElement>(null);
-  const term = useRef<XTerm>(undefined);
-  const search = useRef<SearchAddon>(undefined);
-  const refit = useRef<() => void>(() => {});
+  const ghostty = useGhosttyModule();
   const themeGen = useConfig((s) => s.themeGen);
+  const palette = useMemo(() => JSON.stringify(terminalTheme(false)), [themeGen]);
+  const place = useRef<{ top: number; bottom: boolean }>(undefined);
+  const host = useRef<HTMLDivElement>(null);
+  const term = useRef<Emulator>(undefined);
+  const search = useRef<Search>(undefined);
   const scrollback = useConfig((s) => s.config?.config.terminal?.scrollback ?? DEFAULT_SCROLLBACK);
   const cb = useRef({ onInput, onResize, onExit, onFocus, onFindResult });
   cb.current = { onInput, onResize, onExit, onFocus, onFindResult };
@@ -76,21 +50,18 @@ export function Terminal({ session, focused, find, onFindResult, onInput, onResi
   findRef.current = find;
 
   useEffect(() => {
-    const t = new XTerm({
+    if (!ghostty) return;
+    const t = new Emulator({
+      ghostty: createGhostty(ghostty),
       fontFamily: font().family,
       fontSize: font().size,
       cursorBlink: true,
       scrollback,
-      theme: theme(),
-      macOptionIsMeta: true,
-      allowProposedApi: true, // search decorations (all matches highlighted)
+      theme: JSON.parse(palette),
     });
-    const fit = new FitAddon();
-    t.loadAddon(fit);
-    const sa = new SearchAddon({ highlightLimit: 2000 });
-    t.loadAddon(sa);
+    const sa = new Search(t);
     search.current = sa;
-    const opts = (f: TermFind): ISearchOptions => ({ caseSensitive: f.caseSensitive, wholeWord: f.wholeWord, regex: f.regex, decorations: decorations() });
+    const opts = (f: TermFind): SearchOptions => ({ caseSensitive: f.caseSensitive, wholeWord: f.wholeWord, regex: f.regex });
     const finder = (dir: "next" | "prev") => {
       const f = findRef.current;
       if (!f?.query) return;
@@ -102,17 +73,14 @@ export function Terminal({ session, focused, find, onFindResult, onInput, onResi
     t.open(host.current!);
     term.current = t;
     openTerminals.set(session, t);
-    // false = xterm ignores the key; the app's capture-phase handler has it already
-    t.attachCustomKeyEventHandler((e) => !(e.type === "keydown" && resolve(chord(e), "terminal")));
-    const subs = [t.onData((d) => cb.current.onInput(d)), t.onResize(({ cols, rows }) => cb.current.onResize(cols, rows))];
+    // true = Ghostty ignores the key; the app's capture-phase handler has it already
+    t.attachCustomKeyEventHandler((e) => !!resolve(chord(e), "terminal") || clipboardKey(t, e));
+    const subs = [t.onResize(({ cols, rows }) => cb.current.onResize(cols, rows))];
     const ro = new ResizeObserver(() => {
-      if (host.current?.offsetWidth) fit.fit();
+      if (host.current?.offsetWidth) t.fit();
     });
     ro.observe(host.current!);
-    fit.fit();
-    refit.current = () => {
-      if (host.current?.offsetWidth) fit.fit();
-    };
+    t.fit();
     cb.current.onResize(t.cols, t.rows);
     const detach = sessions.attach(session, (c) => {
       if (c instanceof Uint8Array) t.write(c);
@@ -121,12 +89,16 @@ export function Terminal({ session, focused, find, onFindResult, onInput, onResi
         cb.current.onExit?.(c.exit);
       }
     });
+    // The transcript may contain queries already answered by the previous renderer.
+    subs.push(t.onData((d) => cb.current.onInput(d)));
     const onFocusIn = () => cb.current.onFocus?.();
     host.current!.addEventListener("focusin", onFocusIn);
+    if (place.current && !place.current.bottom) t.scrollToLine(place.current.top);
     const el = host.current!;
     const uncopy = copyOnSelect(t, el);
     const unpaste = pasteOnRightClick(t, el);
     return () => {
+      place.current = { top: t.viewportY, bottom: t.atBottom };
       el.removeEventListener("focusin", onFocusIn);
       uncopy();
       unpaste();
@@ -137,10 +109,11 @@ export function Terminal({ session, focused, find, onFindResult, onInput, onResi
       // a pane moved to another tab mounts its new terminal before this one goes
       if (finders.get(session) === finder) finders.delete(session);
       search.current = undefined;
+      sa.dispose();
       t.dispose();
       term.current = undefined;
     };
-  }, [session]);
+  }, [session, ghostty, palette, scrollback]);
 
   // claimed like an editor's focus: a sibling pane closing (⌃D in another shell) re-parents this one, dropping the browser focus
   useEffect(() => {
@@ -150,26 +123,21 @@ export function Terminal({ session, focused, find, onFindResult, onInput, onResi
     }
     term.current?.focus();
     return claimFocus(() => term.current?.focus());
-  }, [focused]);
+  }, [focused, session, ghostty, palette, scrollback]);
 
   // the find bar closed: back to the prompt, as Monaco returns to the cursor (a match may be far up)
   const findOpen = !!find?.open;
   useEffect(() => {
     if (!findOpen) term.current?.scrollToBottom();
-  }, [findOpen]);
+  }, [findOpen, ghostty]);
 
-  // a reloaded config: colors and font (the DOM renderer takes ligatures from the page's CSS); a new cell size refits the grid
+  // Font changes keep the running emulator and refit its canvas.
   useEffect(() => {
     const t = term.current;
-    if (!t || !themeGen) return;
-    t.options.theme = theme();
+    if (!t) return;
     const f = font();
-    if (t.options.fontFamily !== f.family || t.options.fontSize !== f.size) {
-      t.options.fontFamily = f.family;
-      t.options.fontSize = f.size;
-      refit.current();
-    }
-  }, [themeGen]);
+    if (t.options.fontFamily !== f.family || t.options.fontSize !== f.size) t.setFont(f.family, f.size);
+  }, [themeGen, ghostty]);
 
   // live search: a changed query or option searches again from where the view is (incremental, as Monaco);
   // closing the bar removes the highlights
@@ -184,23 +152,16 @@ export function Terminal({ session, focused, find, onFindResult, onInput, onResi
       return;
     }
     const f = findRef.current!;
-    // addon bug (0.16): findNext stores the new options before comparing them with the last ones,
-    // so a changed option alone never re-counts or re-highlights; clearing resets its cached term
     sa.clearDecorations();
-    const found = sa.findNext(q, { caseSensitive: f.caseSensitive, wholeWord: f.wholeWord, regex: f.regex, decorations: decorations(), incremental: true });
+    const found = sa.findNext(q, { caseSensitive: f.caseSensitive, wholeWord: f.wholeWord, regex: f.regex, incremental: true });
     if (!found) cb.current.onFindResult?.({ index: -1, count: 0 });
-  }, [q, find?.caseSensitive, find?.wholeWord, find?.regex]);
-
-  // ⌘⇧, applies a changed scrollback to open terminals too
-  useEffect(() => {
-    if (term.current) term.current.options.scrollback = scrollback;
-  }, [scrollback]);
+  }, [q, find?.caseSensitive, find?.wholeWord, find?.regex, ghostty, palette, scrollback]);
 
   // the padding sits on a wrapper: FitAddon sizes rows by the host's computed height, which with
   // border-box includes the host's own padding, so a padded host lost the bottom row by up to 8px
   return (
     <div className="h-full w-full overflow-hidden p-1">
-      <div ref={host} data-terminal={session} className="h-full w-full overflow-hidden" />
+      <div ref={host} data-terminal={session} className="h-full w-full overflow-hidden">{!ghostty && <span role="status">Loading terminal…</span>}</div>
     </div>
   );
 }

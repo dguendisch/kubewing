@@ -85,7 +85,7 @@ describe("toHex", () => {
     expect(toHex("#ffffff", 0.5, "#000000")).toBe("#808080");
     expect(toHex("#6ea8ff", 0.25, "#101418")).toBe("#283952");
   });
-  it("refuses colors xterm can't take", () => {
+  it("refuses colors the terminal palette cannot take", () => {
     expect(() => toHex("oklch(70% 0.1 250)")).toThrow(/toHex: unsupported color/);
   });
 });

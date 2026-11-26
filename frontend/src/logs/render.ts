@@ -1,12 +1,12 @@
 /**
- * Turns buffered log lines into xterm-writable strings: a colored pod/container
+ * Turns buffered log lines into terminal-writable strings: a colored pod/container
  * prefix, an optional timestamp, the text with the live filter's positive
  * terms highlighted. Pure, so it is unit-tested without a terminal.
  */
 import type { LogLine, LogStream } from "../transport/types";
 import { grepRanges, matchGrep, parseGrep, type GrepTerm } from "../components/grep";
 
-/** xterm's 16-color ANSI palette indices a pod's color cycles through (see logs.palette). */
+/** the 16-color ANSI palette indices a pod's color cycles through (see logs.palette). */
 const POD_COLORS = [2, 4, 5, 6, 3, 1]; // green, blue, magenta, cyan, yellow, red
 
 const RESET = "\x1b[0m";
@@ -91,7 +91,7 @@ export function fitLabel(label: string, width: number): string {
 }
 
 /**
- * Renders the matching lines to xterm CRLF-terminated strings. A marker line
+ * Renders the matching lines to terminal CRLF-terminated strings. A marker line
  * (no timestamp, bracketed "— … —") is shown dimmed and never filtered out,
  * so "stream ended" / "reconnecting" stay visible.
  */

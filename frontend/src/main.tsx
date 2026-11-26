@@ -7,6 +7,7 @@ import type { CommandId } from "./keys/keymap";
 import { inspect } from "./inspect";
 import { bridge, connect, loadContexts } from "./store/store";
 import { logBuffers } from "./logs/buffer";
+import { openTerminals } from "./term/Terminal";
 import { applyConfig, useConfig } from "./store/config";
 import { createTransport } from "./transport";
 import { detachPane, detachTab, listenForPanes, sendPane, sendTab } from "./store/transfer";
@@ -33,6 +34,7 @@ if (import.meta.env.MODE !== "production") {
     inspect,
     bridge,
     logBuffers,
+    terminals: openTerminals,
     dispatch: (c: CommandId) => dispatch(c),
     config: useConfig,
     applyConfig,

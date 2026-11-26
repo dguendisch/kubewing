@@ -768,6 +768,8 @@ All shells open in a terminal pane below the table (a local terminal to the righ
 
 `⌘F` finds in the output and scrollback: matches highlight as you type, `⏎`/`⇧⏎` or `⌘G`/`⌘⇧G` step, `⌥⌘C` / `⌥⌘W` / `⌥⌘R` toggle case, whole word and regex, `Esc` closes back to the prompt.
 
+Find matches across visual line wraps, including in scrollback. Copying joins those wrapped rows into the original line while preserving real line breaks; this works in both shell and log panes, including after resizing.
+
 **Copy on select** (`terminal.copyOnSelect: true` in `config.yaml`, off by default): selecting text with the mouse copies it when you release the button, as in many terminal apps: drag over it, double-click a word or triple-click a line. Without it, `⌘C` copies the selection. It works the same in log panes. Find's highlighted match doesn't count as a selection, so searching leaves the clipboard alone.
 
 **Paste on right-click** (`terminal.pasteOnRightClick: true` in `config.yaml`, off by default): a right-click in a shell pastes the clipboard, as `⌘V` does. A program in the shell that uses the mouse itself (vim, tmux or htop with mouse support on) gets the right-click instead. With copy on select on too, it works as in PuTTY: select to copy, right-click to paste.
@@ -1125,7 +1127,7 @@ kubewing uses one font everywhere: tables, YAML, terminals, logs, menus and dial
 
 - `font.family` names an installed font, as Font Book shows its family (a Nerd Font is called e.g. `JetBrainsMono Nerd Font`), or a comma-separated list, of which the first installed one is used. SF Mono and Menlo stay behind it, so a missing font falls back to them; the settings editor and the error banner then say so. Pick a monospaced font: table columns and terminals only line up with one.
 - `font.size` is the base size in pixels (8 … 24); table rows, terminals and editors follow it, and the smaller text of menus and status lines stays 1-2px below it.
-- `font.ligatures: true` lets fonts with programming ligatures (Fira Code, JetBrains Mono, Cascadia Code) join `->`, `!=`, `=>` and the like into one glyph. It's off by default, so text reads as it was typed.
+- `font.ligatures: true` lets fonts with programming ligatures (Fira Code, JetBrains Mono, Cascadia Code) join `->`, `!=`, `=>` and the like into one glyph in tables, editors and the surrounding UI. Shell and log panes currently draw characters separately. It's off by default, so text reads as it was typed.
 
 A reload (`⌘⇧,`, or saving in `⌘,`) applies changes at once, to open panes too.
 
