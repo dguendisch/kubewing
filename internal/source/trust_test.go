@@ -280,6 +280,97 @@ func TestKubeconfigTrustPersistenceAndStaleApproval(t *testing.T) {
 	}
 }
 
+func TestKubeconfigTrustSourceLocations(t *testing.T) {
+	storeDir := t.TempDir()
+	trustStoreForTest(t, storeDir)
+	raw := trustConfig()
+	raw.AuthInfos["u"].Token = "same-credentials"
+	raw.AuthInfos["u"].TokenFile = filepath.Join(t.TempDir(), "token")
+	var approvedID string
+	for i := range 2 {
+		f := filepath.Join(t.TempDir(), "config")
+		if err := clientcmd.WriteToFile(*raw, f); err != nil {
+			t.Fatal(err)
+		}
+		cluster := RegisterKubeconfig([]string{f}) + "/"
+		selected, err := selectedConfig(cluster)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := inspectConfig(cluster, selected)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Sources) != 1 || r.Sources[0] != f || r.UserSource != f {
+			t.Fatalf("review lost source paths: %+v", r)
+		}
+		if i == 0 {
+			_, err := approvedConfig(cluster)
+			requireReview(t, err)
+			if err := KubeconfigTrust.Approve(r.ID, true); err != nil {
+				t.Fatal(err)
+			}
+			approvedID = r.ID
+			KubeconfigTrust = NewTrustStore(storeDir)
+		} else if r.ID != approvedID {
+			t.Fatal("identical config at a different path changed the fingerprint")
+		}
+		if _, err := approvedConfig(cluster); err != nil {
+			t.Fatalf("source path change lost remembered approval: %v", err)
+		}
+	}
+	// In-memory source keys are also display metadata, not approval boundaries.
+	first := RegisterConfig(t.Name()+"/first", raw) + "/"
+	approveConfig(t, first)
+	second := RegisterConfig(t.Name()+"/second", raw) + "/"
+	if _, err := approvedConfig(second); err != nil {
+		t.Fatalf("source key change lost approval: %v", err)
+	}
+}
+
+func TestKubeconfigTrustRelocatedReferences(t *testing.T) {
+	for name, change := range map[string]func(*clientcmdapi.Config){
+		"token": func(c *clientcmdapi.Config) { c.AuthInfos["u"].TokenFile = "credential" },
+		"key":   func(c *clientcmdapi.Config) { c.AuthInfos["u"].ClientKey = "credential" },
+		"cert":  func(c *clientcmdapi.Config) { c.AuthInfos["u"].ClientCertificate = "credential" },
+		"ca":    func(c *clientcmdapi.Config) { c.Clusters["c"].CertificateAuthority = "credential" },
+		"exec": func(c *clientcmdapi.Config) {
+			c.AuthInfos["u"].Exec = &clientcmdapi.ExecConfig{Command: "./credential", APIVersion: "client.authentication.k8s.io/v1", InteractiveMode: clientcmdapi.NeverExecInteractiveMode}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			trustStoreForTest(t, "")
+			raw := trustConfig()
+			change(raw)
+			dir := t.TempDir()
+			files := []string{filepath.Join(dir, "config"), filepath.Join(dir, "renamed"), filepath.Join(t.TempDir(), "config")}
+			for i, f := range files {
+				if name == "exec" {
+					// Identical executables at different paths still need separate approval.
+					if err := os.WriteFile(filepath.Join(filepath.Dir(f), "credential"), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := clientcmd.WriteToFile(*raw, f); err != nil {
+					t.Fatal(err)
+				}
+				cluster := RegisterKubeconfig([]string{f}) + "/"
+				switch i {
+				case 0:
+					approveConfig(t, cluster)
+				case 1:
+					if _, err := approvedConfig(cluster); err != nil {
+						t.Fatalf("renaming config with unchanged references lost approval: %v", err)
+					}
+				case 2:
+					_, err := approvedConfig(cluster)
+					requireReview(t, err)
+				}
+			}
+		})
+	}
+}
+
 func TestKubeconfigTrustMergeAndShellIsolation(t *testing.T) {
 	trustStoreForTest(t, "")
 	dir := t.TempDir()

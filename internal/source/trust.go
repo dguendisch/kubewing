@@ -320,16 +320,17 @@ func inspectConfig(cluster string, raw *clientcmdapi.Config) (TrustReview, error
 	if len(r.Authentication) == 0 {
 		r.Authentication = append(r.Authentication, "anonymous")
 	}
-	// Namespace changes do not change credential use. Everything else in the
-	// selected context, cluster and user (including plugin extensions, origin
-	// and embedded credentials) participates. No secrets are stored on disk.
+	// Approve the selected settings and credentials across source locations.
+	// Sources are review metadata; LocationOfOrigin is excluded by its JSON tag.
+	// Credential and executable paths are already resolved and still participate,
+	// as do plugin arguments, environment and extensions. Only the namespace is
+	// cleared from the selected config. No secrets are stored on disk.
 	fingerprint := raw.DeepCopy()
 	fingerprint.Contexts[fingerprint.CurrentContext].Namespace = ""
 	b, err := json.Marshal(struct {
 		Version int
-		Sources []string
 		Config  *clientcmdapi.Config
-	}{1, r.Sources, fingerprint})
+	}{2, fingerprint})
 	if err != nil {
 		return r, err
 	}
