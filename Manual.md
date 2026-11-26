@@ -235,7 +235,7 @@ A live table for any resource type, with kubectl's columns (taken from the serve
 | `PgDn` / `PgUp` | page down / up |
 | `g` / `G`, `⌥↑` / `⌥↓` | first / last row |
 
-A cell whose text doesn't fit shows it whole as a tooltip. Move into a table tooltip to select text and copy it with `⌘C`, or click **Copy all**. Long details scroll inside the card. It stays open while the pointer is over the cell or card, or while dragging a selection; moving away closes it after a short delay. `Esc` closes it immediately until you leave and re-enter the cell.
+A cell whose text doesn't fit shows it whole as a tooltip. Table tooltips appear after hovering a cell for 100 ms. Move into a table tooltip to select text and copy it with `⌘C`, or click **Copy all**. Long details scroll inside the card. It stays open while the pointer is over the cell or card, or while dragging a selection; moving away closes it after a short delay. `Esc` closes it immediately until you leave and re-enter the cell.
 
 Last operation and error columns show the full details on hover: operation type, state, progress, descriptions, task IDs, error codes and update timestamps when present. Multiple errors appear as separate blocks. This also works for custom field columns reading `status.lastOperation`, `status.lastError` or `status.lastErrors`, including their subfields.
 

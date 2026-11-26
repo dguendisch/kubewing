@@ -22,22 +22,26 @@ export function CellTooltip({ ref }: { ref: Ref<CellTooltipHandle> }) {
   const [position, setPosition] = useState({ x: 0, y: 0, maxHeight: window.innerHeight - 16 });
   const [copyStatus, setCopyStatus] = useState("");
   const current = useRef<Tip>(undefined);
+  const pending = useRef<Tip>(undefined);
   const element = useRef<HTMLDivElement>(null);
   const sourceInside = useRef(false);
   const cardInside = useRef(false);
   const dragging = useRef(false);
   const dismissed = useRef<Box>(undefined);
+  const openTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const previousFocus = useRef<HTMLElement>(undefined);
   const interacting = () => cardInside.current || dragging.current;
+  const cancelOpen = () => { clearTimeout(openTimer.current); openTimer.current = undefined; pending.current = undefined; };
   const cancelClose = () => { clearTimeout(closeTimer.current); closeTimer.current = undefined; };
   const selection = () => {
     const s = window.getSelection();
     return s?.anchorNode && s.focusNode && element.current?.contains(s.anchorNode) && element.current.contains(s.focusNode) ? s : undefined;
   };
   const hide = (suppress = false) => {
-    dismissed.current = suppress ? current.current?.bounds : undefined;
+    dismissed.current = suppress ? (pending.current ?? current.current)?.bounds : undefined;
+    cancelOpen();
     cancelClose();
     clearTimeout(copyTimer.current);
     selection()?.removeAllRanges();
@@ -79,16 +83,33 @@ export function CellTooltip({ ref }: { ref: Ref<CellTooltipHandle> }) {
   useImperativeHandle(ref, () => ({
     show(text, bounds) {
       if (interacting()) return;
-      sourceInside.current = true;
-      cancelClose();
       if (dismissed.current && sameBox(dismissed.current, bounds)) return;
-      dismissed.current = undefined;
+      if (current.current && sameBox(current.current.bounds, bounds)) {
+        sourceInside.current = true;
+        cancelClose();
+        return update(text, bounds);
+      }
+      if (pending.current && sameBox(pending.current.bounds, bounds)) {
+        pending.current = { text, bounds };
+        return;
+      }
+      hide();
+      sourceInside.current = true;
       if (tooltipKeys.current !== controls.current) tooltipKeys.current?.dismiss();
       tooltipKeys.current = controls.current;
-      update(text, bounds);
+      pending.current = { text, bounds };
+      openTimer.current = setTimeout(() => {
+        const next = pending.current;
+        cancelOpen();
+        if (next) update(next.text, next.bounds);
+      }, 250);
     },
-    update(text, bounds) { if (current.current) update(text, bounds); },
+    update(text, bounds) {
+      if (pending.current) pending.current = { text, bounds };
+      else if (current.current) update(text, bounds);
+    },
     leave() {
+      if (pending.current) hide();
       sourceInside.current = false;
       dismissed.current = undefined;
       scheduleClose();
@@ -100,6 +121,7 @@ export function CellTooltip({ ref }: { ref: Ref<CellTooltipHandle> }) {
     // Glide may not emit a new cell hover when returning from the portal to the same cell.
     const move = (e: MouseEvent) => {
       if (dismissed.current && !inBox(e, dismissed.current)) dismissed.current = undefined;
+      if (pending.current && !inBox(e, pending.current.bounds)) hide();
       if (!current.current) return;
       sourceInside.current = inBox(e, current.current.bounds);
       cardInside.current = e.target instanceof Node && !!element.current?.contains(e.target);
@@ -107,7 +129,7 @@ export function CellTooltip({ ref }: { ref: Ref<CellTooltipHandle> }) {
     };
     const up = () => { dragging.current = false; scheduleClose(); };
     const down = (e: MouseEvent) => {
-      if (current.current && e.target instanceof Node && !element.current?.contains(e.target)) hide();
+      if ((current.current || pending.current) && e.target instanceof Node && !element.current?.contains(e.target)) hide();
     };
     window.addEventListener("mouseup", up);
     window.addEventListener("mousemove", move, true);
@@ -116,6 +138,7 @@ export function CellTooltip({ ref }: { ref: Ref<CellTooltipHandle> }) {
       window.removeEventListener("mouseup", up);
       window.removeEventListener("mousemove", move, true);
       window.removeEventListener("mousedown", down, true);
+      cancelOpen();
       cancelClose();
       clearTimeout(copyTimer.current);
       if (tooltipKeys.current === controls.current) tooltipKeys.current = undefined;
