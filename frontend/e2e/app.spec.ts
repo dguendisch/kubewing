@@ -7681,7 +7681,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     // gardenctl session's target (its predicted name gets the rule's badge), then the gardens
     await expect(options(page).first()).toContainText("tape");
     await expect(options(page).first()).toContainText("just now");
-    const old = options(page).filter({ hasText: /^old/ });
+    const old = options(page).filter({ has: page.getByText("old", { exact: true }) });
     await expect(old).toContainText("gardenctl");
     await expect(old).toContainText("GARDEN");
     await expect(options(page).filter({ hasText: "tape-missing" })).toHaveAttribute("aria-disabled", "true");
@@ -7689,7 +7689,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     await page.getByRole("combobox", { name: "cluster" }).fill("https://dashboard.tape.example/namespace/garden-foo/shoots/bar");
     // a shoot is one line: ⇥ toggles it to its control plane and back
     await expect(options(page)).toHaveCount(1);
-    await expect(options(page).nth(0)).toHaveText(/^bar.*foo · tape-garden/);
+    await expect(options(page).nth(0)).toContainText(/bar.*foo · tape-garden/);
     await page.keyboard.press("Tab");
     await expect(options(page).nth(0)).toContainText("bar · control plane");
     await expect(dialog(page).getByRole("radio", { name: "control plane" })).toHaveAttribute("aria-checked", "true");
@@ -7732,7 +7732,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     await expect(options(page).first()).toContainText("bar");
     await expect(options(page).first()).toContainText("just now");
     await options(page).first().getByRole("button", { name: "forget bar" }).dispatchEvent("mousedown");
-    await expect(options(page).filter({ hasText: /^bar/ })).toHaveCount(0);
+    await expect(options(page).filter({ has: page.getByText("bar", { exact: true }) })).toHaveCount(0);
     // typing ranks: a session target by its shoot's technical id
     await page.getByRole("combobox", { name: "cluster" }).fill("shoot--foo--old");
     await expect(options(page).first()).toContainText("old");
@@ -7974,7 +7974,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     await ready(page);
     await page.keyboard.press("ControlOrMeta+Shift+O");
     await page.getByRole("combobox", { name: "cluster" }).fill("tape-garden");
-    await options(page).filter({ hasText: /^tape-garden/ }).first().click();
+    await options(page).filter({ has: page.getByText("tape-garden", { exact: true }) }).first().click();
     await page.getByRole("combobox", { name: "resource" }).fill("shoots");
     await page.keyboard.press("Enter");
     await expect.poll(async () => { const p = await focused(page); return p.spec.resource === "shoots" && p.status?.synced ? p.total : -1; }).toBe(3);
@@ -8023,7 +8023,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     await page.keyboard.press("ControlOrMeta+Shift+O");
     await page.getByRole("combobox", { name: "cluster" }).fill("tape-garden");
     // the garden's own line (its shoots, remembered by earlier tests, match the text too)
-    await options(page).filter({ hasText: /^tape-garden/ }).first().click();
+    await options(page).filter({ has: page.getByText("tape-garden", { exact: true }) }).first().click();
     await expect(page.getByRole("combobox", { name: "resource" })).toBeVisible();
     await page.keyboard.press("Escape");
     const garden = ((await focused(page)).spec as { context?: string }).context;
@@ -8167,7 +8167,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     // remembered: ⌘⇧O lists the seed
     await page.keyboard.press("ControlOrMeta+Shift+O");
     await page.getByRole("combobox", { name: "cluster" }).fill("seed--loam");
-    await expect(options(page).first()).toHaveText(/^seed loam.*tape-garden/);
+    await expect(options(page).first()).toContainText(/seed loam.*tape-garden/);
     await page.keyboard.press("Escape");
   });
 });

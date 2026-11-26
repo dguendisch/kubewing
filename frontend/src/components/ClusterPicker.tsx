@@ -6,6 +6,7 @@ import { bridge, setUI, useUI } from "../store/store";
 import * as S from "../store/state";
 import type { ClusterEntry, ClusterList } from "../transport/types";
 import { item as listItem, items as listItems, keepIndex, type Item, type Plane } from "./clusterList";
+import { planeColor, planes as planeMarks } from "./location";
 import { Badges, usePlainLabel } from "./Pane";
 import { useRealPointerMove } from "./realPointer";
 
@@ -22,6 +23,23 @@ const errorText = (e: unknown) => String((e as Error)?.message ?? e);
 /** An entry's safety label and RO; a landscape's label as plain text under safety.chip: false, as in the pane header. */
 function EntryBadges({ rule }: { rule: ClusterEntry["rule"] }) {
   return <Badges rule={rule} plain={usePlainLabel(rule)} />;
+}
+
+/** The header's plane mark, kept small and quiet beside each cluster name. */
+function EntryMark({ entry }: { entry: ClusterEntry }) {
+  const plane = entry.garden ? (entry.shoot ? (entry.controlPlane ? "controlPlane" : "shoot") : entry.seed ? "seed" : "garden") : undefined;
+  const { icon, word } = plane ? planeMarks[plane] : { icon: "○", word: "cluster" };
+  return (
+    <span
+      role="img"
+      aria-label={word}
+      title={word}
+      className="w-4 shrink-0 text-center text-fg-muted opacity-75"
+      style={{ color: plane ? planeColor[plane] : undefined }}
+    >
+      {icon}
+    </span>
+  );
 }
 
 const planes: { value: Plane; label: string }[] = [
@@ -209,6 +227,7 @@ function Picker({ paneId }: { paneId: string }) {
             onMouseMove={(e) => moved(e) && setActive(i)}
             className={`flex cursor-default items-center gap-3 px-2 py-0.5 ${i === active ? "bg-bg-hover text-fg" : "text-fg-muted"} ${it.entry.disabled ? "opacity-50" : ""}`}
           >
+            <EntryMark entry={it.entry} />
             <span className="min-w-0 shrink truncate text-fg">{highlight(it.label, it.hits)}</span>
             <span className="flex shrink-0 gap-1">
               <EntryBadges rule={it.entry.rule} />

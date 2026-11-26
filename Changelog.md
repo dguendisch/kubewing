@@ -1,6 +1,7 @@
 # Changelog
 ## [Unreleased]
 ### Added
+- the open cluster dialog (`⌘⇧O`) shows subtle symbols for clusters, shoots, control planes, seeds and gardens, using the pane header's colors
 - last operation and error columns show full descriptions, progress, task IDs and timestamps in selectable, copyable tooltips, including every entry when there are multiple errors
 - **freeze** / **unfreeze** (`f`) in the YAML and diff viewer's commands pauses live resource updates; unfreezing immediately refreshes the view
 - a follow checkbox in the log viewer pauses and resumes incoming logs while keeping the displayed history; `f` toggles it when no text field has focus
