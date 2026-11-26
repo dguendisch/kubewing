@@ -1,6 +1,7 @@
 # Changelog
 ## [Unreleased]
 ### Added
+- `terminal.font.family` and `terminal.font.size` in `config.yaml` set a separate font for shell and log output; omitted fields follow the app's font, and changes apply to open panes
 - the open cluster dialog (`⌘⇧O`) shows subtle symbols for clusters, shoots, control planes, seeds and gardens, using the pane header's colors
 - last operation and error columns show full descriptions, progress, task IDs and timestamps in selectable, copyable tooltips, including every entry when there are multiple errors
 - **freeze** / **unfreeze** (`f`) in the YAML and diff viewer's commands pauses live resource updates; unfreezing immediately refreshes the view

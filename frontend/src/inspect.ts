@@ -59,7 +59,7 @@ export function inspect() {
     logs: Object.fromEntries(
       [...openLogViews].map(([id, t]) => {
         const buf = logBuffers.get(id);
-        return [id, { lines: buf.lines.length, streams: buf.streams, dropped: buf.dropped, screen: t.text().split("\n").filter(Boolean).join("\n"), selection: t.getSelection(), viewportY: t.viewportY, length: t.length, rows: t.rows }];
+        return [id, { lines: buf.lines.length, streams: buf.streams, dropped: buf.dropped, screen: t.text().split("\n").filter(Boolean).join("\n"), selection: t.getSelection(), viewportY: t.viewportY, length: t.length, rows: t.rows, cellHeight: t.renderer?.getMetrics().height, fontSize: t.options.fontSize, fontFamily: t.options.fontFamily }];
       }),
     ),
     panes: Object.fromEntries(

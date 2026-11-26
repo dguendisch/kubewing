@@ -71,7 +71,7 @@ export function applyConfig(c: Config) {
     if (r.theme[t]) style.setProperty(`--color-${t}`, r.theme[t]);
     else style.removeProperty(`--color-${t}`);
   }
-  applyFont(c.config.font);
+  applyFont(c.config.font, c.config.terminal?.font);
   sessions.setScrollback(c.config.terminal?.scrollback ?? DEFAULT_SCROLLBACK);
   logBuffers.setTarget(c.config.logs?.buffer ?? DEFAULT_LOG_BUFFER);
   useConfig.setState((s) => ({ config: c, bindings: r.bindings, errors: r.errors, dismissed: false, themeGen: s.themeGen + 1 }));

@@ -9,7 +9,7 @@ import type { TermFind } from "../store/state";
 import { chord, resolve } from "../keys/keymap";
 import { claimFocus } from "../editor/focus";
 import { useConfig } from "../store/config";
-import { font } from "../store/font";
+import { terminalFont } from "../store/font";
 import { copyOnSelect } from "./copyOnSelect";
 import { pasteOnRightClick } from "./pasteOnRightClick";
 import { DEFAULT_SCROLLBACK, sessions } from "./sessions";
@@ -53,8 +53,8 @@ export function Terminal({ session, focused, find, onFindResult, onInput, onResi
     if (!ghostty) return;
     const t = new Emulator({
       ghostty: createGhostty(ghostty),
-      fontFamily: font().family,
-      fontSize: font().size,
+      fontFamily: terminalFont().family,
+      fontSize: terminalFont().size,
       cursorBlink: true,
       scrollback,
       theme: JSON.parse(palette),
@@ -135,7 +135,7 @@ export function Terminal({ session, focused, find, onFindResult, onInput, onResi
   useEffect(() => {
     const t = term.current;
     if (!t) return;
-    const f = font();
+    const f = terminalFont();
     if (t.options.fontFamily !== f.family || t.options.fontSize !== f.size) t.setFont(f.family, f.size);
   }, [themeGen, ghostty]);
 

@@ -1,11 +1,11 @@
-import type { FontConfig } from "../transport/types";
+import type { FontConfig, TerminalFontConfig } from "../transport/types";
 
 /**
- * The app's one font (config.yaml `font`): its family in front of theme.css's
+ * The app's default font (config.yaml `font`): its family in front of theme.css's
  * default stack (--font-mono), its base size and ligatures, the size zoomed
  * by ⌘+/⌘- for the session (zoomFont). applyFont sets the CSS variables the
- * DOM uses; the canvas grid, terminal and Monaco can't read CSS, so they take
- * font() whenever the config generation (themeGen) changes.
+ * DOM uses; the canvas grid and Monaco take font(), shell/log output takes
+ * terminalFont() (with `terminal.font` overrides) when themeGen changes.
  */
 
 export const DEFAULT_FONT_SIZE = 12;
@@ -79,10 +79,14 @@ export function zoomStep(base: number, zoom: number, step: 1 | -1 | 0): number {
 }
 
 let applied: AppliedFont | undefined;
+let appliedTerminal: Required<TerminalFontConfig> | undefined;
 let defaults: string | undefined;
 let configured: FontConfig | undefined;
-// the session's zoom (px on top of font.size): kept across reloads, never saved
+let configuredTerminal: TerminalFontConfig | undefined;
+// Session offsets, kept across reloads, never saved. Independent bounds let
+// both sizes step back immediately after reaching a limit.
 let zoom = 0;
+let terminalZoom = 0;
 
 /**
  * theme.css's default stack, read before applyFont first overrides
@@ -97,6 +101,11 @@ export function font(): AppliedFont {
   return (applied ??= { family: defaultStack(), size: DEFAULT_FONT_SIZE, ligatures: false });
 }
 
+/** The shell/log font, inheriting each omitted field from the app's font. */
+export function terminalFont(): Required<TerminalFontConfig> {
+  return appliedTerminal ?? font();
+}
+
 /** Canvas row and header heights for the font size (22 and 24 at 12px). */
 export function gridHeights(size: number): { row: number; header: number } {
   return { row: size + 10, header: size + 12 };
@@ -104,17 +113,23 @@ export function gridHeights(size: number): { row: number; header: number } {
 
 /**
  * Applies a font config: the CSS variables (--font-mono, --kw-font-size,
- * --kw-ligatures) and font() for the canvas, terminal and Monaco, the size
- * zoomed by the session's zoom. (Go reports a family that isn't installed:
+ * --kw-ligatures), font() for the grid and Monaco, and terminalFont() for
+ * shell/log output, with the session's zoom. (Go reports a missing family:
  * WebKit's canvas can't see user fonts to tell.)
  */
-export function applyFont(c: FontConfig | undefined) {
+export function applyFont(c: FontConfig | undefined, terminal?: TerminalFontConfig) {
   configured = c;
+  configuredTerminal = terminal;
   const root = document.documentElement.style;
   const family = fontStack(c?.family, defaultStack());
   const size = zoomedSize(c?.size || DEFAULT_FONT_SIZE, zoom);
   const ligatures = !!c?.ligatures;
   applied = { family, size, ligatures };
+  if (!terminal?.size) terminalZoom = zoom;
+  appliedTerminal = {
+    family: terminal?.family ? fontStack(terminal.family, defaultStack()) : family,
+    size: zoomedSize(terminal?.size || c?.size || DEFAULT_FONT_SIZE, terminalZoom),
+  };
   if (c?.family) root.setProperty("--font-mono", family);
   else root.removeProperty("--font-mono");
   root.setProperty("--kw-font-size", `${size}px`);
@@ -122,14 +137,17 @@ export function applyFont(c: FontConfig | undefined) {
 }
 
 /**
- * Zooms the font one px in (1) or out (-1), or back to font.size (0), in
+ * Zooms both fonts one px in (1) or out (-1), or to their configured sizes (0), in
  * every pane and tab, for as long as kubewing runs (a reload of the config
  * keeps it). Reports whether the size changed: the caller then bumps the
  * config generation, which the canvas grid, terminal and Monaco re-read.
  */
 export function zoomFont(step: 1 | -1 | 0): boolean {
   const before = font().size;
-  zoom = zoomStep(configured?.size || DEFAULT_FONT_SIZE, zoom, step);
-  applyFont(configured);
-  return font().size !== before;
+  const beforeTerminal = terminalFont().size;
+  const base = configured?.size || DEFAULT_FONT_SIZE;
+  zoom = zoomStep(base, zoom, step);
+  terminalZoom = zoomStep(configuredTerminal?.size || base, terminalZoom, step);
+  applyFont(configured, configuredTerminal);
+  return font().size !== before || terminalFont().size !== beforeTerminal;
 }

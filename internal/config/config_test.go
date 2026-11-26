@@ -450,6 +450,42 @@ func TestFontConfig(t *testing.T) {
 	}
 }
 
+func TestTerminalFontConfig(t *testing.T) {
+	for _, c := range []struct {
+		yaml string
+		want TerminalFont
+		err  string
+	}{
+		{"", TerminalFont{}, ""},
+		{"{}", TerminalFont{}, ""},
+		{"{family: '  Monaco  ', size: 16}", TerminalFont{Family: "Monaco", Size: 16}, ""},
+		{"{family: Menlo}", TerminalFont{Family: "Menlo"}, ""},
+		{"{size: 8}", TerminalFont{Size: 8}, ""},
+		{"{size: 24}", TerminalFont{Size: 24}, ""},
+		{"{family: '', size: 0}", TerminalFont{}, ""},
+		{"{family: 'Menlo; color: red', size: 14}", TerminalFont{Size: 14}, `terminal.font.family: "Menlo; color: red" is not a font name or a comma-separated list of them`},
+		{"{family: Menlo, size: 7}", TerminalFont{Family: "Menlo"}, "terminal.font.size: 7 is not between 8 and 24 px"},
+		{"{size: 25}", TerminalFont{}, "terminal.font.size: 25 is not between 8 and 24 px"},
+	} {
+		t.Run(c.yaml, func(t *testing.T) {
+			text := "font: {family: Courier New, size: 18, ligatures: true}\n"
+			if c.yaml != "" {
+				text += "terminal: {font: " + c.yaml + "}\n"
+			}
+			errs, e := Check(t.TempDir(), File, text)
+			if diff := cmp.Diff(c.want, e.Config.Terminal.Font); diff != "" {
+				t.Error(diff)
+			}
+			if diff := cmp.Diff(Font{Family: "Courier New", Size: 18, Ligatures: true}, e.Config.Font); diff != "" {
+				t.Errorf("app font changed: %s", diff)
+			}
+			if got := strings.Join(errs, "\n"); got != c.err {
+				t.Errorf("errors %q, want %q", got, c.err)
+			}
+		})
+	}
+}
+
 // font.family: reported when none of its fonts is installed (the default font shows), not when one is.
 func TestFontInstalledCheck(t *testing.T) {
 	orig := fontInstalled
@@ -479,8 +515,27 @@ func TestFontInstalledNotChecked(t *testing.T) {
 	orig := fontInstalled
 	fontInstalled = func(string) bool { t.Error("Check asked whether a font is installed"); return false }
 	t.Cleanup(func() { fontInstalled = orig })
-	if errs, _ := Check(t.TempDir(), File, "font: {family: Missing}\n"); len(errs) != 0 {
+	if errs, _ := Check(t.TempDir(), File, "font: {family: Missing}\nterminal: {font: {family: Missing Terminal}}\n"); len(errs) != 0 {
 		t.Errorf("Check: %v", errs)
+	}
+}
+
+func TestTerminalFontInstalledCheck(t *testing.T) {
+	orig := fontInstalled
+	fontInstalled = func(name string) bool { return name == "Menlo" }
+	t.Cleanup(func() { fontInstalled = orig })
+	for _, family := range []string{"", "Menlo", "Missing, Menlo", "Missing, monospace", "Missing"} {
+		e := Load(write(t, map[string]string{File: "font: {family: Menlo}\nterminal: {font: {family: " + yamlQuote(family) + "}}\n"}))
+		want := ""
+		if family == "Missing" {
+			want = `config.yaml: terminal.font.family: "Missing" is not installed, using the default font`
+		}
+		if got := strings.Join(e.Errors, "\n"); got != want {
+			t.Errorf("%q: errors %q, want %q", family, got, want)
+		}
+		if e.Config.Terminal.Font.Family != family {
+			t.Errorf("family %q not kept", family)
+		}
 	}
 }
 

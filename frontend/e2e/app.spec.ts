@@ -15,8 +15,8 @@ type Inspect = {
   activeTab: number;
   tabs: { id: string; name?: string; focused: string; layout: unknown }[];
   panes: Record<string, { spec: { resource: string; grep: string; filter: string; labelSelector?: string; sort?: string }; serverId?: string; total: number; selected: number; type?: string; view?: { columns?: { name: string; path?: string; expr?: string }[]; widths?: Record<string, number> }; columns: string[]; rows: { key: string; cells: string[]; mark?: string; changed?: number[]; marked?: boolean }[]; status?: { synced: boolean; at?: string; recording?: boolean; marked?: number }; textSel?: { key: string; column: string; text: string; start: number; end: number; age?: boolean }; logs?: { session: string; title: string; filter: string; timestamps: boolean; follow: boolean; exited?: string } }>;
-  terminals: Record<string, { screen: string; selection: string; rows: number; cols: number; cellHeight: number; viewportY: number }>;
-  logs?: Record<string, { lines: number; streams: { pod: string; container: string; state: string }[]; dropped: number; screen: string; viewportY: number; length: number; rows: number }>;
+  terminals: Record<string, { screen: string; selection: string; rows: number; cols: number; cellHeight: number; viewportY: number; fontSize: number; fontFamily: string }>;
+  logs?: Record<string, { lines: number; streams: { pod: string; container: string; state: string }[]; dropped: number; screen: string; viewportY: number; length: number; rows: number; cellHeight: number; fontSize: number; fontFamily: string }>;
 };
 
 const inspect = (page: Page) => page.evaluate(() => (window as unknown as { __kw: { inspect(): Inspect } }).__kw.inspect());
@@ -2441,12 +2441,12 @@ test.describe("config (testdata/config)", () => {
 // config.yaml's font, applied as a reload would (the shared config.yaml keeps the default font)
 test.describe("font (config.yaml font)", () => {
   type Font = { family?: string; size?: number; ligatures?: boolean };
-  const setFont = (page: Page, font: Font | undefined) =>
-    page.evaluate((font) => {
-      const kw = (window as unknown as { __kw: { config: { getState(): { config?: { config: object } } }; applyConfig(c: object): void } }).__kw;
+  const setFont = (page: Page, font: Font | undefined, terminalFont?: Pick<Font, "family" | "size">) =>
+    page.evaluate(({ font, terminalFont }) => {
+      const kw = (window as unknown as { __kw: { config: { getState(): { config?: { config: { terminal?: object } } } }; applyConfig(c: object): void } }).__kw;
       const c = kw.config.getState().config!;
-      kw.applyConfig({ ...c, config: { ...c.config, font } });
-    }, font);
+      kw.applyConfig({ ...c, config: { ...c.config, font, terminal: { ...c.config.terminal, font: terminalFont } } });
+    }, { font, terminalFont });
   const applied = async (page: Page) => (await inspect(page) as unknown as { config: unknown }).config as { font: { family: string; size: number; ligatures: boolean }; errors: string[] };
   test.afterEach(async ({ page }) => setFont(page, undefined));
 
@@ -2521,6 +2521,59 @@ test.describe("font (config.yaml font)", () => {
     // the cells grew: a row of the screen is taller
     await expect.poll(rowHeight).toBeGreaterThan(before);
     await page.keyboard.press("Control+D");
+  });
+
+  for (const kind of ["shell", "logs"] as const) test(`${kind} output has its own font, inherits omitted fields, and refits live through reload and zoom`, async ({ page }) => {
+    await openTape(page, kind === "shell" ? "e2e-pods" : "e2e-pod-logs");
+    await setFont(page, { family: "Menlo", size: 12 }, { family: "Courier New", size: 18 });
+    if (kind === "shell") {
+      await page.keyboard.press("Control+T");
+      await expect.poll(() => terminalText(page)).toContain("local:tape$");
+    } else {
+      await page.keyboard.press("g");
+      await page.keyboard.press("l");
+      const dialog = page.getByRole("dialog", { name: "logs" });
+      await expect(dialog.getByRole("textbox", { name: "history" })).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(dialog).toBeHidden();
+    }
+    const output = async () => {
+      const s = await inspect(page);
+      return Object.values(kind === "shell" ? s.terminals : s.logs ?? {})[0];
+    };
+    await expect.poll(async () => (await output())?.fontSize).toBe(18);
+    expect((await output())!.fontFamily).toMatch(/^"Courier New", .*Menlo/);
+    await expect.poll(async () => (await output())?.screen).toContain(kind === "shell" ? "local:tape$" : "api-0 app ready");
+    const canvas = await page.locator(`${kind === "shell" ? "[data-terminal]" : "[data-logview]"} canvas`).first().elementHandle();
+    const beforeHeight = (await output())!.cellHeight;
+    expect(await page.evaluate(() => getComputedStyle(document.body).fontSize)).toBe("12px");
+    expect((await applied(page)).font.family).toMatch(/^"Menlo",/);
+
+    // Family-only override inherits a changed app size; the canvas refits in place.
+    await setFont(page, { family: "Menlo", size: 14 }, { family: "Courier New" });
+    await expect.poll(async () => (await output())!.fontSize).toBe(14);
+    await expect.poll(async () => (await output())!.cellHeight).toBeLessThan(beforeHeight);
+    expect((await output())!.fontFamily).toContain("Courier New");
+
+    // Even at the app's upper bound, zoom still updates shell/log output.
+    await setFont(page, { family: "Menlo", size: 24 }, { size: 18 });
+    await expect.poll(async () => (await output())!.fontFamily).toBe((await applied(page)).font.family);
+    await page.keyboard.press("Meta+Equal");
+    await expect.poll(async () => (await output())!.fontSize).toBe(19);
+    expect((await applied(page)).font.size).toBe(24);
+    await setFont(page, { family: "Menlo", size: 14 }, { size: 16 });
+    await expect.poll(async () => (await output())!.fontSize).toBe(17);
+    await page.keyboard.press("Meta+Digit0");
+    await expect.poll(async () => (await output())!.fontSize).toBe(16);
+    expect((await applied(page)).font.size).toBe(14);
+
+    // Removing the override restores the app font without replacing the emulator.
+    await setFont(page, { family: "Menlo", size: 14 });
+    await expect.poll(async () => (await output())!.fontSize).toBe(14);
+    expect((await output())!.fontFamily).toBe((await applied(page)).font.family);
+    expect(await canvas!.evaluate((el) => el.isConnected)).toBe(true);
+    expect((await output())!.screen).toContain(kind === "shell" ? "local:tape$" : "api-0 app ready");
+    if (kind === "shell") await page.keyboard.press("Control+D");
   });
 
   test("⌘+ / ⌘- zoom every pane from font.size, within 8 … 24 px, a reload keeps the zoom, ⌘0 drops it", async ({ page }) => {

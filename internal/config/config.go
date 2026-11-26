@@ -62,8 +62,8 @@ type Config struct {
 	FocusFollowsMouse bool `json:"focusFollowsMouse,omitempty"`
 }
 
-// Font configures the one font of the whole app: tables, YAML, terminals,
-// logs and the rest of the UI.
+// Font configures the app's default font. Terminal.Font can override it
+// for shell and log output.
 type Font struct {
 	// Family is an installed font ("JetBrainsMono Nerd Font") or a
 	// comma-separated list of them, the first one installed wins; the
@@ -237,8 +237,16 @@ func (o OpsPod) Settings() OpsPodSettings {
 	return s
 }
 
-// Terminal configures terminal panes (exec, debug).
+// TerminalFont overrides the family and size for shell and log output.
+// Empty fields inherit the corresponding setting from Font.
+type TerminalFont struct {
+	Family string `json:"family,omitempty"`
+	Size   int    `json:"size,omitempty"`
+}
+
+// Terminal configures terminal panes (local, exec, debug) and shared log options.
 type Terminal struct {
+	Font TerminalFont `json:"font"`
 	// Scrollback is how many lines a terminal keeps beyond the screen.
 	Scrollback int `json:"scrollback"`
 	// CopyOnSelect copies a mouse selection to the clipboard as the button is
@@ -443,12 +451,17 @@ func Check(dir, file, text string) ([]string, Effective) {
 
 // Load reads dir. dir == "" means no config at all (defaults, no errors).
 //
-// Unlike Check, it also asks the system whether font.family is installed:
+// Unlike Check, it also asks the system whether configured fonts are installed:
 // on load and save only, not on every keystroke of the settings editor.
 func Load(dir string) Effective {
 	e := load(dir, func(file string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, file)) })
-	if missing := missingFonts(e.Config.Font.Family); missing != "" {
-		e.Errors = append(e.Errors, File+": font.family: "+missing+", using the default font")
+	for _, f := range []struct{ name, family string }{
+		{"font", e.Config.Font.Family},
+		{"terminal.font", e.Config.Terminal.Font.Family},
+	} {
+		if missing := missingFonts(f.family); missing != "" {
+			e.Errors = append(e.Errors, File+": "+f.name+".family: "+missing+", using the default font")
+		}
 	}
 	return e
 }
@@ -487,19 +500,31 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 		e.Config.Safety.Frame = c.Safety.Frame
 		e.Config.Safety.Chip = c.Safety.Chip
 		e.Config.Theme = c.Theme
-		if f := c.Font.Family; f != "" && !fontFamily.MatchString(f) {
-			errf("config.yaml", "font.family: %q is not a font name or a comma-separated list of them", f)
-		} else {
-			e.Config.Font.Family = strings.TrimSpace(f)
+		for _, f := range []struct {
+			name        string
+			family      *string
+			size        *int
+			defaultSize int
+		}{
+			{"font", &c.Font.Family, &c.Font.Size, DefaultFontSize},
+			{"terminal.font", &c.Terminal.Font.Family, &c.Terminal.Font.Size, 0},
+		} {
+			if family := *f.family; family != "" && !fontFamily.MatchString(family) {
+				errf(File, "%s.family: %q is not a font name or a comma-separated list of them", f.name, family)
+				*f.family = ""
+			} else {
+				*f.family = strings.TrimSpace(family)
+			}
+			switch n := *f.size; {
+			case n == 0: // unset: the default (terminal.font inherits in the frontend)
+				*f.size = f.defaultSize
+			case n < MinFontSize || n > MaxFontSize:
+				errf(File, "%s.size: %d is not between %d and %d px", f.name, n, MinFontSize, MaxFontSize)
+				*f.size = f.defaultSize
+			}
 		}
-		switch n := c.Font.Size; {
-		case n == 0: // unset: the default
-		case n < MinFontSize || n > MaxFontSize:
-			errf("config.yaml", "font.size: %d is not between %d and %d px", n, MinFontSize, MaxFontSize)
-		default:
-			e.Config.Font.Size = n
-		}
-		e.Config.Font.Ligatures = c.Font.Ligatures
+		e.Config.Font = c.Font
+		e.Config.Terminal.Font = c.Terminal.Font
 		switch n := c.Terminal.Scrollback; {
 		case n == 0: // unset: the default
 		case n < MinScrollback || n > MaxScrollback:

@@ -983,7 +983,7 @@ Configuration lives in `~/.kubewing/` (or `$KUBEWING_HOME`, or `-config`). All f
 `⌘,` (or **kubewing → Settings → General…**) opens `config.yaml` in an editor, with a reference beside it: every setting with its default (or an example) and what it does. Copy what you need from there; **reference** shows or hides it.
 
 - Without a `config.yaml` yet, the editor starts with the reference commented out, so nothing changes until you uncomment a line (`⌘/` comments lines in and out).
-- Problems show below the editor as you type, as kubewing would read the file. Whether `font.family` is installed is checked when you save: it shows there too then.
+- Problems show below the editor as you type, as kubewing would read the file. Whether the configured fonts are installed is checked when you save: it shows there too then.
 - `⌘S` saves and applies at once, like `⌘⇧,`. If the file still has problems, it's saved anyway and those parts fall back to defaults (and show in the banner once the editor is closed: while it's open, the banner is hidden).
 - `Esc` closes. With unsaved edits it asks first; a second `Esc` drops them.
 
@@ -1034,6 +1034,9 @@ opsPod:                     # node shell defaults (until a pod ran; then the las
   hostNetwork: true
 
 terminal:
+  font:                     # shell and log output; omitted fields inherit font above
+    family: Menlo           # an installed monospace font or a list
+    size: 14                # px, 8 … 24; omit to inherit font.size
   scrollback: 10000         # lines, 100 … 1000000
   copyOnSelect: false       # true: selecting with the mouse copies, in terminals and logs alike
   pasteOnRightClick: false  # true: a right-click in a shell pastes the clipboard
@@ -1123,15 +1126,28 @@ Paths are field names separated by dots, plus:
 
 ### Fonts
 
-kubewing uses one font everywhere: tables, YAML, terminals, logs, menus and dialogs. Without `font` in `config.yaml` it's SF Mono (Menlo where SF Mono isn't available) at 12px.
+`font` in `config.yaml` sets the default for tables, YAML, terminals, logs, menus and dialogs. Without it, kubewing uses SF Mono (Menlo where SF Mono isn't available) at 12px. `terminal.font` can give shell and log output a different font family or size.
 
 - `font.family` names an installed font, as Font Book shows its family (a Nerd Font is called e.g. `JetBrainsMono Nerd Font`), or a comma-separated list, of which the first installed one is used. SF Mono and Menlo stay behind it, so a missing font falls back to them; the settings editor and the error banner then say so. Pick a monospaced font: table columns and terminals only line up with one.
 - `font.size` is the base size in pixels (8 … 24); table rows, terminals and editors follow it, and the smaller text of menus and status lines stays 1-2px below it.
 - `font.ligatures: true` lets fonts with programming ligatures (Fira Code, JetBrains Mono, Cascadia Code) join `->`, `!=`, `=>` and the like into one glyph in tables, editors and the surrounding UI. Shell and log panes currently draw characters separately. It's off by default, so text reads as it was typed.
+- `terminal.font.family` and `terminal.font.size` override the font for all shell and log output. Each omitted field inherits the corresponding `font` setting; an empty family or size `0` also inherits it. The same font checks, fallback fonts and size limits apply. Pane headers, search fields and other controls use the app's font.
+
+For example, keep the app at 12px and use Menlo at 14px for shells and logs:
+
+```yaml
+font:
+  family: JetBrainsMono Nerd Font
+  size: 12
+terminal:
+  font:
+    family: Menlo
+    size: 14
+```
 
 A reload (`⌘⇧,`, or saving in `⌘,`) applies changes at once, to open panes too.
 
-`⌘+` and `⌘-` make the font one pixel bigger or smaller, in every pane and tab at once (also **View → Zoom In / Zoom Out**); `⌘0` (**Actual Size**) goes back to `font.size`. The zoom stays within 8 … 24px and lasts until kubewing quits: it isn't saved, and the next start uses `font.size` again. A reload keeps it, on top of the new `font.size`.
+`⌘+` and `⌘-` make both fonts one pixel bigger or smaller, in every pane and tab at once (also **View → Zoom In / Zoom Out**); `⌘0` (**Actual Size**) returns each to its configured size. Each size stays within 8 … 24px; one reaching a limit doesn't stop the other from changing. Zoom lasts until kubewing quits and isn't saved. A reload keeps the offsets on top of the new configured sizes; removing `terminal.font.size` makes shell and log output follow the app's zoomed size again.
 
 ### Themes
 

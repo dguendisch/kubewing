@@ -2,7 +2,7 @@
 
 theme: default              # "default" (or none), "blue" (built in), or themes/<name>.yaml
 
-font:                       # the whole app: tables, YAML, terminals, logs, menus
+font:                       # app defaults; terminal.font can override shell/log output
   family: JetBrainsMono Nerd Font   # an installed font, or a list ("Fira Code", Menlo); SF Mono, then Menlo come after it; none: SF Mono
   size: 12                  # px, 8 … 24; smaller UI text follows
   ligatures: false          # true: "->", "!=", "=>" joined into one glyph, in fonts that have them
@@ -37,6 +37,9 @@ opsPod:                     # node shells (n): until a pod ran, then the last us
   hostNetwork: true         # the node's network namespace
 
 terminal:
+  font:                     # shell and log output; omitted fields inherit font above
+    family: Menlo           # an installed monospace font or a list; empty: inherit font.family
+    size: 14                # px, 8 … 24; omitted or 0: inherit font.size
   scrollback: 10000         # lines kept beyond the screen, 100 … 1000000
   copyOnSelect: false       # true: selecting with the mouse copies, in terminals and logs alike
   pasteOnRightClick: false  # true: a right-click in a shell pastes the clipboard
