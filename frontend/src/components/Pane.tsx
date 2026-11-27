@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { applySpec, logFollowControls, markExtend, markToggle, moveColumn, openColumns, refresh } from "../commands";
 import { RecordButton, TravelBadge, TravelBar, useKey, usePaneStatus } from "./Travel";
 import { Table } from "../grid/Table";
+import { CellTooltip, type CellTooltipHandle } from "../grid/CellTooltip";
 import { rowAt, type PaneData } from "../grid/rowcache";
 import type { SafetyRule } from "../transport/types";
 import { loadRule, ruleKey, useRules } from "../store/rules";
@@ -29,7 +30,7 @@ import { ObjectPane } from "./ObjectPane";
 import { resourceLabel } from "./tabTitle";
 import { LocationCrumb, useLocation } from "./LocationCrumb";
 import { SafetyLabel } from "./SafetyLabel";
-import { locationNamespace, locationParts } from "./location";
+import { locationNamespace, locationParts, locationTitle } from "./location";
 import { locationKey, useLocations } from "../store/location";
 
 /**
@@ -410,10 +411,76 @@ export function ResourceName({ pane }: { pane: S.PaneState }) {
   const r = resourceLabel(pane);
   const chip = useConfig((c) => c.config?.config.resource?.chip !== false);
   return (
-    <span aria-label="resource" title={r.full} className={`shrink-0 text-accent ${chip ? "rounded-md border border-accent bg-accent/16 px-1.5 leading-4 whitespace-nowrap" : ""}`}>
+    <span aria-label="resource" className={`truncate text-accent ${chip ? "min-w-[calc(3ch+0.75rem+2px)] rounded-md border border-accent bg-accent/16 px-1.5 leading-4" : "min-w-[3ch]"}`}>
       <span className="font-semibold">{r.name}</span>
       {r.group}
     </span>
+  );
+}
+
+/** The location gives way first; if the resource and namespace cannot fit either, one ellipsis stands for them all. */
+function PaneIdentity({ pane }: { pane: S.PaneState }) {
+  const outer = useRef<HTMLSpanElement>(null);
+  const content = useRef<HTMLSpanElement>(null);
+  const tooltip = useRef<CellTooltipHandle>(null);
+  const [layout, setLayout] = useState({ minimum: 0, collapsed: false });
+  const namespace = pane.spec.namespace;
+  const context = S.splitCluster(pane.spec.context).context || pane.context || "(current)";
+  const location = useLocations((m) => m[locationKey(pane.spec.context, locationNamespace(pane))]);
+  const detail = `${location?.plane && location.garden ? `${locationTitle(location)}\n` : ""}context: ${context}\nresource: ${resourceLabel(pane).full}\nnamespace: ${namespace || "all namespaces"}`;
+  useEffect(() => { tooltip.current?.hide(); }, [detail]);
+  useLayoutEffect(() => {
+    const box = outer.current, row = content.current;
+    if (!box || !row) return;
+    const hide = () => tooltip.current?.hide();
+    const measure = () => {
+      if (!box.getClientRects().length) return;
+      const children = [...row.children];
+      const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+      const minimum = Math.ceil(children.reduce((sum, child) => sum + (parseFloat(getComputedStyle(child).minWidth) || 0), Math.max(0, children.length - 1) * gap));
+      const collapsed = box.getBoundingClientRect().width + 0.5 < minimum;
+      setLayout((old) => old.minimum === minimum && old.collapsed === collapsed ? old : { minimum, collapsed });
+      hide();
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(box);
+    for (const child of row.children) ro.observe(child);
+    window.addEventListener("resize", hide);
+    window.addEventListener("blur", hide);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", hide);
+      window.removeEventListener("blur", hide);
+    };
+  }, []);
+  return (
+    <>
+      <span
+        ref={outer}
+        aria-label="listing scope"
+        className="relative min-w-[3ch] shrink overflow-hidden whitespace-nowrap"
+        onMouseMove={(e) => {
+          // The visible breadcrumb keeps its own tooltip and link hints. The shared dots show everything.
+          if (!layout.collapsed && e.target instanceof Node && content.current?.firstElementChild?.contains(e.target)) return;
+          tooltip.current?.show(detail, e.currentTarget.getBoundingClientRect());
+        }}
+        onMouseLeave={() => tooltip.current?.leave()}
+      >
+        {/* Retain the full row's intrinsic width so expanding and collapsing never changes its flex allocation. */}
+        <span ref={content} aria-hidden={layout.collapsed || undefined} inert={layout.collapsed} className={`flex items-center gap-2 ${layout.collapsed ? "invisible" : ""}`} style={{ minWidth: layout.minimum }}>
+          <PaneLocation
+            pane={pane}
+            fallback={context}
+            fallbackTitle={S.splitCluster(pane.spec.context).kubeconfig ? "from a terminal's own kubeconfig (⌘O lists its contexts)" : undefined}
+          />
+          <ResourceName pane={pane} />
+          <span className="truncate text-fg-muted" style={{ minWidth: `${namespace ? 3 : 2}ch` }}>{namespace ? `-n ${namespace}` : "-A"}</span>
+        </span>
+        {layout.collapsed ? <span className="absolute inset-0 flex items-center text-fg-muted">...</span> : null}
+      </span>
+      <CellTooltip ref={tooltip} label="listing details" />
+    </>
   );
 }
 
@@ -424,19 +491,12 @@ export function ResourceName({ pane }: { pane: S.PaneState }) {
  * time-travel badge, after the labels.
  */
 export function PaneWhere({ pane, rule, travel }: { pane: S.PaneState; rule?: SafetyRule; travel?: ReactNode }) {
-  const { context, namespace } = pane.spec;
   return (
     <>
       <Badges rule={rule} pane={pane} />
       {travel}
       <PaneName pane={pane} />
-      <PaneLocation
-        pane={pane}
-        fallback={S.splitCluster(context).context || pane.context || "(current)"}
-        fallbackTitle={S.splitCluster(context).kubeconfig ? "from a terminal's own kubeconfig (⌘O lists its contexts)" : undefined}
-      />
-      <ResourceName pane={pane} />
-      <span className="shrink-0 text-fg-muted">{namespace ? `-n ${namespace}` : "-A"}</span>
+      <PaneIdentity pane={pane} />
     </>
   );
 }

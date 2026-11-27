@@ -8100,6 +8100,27 @@ test.describe("⌘⇧O: open a cluster", () => {
     await expect(locationTip.getByRole("button", { name: "Copy all" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(locationTip).toBeHidden();
+    // Once the kind and namespace no longer fit, one shared ellipsis replaces the whole identity.
+    const listing = pane.getByLabel("listing scope");
+    for (const width of [300, 280, 260, 240]) {
+      await page.setViewportSize({ width, height: size.height });
+      await expect.poll(async () => (await pane.boundingBox())!.width).toBeLessThanOrEqual(width);
+      await expect.poll(overlaps, { message: `resource and namespace at ${width}px` }).toEqual([]);
+    }
+    await expect(listing).toHaveText("...", { useInnerText: true });
+    await expect(where).toBeHidden();
+    await expect(pane.locator("header").getByText("...", { exact: true }).filter({ visible: true })).toHaveCount(1);
+    await listing.hover();
+    const listingTip = page.getByRole("dialog", { name: "listing details" });
+    await expect(listingTip).toBeVisible({ timeout: 1000 });
+    await expect(listingTip).toContainText("landscape: garden tape-garden");
+    await expect(listingTip).toContainText("shoot: loam");
+    await expect(listingTip).toContainText("seed: soil");
+    await expect(listingTip).toContainText("context:");
+    await expect(listingTip).toContainText("resource: e2e-static");
+    await expect(listingTip).toContainText("namespace: all namespaces");
+    await page.keyboard.press("Escape");
+    await expect(listingTip).toBeHidden();
     // A larger UI font must also collapse safely and recover when the pane becomes wide again.
     await page.setViewportSize({ width: 640, height: size.height });
     await page.evaluate(() => document.documentElement.style.setProperty("--kw-font-size", "20px"));
@@ -8108,6 +8129,8 @@ test.describe("⌘⇧O: open a cluster", () => {
     await page.evaluate(() => document.documentElement.style.removeProperty("--kw-font-size"));
     await page.setViewportSize(size);
     await expect(where.getByRole("button", { name: "plane shoot" })).toBeVisible();
+    await expect(listing.getByLabel("resource")).toBeVisible();
+    await expect(listing.getByText("-A", { exact: true })).toBeVisible();
   });
 
   test("safety.chip: false shows the landscape's label as its text in the rule's color, without a chip, in the header and the clusters dialog", async ({ page }) => {
