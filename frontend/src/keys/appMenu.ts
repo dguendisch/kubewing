@@ -7,6 +7,8 @@
  * global ⌘ chord is a working one. The page sees every key before the menu
  * does, and a key the keymap resolves is consumed there, so such an item never
  * fires twice; it only takes over when the page can't (busy, nothing focused).
+ * ⌃⌘-arrows go to an enabled menu item first, to avoid AppKit's conflicting
+ * writing-direction commands in text inputs (menukeys_darwin.go).
  * A scoped chord would fire window-wide, also where the keymap leaves the key
  * to a text field (⌘← in the filter bar), and a plain letter would hijack
  * typing: those are displayOnly, and Go keeps AppKit from firing them

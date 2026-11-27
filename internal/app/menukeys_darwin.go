@@ -36,6 +36,44 @@ package app
 
 static char kwKeyGuardKey;
 
+static const NSEventModifierFlags kwShortcutModifiers = NSEventModifierFlagControl | NSEventModifierFlagCommand | NSEventModifierFlagOption | NSEventModifierFlagShift;
+
+static NSMenuItem *enabledKeyEquivalent(NSMenu *menu, NSEvent *event) {
+	for (NSMenuItem *i in menu.itemArray) {
+		if (!i.enabled) continue;
+		if (i.submenu) {
+			NSMenuItem *match = enabledKeyEquivalent(i.submenu, event);
+			if (match) return match;
+		} else if ([i.keyEquivalent isEqualToString:event.charactersIgnoringModifiers] &&
+			(i.keyEquivalentModifierMask & kwShortcutModifiers) == (event.modifierFlags & kwShortcutModifiers)) {
+			return i;
+		}
+	}
+	return nil;
+}
+
+// AppKit interprets ⌃⌘↓/←/→ as writing-direction commands before WKWebView's
+// keydown handler can prevent them; the terminal's textarea beeps on ⌃⌘↓.
+// Give enabled menu equivalents first refusal for these arrows. Looking up
+// the live menu preserves rebindings and leaves display-only keys to the page.
+static void guardWritingDirectionKeys(void) {
+	static id monitor;
+	if (monitor) return;
+	monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
+		NSEventModifierFlags mods = event.modifierFlags & kwShortcutModifiers;
+		if (mods == (NSEventModifierFlagControl | NSEventModifierFlagCommand) &&
+			event.keyCode >= 123 && event.keyCode <= 126) {
+			// performKeyEquivalent: also consumes disabled items, so find an enabled one first.
+			NSMenuItem *item = enabledKeyEquivalent([NSApp mainMenu], event);
+			if (item) {
+				[item.menu performActionForItemAtIndex:[item.menu indexOfItem:item]];
+				return nil;
+			}
+		}
+		return event;
+	}];
+}
+
 static void guardMenu(NSMenu *menu, NSString *prefix, NSSet<NSString *> *paths) {
 	NSMutableArray<NSMenuItem *> *guarded = [NSMutableArray array];
 	for (NSMenuItem *i in menu.itemArray) {
@@ -57,6 +95,7 @@ static void guardMenu(NSMenu *menu, NSString *prefix, NSSet<NSString *> *paths) 
 
 // paths: "\n"-separated, each one the "\t"-separated titles from a top-level menu down to an item
 static void guardMainMenu(char *paths) {
+	guardWritingDirectionKeys();
 	NSArray<NSString *> *list = [[NSString stringWithUTF8String:paths] componentsSeparatedByString:@"\n"];
 	free(paths);
 	NSMenu *main = [NSApp mainMenu];
