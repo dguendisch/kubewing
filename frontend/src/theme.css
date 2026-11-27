@@ -81,6 +81,8 @@ input { user-select: text; }
 
 /* dockview (split layout): colors from the theme tokens above */
 .kw-dock {
+  /* Keep dockview's high internal z-indexes (including pane dividers) below app dialogs. */
+  isolation: isolate;
   --dv-group-view-background-color: var(--color-bg);
   --dv-tabs-and-actions-container-background-color: var(--color-bg-elev);
   --dv-separator-border: transparent;

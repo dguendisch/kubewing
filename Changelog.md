@@ -8,6 +8,9 @@
 - better shrinking/wrapping of filter fields and breadcrumbs with low horizontal space
 - disable native spellchecking, autocorrection and automatic capitalization in text fields
 
+### Fixed
+- pane dividers no longer appear over the settings editor or other dialogs when hovered
+
 ## [0.9.0] - 2026-11-27
 ### Added
 - `terminal.font.family` and `terminal.font.size` in `config.yaml` set a separate font for shell and log output; omitted fields follow the app's font, and changes apply to open panes
