@@ -1,5 +1,7 @@
 # Changelog
 ## [Unreleased]
+
+## [0.9.0] - 2026-11-27
 ### Added
 - `terminal.font.family` and `terminal.font.size` in `config.yaml` set a separate font for shell and log output; omitted fields follow the app's font, and changes apply to open panes
 - the open cluster dialog (`⌘⇧O`) shows subtle symbols for clusters, shoots, control planes, seeds and gardens, using the pane header's colors
