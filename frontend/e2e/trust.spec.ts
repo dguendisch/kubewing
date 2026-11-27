@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Exercise the actual RPC wrapper and modal against the tape backend. The
 // source tests cover real exec/file access; here the wire injects its review.
-async function trustGate(page: Page, changeAfterApproval = false) {
+async function trustGate(page: Page, changeAfterApproval = false, failure?: string) {
   const first = "a".repeat(64), second = "b".repeat(64);
   const approvals: { id: string; remember: boolean }[] = [];
   let opened = 0;
@@ -27,13 +27,14 @@ async function trustGate(page: Page, changeAfterApproval = false) {
       } else if (req.method === "Open") {
         const required = changeAfterApproval && approvals.length ? second : first;
         if (!approvals.some((a) => a.id === required)) reply({ error: `kubeconfig trust required [${required}]` });
+        else if (failure) reply({ error: failure });
         else { opened++; server.send(data); }
       } else server.send(data);
     });
   });
   await page.goto("/");
   await expect(page.getByRole("dialog", { name: "Trust this kubeconfig?" })).toBeVisible();
-  return { approvals, opened: () => opened };
+  return { approvals, opened: () => opened, clearFailure: () => { failure = undefined; } };
 }
 
 test("kubeconfig review defaults to cancel and blocks app shortcuts", async ({ page }) => {
@@ -71,4 +72,21 @@ test("changed kubeconfig settings get another review and Escape cancels", async 
   await expect(dialog).toHaveCount(0);
   expect(gate.approvals).toHaveLength(1);
   expect(gate.opened()).toBe(0);
+});
+
+test("credential plugin failure after trust shows login instructions and reconnect recovers", async ({ page }) => {
+  const message = 'Credential plugin "gke-gcloud-auth-plugin" failed: exit status 1\n\nReauthentication failed. cannot prompt during non-interactive execution.\nPlease run:\n\n  $ gcloud auth login\n\nto obtain new credentials.';
+  const gate = await trustGate(page, false, message);
+  await page.getByRole("dialog", { name: "Trust this kubeconfig?" }).getByRole("button", { name: "Trust and continue" }).click();
+  const error = page.getByRole("alert", { name: "connection error" });
+  await expect(error).toHaveText(message);
+  await expect(error).toHaveCSS("white-space", "pre-wrap");
+  await error.selectText();
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(message);
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  gate.clearFailure();
+  await page.keyboard.press("ControlOrMeta+Shift+R");
+  await expect.poll(gate.opened).toBeGreaterThan(0);
+  await expect(error).toHaveCount(0);
+  expect(gate.approvals).toHaveLength(1);
 });

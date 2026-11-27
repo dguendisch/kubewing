@@ -204,7 +204,7 @@ function Picker({ paneId }: { paneId: string }) {
         }}
       />
       {hint && (
-        <div role="status" aria-label="cluster status" className={`mx-2 mb-1 ${error ? "text-deleted" : "text-fg-muted"} select-text`}>
+        <div role="status" aria-label="cluster status" className={`mx-2 mb-1 max-h-[30vh] shrink-0 overflow-auto whitespace-pre-wrap break-words ${error ? "text-deleted" : "text-fg-muted"} select-text`}>
           {hint}
         </div>
       )}

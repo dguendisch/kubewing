@@ -18,6 +18,7 @@ import (
 	"github.com/dguendisch/kubewing/internal/bridge"
 	"github.com/dguendisch/kubewing/internal/catalog"
 	"github.com/dguendisch/kubewing/internal/config"
+	"github.com/dguendisch/kubewing/internal/credentialexec"
 	"github.com/dguendisch/kubewing/internal/gardener"
 	"github.com/dguendisch/kubewing/internal/source"
 	"github.com/dguendisch/kubewing/internal/tape"
@@ -37,6 +38,8 @@ type wailsEmitter struct{ app *application.App }
 func (e *wailsEmitter) Emit(name string, data any) { e.app.Event.Emit(name, data) }
 
 func main() {
+	credentialexec.RunHelper()
+	defer credentialexec.Cleanup()
 	headless := flag.String("headless", "", "serve the bridge over WebSocket on this address instead of opening a window (e.g. 127.0.0.1:7777)")
 	tapes := flag.String("tapes", "", "headless only: replay scenario tapes from this directory instead of using kubeconfig")
 	speed := flag.Float64("speed", 1, "headless only: tape replay speed factor")
@@ -180,7 +183,10 @@ func main() {
 		Services:    []application.Service{application.NewService(api)},
 		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
-		OnShutdown:  svc.Shutdown, // exec sessions and port-forwards end with the app
+		OnShutdown: func() {
+			svc.Shutdown() // exec sessions and port-forwards end with the app
+			credentialexec.Cleanup()
+		},
 		// a launch with a kubewing already running on this config directory exits in here
 		SingleInstance: single,
 	})

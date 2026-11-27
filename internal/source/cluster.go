@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dguendisch/kubewing/internal/credentialexec"
+
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -95,11 +97,15 @@ func newCluster(ctxName string, cfg *rest.Config) (*Cluster, error) {
 	// A dialer of its own also isolates client-go's cached transport, so
 	// reconnect creates a fresh pool and fresh counters.
 	cfg.Dial = counts.dialer(cfg.Dial)
+	diagnostics, err := credentialexec.Configure(cfg)
+	if err != nil {
+		return nil, err
+	}
 	hc, err := rest.HTTPClientFor(cfg)
 	if err != nil {
 		return nil, err
 	}
-	hc.Transport = &trafficTransport{base: hc.Transport, traffic: counts}
+	hc.Transport = &trafficTransport{base: diagnostics.Wrap(hc.Transport), traffic: counts}
 	dc, err := discovery.NewDiscoveryClientForConfigAndClient(cfg, hc)
 	if err != nil {
 		return nil, err

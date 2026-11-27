@@ -604,7 +604,7 @@ function TablePane({
           />
         ) : null}
         {pane.error ? (
-          <div role="alert" className="absolute inset-x-0 top-0 p-3 text-deleted">
+          <div role="alert" aria-label="connection error" className="absolute inset-x-0 top-0 max-h-full overflow-auto whitespace-pre-wrap break-words p-3 text-deleted select-text">
             {pane.error}
             <LocalRefusedHint pane={pane} />
           </div>

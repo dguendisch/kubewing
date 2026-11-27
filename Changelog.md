@@ -9,6 +9,7 @@
 - disable native spellchecking, autocorrection and automatic capitalization in text fields
 
 ### Fixed
+- credential plugin failures now show their login instructions in the app, including GKE's `gcloud auth login` message when local credentials have expired
 - pane dividers no longer appear over the settings editor or other dialogs when hovered
 
 ## [0.9.0] - 2026-11-27

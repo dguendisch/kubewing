@@ -203,6 +203,8 @@ The pop-up also shows initial-list progress and the current error, if any. **Las
 
 Errors (a failed list or watch, a CEL filter failing on some objects, an action refused, such as a delete denied by an admission webhook) show their first line, wrapped to at most two lines. A click opens the full message, selectable (`⌘C`) or with **copy all**; `Esc` or a click elsewhere closes it. When client-go only says "the server rejected our request for an unknown reason", kubewing adds what the server actually answered and its HTTP status.
 
+If a local credential plugin fails, connection errors also include the plugin's explanation and login instructions. A failed initial connection shows the full message directly in the pane, with selectable text and scrolling for long output. For example, expired GKE credentials can ask you to run `gcloud auth login` in a terminal. Follow the instructions, then use **Reconnect** (`⌘⇧R`); an existing watch also retries automatically. Approving a kubeconfig's trust review permits its credential program to run, but does not log you in.
+
 ### Watches are shared
 
 Every source is one watch (`as=Table;includeObject=Object`), so cells and objects always come from the same resourceVersion. Panes on the same source share that watch; it stops when no pane or navigation-history entry holds it.
