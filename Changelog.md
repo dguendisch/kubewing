@@ -1,6 +1,7 @@
 # Changelog
 ## [Unreleased]
 ### Added
+- `showContextname: false` in a `contexts` rule hides the kubeconfig context name in pane headers
 - consistent chip design (configurable) for landscape/cp/resource-name
 
 ### Changed

@@ -497,6 +497,7 @@ export interface UserBinding {
 export interface ContextRule {
   match: string;
   label?: string;
+  showContextname?: boolean;
   color?: string;
   readOnly?: boolean;
   confirm?: string[];
@@ -579,6 +580,8 @@ export type DebugProfile = (typeof debugProfiles)[number];
 export interface SafetyRule {
   context: string;
   label?: string;
+  /** Show the kubeconfig context name in pane headers (default true). */
+  showContextname?: boolean;
   color?: string;
   readOnly?: boolean;
   confirm: string[];

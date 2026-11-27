@@ -61,6 +61,8 @@ type Rule struct {
 	ReadOnly bool     `json:"readOnly,omitempty"`
 	Confirm  []string `json:"confirm"`
 	Strict   bool     `json:"strict,omitempty"`
+	// ShowContextName controls the pane header's context name; nil means true.
+	ShowContextName *bool `json:"showContextname,omitempty"`
 	// ByLandscape: the rule matched the cluster's Gardener landscape (or the
 	// garden's own name, which is its landscape), not a name of the cluster
 	// alone: safety.label: landscape puts its label on the landscape.
@@ -102,6 +104,7 @@ func (p *Policy) ForIn(context, landscape string) Rule {
 			continue
 		}
 		r.Label, r.Color, r.ReadOnly, r.Strict = cr.Label, cr.Color, cr.ReadOnly, cr.Strict
+		r.ShowContextName = cr.ShowContextName
 		if len(cr.Confirm) > 0 {
 			r.Confirm = slices.Clone(cr.Confirm)
 			for _, k := range always {

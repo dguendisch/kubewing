@@ -419,7 +419,7 @@ export function ResourceName({ pane }: { pane: S.PaneState }) {
 }
 
 /** The location gives way first; if the resource and namespace cannot fit either, one ellipsis stands for them all. */
-function PaneIdentity({ pane }: { pane: S.PaneState }) {
+function PaneIdentity({ pane, rule }: { pane: S.PaneState; rule?: SafetyRule }) {
   const outer = useRef<HTMLSpanElement>(null);
   const content = useRef<HTMLSpanElement>(null);
   const tooltip = useRef<CellTooltipHandle>(null);
@@ -427,6 +427,7 @@ function PaneIdentity({ pane }: { pane: S.PaneState }) {
   const namespace = pane.spec.namespace;
   const context = S.splitCluster(pane.spec.context).context || pane.context || "(current)";
   const location = useLocations((m) => m[locationKey(pane.spec.context, locationNamespace(pane))]);
+  const showLocation = rule?.showContextname !== false || !!locationParts(location);
   const detail = `${location?.plane && location.garden ? `${locationTitle(location)}\n` : ""}context: ${context}\nresource: ${resourceLabel(pane).full}\nnamespace: ${namespace || "all namespaces"}`;
   useEffect(() => { tooltip.current?.hide(); }, [detail]);
   useLayoutEffect(() => {
@@ -453,7 +454,7 @@ function PaneIdentity({ pane }: { pane: S.PaneState }) {
       window.removeEventListener("resize", hide);
       window.removeEventListener("blur", hide);
     };
-  }, []);
+  }, [showLocation]);
   return (
     <>
       <span
@@ -462,7 +463,7 @@ function PaneIdentity({ pane }: { pane: S.PaneState }) {
         className="relative min-w-[3ch] shrink overflow-hidden whitespace-nowrap"
         onMouseMove={(e) => {
           // The visible breadcrumb keeps its own tooltip and link hints. The shared dots show everything.
-          if (!layout.collapsed && e.target instanceof Node && content.current?.firstElementChild?.contains(e.target)) return;
+          if (!layout.collapsed && showLocation && e.target instanceof Node && content.current?.firstElementChild?.contains(e.target)) return;
           tooltip.current?.show(detail, e.currentTarget.getBoundingClientRect());
         }}
         onMouseLeave={() => tooltip.current?.leave()}
@@ -496,7 +497,7 @@ export function PaneWhere({ pane, rule, travel }: { pane: S.PaneState; rule?: Sa
       <Badges rule={rule} pane={pane} />
       {travel}
       <PaneName pane={pane} />
-      <PaneIdentity pane={pane} />
+      <PaneIdentity pane={pane} rule={rule} />
     </>
   );
 }
@@ -509,6 +510,7 @@ function PaneLocation({ pane, fallback, fallbackTitle }: { pane: S.PaneState; fa
   const rule = useRules((r) => (key ? r[key] : undefined));
   const onLandscape = useLabelOnLandscape(pane, rule);
   const chip = useConfig((c) => c.config?.config.safety?.chip !== false);
+  if (rule?.showContextname === false && !locationParts(location)) return null;
   return <LocationCrumb paneId={pane.id} location={location} fallback={fallback} fallbackTitle={fallbackTitle} landscapeRule={onLandscape ? rule : undefined} safetyChip={chip} />;
 }
 

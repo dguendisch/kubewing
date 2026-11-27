@@ -335,6 +335,8 @@ type ContextRule struct {
 	// Match is a glob (path.Match syntax) on the context name, e.g. "*prod*".
 	Match string `json:"match"`
 	Label string `json:"label,omitempty"`
+	// ShowContextName displays the kubeconfig context name in pane headers; nil means true.
+	ShowContextName *bool `json:"showContextname,omitempty"`
 	// Color is a theme token name (e.g. "prod") or a hex color.
 	Color    string `json:"color,omitempty"`
 	ReadOnly bool   `json:"readOnly,omitempty"`
