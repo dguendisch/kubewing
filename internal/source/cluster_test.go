@@ -63,7 +63,7 @@ func TestWatchListWatchRelist(t *testing.T) {
 	out := make(chan Event, 10)
 	go c.Watch(ctx, Resolved{GVR: schema.GroupVersionResource{Version: "v1", Resource: "pods"}, Namespaced: true}, "ns", "", "", out)
 
-	want := []EventType{Relist, Modified, Relist}
+	want := []EventType{Loading, Relist, Modified, Loading, Relist}
 	for i, w := range want {
 		select {
 		case ev := <-out:
@@ -135,6 +135,7 @@ func TestWatchErrorKeepsTheServersAnswer(t *testing.T) {
 	out := make(chan Event, 1)
 	go c.Watch(ctx, Resolved{GVR: schema.GroupVersionResource{Version: "v1", Resource: "pods"}, Namespaced: true}, "ns", "", "involvedObject.kind=Pod", out)
 
+	expectLoading(t, out)
 	ev := <-out
 	first, rest, _ := strings.Cut(ev.Err, "\n")
 	if ev.Type != Error || !strings.Contains(first, "unknown reason") {
@@ -143,6 +144,8 @@ func TestWatchErrorKeepsTheServersAnswer(t *testing.T) {
 	if !strings.Contains(rest, "field label not supported: involvedObject.kind") || !strings.Contains(rest, "HTTP 400 BadRequest") {
 		t.Fatalf("details = %q", rest)
 	}
+	// The retry signals activity again, before it can fail on the next response.
+	expectLoading(t, out)
 }
 
 func TestErrTextPlainErrors(t *testing.T) {
@@ -246,6 +249,9 @@ func TestListReportsProgress(t *testing.T) {
 			defer cancel()
 			out := make(chan Event, 10)
 			go c.Watch(ctx, Resolved{GVR: schema.GroupVersionResource{Version: "v1", Resource: "pods"}, Namespaced: true}, tc.ns, tc.labels, "", out)
+			if ev := recv(t, out); ev.Type != Loading {
+				t.Fatalf("before the first page: %+v", ev)
+			}
 			var got []Loaded
 			for {
 				select {

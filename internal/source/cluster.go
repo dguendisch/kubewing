@@ -277,6 +277,9 @@ func (c *Cluster) request(rc *rest.RESTClient, res Resolved, namespace, labelSel
 }
 
 func (c *Cluster) list(ctx context.Context, rc *rest.RESTClient, res Resolved, ns, ls, fs string, out chan<- Event) (string, error) {
+	if !send(ctx, out, Event{Type: Loading}) {
+		return "", ctx.Err()
+	}
 	var items []Item
 	var cols []metav1.TableColumnDefinition
 	var rv, cont string

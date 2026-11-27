@@ -80,7 +80,7 @@ func (c *Cluster) Changes(ctx context.Context, out chan<- Change) {
 				return
 			case ev := <-evs:
 				switch {
-				case ev.Type == Error:
+				case ev.Type == Loading || ev.Type == Progress || ev.Type == Error:
 					continue
 				case ev.Type == Relist && !listed:
 					listed = true // initial state, already fetched by the caller

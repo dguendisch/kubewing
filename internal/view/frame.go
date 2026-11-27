@@ -57,6 +57,8 @@ type Status struct {
 	Synced  bool   `json:"synced"`
 	Objects int    `json:"objects"`
 	Error   string `json:"error,omitempty"`
+	// Loading: an initial list or reload is active, even if cached rows exist.
+	Loading bool `json:"loading,omitempty"`
 	// FilterErrors counts objects the filter failed on (other than a
 	// missing field); FilterError is one of the messages.
 	FilterErrors int    `json:"filterErrors,omitempty"`
@@ -75,8 +77,8 @@ type Status struct {
 	// their pods are still being listed; AllocError: they can't be
 	AllocLoading bool   `json:"allocLoading,omitempty"`
 	AllocError   string `json:"allocError,omitempty"`
-	// Loaded/LoadTotal: the initial list's progress, objects so far of the
-	// total (both 0 once synced, or while the API server doesn't say: a
+	// Loaded/LoadTotal: the active list's progress, objects so far of the
+	// total (both 0 once finished, or while the API server doesn't say: a
 	// filtered list, before its first page, a list of a single page)
 	Loaded    int `json:"loaded,omitempty"`
 	LoadTotal int `json:"loadTotal,omitempty"`

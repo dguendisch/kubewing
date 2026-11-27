@@ -52,6 +52,13 @@ func recv(t *testing.T, ch <-chan Event) Event {
 	}
 }
 
+func expectLoading(t *testing.T, ch <-chan Event) {
+	t.Helper()
+	if ev := recv(t, ch); ev.Type != Loading {
+		t.Fatalf("expected loading, got %+v", ev)
+	}
+}
+
 func TestRegistrySharesAndRefCounts(t *testing.T) {
 	f := &fakeOpener{feed: make(chan Event)}
 	r := NewRegistry(f)
@@ -61,6 +68,7 @@ func TestRegistrySharesAndRefCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	expectLoading(t, a.Events)
 	f.feed <- Event{Type: Relist, Items: []Item{pod("x")}}
 	if ev := recv(t, a.Events); ev.Type != Relist || len(ev.Items) != 1 {
 		t.Fatalf("%+v", ev)
@@ -139,6 +147,7 @@ func TestRegistryNotRecording(t *testing.T) {
 	r := NewRegistry(f)
 	a, _ := r.Subscribe(Key{Cluster: "c", Resource: "pods"})
 	defer a.Close()
+	expectLoading(t, a.Events)
 	f.feed <- Event{Type: Relist, Items: []Item{labelled("x", "1")}}
 	f.feed <- Event{Type: Modified, Item: labelled("x", "2")}
 	recv(t, a.Events)
@@ -158,6 +167,7 @@ func TestRegistryHistory(t *testing.T) {
 	k := Key{Cluster: "c", Resource: "pods"}
 	a, _ := r.Subscribe(k)
 	defer a.Close()
+	expectLoading(t, a.Events)
 	a.History.SetRecording(true)
 	f.feed <- Event{Type: Relist, Items: []Item{labelled("x", "1")}}
 	if ev := recv(t, a.Events); ev.Items[0].Norm == nil || ev.Items[0].Hash == "" || ev.Items[0].Norm.GetResourceVersion() != "" {
@@ -195,8 +205,10 @@ func TestRegistryRulesFixedPerWatch(t *testing.T) {
 	k := Key{Cluster: "c", Resource: "pods"}
 	a, _ := r.SubscribeWith(k, normalize.New(normalize.Rule{Path: "metadata.labels"}))
 	defer a.Close()
+	expectLoading(t, a.Events)
 	b, _ := r.SubscribeWith(k, normalize.New())
 	defer b.Close()
+	expectLoading(t, b.Events)
 	b.History.SetRecording(true)
 	f.feed <- Event{Type: Relist, Items: []Item{labelled("x", "1")}}
 	recv(t, a.Events)
@@ -214,6 +226,7 @@ func TestRegistryHistoryTombstone(t *testing.T) {
 	r.TombstoneFor = time.Minute
 	a, _ := r.Subscribe(Key{Cluster: "c", Resource: "pods"})
 	defer a.Close()
+	expectLoading(t, a.Events)
 	a.History.SetRecording(true)
 	f.feed <- Event{Type: Relist, Items: []Item{labelled("x", "1"), labelled("y", "1")}}
 	recv(t, a.Events)
@@ -246,6 +259,7 @@ func TestRegistryRecordingToggle(t *testing.T) {
 	r := NewRegistry(f)
 	a, _ := r.Subscribe(Key{Cluster: "c", Resource: "pods"})
 	defer a.Close()
+	expectLoading(t, a.Events)
 	f.feed <- Event{Type: Relist, Items: []Item{labelled("x", "1")}}
 	recv(t, a.Events)
 	a.History.SetRecording(true)
@@ -306,9 +320,10 @@ func TestRegistryRestart(t *testing.T) {
 	r := NewRegistry(f)
 	a, _ := r.Subscribe(Key{Cluster: "c", Resource: "pods"})
 	defer a.Close()
+	expectLoading(t, a.Events)
+	first := <-f.feeds
 	other, _ := r.Subscribe(Key{Cluster: "d", Resource: "pods"})
 	defer other.Close()
-	first := <-f.feeds
 	<-f.feeds // d's
 	first <- Event{Type: Relist, Items: []Item{pod("x")}}
 	recv(t, a.Events)
@@ -318,6 +333,15 @@ func TestRegistryRestart(t *testing.T) {
 	if n := r.Restart("c"); n != 1 {
 		t.Fatalf("restarted %d watches, want 1", n)
 	}
+	expectLoading(t, a.Events)
+	// A split opened during reconnect gets the old rows and active loading,
+	// without replaying the previous failure.
+	joining, _ := r.Subscribe(Key{Cluster: "c", Resource: "pods"})
+	defer joining.Close()
+	if ev := recv(t, joining.Events); ev.Type != Relist || len(ev.Items) != 1 {
+		t.Fatalf("cached rows during reconnect: %+v", ev)
+	}
+	expectLoading(t, joining.Events)
 	var second chan Event
 	select {
 	case second = <-f.feeds:
@@ -357,10 +381,12 @@ func TestRegistryReplaysProgress(t *testing.T) {
 	k := Key{Cluster: "c", Resource: "pods"}
 	a, _ := r.Subscribe(k)
 	defer a.Close()
+	expectLoading(t, a.Events)
 	f.feed <- Event{Type: Progress, Loaded: &Loaded{Items: 500, Total: 1200}}
 	recv(t, a.Events)
 
 	b, _ := r.Subscribe(k)
+	expectLoading(t, b.Events)
 	if ev := recv(t, b.Events); ev.Type != Progress || *ev.Loaded != (Loaded{Items: 500, Total: 1200}) {
 		t.Fatalf("late subscriber: %+v", ev)
 	}

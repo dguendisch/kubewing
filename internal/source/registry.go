@@ -76,6 +76,7 @@ type shared struct {
 
 	// current state, replayed to late subscribers
 	synced  bool
+	loading bool
 	items   map[string]Item
 	columns []metav1.TableColumnDefinition
 	lastErr string
@@ -288,18 +289,7 @@ func (r *Registry) SubscribeWith(k Key, norm *normalize.Normalizer) (*Subscripti
 	sh.nextSub++
 	// generous buffer; subscribers coalesce on their side
 	ch := make(chan Event, 1024)
-	if sh.synced {
-		ch <- sh.snapshot()
-	}
-	if sh.lastErr != "" {
-		ch <- Event{Type: Error, Err: sh.lastErr}
-	}
-	if sh.listing != nil {
-		ch <- Event{Type: Listed, Listing: sh.listing}
-	}
-	if sh.loaded != nil {
-		ch <- Event{Type: Progress, Loaded: sh.loaded}
-	}
+	sh.replay(ch)
 	sh.subs[sub] = ch
 	var once sync.Once
 	return &Subscription{Events: ch, Resolved: sh.res, History: &History{sh: sh, reg: r, now: r.Now}, close: func() {
@@ -332,6 +322,8 @@ func (r *Registry) start(sh *shared, k Key) {
 	ctx, cancel := context.WithCancel(context.Background())
 	sh.cancel = cancel
 	in := make(chan Event, 256)
+	// Include connection setup and snapshot discovery, before the first page.
+	in <- Event{Type: Loading}
 	if sh.res.Kind == AllKind {
 		go r.snapshotWatch(ctx, k, in)
 	} else {
@@ -424,6 +416,25 @@ func (sh *shared) snapshot() Event {
 	return Event{Type: Relist, Items: items, Columns: sh.columns}
 }
 
+// replay restores both cached rows and current activity, for a new or lagging subscriber.
+func (sh *shared) replay(ch chan<- Event) {
+	if sh.synced {
+		ch <- sh.snapshot()
+	}
+	if sh.listing != nil {
+		ch <- Event{Type: Listed, Listing: sh.listing}
+	}
+	if sh.loading {
+		ch <- Event{Type: Loading}
+	}
+	if sh.loaded != nil {
+		ch <- Event{Type: Progress, Loaded: sh.loaded}
+	}
+	if sh.lastErr != "" {
+		ch <- Event{Type: Error, Err: sh.lastErr}
+	}
+}
+
 func itemKey(it Item) string {
 	if uid := string(it.Object.GetUID()); uid != "" {
 		return uid
@@ -456,23 +467,27 @@ func (r *Registry) fanout(ctx context.Context, sh *shared, in <-chan Event) {
 				return
 			}
 			switch ev.Type {
+			case Loading:
+				sh.loading, sh.lastErr, sh.loaded = true, "", nil
 			case Relist:
 				sh.items = make(map[string]Item, len(ev.Items))
 				for _, it := range ev.Items {
 					sh.items[itemKey(it)] = it
 				}
 				sh.columns, sh.synced, sh.lastErr, sh.loaded = ev.Columns, true, "", nil
+				sh.loading = false
 			case Added, Modified:
 				sh.items[itemKey(ev.Item)] = ev.Item
 			case Deleted:
 				delete(sh.items, itemKey(ev.Item))
 			case Error:
 				// a failed list starts over
-				sh.lastErr, sh.loaded = ev.Err, nil
+				sh.loading, sh.lastErr, sh.loaded = false, ev.Err, nil
 			case Listed:
 				sh.listing = ev.Listing
+				sh.loading = ev.Listing.At == ""
 			case Progress:
-				sh.loaded = ev.Loaded
+				sh.loading, sh.lastErr, sh.loaded = true, "", ev.Loaded
 			}
 			for _, ch := range sh.subs {
 				select {
@@ -481,7 +496,7 @@ func (r *Registry) fanout(ctx context.Context, sh *shared, in <-chan Event) {
 					// subscriber is far behind: drop the backlog and resend the
 					// full state, which the view reconciles as a relist.
 					drain(ch)
-					ch <- sh.snapshot()
+					sh.replay(ch)
 				}
 			}
 			r.mu.Unlock()

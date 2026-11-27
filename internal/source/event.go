@@ -26,6 +26,9 @@ const (
 	Added    EventType = "added"
 	Modified EventType = "modified"
 	Deleted  EventType = "deleted"
+	// Loading starts an initial list or reload, before any page arrives.
+	// Relist or Error ends it; an idle watch is not loading.
+	Loading EventType = "loading"
 	// Relist carries the complete current state (initial list, or a relist
 	// after the watch expired). Consumers diff it against what they have.
 	Relist EventType = "relist"

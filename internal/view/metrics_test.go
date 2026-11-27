@@ -315,8 +315,8 @@ func TestNodeExtendedColumns(t *testing.T) {
 	}
 }
 
-// The initial list's progress shows until it's synced; a failed list
-// drops it (the retry starts over), and a relist after sync shows none.
+// Activity begins before the first page, ends on failure or completion,
+// and returns during a reload while the previous rows stay visible.
 func TestStatusListProgress(t *testing.T) {
 	v := topView(t, Options{})
 	status := func() Status {
@@ -324,22 +324,42 @@ func TestStatusListProgress(t *testing.T) {
 		f, _ := v.Frame(t0)
 		return *f.Status
 	}
+	v.Apply(source.Event{Type: source.Loading}, t0)
+	if s := status(); !s.Loading || s.Synced || s.LoadTotal != 0 {
+		t.Fatalf("before the first page: %+v", s)
+	}
 	v.Apply(source.Event{Type: source.Progress, Loaded: &source.Loaded{Items: 500, Total: 1200}}, t0)
-	if s := status(); s.Synced || s.Loaded != 500 || s.LoadTotal != 1200 {
+	if s := status(); !s.Loading || s.Synced || s.Loaded != 500 || s.LoadTotal != 1200 {
 		t.Fatalf("listing: %+v", s)
 	}
 	v.Apply(source.Event{Type: source.Error, Err: "boom"}, t0)
-	if s := status(); s.Loaded != 0 || s.LoadTotal != 0 {
+	if s := status(); s.Loading || s.Loaded != 0 || s.LoadTotal != 0 {
 		t.Fatalf("after an error: %+v", s)
+	}
+	v.Apply(source.Event{Type: source.Loading}, t0)
+	if s := status(); !s.Loading || s.Error != "" || s.LoadTotal != 0 {
+		t.Fatalf("retrying: %+v", s)
 	}
 	v.Apply(source.Event{Type: source.Progress, Loaded: &source.Loaded{Items: 1000, Total: 1200}}, t0)
 	v.Apply(source.Event{Type: source.Relist, Columns: podDefs, Items: []source.Item{topPod("a", "api-0")}}, t0)
-	if s := status(); !s.Synced || s.Loaded != 0 || s.LoadTotal != 0 {
+	if s := status(); !s.Synced || s.Loading || s.Loaded != 0 || s.LoadTotal != 0 {
 		t.Fatalf("synced: %+v", s)
 	}
-	// a relist's progress (after the watch expired) doesn't show: the rows are there
+	v.Apply(source.Event{Type: source.Loading}, t0)
+	if s := status(); !s.Loading || !s.Synced || s.Objects != 1 || s.LoadTotal != 0 {
+		t.Fatalf("reload before the first page: %+v", s)
+	}
 	v.Apply(source.Event{Type: source.Progress, Loaded: &source.Loaded{Items: 500, Total: 1200}}, t0)
-	if s := status(); s.Loaded != 0 || s.Objects != 1 {
+	if s := status(); !s.Loading || s.Loaded != 500 || s.LoadTotal != 1200 || s.Objects != 1 {
 		t.Fatalf("relisting: %+v", s)
+	}
+	v.Apply(source.Event{Type: source.Error, Err: "offline"}, t0)
+	if s := status(); s.Loading || !s.Synced || s.Objects != 1 || s.LoadTotal != 0 {
+		t.Fatalf("reload failed: %+v", s)
+	}
+	v.Apply(source.Event{Type: source.Loading}, t0)
+	v.Apply(source.Event{Type: source.Relist, Items: []source.Item{topPod("a", "api-0")}}, t0)
+	if s := status(); s.Loading || s.Error != "" || !s.Synced || s.Objects != 1 {
+		t.Fatalf("reload complete: %+v", s)
 	}
 }

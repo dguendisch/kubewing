@@ -167,6 +167,7 @@ type View struct {
 
 	entries map[string]*entry
 	synced  bool
+	loading bool
 
 	// time-travel: at is the moment shown (zero = live). Then entries are
 	// the objects as they were at it (from the history) and live holds the
@@ -589,7 +590,7 @@ func (v *View) Apply(ev source.Event, now time.Time) {
 
 // stateless events change no object: errors and progress.
 func stateless(t source.EventType) bool {
-	return t == source.Error || t == source.Listed || t == source.Progress
+	return t == source.Loading || t == source.Error || t == source.Listed || t == source.Progress
 }
 
 func (v *View) apply(ev source.Event, now time.Time) {
@@ -597,21 +598,25 @@ func (v *View) apply(ev source.Event, now time.Time) {
 		v.sorted = nil
 	}
 	switch ev.Type {
+	case source.Loading:
+		v.loading, v.err, v.loaded = true, "", nil
+		return
 	case source.Error:
 		// a failed list starts over
-		v.err, v.loaded = ev.Err, nil
+		v.loading, v.err, v.loaded = false, ev.Err, nil
 		return
 	case source.Progress:
-		v.loaded = ev.Loaded
+		v.loading, v.err, v.loaded = true, "", ev.Loaded
 		return
 	case source.Listed:
 		v.listing = ev.Listing
+		v.loading = ev.Listing.At == ""
 		if l := ev.Listing; l.At != "" {
 			v.listedAt, v.skipped = l.At, l.Skipped
 		}
 		return
 	case source.Relist:
-		v.err, v.loaded = "", nil
+		v.loading, v.err, v.loaded = false, "", nil
 		extended := false
 		for _, it := range ev.Items {
 			extended = v.noteExtended(it.Object.Object) || extended
@@ -1066,7 +1071,7 @@ func (v *View) Frame(now time.Time) (f Frame, ok bool) {
 			f.Rows = append(f.Rows, r)
 		}
 	}
-	status := Status{Synced: v.synced, Objects: v.objectCount(), Error: v.err, FilterErrors: v.matchErrs, Marked: len(v.marks), Healthy: v.opts.Health.Title(v.opts.Group, v.opts.Kind)}
+	status := Status{Synced: v.synced, Loading: v.loading, Objects: v.objectCount(), Error: v.err, FilterErrors: v.matchErrs, Marked: len(v.marks), Healthy: v.opts.Health.Title(v.opts.Group, v.opts.Kind)}
 	status.Recording = v.opts.History != nil && v.opts.History.Recording()
 	if !v.at.IsZero() {
 		status.At, status.Behind = v.at.UTC().Format(time.RFC3339Nano), v.behind
@@ -1080,12 +1085,13 @@ func (v *View) Frame(now time.Time) (f Frame, ok bool) {
 	if v.ShowsAllocation() && v.at.IsZero() {
 		status.AllocError, status.AllocLoading = v.metrics.AllocErr, v.metrics.AllocLoading
 	}
-	if l := v.loaded; l != nil && !v.synced {
+	if l := v.loaded; l != nil {
 		status.Loaded, status.LoadTotal = l.Items, l.Total
 	}
+	status.Snapshot = v.opts.Kind == source.AllKind
 	if l := v.listing; l != nil {
 		status.Snapshot, status.ListedAt, status.Skipped = true, v.listedAt, len(v.skipped)
-		if l.At == "" {
+		if v.loading && l.At == "" {
 			status.Listing, status.ListTypes = l.Done, l.Types
 		}
 	}

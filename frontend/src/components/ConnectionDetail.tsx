@@ -7,11 +7,12 @@ import * as S from "../store/state";
 import { bridge, setUI, useUI } from "../store/store";
 import type { ConnectionStats } from "../transport/types";
 import { useKey, usePaneStatus } from "./Travel";
+import { Spinner } from "./Spinner";
 
 type Status = PaneData["status"] | undefined;
 
 function stateName(st: Status) {
-  return st?.synced ? (st.error ? "disconnected" : "connected") : "syncing";
+  return st?.loading || !st?.synced ? "syncing" : st.error ? "disconnected" : "connected";
 }
 
 /** The same entry opens details during the initial list and after it. */
@@ -19,7 +20,9 @@ export function ConnectionStatus({ pane, st }: { pane: S.PaneState; st: Status }
   const open = useUI((s) => s.overlay?.kind === "connection" && s.overlay.pane === pane.id);
   const key = useKey("source.connection");
   const name = stateName(st);
-  const progress = !st?.synced && !st?.error && st?.loadTotal ? syncProgress(st.loaded ?? 0, st.loadTotal) : "";
+  const error = st?.error || pane.error;
+  const loading = name === "syncing" && !error;
+  const progress = loading && st?.loadTotal ? syncProgress(st.loaded ?? 0, st.loadTotal) : "";
   return (
     <button
       type="button"
@@ -36,7 +39,7 @@ export function ConnectionStatus({ pane, st }: { pane: S.PaneState; st: Status }
       }}
     >
       <span aria-label={name}>
-        {!st?.synced && st?.error ? "○" : <span className={st?.error ? "text-deleted" : st?.synced ? "text-connected" : "text-accent motion-safe:animate-pulse"}>●</span>} {name}{progress ? ` ${progress}` : ""}
+        {loading ? <Spinner /> : !st?.synced && error ? "○" : <span className={error ? "text-deleted" : "text-connected"}>●</span>} {name}{progress ? ` ${progress}` : ""}
       </span>
     </button>
   );
@@ -133,8 +136,8 @@ function Detail({ pane, at }: { pane: S.PaneState; at?: { x: number; y: number }
               <dt className="text-fg-muted">Last data received</dt><dd aria-label="last data received" title={stats.lastReceivedAt ? new Date(stats.lastReceivedAt).toLocaleString() : undefined}>{stats.lastReceivedAt ? `${formatAge(stats.lastReceivedAt, now)} ago` : "No data received yet"}</dd>
               <dt className="text-fg-muted">Connected since</dt><dd title={new Date(stats.startedAt).toLocaleString()}>{formatAge(stats.startedAt, now)} ago</dd>
             </>}
-            {!st?.synced && !!st?.loadTotal && <>
-              <dt className="text-fg-muted">Initial list</dt><dd>{syncProgress(st.loaded ?? 0, st.loadTotal)}</dd>
+            {!!st?.loadTotal && <>
+              <dt className="text-fg-muted">{st.synced ? "Reload" : "Initial list"}</dt><dd>{syncProgress(st.loaded ?? 0, st.loadTotal)}</dd>
             </>}
           </dl>
           <Explanation label="About connection statistics">

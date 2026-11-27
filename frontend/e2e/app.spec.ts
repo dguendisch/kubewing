@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { Detail, FramePayload } from "../src/transport/types";
+import type { Detail, FramePayload, Transport } from "../src/transport/types";
 
 type Inspect = {
   focus: string;
@@ -92,7 +92,8 @@ test("a large list shows its progress while syncing, until the objects arrive", 
   await page.getByRole("combobox", { name: "resource" }).fill("e2e-slow");
   await page.keyboard.press("Enter");
   const status = page.getByRole("status", { name: "pane status" });
-  await expect(status.getByLabel("syncing")).toHaveText("● syncing 35% (1,500/4,213)");
+  await expect(status.getByLabel("syncing")).toHaveText("syncing 35% (1,500/4,213)");
+  await expect(status.getByLabel("syncing").locator("[aria-hidden]")).toHaveCSS("animation-name", "spin");
   await status.getByRole("button", { name: "connection details" }).click();
   const pop = page.getByRole("dialog", { name: "connection details" });
   await expect(pop).toContainText("Initial list35% (1,500/4,213)");
@@ -104,6 +105,46 @@ test("a large list shows its progress while syncing, until the objects arrive", 
   await page.keyboard.press("Escape");
   await expect(pop).toHaveCount(0);
   expect((await inspect(page)).focus).toBe("table");
+
+  // Reconnecting a loaded pane must show activity too, keeping its rows.
+  await page.keyboard.press("ControlOrMeta+Shift+R");
+  await expect(status.getByLabel("syncing")).toHaveText("syncing 35% (1,500/4,213)");
+  await expect(status).toContainText("1 shown / 1 objects");
+  await status.getByRole("button", { name: "connection details" }).click();
+  await expect(pop).toContainText("Reload35% (1,500/4,213)");
+  await expect(status.getByLabel("connected")).toBeVisible();
+  await expect(status.getByLabel("syncing")).toHaveCount(0);
+});
+
+test("switching sources shows a spinner during discovery, clearing it on success or failure", async ({ page }) => {
+  await openTape(page);
+  type HeldOpen = { __kw: { bridge(): Transport }; finishOpen(fail?: boolean): void };
+  await page.evaluate(() => {
+    const w = window as unknown as HeldOpen;
+    const b = w.__kw.bridge(), open = b.open.bind(b);
+    b.open = async (yaml) => {
+      await new Promise<void>((resolve, reject) => {
+        w.finishOpen = (fail) => fail ? reject(new Error("discovery failed")) : resolve();
+      });
+      return open(yaml);
+    };
+  });
+  const status = page.getByRole("status", { name: "pane status" });
+  for (const fail of [false, true]) {
+    await page.keyboard.press("ControlOrMeta+O");
+    await page.getByRole("combobox", { name: "resource" }).fill(fail ? "e2e-slow" : "e2e-static");
+    await page.keyboard.press("Enter");
+    await expect(status.getByLabel("syncing")).toHaveText("syncing");
+    await expect(status.getByLabel("syncing").locator("[aria-hidden]")).toHaveCSS("animation-name", "spin");
+    await expect(status).toContainText("0 shown / 0 objects");
+    await page.evaluate((fail) => (window as unknown as HeldOpen).finishOpen(fail), fail);
+    if (fail) {
+      await expect(page.locator("section[data-pane]").getByRole("alert")).toContainText("discovery failed");
+      await expect(status.getByLabel("syncing").locator("[aria-hidden]")).toHaveCount(0);
+    } else {
+      await expect(status.getByLabel("connected")).toBeVisible();
+    }
+  }
 });
 
 test.describe("columns (per resource type)", () => {

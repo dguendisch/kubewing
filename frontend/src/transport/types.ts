@@ -24,6 +24,8 @@ export interface RowData {
 
 export interface Status {
   synced: boolean;
+  /** An initial list or reload is active, even if cached rows exist. */
+  loading?: boolean;
   objects: number;
   error?: string;
   /** Objects the CEL filter failed on (a missing field is a plain no-match). */
@@ -41,7 +43,7 @@ export interface Status {
   allocLoading?: boolean;
   /** Why the requests/limits columns are empty (the pods can't be listed). */
   allocError?: string;
-  /** The initial list's progress: loaded of loadTotal objects; unset when synced or the API server doesn't say (a filtered list, before its first page). */
+  /** The active list's progress: loaded of loadTotal objects; unset when finished or the API server doesn't say (a filtered list, before its first page). */
   loaded?: number;
   loadTotal?: number;
   /** A listing (everything in a namespace): listed once, not watched; ⌘R lists again. */

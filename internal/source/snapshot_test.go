@@ -190,8 +190,11 @@ func TestSnapshotRefresh(t *testing.T) {
 	l.objects["configmaps"] = append(l.objects["configmaps"], metaObj("shop", "new", nil))
 	l.types = append(l.types, ResourceType{Name: "widgets", Group: "x.io", Version: "v1", Kind: "Widget", Namespaced: true})
 	l.objects["widgets.x.io"] = []*unstructured.Unstructured{metaObj("shop", "w", nil)}
-	l.mu.Unlock()
 	a.Restart()
+	// Discovery is blocked on l.mu: activity must precede the type counts.
+	expectLoading(t, a.Events)
+	expectLoading(t, b.Events)
+	l.mu.Unlock()
 	ev := recvType(t, a.Events, Relist)
 	if len(ev.Items) != 5 {
 		t.Fatalf("after refresh: %d items, want 5 (a new config map, a new CRD's object)", len(ev.Items))

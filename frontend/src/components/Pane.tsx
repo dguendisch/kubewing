@@ -21,6 +21,7 @@ import { HistoryButtons } from "./HistoryNav";
 import { Grip } from "./PaneDrag";
 import { StatusError, StatusMessage } from "./ErrorDetail";
 import { ConnectionStatus } from "./ConnectionDetail";
+import { Spinner } from "./Spinner";
 import { liveGrep } from "./grep";
 import { ruleColor } from "./safetyStyle";
 import { PaneName } from "./NameField";
@@ -548,7 +549,7 @@ function TablePane({
           </div>
         ) : null}
       </div>
-      <PaneFooter pane={pane} />
+      <PaneFooter key={pane.serverId ?? "opening"} pane={pane} />
     </>
   );
 }
@@ -818,7 +819,7 @@ function Listed({ paneId, st }: { paneId: string; st: NonNullable<PaneData["stat
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  const running = !!st.listTypes;
+  const running = st.loading || (!st.synced && !st.error);
   return (
     <button
       type="button"
@@ -830,7 +831,7 @@ function Listed({ paneId, st }: { paneId: string; st: NonNullable<PaneData["stat
     >
       {running ? (
         <>
-          <span className="text-accent motion-safe:animate-pulse">●</span> listing {st.listing ?? 0}/{st.listTypes} types
+          <Spinner /> listing{st.listTypes ? ` ${st.listing ?? 0}/${st.listTypes} types` : "…"}
         </>
       ) : (
         <>
@@ -933,7 +934,7 @@ function StatusLine({ pane }: { pane: S.PaneState }) {
           {st.metricsError}
         </span>
       ) : null}
-      {st?.allocLoading ? <span aria-label="requests/limits loading">loading requests/limits…</span> : null}
+      {st?.allocLoading ? <span aria-label="requests/limits loading"><Spinner /> loading requests/limits…</span> : null}
       {st?.allocError ? (
         <span aria-label="requests/limits hint" className="truncate text-deleted" title={st.allocError}>
           {st.allocError}
