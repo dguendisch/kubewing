@@ -8398,7 +8398,7 @@ test("a local cluster refusing the connection: the error hints at it, its button
   await expect(dialog).toBeVisible();
   // the test garden (the tape backend's own contexts aren't in a kubeconfig ⌘⇧O can open)
   await page.getByRole("combobox", { name: "cluster" }).fill("tape-garden");
-  await dialog.getByRole("option").filter({ hasText: /^tape-garden/ }).first().click();
+  await dialog.getByRole("option").filter({ has: page.getByText("tape-garden", { exact: true }) }).first().click();
   // the pane is on it, listing nothing yet (⌘O open over it), the error gone; one tab still
   await expect(page.getByRole("combobox", { name: "resource" })).toBeVisible();
   const s = await inspect(page);
