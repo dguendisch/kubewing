@@ -133,6 +133,8 @@ export const DraftField = forwardRef<HTMLInputElement, Props>(function DraftFiel
         title={!focused && draft ? (status ? `${draft}\n${status}` : draft) : undefined}
         placeholder={placeholder}
         autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
         spellCheck={false}
         value={draft}
         onChange={(e) => {

@@ -715,6 +715,10 @@ function Header({ pane, rule, filterField }: { pane: S.PaneState; rule?: SafetyR
             ref={input}
             aria-label="filter"
             placeholder="/ grep"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
             title={'terms must all match · !x excludes · ^x starts, x$ ends a cell · a | b either · "a b" is one term'}
             value={grep}
             onChange={(e) => {
