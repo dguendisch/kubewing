@@ -17,7 +17,7 @@ interface Props {
   onFocus: () => void;
   onBlur: (e: React.FocusEvent) => void;
   className: string;
-  /** Classes of the field's box in the header's row (its flex sizing); a focused CEL field takes the free room instead. */
+  /** Classes of the field's box in the header's row (its flex sizing). */
   box?: string;
 }
 
@@ -121,9 +121,8 @@ export const DraftField = forwardRef<HTMLInputElement, Props>(function DraftFiel
   };
 
   const status = pending ? describe(preview) : undefined;
-  const wide = cel && focused;
   return (
-    <div className={`relative ${wide ? "min-w-0 flex-1" : (box ?? "")}`}>
+    <div className={`relative ${box ?? ""}`}>
       <input
         ref={input}
         aria-label={label}
@@ -151,7 +150,7 @@ export const DraftField = forwardRef<HTMLInputElement, Props>(function DraftFiel
           if (pending && document.hasFocus()) void apply();
           onBlur(e);
         }}
-        className={`${className} ${wide ? "w-full" : ""} ${pending ? "border-dashed" : ""} ${preview?.invalid && pending ? "border-deleted" : ""}`}
+        className={`${className} ${pending ? "border-dashed" : ""} ${preview?.invalid && pending ? "border-deleted" : ""}`}
       />
       {/* while suggestions are open the draft is mid-word: its status would only cover the list */}
       {/* unfocused, a pending draft shows only as the dashed (or red) border, with the status as tooltip */}
