@@ -28,6 +28,12 @@ safety:                     # how the rules above show
 resource:                   # resource names in table and object-view headers
   chip: true                # false: just the text in the accent color, without the chip's tint and border
 
+plane:                      # Gardener plane labels (shoot, control plane, seed, garden) in pane headers
+  chip: true                # false: just the icon and text in the plane's color; clicking still switches shoot/control plane
+
+landscape:                  # Gardener landscape names in pane headers
+  chip: true                # false: plain muted text; a safety label replacing the name follows safety.chip instead
+
 debug:                      # debug containers (b)
   image: nicolaka/netshoot  # prefilled; none: the last image that started
   profile: general          # general, baseline, restricted, netadmin, sysadmin

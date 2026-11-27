@@ -49,15 +49,17 @@ type Config struct {
 	// Contexts are per-context safety rules; the first matching rule wins.
 	Contexts []ContextRule `json:"contexts"`
 	// Safety is how rules show (their enforcement is Contexts').
-	Safety   Safety        `json:"safety"`
-	Resource Resource      `json:"resource"`
-	Debug    Debug         `json:"debug"`
-	OpsPod   OpsPod        `json:"opsPod"`
-	Terminal Terminal      `json:"terminal"`
-	Logs     Logs          `json:"logs"`
-	History  HistoryLimits `json:"history"`
-	Launch   Launch        `json:"launch"`
-	Update   Update        `json:"update"`
+	Safety    Safety        `json:"safety"`
+	Resource  Resource      `json:"resource"`
+	Plane     Plane         `json:"plane"`
+	Landscape Landscape     `json:"landscape"`
+	Debug     Debug         `json:"debug"`
+	OpsPod    OpsPod        `json:"opsPod"`
+	Terminal  Terminal      `json:"terminal"`
+	Logs      Logs          `json:"logs"`
+	History   HistoryLimits `json:"history"`
+	Launch    Launch        `json:"launch"`
+	Update    Update        `json:"update"`
 	// FocusFollowsMouse focuses the pane under the mouse pointer, without a
 	// click. Default off.
 	FocusFollowsMouse bool `json:"focusFollowsMouse,omitempty"`
@@ -146,6 +148,20 @@ var SafetyLabels = []string{"badge", "landscape"}
 type Resource struct {
 	// Chip shows the name as an accent-colored chip; false keeps just the
 	// text, without the tint and border; nil = true.
+	Chip *bool `json:"chip,omitempty"`
+}
+
+// Plane configures Gardener plane labels in pane headers.
+type Plane struct {
+	// Chip shows the plane (shoot, control plane, seed, garden) as a colored
+	// chip; false keeps its icon and text without the tint and border; nil = true.
+	Chip *bool `json:"chip,omitempty"`
+}
+
+// Landscape configures Gardener landscape names in pane headers.
+type Landscape struct {
+	// Chip shows the name as a muted chip; false keeps just the text; nil = true.
+	// A safety label replacing the name follows Safety.Chip instead.
 	Chip *bool `json:"chip,omitempty"`
 }
 
@@ -508,6 +524,8 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 		e.Config.Safety.Frame = c.Safety.Frame
 		e.Config.Safety.Chip = c.Safety.Chip
 		e.Config.Resource = c.Resource
+		e.Config.Plane = c.Plane
+		e.Config.Landscape = c.Landscape
 		e.Config.Theme = c.Theme
 		for _, f := range []struct {
 			name        string

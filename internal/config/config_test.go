@@ -65,6 +65,8 @@ contexts:
   - {match: "*prod*", label: PROD, color: prod, readOnly: true, confirm: [delete, exec, edit], strict: true}
   - {match: "kind-*", label: kind, color: "#3b8eea"}
 resource: {chip: false}
+plane: {chip: false}
+landscape: {chip: false}
 debug: {image: nicolaka/netshoot, profile: netadmin}
 opsPod: {image: ops-toolbelt:latest, namespace: kube-system, chroot: true, hostNetwork: false}
 terminal: {scrollback: 50000}
@@ -89,11 +91,13 @@ accent: "rgb(203, 75, 22)"
 				{Match: "*prod*", Label: "PROD", Color: "prod", ReadOnly: true, Confirm: []string{"delete", "exec", "edit"}, Strict: true},
 				{Match: "kind-*", Label: "kind", Color: "#3b8eea"},
 			},
-			Resource: Resource{Chip: &no},
-			Debug:    Debug{Image: "nicolaka/netshoot", Profile: "netadmin"},
-			OpsPod:   OpsPod{Image: "ops-toolbelt:latest", Namespace: "kube-system", Chroot: &yes, HostNetwork: &no},
-			Terminal: Terminal{Scrollback: 50000},
-			Logs:     Logs{Tail: DefaultLogTail, MaxStreams: DefaultLogStreams, Buffer: DefaultLogBuffer},
+			Resource:  Resource{Chip: &no},
+			Plane:     Plane{Chip: &no},
+			Landscape: Landscape{Chip: &no},
+			Debug:     Debug{Image: "nicolaka/netshoot", Profile: "netadmin"},
+			OpsPod:    OpsPod{Image: "ops-toolbelt:latest", Namespace: "kube-system", Chroot: &yes, HostNetwork: &no},
+			Terminal:  Terminal{Scrollback: 50000},
+			Logs:      Logs{Tail: DefaultLogTail, MaxStreams: DefaultLogStreams, Buffer: DefaultLogBuffer},
 		},
 		Keybindings: []Binding{
 			{Key: "Meta+K", Command: "row.up", When: []string{"table"}},

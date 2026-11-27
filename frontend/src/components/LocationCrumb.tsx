@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { openTarget, switchPanePlane } from "../commands";
 import { bridge } from "../store/store";
+import { useConfig } from "../store/config";
 import { loadLocation, locationKey, useLocations } from "../store/location";
 import { neverUsed, type Location, type SafetyRule } from "../transport/types";
 import { ruleColor } from "./safetyStyle";
@@ -29,7 +30,7 @@ export function LocationCrumb({
   fallback,
   fallbackTitle,
   landscapeRule,
-  landscapeChip = true,
+  safetyChip = true,
 }: {
   paneId: string;
   location?: Location;
@@ -38,7 +39,7 @@ export function LocationCrumb({
   /** safety.label: landscape: the rule whose label the landscape crumb reads, as a chip. */
   landscapeRule?: SafetyRule;
   /** safety.chip: false: that label as its text in the rule's color, no chip. */
-  landscapeChip?: boolean;
+  safetyChip?: boolean;
 }) {
   const parts = locationParts(location);
   if (!parts) {
@@ -48,12 +49,12 @@ export function LocationCrumb({
       </span>
     );
   }
-  return <Crumbs paneId={paneId} parts={landscapeRule ? labelLandscape(parts, landscapeRule, !landscapeChip) : parts} context={fallback} />;
+  return <Crumbs paneId={paneId} parts={landscapeRule ? labelLandscape(parts, landscapeRule, !safetyChip) : parts} context={fallback} />;
 }
 
 /**
  * The landscape crumb as the safety rule's chip: its label for text (the
- * landscape's name in its tooltip), its color, square as safety labels are;
+ * landscape's name in its tooltip), its color, rounded as safety labels are;
  * plain (safety.chip: false), the label's text in that color alone.
  */
 function labelLandscape(parts: NonNullable<ReturnType<typeof locationParts>>, rule: SafetyRule, plain: boolean): NonNullable<ReturnType<typeof locationParts>> {
@@ -69,6 +70,8 @@ function labelLandscape(parts: NonNullable<ReturnType<typeof locationParts>>, ru
 const location = (c: Crumb) => c.open?.garden ?? c.text;
 
 function Crumbs({ paneId, parts, context }: { paneId: string; parts: NonNullable<ReturnType<typeof locationParts>>; context: string }) {
+  const planeChip = useConfig((c) => c.config?.config.plane?.chip !== false);
+  const landscapeChip = useConfig((c) => c.config?.config.landscape?.chip !== false);
   const outer = useRef<HTMLSpanElement>(null);
   const ref = useRef<HTMLSpanElement>(null);
   const least = useLeastWidth(ref);
@@ -128,7 +131,7 @@ function Crumbs({ paneId, parts, context }: { paneId: string; parts: NonNullable
             <span data-least="row" className="flex items-center gap-1" style={{ flex: `0 ${shrinkFirst} auto`, minWidth: least.before ?? 0 }}>
               {parts.before.map((c, i) => (
                 <span key={i} className="contents">
-                  <CrumbPart paneId={paneId} crumb={c} style={c.safety ? chip(c.safety, c.plain) : fit(c.text, beforeMin, 1)} />
+                  <CrumbPart paneId={paneId} crumb={c} landscapeChip={i === 0 && landscapeChip} style={c.safety ? chip(c.safety, c.plain) : fit(c.text, beforeMin, 1)} />
                   <span data-least="fixed" className="shrink-0 text-fg-muted">
                     ›
                   </span>
@@ -144,9 +147,9 @@ function Crumbs({ paneId, parts, context }: { paneId: string; parts: NonNullable
             disabled={!switchable}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => switchable && switchPanePlane(paneId)}
-            // an outlined chip: a light tint of the plane's hue, a sharp border in it, rounded
-            className={`shrink-0 rounded-md border px-1.5 leading-4 font-semibold ${switchable ? "cursor-pointer hover:brightness-125" : "cursor-default"}`}
-            style={{ color, borderColor: color, background: `color-mix(in srgb, ${color} 16%, transparent)` }}
+            // plane.chip: false keeps the icon, color and switch action without the chip's tint and border
+            className={`shrink-0 leading-4 font-semibold ${planeChip ? "rounded-md border px-1.5" : ""} ${switchable ? "cursor-pointer hover:brightness-125" : "cursor-default"}`}
+            style={planeChip ? { color, borderColor: color, background: `color-mix(in srgb, ${color} 16%, transparent)` } : { color }}
           >
             {/* relative: raised without moving anything else */}
             <span aria-hidden className="relative" style={{ top: `-${lift}` }}>
@@ -167,7 +170,7 @@ function Crumbs({ paneId, parts, context }: { paneId: string; parts: NonNullable
           <span className="absolute inset-0 flex items-center gap-1 text-fg-muted">
             {ancestors.map((c, i) => (
               <span key={i} className="contents">
-                <CrumbPart paneId={paneId} crumb={c} style={c.safety ? chip(c.safety, c.plain) : fit(c.text, beforeMin, 1)} />
+                <CrumbPart paneId={paneId} crumb={c} landscapeChip={i === 0 && landscapeChip} style={c.safety ? chip(c.safety, c.plain) : fit(c.text, beforeMin, 1)} />
                 <span className="shrink-0">›</span>
               </span>
             ))}
@@ -262,12 +265,17 @@ function chip(rule: SafetyRule, plain?: boolean): CSSProperties {
   return { flex: "none", color, borderColor: color, background: `color-mix(in srgb, ${color} 16%, transparent)` };
 }
 
-function CrumbPart({ paneId, crumb, style }: { paneId: string; crumb: Crumb; style: CSSProperties }) {
+function CrumbPart({ paneId, crumb, style, landscapeChip = false }: { paneId: string; crumb: Crumb; style: CSSProperties; landscapeChip?: boolean }) {
   const target = crumb.open;
-  const safety = crumb.safety ? `${crumb.plain ? "" : "border px-1.5 "}leading-4 font-semibold hover:brightness-125` : "";
+  const safety = crumb.safety ? `${crumb.plain ? "" : "rounded-md border px-1.5 "}leading-4 font-semibold hover:brightness-125` : "";
+  // A safety label replacing the name keeps its own safety.chip setting and color.
+  const landscape = landscapeChip && !crumb.safety;
+  const decoration = landscape ? "rounded-md border border-fg-muted bg-fg-muted/16 px-1.5 leading-4" : "";
+  // Keep room for the minimum letters plus the chip's px-1.5 padding and border.
+  const fitted = landscape ? { ...style, minWidth: `calc(${style.minWidth} + 0.75rem + 2px)` } : style;
   if (!target)
     return (
-      <span data-least={crumb.safety ? "fixed" : "text"} aria-label={crumb.safety ? "context label" : undefined} data-location-tip={crumb.title} className={crumb.safety ? safety : `truncate ${crumb.muted ? "text-fg-muted" : ""}`} style={style}>
+      <span data-least={crumb.safety ? "fixed" : "text"} aria-label={crumb.safety ? "context label" : undefined} data-location-tip={crumb.title} className={crumb.safety ? safety : `truncate ${decoration} ${crumb.muted ? "text-fg-muted" : ""}`} style={fitted}>
         {crumb.text}
       </span>
     );
@@ -276,11 +284,11 @@ function CrumbPart({ paneId, crumb, style }: { paneId: string; crumb: Crumb; sty
       type="button"
       data-least={crumb.safety ? "fixed" : "text"}
       data-location-tip={crumb.title}
-      style={style}
+      style={fitted}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => void openTarget(paneId, { ...target, used: neverUsed, from: "jump", rule: { context: "", confirm: [] } }, crumb.text)}
       aria-label={crumb.safety ? "context label" : undefined}
-      className={crumb.safety ? safety : "truncate text-left text-fg-muted hover:text-fg hover:underline"}
+      className={crumb.safety ? safety : `truncate text-left text-fg-muted ${landscape ? `${decoration} hover:brightness-125` : "hover:text-fg hover:underline"}`}
     >
       {crumb.text}
     </button>

@@ -8208,7 +8208,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     await page.keyboard.press("Escape");
   });
 
-  test("the viewer's header starts as its table's: labels, name, where (the location), resource, namespace; resource.chip applies live to both", async ({ page }) => {
+  test("the viewer's header starts as its table's: labels, name, where (the location), resource, namespace; resource.chip and landscape.chip apply live to both", async ({ page }) => {
     await ready(page);
     await page.keyboard.press("ControlOrMeta+Shift+O");
     await page.getByRole("combobox", { name: "cluster" }).fill("tape-garden");
@@ -8228,6 +8228,9 @@ test.describe("⌘⇧O: open a cluster", () => {
     const resource = (pane: string) => header(pane).getByLabel("resource");
     const color = await resource(table).evaluate((el) => getComputedStyle(el).color);
     await expect(resource(table)).toHaveCSS("border-top-width", "1px");
+    const landscape = (pane: string) => header(pane).getByLabel("location").getByText("tape-garden", { exact: true });
+    const landscapeColor = await landscape(table).evaluate((el) => getComputedStyle(el).color);
+    await expect(landscape(table)).toHaveCSS("border-top-width", "1px");
     const scope = await header(table).getByText(/^(-A|-n .+)$/).innerText();
     // ⏎: the viewer over the table, the same start, then the object's path
     await page.keyboard.press("Enter");
@@ -8259,9 +8262,25 @@ test.describe("⌘⇧O: open a cluster", () => {
         await expect.poll(() => where(pane)).toEqual(want);
       }
     }
+    // The landscape name has its own setting, including in a non-clickable garden header.
+    for (const chip of [false, true, false, undefined]) {
+      await page.evaluate((chip) => {
+        const kw = (window as unknown as { __kw: { config: { getState(): { config: Config } }; applyConfig(c: Config): void } }).__kw;
+        const c = kw.config.getState().config;
+        kw.applyConfig({ ...c, config: { ...c.config, landscape: chip === undefined ? undefined : { chip } } });
+      }, chip);
+      for (const pane of [table, split]) {
+        await expect(landscape(pane)).toHaveCSS("border-top-width", chip === false ? "0px" : "1px");
+        await expect(landscape(pane)).toHaveCSS("color", landscapeColor);
+        if (chip === false) await expect(landscape(pane)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        else await expect(landscape(pane)).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        await expect(resource(pane)).toHaveCSS("border-top-width", "1px");
+        await expect.poll(() => where(pane)).toEqual(want);
+      }
+    }
   });
 
-  test("⌘J on a garden's shoot and seed rows: its clusters, opened here, in a split or (⌘⏎) a new tab; errors stay in the menu", async ({ page }) => {
+  test("⌘J on a garden's shoot and seed rows: its clusters, opened here, in a split or (⌘⏎) a new tab; errors stay in the menu; plane.chip preserves switching", async ({ page }) => {
     const jump = page.getByRole("menu", { name: /^jump from/ });
     const list = async (resource: string, n: number) => {
       await page.keyboard.press("ControlOrMeta+O");
@@ -8331,6 +8350,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     const size = page.viewportSize()!;
     await page.setViewportSize({ width: 560, height: size.height });
     const badge = where().getByRole("button", { name: "plane control plane" });
+    const controlColor = await badge.evaluate((el) => getComputedStyle(el).color);
     await expect.poll(async () => {
       const [b, l] = [await badge.boundingBox(), await where().boundingBox()];
       const clipped = await badge.evaluate((el) => el.scrollWidth > el.clientWidth);
@@ -8343,9 +8363,19 @@ test.describe("⌘⇧O: open a cluster", () => {
     await expect.poll(() => cut(where())).toEqual([]);
     // landscape and seed long before the name: they're down to a few letters while the name is (nearly) whole
     // (the GARDEN label before it takes its share: the safety rule of the test garden's landscape)
-    await page.setViewportSize({ width: 280, height: size.height });
-    // what each text shows of itself: tape-garden and seed loam cut to under half, foo/baz (nearly) whole
-    const shown = () => where().evaluate((el) => [...el.querySelectorAll<HTMLElement>("[data-least=text]")].map((t) => t.clientWidth / t.scrollWidth));
+    // Allow the landscape chip's padding and border so the text has the same room as a plain name.
+    const landscapeInset = await where().getByRole("button", { name: "tape-garden" }).evaluate((el) => {
+      const s = getComputedStyle(el);
+      return [s.paddingLeft, s.paddingRight, s.borderLeftWidth, s.borderRightWidth].reduce((n, v) => n + parseFloat(v), 0);
+    });
+    await page.setViewportSize({ width: Math.ceil(280 + landscapeInset), height: size.height });
+    await expect(badge).toBeVisible();
+    // Visible text, excluding chip padding: landscape and seed cut first, foo/baz (nearly) whole.
+    const shown = () => where().evaluate((el) => [...el.querySelectorAll<HTMLElement>("[data-least=text]")].map((t) => {
+      const s = getComputedStyle(t);
+      const padding = parseFloat(s.paddingLeft) + parseFloat(s.paddingRight);
+      return (t.clientWidth - padding) / (t.scrollWidth - padding);
+    }));
     await expect.poll(async () => { const [l, sd, n] = await shown(); return l! < 0.5 && sd! < 0.6 && n! > 0.85; }, { message: "landscape and seed cut first" }).toBe(true);
     // wide again: nothing cut, whatever the width was before
     await page.setViewportSize(size);
@@ -8386,10 +8416,35 @@ test.describe("⌘⇧O: open a cluster", () => {
     // the shoot's header: its seed too
     await expect(where()).toHaveAttribute("data-plane", "shoot");
     await expect(where()).toHaveText(/^tape-garden›seed loam›◉ SHOOTfoo\/baz$/);
-    // a click on the badge switches too (⌥⌘O), and back with the key
+    // plane.chip applies live: the shoot keeps its color and icon, and still switches on click.
+    const setPlaneChip = (chip: boolean | undefined) => page.evaluate((chip) => {
+      const kw = (window as unknown as { __kw: { config: { getState(): { config: Config } }; applyConfig(c: Config): void } }).__kw;
+      const c = kw.config.getState().config;
+      kw.applyConfig({ ...c, config: { ...c.config, plane: chip === undefined ? undefined : { chip } } });
+    }, chip);
+    const shoot = where().getByRole("button", { name: "plane shoot" });
+    const shootColor = await shoot.evaluate((el) => getComputedStyle(el).color);
+    await expect(shoot).toHaveCSS("border-top-width", "1px");
+    await setPlaneChip(false);
+    await expect(shoot).toHaveCSS("border-top-width", "0px");
+    await expect(shoot).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(shoot).toHaveCSS("color", shootColor);
+    await expect(shoot).toHaveText("◉ SHOOT");
     await where().getByRole("button", { name: "plane shoot" }).click();
     await expect.poll(async () => (await focused(page)).spec).toMatchObject({ resource: "e2e-static", context: expect.stringMatching(/\/tape-garden\/seed--loam$/), namespace: "shoot--foo--baz" });
     await expect(where()).toHaveAttribute("data-plane", "controlPlane");
+    await expect(badge).toHaveCSS("border-top-width", "0px");
+    await expect(badge).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(badge).toHaveCSS("color", controlColor);
+    await expect(badge).toHaveText("⛭ CP");
+    // Explicit true and removing the setting both restore the default chip.
+    for (const chip of [true, false, undefined]) {
+      await setPlaneChip(chip);
+      await expect(badge).toHaveCSS("border-top-width", chip === false ? "0px" : "1px");
+      await expect(badge).toHaveCSS("color", controlColor);
+      if (chip !== false) await expect(badge).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    }
+    // Back with the key.
     await page.keyboard.press("ControlOrMeta+Alt+O");
     await expect.poll(async () => (await focused(page)).spec).toMatchObject({ resource: "e2e-static", namespace: "", context: expect.stringMatching(/\/tape-garden\/shoot--foo--baz$/) });
     // and back from the table

@@ -449,7 +449,7 @@ function PaneLocation({ pane, fallback, fallbackTitle }: { pane: S.PaneState; fa
   const rule = useRules((r) => (key ? r[key] : undefined));
   const onLandscape = useLabelOnLandscape(pane, rule);
   const chip = useConfig((c) => c.config?.config.safety?.chip !== false);
-  return <LocationCrumb paneId={pane.id} location={location} fallback={fallback} fallbackTitle={fallbackTitle} landscapeRule={onLandscape ? rule : undefined} landscapeChip={chip} />;
+  return <LocationCrumb paneId={pane.id} location={location} fallback={fallback} fallbackTitle={fallbackTitle} landscapeRule={onLandscape ? rule : undefined} safetyChip={chip} />;
 }
 
 /**

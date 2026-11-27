@@ -506,7 +506,7 @@ export interface ContextRule {
 /** Mirrors config.Effective: the user's ~/.kubewing/ files, as loaded. */
 export interface Config {
   dir: string;
-  config: { theme?: string; font?: FontConfig; diff: { ignore: { path: string; kinds?: string[] }[] }; contexts: ContextRule[]; debug?: DebugConfig; opsPod?: OpsPodConfig; terminal?: { font?: TerminalFontConfig; scrollback: number; copyOnSelect?: boolean; pasteOnRightClick?: boolean }; logs?: { tail: number; maxStreams: number; buffer: number }; launch?: { wait?: boolean }; focusFollowsMouse?: boolean; safety?: SafetyDisplay; resource?: ResourceDisplay };
+  config: { theme?: string; font?: FontConfig; diff: { ignore: { path: string; kinds?: string[] }[] }; contexts: ContextRule[]; debug?: DebugConfig; opsPod?: OpsPodConfig; terminal?: { font?: TerminalFontConfig; scrollback: number; copyOnSelect?: boolean; pasteOnRightClick?: boolean }; logs?: { tail: number; maxStreams: number; buffer: number }; launch?: { wait?: boolean }; focusFollowsMouse?: boolean; safety?: SafetyDisplay; resource?: ResourceDisplay; plane?: PlaneDisplay; landscape?: LandscapeDisplay };
   keybindings: UserBinding[];
   /** Token name (theme.css without --color-) → color. */
   theme: Record<string, string>;
@@ -600,6 +600,18 @@ export interface SafetyDisplay {
 /** Mirrors config.Resource: resource names in pane headers. */
 export interface ResourceDisplay {
   /** Show an accent-colored chip (default true); false: just the text in the same color. */
+  chip?: boolean;
+}
+
+/** Mirrors config.Plane: Gardener plane labels in pane headers. */
+export interface PlaneDisplay {
+  /** Show a colored chip (default true); false: just the icon and text in the same color. */
+  chip?: boolean;
+}
+
+/** Mirrors config.Landscape: Gardener landscape names in pane headers. */
+export interface LandscapeDisplay {
+  /** Show a muted chip (default true); safety labels replacing the name follow safety.chip instead. */
   chip?: boolean;
 }
 
