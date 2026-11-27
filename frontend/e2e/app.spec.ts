@@ -1193,8 +1193,13 @@ test("label selector completes keys and values from the live objects; ↓ opens 
   await page.keyboard.type("=");
   await expect(list.getByRole("option")).toHaveText(["api2/3", "etcd1/3"]);
   await page.keyboard.type("et");
-  await page.keyboard.press("Tab");
+  await expect(list.getByRole("option", { selected: true })).toContainText("etcd");
+  // Skipping the c keeps the closest match selected, so ⏎ completes before applying.
+  await page.keyboard.type("d");
+  await expect(list.getByRole("option", { selected: true })).toContainText("etcd");
+  await page.keyboard.press("Enter");
   await expect(labels).toHaveValue("app=etcd");
+  await expect(labels).toBeFocused();
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await focused(page)).spec.labelSelector).toBe("app=etcd");
   // after a key and a space: the operators; in (…) lists the values
@@ -1309,6 +1314,13 @@ test("cel filter completes field paths from the live objects", async ({ page }) 
   await expect(list.getByRole("option").first()).toContainText("map · 3/3");
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("cel", { exact: true })).toHaveValue("o.metadata.labels");
+  // Nonconsecutive field names are also selected for ⏎.
+  const cel = page.getByLabel("cel", { exact: true });
+  await cel.fill("o.mtd");
+  await expect(list.getByRole("option", { selected: true })).toContainText("metadata");
+  await page.keyboard.press("Enter");
+  await expect(cel).toHaveValue("o.metadata");
+  await expect(cel).toBeFocused();
 });
 
 test("cel filter: ↓ opens the suggestions at the caret, ↑ in an empty field recalls recent filters", async ({ page }) => {
@@ -2068,7 +2080,7 @@ test("splits fill the tab width and the split pane keeps its data", async ({ pag
 test("unknown resource shows an error in the pane", async ({ page }) => {
   await ready(page);
   await page.keyboard.press("ControlOrMeta+O");
-  await page.getByRole("combobox", { name: "resource" }).fill("nope");
+  await page.getByRole("combobox", { name: "resource" }).fill("zzzz");
   await page.keyboard.press("Enter");
   await expect(page.locator("section[data-pane]").getByRole("alert")).toContainText("doesn't have a resource type");
 });
@@ -2211,6 +2223,25 @@ test.describe("⌘O completion", () => {
     }).toBe(3);
   });
 
+  test("nonconsecutive matches keep the closest resource selected for Enter", async ({ page }) => {
+    await ready(page);
+    await page.keyboard.press("ControlOrMeta+O");
+    const resource = page.getByRole("combobox", { name: "resource" });
+    await resource.fill("e2e-p");
+    await expect(options(page, "resource").first()).toContainText("e2e-pods");
+    await expect(options(page, "resource").first()).toHaveAttribute("aria-selected", "true");
+    await resource.pressSequentially("s");
+    // Several resources match; the closer one stays selected.
+    await expect(options(page, "resource")).toContainText(["e2e-pods", "e2e-deploys"]);
+    await expect(options(page, "resource").first()).toContainText("e2e-pods");
+    await expect(options(page, "resource").first()).toHaveAttribute("aria-selected", "true");
+    await resource.press("Enter");
+    await expect.poll(async () => {
+      const p = await focused(page);
+      return p.spec.resource === "e2e-pods" && p.status?.synced ? p.total : -1;
+    }).toBe(3);
+  });
+
   test("ranking, scope and ambiguous groups are shown", async ({ page }) => {
     await ready(page);
     await page.keyboard.press("ControlOrMeta+O");
@@ -2261,14 +2292,18 @@ test.describe("⌘O completion", () => {
     await expect(ns).toBeHidden();
   });
 
-  test("free text still submits as typed (no forced completion)", async ({ page }) => {
+  test("text without a match still submits as typed", async ({ page }) => {
     await ready(page);
     await page.keyboard.press("ControlOrMeta+O");
-    // "nope" fuzzy-matches nothing preselectable: Enter submits it unchanged
-    await page.getByRole("combobox", { name: "resource" }).fill("nope");
+    const resource = page.getByRole("combobox", { name: "resource" });
+    await resource.fill("po");
+    await expect(options(page, "resource").first()).toContainText("pods");
+    // No match even once the catalog has arrived: Enter submits the text unchanged.
+    await resource.fill("zzzz");
+    await expect(options(page, "resource")).toHaveCount(0);
     await page.keyboard.press("Enter");
     await expect(page.locator("section[data-pane]").getByRole("alert")).toContainText("doesn't have a resource type");
-    expect((await focused(page)).spec.resource).toBe("nope");
+    expect((await focused(page)).spec.resource).toBe("zzzz");
   });
 
   test("fields open with their value selected, so typing replaces it", async ({ page }) => {
@@ -5563,8 +5598,10 @@ test.describe("object actions", () => {
       await expect(recent).toHaveCount(0); // not on focus
       await input.press("ArrowDown");
       await expect(recent.getByRole("option")).toHaveText([/^env=prod/, /^tier=front/]);
-      // typing ranks them; the real match is preselected and ⏎ takes it (the dialog stays)
+      // typing ranks them; the best match stays selected as it becomes nonconsecutive
       await page.keyboard.type("ti");
+      await expect(recent.getByRole("option", { selected: true })).toHaveText(/^tier=front/);
+      await page.keyboard.type("fr");
       await expect(recent.getByRole("option", { selected: true })).toHaveText(/^tier=front/);
       await input.press("Enter");
       await expect(input).toHaveValue("tier=front ");

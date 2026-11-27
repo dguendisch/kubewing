@@ -27,7 +27,7 @@ export interface Match {
   hits: number[];
   /** Indexes into detail to highlight (the alias that matched, if shown there). */
   detailHits: number[];
-  /** Only a scattered subsequence matched: shown, but not preselected. */
+  /** Only a scattered subsequence matched. */
   fuzzy: boolean;
 }
 

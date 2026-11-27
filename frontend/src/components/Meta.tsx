@@ -175,7 +175,7 @@ function ChangesField({ input, kind, text, current, error, onChange }: {
     setOpen(false);
     setActive(-1);
   };
-  const preselect = (word: string, list = matches) => (word && list[0] && !list[0].fuzzy ? 0 : -1);
+  const preselect = (word: string, list = matches) => (word && list[0] ? 0 : -1);
 
   return (
     <div className="relative">

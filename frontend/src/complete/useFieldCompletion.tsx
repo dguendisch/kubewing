@@ -112,7 +112,7 @@ export function useFieldCompletion({
       // nothing more to add when the text is complete (an operator's value adds a space), unless asked for
       const typed = value.slice(at.from, caret);
       if (!matches.length || (!explicit && matches.length === 1 && matches[0]!.candidate.value.trimEnd() === typed)) return setList(undefined);
-      setList({ matches, from: at.from, active: explicit || (at.word && !matches[0]!.fuzzy) ? 0 : -1 });
+      setList({ matches, from: at.from, active: explicit || at.word ? 0 : -1 });
     });
     return () => void (live = false);
   }, [value, caret, enabled, serverId, syntax, asked]);

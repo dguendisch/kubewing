@@ -23,9 +23,9 @@ interface Props {
 }
 
 /**
- * Free-text input with ranked suggestions (WAI-ARIA combobox). Free text
- * always submits as typed: the best match is preselected only if it is a
- * real (non-fuzzy) match, and nothing is preselected for empty input.
+ * Free-text input with ranked suggestions (WAI-ARIA combobox). The best
+ * match is preselected, including fuzzy matches. Nothing is preselected
+ * for empty input; text without a match submits as typed.
  *
  * Focus selects the value, so typing replaces it. The list opens on typing
  * (or ↓ to browse: every candidate while the value is still untouched, since
@@ -50,7 +50,7 @@ export function Combobox({ label, value, onChange, onSubmit, enterAccepts, conti
   const matches = open ? rank(typed ? value : "", candidates, 50) : [];
   const preselect = (q: string) => {
     const m = rank(q, candidates, 1)[0];
-    return q.trim() && m && !m.fuzzy && !m.candidate.disabled ? 0 : -1;
+    return q.trim() && m && !m.candidate.disabled ? 0 : -1;
   };
   // candidates can arrive after the typing (the catalog loads in the background): preselect
   // when they do (keyed on their count: callers pass a new array each render, and a

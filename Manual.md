@@ -121,7 +121,7 @@ Under the hood each pane is a *pipeline* (`source → stages → render`), which
 
 - **Resource completion** ranks exact > prefix > substring > fuzzy matches over names, short names, singular and kind (`po`, `pdb`, `Deployment`). Suggestions show group, scope and short names, with the typed letters highlighted. A plural served by two groups (`machines`) completes to its qualified name (`machines.cluster.x-k8s.io`).
 - **Namespace completion** lists the context's namespaces. Picking a context that sets a namespace prefills it.
-- Fields open with their value selected; the list opens as you type (or with `↓`). `⇥` completes, `⏎` completes and opens, `⌥↑`/`⌥↓` first/last suggestion, `Esc` closes the list, then the dialog. Unknown text still opens as typed (any resource, CRDs included).
+- Fields open with their value selected; the list opens as you type (or with `↓`). The closest match stays selected even when the typed letters are not consecutive. `⇥` completes, `⏎` completes and opens, `⌥↑`/`⌥↓` first/last suggestion, `Esc` closes the list, then the dialog. Text without a match still opens as typed (any resource, CRDs included).
 - A jump's field selector and CEL filter (see [Navigating](#10-navigating-between-resources)) aren't carried into `⌘O`, since they wouldn't apply to another resource.
 
 Completion comes from a per-context **catalog** (resource types and namespaces), fetched in the background once a pane is open on that context. kubewing never connects to a context on its own, so it never triggers an exec-plugin login you didn't ask for. The catalog follows CRD and namespace changes and refreshes every 5 minutes. A partly broken discovery (an aggregated API down) or a forbidden namespace list shows a hint instead of failing.
