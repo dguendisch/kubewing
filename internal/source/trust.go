@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -289,7 +288,7 @@ func inspectConfig(cluster string, raw *clientcmdapi.Config) (TrustReview, error
 	}
 	if e := u.Exec; e != nil {
 		// Resolve once and use that very path after approval, including in shells.
-		path, err := exec.LookPath(e.Command)
+		path, err := credentialExecutable(e.Command, clusterEnvironment(cluster))
 		if err != nil {
 			return r, fmt.Errorf("credential executable %q is unavailable: %w", e.Command, err)
 		}

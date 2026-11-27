@@ -82,7 +82,7 @@ func Connect(cluster string) (*Cluster, error) {
 	}
 	cfg.QPS, cfg.Burst = 50, 100
 	cfg.UserAgent = "kubewing"
-	c, err := newCluster(ctxName, cfg)
+	c, err := newCluster(ctxName, cfg, clusterEnvironment(cluster))
 	if err != nil {
 		return nil, err
 	}
@@ -90,14 +90,14 @@ func Connect(cluster string) (*Cluster, error) {
 	return c, nil
 }
 
-func newCluster(ctxName string, cfg *rest.Config) (*Cluster, error) {
+func newCluster(ctxName string, cfg *rest.Config, environ []string) (*Cluster, error) {
 	cfg = rest.CopyConfig(cfg)
 	counts := newTraffic(cfg.Host)
 	// Count raw socket bytes below TLS, HTTP framing and decompression.
 	// A dialer of its own also isolates client-go's cached transport, so
 	// reconnect creates a fresh pool and fresh counters.
 	cfg.Dial = counts.dialer(cfg.Dial)
-	diagnostics, err := credentialexec.Configure(cfg)
+	diagnostics, err := credentialexec.Configure(cfg, environ)
 	if err != nil {
 		return nil, err
 	}

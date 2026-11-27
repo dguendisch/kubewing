@@ -19,8 +19,8 @@ import (
 // /bin/zsh), as a login shell like a new Terminal tab, so the profile's PATH
 // (kubectl, gardenctl, plugins) is there even when kubewing was launched
 // from the Dock.
-func ShellCommand() []string {
-	sh := os.Getenv("SHELL")
+func ShellCommand(environ []string) []string {
+	sh := environmentValue(environ, "SHELL")
 	if sh == "" {
 		sh = "/bin/zsh"
 	}
@@ -30,8 +30,8 @@ func ShellCommand() []string {
 // RunShell runs ShellCommand in a PTY with $KUBECONFIG = kubeconfig and env
 // ("K=V") added, in the home directory, until it exits or ctx ends (a
 // hang-up, as a closed terminal window sends).
-func RunShell(ctx context.Context, kubeconfig string, env []string, s ExecStreams) error {
-	return runPTY(ctx, ShellCommand(), shellEnv(os.Environ(), kubeconfig, env), s)
+func RunShell(ctx context.Context, kubeconfig string, environ, env []string, s ExecStreams) error {
+	return runPTY(ctx, ShellCommand(environ), shellEnv(environ, kubeconfig, env), s)
 }
 
 func runPTY(ctx context.Context, argv, env []string, s ExecStreams) error {

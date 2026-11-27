@@ -10,6 +10,7 @@
 - disable native spellchecking, autocorrection and automatic capitalization in text fields
 
 ### Fixed
+- launching from another terminal uses that terminal's cloud credentials and plugin paths for the new tab, including GKE, even when the running app started without working credentials
 - credential plugin failures now show their login instructions in the app, including GKE's `gcloud auth login` message when local credentials have expired
 - pane dividers no longer appear over the settings editor or other dialogs when hovered
 

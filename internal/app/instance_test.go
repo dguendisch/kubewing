@@ -1,10 +1,53 @@
 package app
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
+
+func TestSecondLaunchCarriesEnvironment(t *testing.T) {
+	dir := t.TempDir()
+	kubeconfig := filepath.Join(dir, "config")
+	if err := os.WriteFile(kubeconfig, []byte("apiVersion: v1\nkind: Config\ncurrent-context: gke\nclusters: [{name: c, cluster: {server: https://127.0.0.1:1}}]\ncontexts: [{name: gke, context: {cluster: c, namespace: work}}]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KUBECONFIG", kubeconfig)
+	t.Setenv("CLOUDSDK_AUTH_ACCESS_TOKEN", "first-terminal")
+	var launch Launch
+	first, err := SingleInstance(dir, func(l Launch) { launch = l })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLOUDSDK_AUTH_ACCESS_TOKEN", "second-terminal")
+	second, err := SingleInstance(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLOUDSDK_AUTH_ACCESS_TOKEN", "first-terminal")
+	first.OnSecondInstanceLaunch(application.SecondInstanceData{AdditionalData: second.AdditionalData, WorkingDir: dir})
+	if launch.Error != "" || launch.Namespace != "work" || !strings.HasPrefix(launch.Cluster, "@") {
+		t.Fatalf("later terminal must get its own cluster: %+v", launch)
+	}
+	cluster := launch.Cluster
+	first.OnSecondInstanceLaunch(application.SecondInstanceData{AdditionalData: second.AdditionalData, WorkingDir: dir})
+	if launch.Cluster != cluster {
+		t.Fatal("identical launch lost its connection identity")
+	}
+	if data, err := json.Marshal(launch); err != nil || strings.Contains(string(data), "second-terminal") {
+		t.Fatal("launch event exposed environment values")
+	}
+	// Older binaries still hand over their kubeconfig without an environment.
+	delete(second.AdditionalData, launchEnvironment)
+	first.OnSecondInstanceLaunch(application.SecondInstanceData{AdditionalData: second.AdditionalData, WorkingDir: dir})
+	if launch.Cluster != "gke" || launch.Error != "" {
+		t.Fatalf("legacy handoff: %+v", launch)
+	}
+}
 
 // One kubewing per config directory: the same directory however it's
 // written, a different one is a kubewing of its own.

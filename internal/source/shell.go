@@ -17,7 +17,7 @@ func (o *ClusterOpener) Shell(ctx context.Context, cluster, namespace string, en
 		return err
 	}
 	defer cleanup()
-	return RunShell(ctx, kubeconfig, env, s)
+	return RunShell(ctx, kubeconfig, clusterEnvironment(cluster), env, s)
 }
 
 // ShellKubeconfig writes a kubeconfig for a local shell on a cluster and

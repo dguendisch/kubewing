@@ -72,7 +72,7 @@ func TestConnectionTrafficHTTP(t *testing.T) {
 			}
 			return client, nil
 		},
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestConnectionTrafficTLS(t *testing.T) {
 	cfg := &rest.Config{Host: srv.URL, Timeout: 5 * time.Second, Proxy: http.ProxyURL(nil), TLSClientConfig: rest.TLSClientConfig{
 		CAData: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}),
 	}}
-	c, err := newCluster("tls", cfg)
+	c, err := newCluster("tls", cfg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestConnectionTrafficStreamingBody(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	defer srv.Close()
-	c, err := newCluster("stream", &rest.Config{Host: srv.URL, Timeout: 5 * time.Second, Proxy: http.ProxyURL(nil)})
+	c, err := newCluster("stream", &rest.Config{Host: srv.URL, Timeout: 5 * time.Second, Proxy: http.ProxyURL(nil)}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

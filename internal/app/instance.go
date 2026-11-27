@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -32,8 +33,9 @@ type Launch struct {
 
 // Keys of SecondInstanceData.AdditionalData.
 const (
-	launchKubeconfig = "kubeconfig"
-	launchSet        = "kubeconfigSet" // "1": $KUBECONFIG is set (maybe to ""), else ~/.kube/config
+	launchKubeconfig  = "kubeconfig"
+	launchSet         = "kubeconfigSet" // "1": $KUBECONFIG is set (maybe to ""), else ~/.kube/config
+	launchEnvironment = "environment"
 )
 
 // SingleInstance makes a later launch on the same config directory hand over
@@ -42,7 +44,7 @@ const (
 // launch with another config directory (-config, $KUBEWING_HOME) is a
 // kubewing of its own and starts as before.
 //
-// The launch only sends its $KUBECONFIG and directory, never kubeconfig
+// The launch sends its $KUBECONFIG, directory and environment, never kubeconfig
 // content; this process reads the files. Other users' and sandboxed apps can
 // post the notification too, so it's encrypted with a key only this user can
 // read (instance.key in the config directory): a forged one is dropped and
@@ -53,7 +55,11 @@ func SingleInstance(configDir string, open func(Launch)) (*application.SingleIns
 		return nil, err
 	}
 	env, set := os.LookupEnv("KUBECONFIG")
-	extra := map[string]string{launchKubeconfig: env}
+	environ, err := json.Marshal(os.Environ())
+	if err != nil {
+		return nil, err
+	}
+	extra := map[string]string{launchKubeconfig: env, launchEnvironment: string(environ)}
 	if set {
 		extra[launchSet] = "1"
 	}
@@ -62,7 +68,14 @@ func SingleInstance(configDir string, open func(Launch)) (*application.SingleIns
 		EncryptionKey:  key,
 		AdditionalData: extra,
 		OnSecondInstanceLaunch: func(d application.SecondInstanceData) {
-			open(ResolveLaunch(d.AdditionalData[launchKubeconfig], d.AdditionalData[launchSet] == "1", d.WorkingDir))
+			var environ []string
+			if data := d.AdditionalData[launchEnvironment]; data != "" {
+				if err := json.Unmarshal([]byte(data), &environ); err != nil {
+					open(Launch{Error: "could not read the launching terminal's environment"})
+					return
+				}
+			}
+			open(resolveLaunch(d.AdditionalData[launchKubeconfig], d.AdditionalData[launchSet] == "1", d.WorkingDir, environ))
 		},
 	}, nil
 }
@@ -70,11 +83,15 @@ func SingleInstance(configDir string, open func(Launch)) (*application.SingleIns
 // ResolveLaunch registers the kubeconfig of a launch with $KUBECONFIG = env
 // (set: also when empty) in directory dir and returns where its tab starts.
 func ResolveLaunch(env string, set bool, dir string) Launch {
+	return resolveLaunch(env, set, dir, nil)
+}
+
+func resolveLaunch(env string, set bool, dir string, environ []string) Launch {
 	files := source.KubeconfigFiles(env, dir)
 	if set && env == "" {
 		files = source.KubeconfigFiles("", dir) // kubectl too: an empty $KUBECONFIG is ~/.kube/config
 	}
-	ref := source.RegisterKubeconfig(files)
+	ref := source.RegisterKubeconfigEnvironment(files, environ)
 	cluster := source.JoinCluster(ref, "")
 	names, cur, ns, err := source.Contexts(cluster)
 	if err != nil {

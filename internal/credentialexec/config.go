@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -28,9 +29,24 @@ type Capture struct {
 // Configure wraps an already approved invocation. It must never be used before
 // kubeconfig trust review. Reusing the wrapper preserves client-go's credential
 // cache across reconnects and clients derived from the same configuration.
-func Configure(cfg *rest.Config) (*Capture, error) {
+func Configure(cfg *rest.Config, environ []string) (*Capture, error) {
 	if cfg.ExecProvider == nil {
 		return nil, nil
+	}
+	if environ == nil {
+		environ = os.Environ()
+	}
+	// Pass a complete environment through the helper, not overrides layered on
+	// this process's environment: a variable absent in a new terminal must stay
+	// absent. Keep kubeconfig overrides last, as client-go normally does.
+	environ = slices.Clone(environ)
+	slices.Sort(environ)
+	for _, v := range cfg.ExecProvider.Env {
+		environ = append(environ, v.Name+"="+v.Value)
+	}
+	envJSON, err := json.Marshal(environ)
+	if err != nil {
+		return nil, err
 	}
 	var cluster *clientauthentication.Cluster
 	if cfg.ExecProvider.ProvideClusterInfo {
@@ -41,9 +57,10 @@ func Configure(cfg *rest.Config) (*Capture, error) {
 		}
 	}
 	data, err := json.Marshal(struct {
-		Exec    *clientcmdapi.ExecConfig
-		Cluster *clientauthentication.Cluster
-	}{cfg.ExecProvider, cluster})
+		Exec        *clientcmdapi.ExecConfig
+		Cluster     *clientauthentication.Cluster
+		Environment string
+	}{cfg.ExecProvider, cluster, string(envJSON)})
 	if err != nil {
 		return nil, err
 	}
@@ -64,6 +81,10 @@ func Configure(cfg *rest.Config) (*Capture, error) {
 		captures.byConfig[key] = c
 	}
 	e := cfg.ExecProvider.DeepCopy()
+	// Environment values travel only in the helper's environment, never argv,
+	// diagnostics, the trust review or persistent files. They also isolate the
+	// client-go authenticator cache for different terminal credentials.
+	e.Env = []clientcmdapi.ExecEnvVar{{Name: helperEnvironment, Value: string(envJSON)}}
 	e.Args = append([]string{helperFlag, filepath.Join(c.dir, "error"), e.Command}, e.Args...)
 	e.Command = c.executable
 	e.PluginPolicy = clientcmdapi.PluginPolicy{PolicyType: clientcmdapi.PluginPolicyAllowlist, Allowlist: []clientcmdapi.AllowlistEntry{{Command: c.executable}}}

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,8 +16,99 @@ import (
 
 	"github.com/dguendisch/kubewing/internal/credentialexec"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 )
+
+// Reproduce launching without working GKE credentials, then handing the same
+// kubeconfig to that process from a terminal with different cloud settings.
+func TestLaunchEnvironmentIsolatesCredentialCaches(t *testing.T) {
+	trustStoreForTest(t, "")
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer good-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	plugin := filepath.Join(dir, "gke-gcloud-auth-plugin")
+	script := `#!/bin/sh
+if [ "$PLUGIN_OVERRIDE" != kubeconfig ]; then echo 'lost kubeconfig override' >&2; exit 1; fi
+case "$KUBERNETES_EXEC_INFO" in *'"interactive":false'*) ;;
+  *) echo 'lost exec info' >&2; exit 1 ;;
+esac
+if [ -n "$CLOUDSDK_AUTH_ACCESS_TOKEN" ]; then
+  token="$CLOUDSDK_AUTH_ACCESS_TOKEN"
+else
+  if [ "${FIRST_TERMINAL_ONLY+x}" = x ]; then echo 'inherited first terminal variable' >&2; exit 1; fi
+  token="$CLOUDSDK_CONFIG"
+fi
+printf '{"apiVersion":"client.authentication.k8s.io/v1","kind":"ExecCredential","status":{"token":"%s"}}' "$token"
+`
+	if err := os.WriteFile(plugin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw := trustConfig()
+	raw.Clusters["c"].Server, raw.Clusters["c"].InsecureSkipTLSVerify = srv.URL, true
+	raw.AuthInfos["u"].Exec = &clientcmdapi.ExecConfig{
+		Command: filepath.Base(plugin), APIVersion: "client.authentication.k8s.io/v1",
+		InteractiveMode: clientcmdapi.NeverExecInteractiveMode,
+		Env:             []clientcmdapi.ExecEnvVar{{Name: "PLUGIN_OVERRIDE", Value: "kubeconfig"}},
+	}
+	file := filepath.Join(dir, "config")
+	if err := clientcmd.WriteToFile(*raw, file); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KUBECONFIG", file)
+	t.Setenv("PATH", dir)
+	t.Setenv("CLOUDSDK_AUTH_ACCESS_TOKEN", "bad-token")
+	t.Setenv("FIRST_TERMINAL_ONLY", "must-be-absent")
+	t.Setenv("PLUGIN_OVERRIDE", "terminal")
+	first := JoinCluster(RegisterKubeconfig([]string{file}), raw.CurrentContext)
+	approveConfig(t, first)
+	old, err := Connect(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.http.CloseIdleConnections()
+	get := func(c *Cluster, want int) {
+		t.Helper()
+		res, err := c.http.Get(srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != want {
+			t.Fatalf("status = %d, want %d", res.StatusCode, want)
+		}
+	}
+	get(old, http.StatusUnauthorized)
+	environ := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		return strings.HasPrefix(kv, "CLOUDSDK_") || strings.HasPrefix(kv, "FIRST_TERMINAL_ONLY=")
+	})
+	environ = append(environ, "CLOUDSDK_CONFIG=good-token", "KUBERNETES_EXEC_INFO=stale")
+	ref := RegisterKubeconfigEnvironment([]string{file}, environ)
+	if ref == "" {
+		t.Fatal("different credentials reused the first cluster")
+	}
+	slices.Reverse(environ)
+	if RegisterKubeconfigEnvironment([]string{file}, environ) != ref {
+		t.Fatal("environment order changed connection identity")
+	}
+	cluster := JoinCluster(ref, raw.CurrentContext)
+	for range 2 { // also exercise reconnect's credential cache
+		c, err := Connect(cluster)
+		if err != nil {
+			t.Fatalf("inherited environment should not change trust approval: %v", err)
+		}
+		get(c, http.StatusOK)
+		c.http.CloseIdleConnections()
+	}
+	get(old, http.StatusUnauthorized)
+	if os.Getenv("CLOUDSDK_AUTH_ACCESS_TOKEN") != "bad-token" {
+		t.Fatal("handoff changed the process environment")
+	}
+}
 
 func TestMain(m *testing.M) {
 	credentialexec.RunHelper()

@@ -90,8 +90,9 @@ Started from the Dock, Finder or `open`, kubewing first asks your login shell fo
 Launching kubewing again while one is running **opens a new tab in the running one** and brings its window to the front; the new launch exits (and says so in the terminal). The new tab starts on *that terminal's* kubeconfig, at its current context and namespace, so a `gardenctl` shell's target opens as it is.
 
 - The tab keeps that kubeconfig: splits and `⌘T` from there stay on it, and `⌘O` lists its contexts (the dialog names the files).
+- Credential programs and local terminals in that tab inherit the launching terminal's environment, including `PATH` and cloud authentication settings such as `CLOUDSDK_CONFIG` and `CLOUDSDK_AUTH_ACCESS_TOKEN`. Launching again after changing these settings opens a tab with the new values; existing tabs keep theirs.
 - The same context name in two terminals' kubeconfigs is two different clusters. Safety rules still match by name.
-- The kubeconfig path is handed over encrypted with `instance.key` in the config directory, so no other app can make kubewing read a file.
+- The kubeconfig path and environment are handed over encrypted with `instance.key` in the config directory. The environment is kept in memory for that launch and is not saved in recent clusters or kubeconfig files.
 - `-new-process` starts a separate kubewing (its own window, watches and shells). A different config directory (`-config`, `$KUBEWING_HOME`) is always a separate kubewing.
 
 ### Command line flags
@@ -1191,7 +1192,7 @@ The most used keys:
 - **Completion doesn't know a resource.** The catalog loads once a pane is open on that context and follows CRD changes; unknown text in `⌘O` still opens as typed.
 - **A config change has no effect.** Press `⌘⇧,` and check the banner: invalid parts are reported and skipped.
 - **Launching kubewing again only brought the window to the front.** That's the single-instance behavior: it opened a tab there. Use `-new-process` for a separate one.
-- **A Gardener shoot fails with `kubectl-gardenlogin` (or `kubectl`) not found.** kubewing runs the exec plugins of the kubeconfigs it uses with its own `PATH`: the terminal's when launched from one, your login shell's when launched from the Dock or Finder. Check that `command -v kubectl-gardenlogin` finds it in a new Terminal tab. Launched from the Dock, look in the log for `keeping launchd's environment`: your profile took longer than 10 seconds or failed.
+- **A Gardener shoot fails with `kubectl-gardenlogin` (or `kubectl`) not found.** Credential programs use the launching terminal's `PATH`, including when a later launch opens a tab in an already running app. A Dock or Finder launch uses your login shell's environment. Check that `command -v kubectl-gardenlogin` finds it in a new Terminal tab. Launched from the Dock, look in the log for `keeping launchd's environment`: your profile took longer than 10 seconds or failed.
 - **A pasted dashboard URL matches nothing.** The patterns come from `~/.garden/gardenctl-v2.yaml` (each garden's `patterns`); the dashboard's host must be in one of them. `gardenctl config set-garden … --pattern` adds one.
 - **`kubectl` in a local terminal targets another cluster, or its `$KUBECONFIG` file doesn't exist.** Your shell profile sets `KUBECONFIG` after kubewing did. With gardenctl, an untargeted session's `gardenctl kubectl-env` points at a file that isn't there yet. Skip it in kubewing's shells: `[[ $TERM_PROGRAM != kubewing ]] && eval $(gardenctl kubectl-env zsh)`.
 - **A node shell is rejected by PodSecurity.** The namespace enforces `baseline` or stricter (like `default`); pick a privileged one such as `kube-system`.

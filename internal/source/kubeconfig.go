@@ -30,9 +30,10 @@ var kubeconfigs struct {
 // kubeconfigEntry is a registered kubeconfig: files read anew each time, or
 // one built in memory (a Gardener target's), known by its key.
 type kubeconfigEntry struct {
-	files []string
-	key   string
-	raw   *clientcmdapi.Config
+	files   []string
+	key     string
+	raw     *clientcmdapi.Config
+	environ []string // nil: this process's environment; otherwise a launch snapshot
 }
 
 // KubeconfigFiles lists the files kubectl reads with $KUBECONFIG = env in
@@ -65,17 +66,43 @@ func ownKubeconfig() []string {
 // RegisterKubeconfig returns the reference of the kubeconfig made of files:
 // "" for kubewing's own, else "@n", the same n for the same files.
 func RegisterKubeconfig(files []string) string {
-	if slices.Equal(files, ownKubeconfig()) {
+	return RegisterKubeconfigEnvironment(files, nil)
+}
+
+// RegisterKubeconfigEnvironment keeps a later launch's environment with its
+// kubeconfig. Different environments get separate connections and watches, even
+// for the same files. nil retains the process environment (older launchers).
+// Snapshots stay in memory; neither cluster references nor recent files hold them.
+func RegisterKubeconfigEnvironment(files, environ []string) string {
+	if environ != nil {
+		environ = slices.Clone(environ)
+		slices.Sort(environ)
+		own := os.Environ()
+		slices.Sort(own)
+		if slices.Equal(environ, own) {
+			environ = nil
+		}
+	}
+	if environ == nil && slices.Equal(files, ownKubeconfig()) {
 		return ""
 	}
 	kubeconfigs.mu.Lock()
 	defer kubeconfigs.mu.Unlock()
-	i := slices.IndexFunc(kubeconfigs.entries, func(e kubeconfigEntry) bool { return e.raw == nil && slices.Equal(e.files, files) })
+	i := slices.IndexFunc(kubeconfigs.entries, func(e kubeconfigEntry) bool {
+		return e.raw == nil && slices.Equal(e.files, files) && (e.environ == nil) == (environ == nil) && slices.Equal(e.environ, environ)
+	})
 	if i < 0 {
-		kubeconfigs.entries = append(kubeconfigs.entries, kubeconfigEntry{files: slices.Clone(files)})
+		kubeconfigs.entries = append(kubeconfigs.entries, kubeconfigEntry{files: slices.Clone(files), environ: environ})
 		i = len(kubeconfigs.entries) - 1
 	}
 	return "@" + strconv.Itoa(i+1)
+}
+
+func clusterEnvironment(cluster string) []string {
+	if e, ok := entry(cluster); ok && e.environ != nil {
+		return slices.Clone(e.environ)
+	}
+	return os.Environ()
 }
 
 // RegisterConfig returns the reference of a kubeconfig built in memory,

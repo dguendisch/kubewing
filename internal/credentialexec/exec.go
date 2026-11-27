@@ -3,6 +3,7 @@
 package credentialexec
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 )
 
 const helperFlag = "--kubewing-credential-exec"
+const helperEnvironment = "KUBEWING_CREDENTIAL_ENVIRONMENT"
 const diagnosticLimit = 64 << 10
 
 // RunHelper must run before flag parsing or application startup, including in
@@ -25,6 +27,15 @@ func RunHelper() {
 
 func run(path string, args []string) int {
 	cmd := exec.Command(args[0], args[1:]...)
+	if data, ok := os.LookupEnv(helperEnvironment); ok {
+		if err := json.Unmarshal([]byte(data), &cmd.Env); err != nil || cmd.Env == nil {
+			fmt.Fprintln(os.Stderr, "invalid credential environment")
+			return 1
+		}
+		// client-go supplies this per invocation; a launch's stale value must
+		// never replace it. All other variables come from the launch snapshot.
+		cmd.Env = append(cmd.Env, "KUBERNETES_EXEC_INFO="+os.Getenv("KUBERNETES_EXEC_INFO"))
+	}
 	cmd.Stdin, cmd.Stdout = os.Stdin, os.Stdout
 	var diagnostic tailBuffer
 	cmd.Stderr = io.MultiWriter(os.Stderr, &diagnostic)
