@@ -130,7 +130,7 @@ export function Pane({ id }: { id: string }) {
       data-pane={id}
       data-context={pane.context}
       aria-label={`pane ${pane.spec.resource}`}
-      className={`relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden border ${hidden ? "border-dashed" : ""} ${corners} ${isFocused ? "border-accent" : "border-border"}`}
+      className={`@container/pane relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden border ${hidden ? "border-dashed" : ""} ${corners} ${isFocused ? "border-accent" : "border-border"}`}
       style={color && isFocused ? { borderColor: color } : undefined}
       onMouseDown={() => setUI((s) => S.focusPane(s, id))}
       onMouseMove={followMouse ? (e) => hoverFocus(e, id) : undefined}
@@ -697,89 +697,93 @@ function Header({ pane, rule, filterField }: { pane: S.PaneState; rule?: SafetyR
   const { fieldSelector } = pane.spec;
   const st = usePaneStatus(pane.serverId);
   return (
-    <header className={`flex items-center gap-2 border-b bg-bg-elev px-2 py-1 ${st?.at ? "border-accent" : "border-border"}`}>
-      <HistoryButtons pane={pane} />
-      <PaneWhere pane={pane} rule={rule} travel={st?.at ? <TravelBadge paneId={pane.id} at={st.at} behind={st.behind} /> : null} />
-      {fieldSelector ? (
-        <span aria-label="field selector" title="field selector (from a jump)" className="truncate border border-border px-1 text-fg-muted">
-          {fieldSelector}
-        </span>
-      ) : null}
-      <NameGap paneId={pane.id} />
-      {/* the filter fields give way too, once the breadcrumb has (its weight is far higher), down to a usable width */}
-      <div className="relative min-w-32 shrink basis-48">
-        <input
-          ref={input}
-          aria-label="filter"
-          placeholder="/ grep"
-          title={'terms must all match · !x excludes · ^x starts, x$ ends a cell · a | b either · "a b" is one term'}
-          value={grep}
-          onChange={(e) => {
-            setGrep(e.target.value);
-            setComplete(false);
-          }}
-          onKeyDown={(e) => {
-            // ⏎ applies and goes back to the list; Esc too, after putting the grep it had back
-            if (e.key === "Enter") {
-              commit();
-              toTable();
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              setGrep(grepBefore.current);
-              setComplete(true);
-              apply({ grep: grepBefore.current });
-              toTable();
-            }
-          }}
-          data-revert
-          onFocus={(e) => {
-            // moving here from the other filter fields keeps what the grep was before
-            if (!fields.some((f) => f.current === e.relatedTarget)) grepBefore.current = pane.spec.grep;
-            focus("grep")();
-          }}
-          onBlur={(e) => {
-            commit();
-            onBlur(e);
-          }}
-          className={`w-full ${field} ${held ? "border-dashed" : ""}`}
-        />
-        {/* same drop-down hint as the label and CEL drafts */}
-        {held && filterField === "grep" ? (
-          <div role="status" aria-label="grep draft" className="absolute top-full right-0 z-30 mt-px whitespace-nowrap border border-border bg-bg-elev px-1 text-fg-muted shadow-menu">
-            {held} · ⏎ apply
-          </div>
+    <header className={`flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-bg-elev px-2 py-1 ${st?.at ? "border-accent" : "border-border"}`}>
+      <div className="flex min-w-0 flex-1 items-center gap-2 self-stretch">
+        <HistoryButtons pane={pane} />
+        <PaneWhere pane={pane} rule={rule} travel={st?.at ? <TravelBadge paneId={pane.id} at={st.at} behind={st.behind} /> : null} />
+        {fieldSelector ? (
+          <span aria-label="field selector" title="field selector (from a jump)" className="truncate border border-border px-1 text-fg-muted">
+            {fieldSelector}
+          </span>
         ) : null}
+        <NameGap paneId={pane.id} />
       </div>
-      <DraftField
-        ref={labelInput}
-        field="labels"
-        label="label selector"
-        placeholder="⇥ labels"
-        applied={pane.spec.labelSelector}
-        serverId={pane.serverId}
-        focused={filterField === "labels"}
-        onApply={(labelSelector) => apply({ labelSelector })}
-        onDone={toTable}
-        onFocus={focus("labels")}
-        onBlur={onBlur}
-        className={`w-full ${field}`}
-        box="min-w-24 shrink basis-36"
-      />
-      <DraftField
-        ref={celInput}
-        field="filter"
-        label="cel"
-        placeholder="⇥ cel"
-        applied={pane.spec.filter}
-        serverId={pane.serverId}
-        focused={filterField === "cel"}
-        onApply={(filter) => apply({ filter })}
-        onDone={toTable}
-        onFocus={focus("cel")}
-        onBlur={onBlur}
-        className={`w-full truncate ${field}`}
-        box="min-w-24 shrink basis-36"
-      />
+      {/* Let the filters narrow from 31rem to 14rem before moving them together to a second row below 48rem. */}
+      <div className="order-last flex w-full min-w-0 gap-2 @3xl/pane:order-none @3xl/pane:w-[clamp(14rem,calc(100cqw-40rem),31rem)] @3xl/pane:shrink-0">
+        <div className="relative min-w-0 flex-4">
+          <input
+            ref={input}
+            aria-label="filter"
+            placeholder="/ grep"
+            title={'terms must all match · !x excludes · ^x starts, x$ ends a cell · a | b either · "a b" is one term'}
+            value={grep}
+            onChange={(e) => {
+              setGrep(e.target.value);
+              setComplete(false);
+            }}
+            onKeyDown={(e) => {
+              // ⏎ applies and goes back to the list; Esc too, after putting the grep it had back
+              if (e.key === "Enter") {
+                commit();
+                toTable();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                setGrep(grepBefore.current);
+                setComplete(true);
+                apply({ grep: grepBefore.current });
+                toTable();
+              }
+            }}
+            data-revert
+            onFocus={(e) => {
+              // moving here from the other filter fields keeps what the grep was before
+              if (!fields.some((f) => f.current === e.relatedTarget)) grepBefore.current = pane.spec.grep;
+              focus("grep")();
+            }}
+            onBlur={(e) => {
+              commit();
+              onBlur(e);
+            }}
+            className={`w-full ${field} ${held ? "border-dashed" : ""}`}
+          />
+          {/* same drop-down hint as the label and CEL drafts */}
+          {held && filterField === "grep" ? (
+            <div role="status" aria-label="grep draft" className="absolute top-full right-0 z-30 mt-px whitespace-nowrap border border-border bg-bg-elev px-1 text-fg-muted shadow-menu">
+              {held} · ⏎ apply
+            </div>
+          ) : null}
+        </div>
+        <DraftField
+          ref={labelInput}
+          field="labels"
+          label="label selector"
+          placeholder="⇥ labels"
+          applied={pane.spec.labelSelector}
+          serverId={pane.serverId}
+          focused={filterField === "labels"}
+          onApply={(labelSelector) => apply({ labelSelector })}
+          onDone={toTable}
+          onFocus={focus("labels")}
+          onBlur={onBlur}
+          className={`w-full ${field}`}
+          box="min-w-0 flex-3"
+        />
+        <DraftField
+          ref={celInput}
+          field="filter"
+          label="cel"
+          placeholder="⇥ cel"
+          applied={pane.spec.filter}
+          serverId={pane.serverId}
+          focused={filterField === "cel"}
+          onApply={(filter) => apply({ filter })}
+          onDone={toTable}
+          onFocus={focus("cel")}
+          onBlur={onBlur}
+          className={`w-full truncate ${field}`}
+          box="min-w-0 flex-3"
+        />
+      </div>
       <HideHealthy pane={pane} apply={apply} />
     </header>
   );

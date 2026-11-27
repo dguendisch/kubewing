@@ -2,6 +2,7 @@
 ## [Unreleased]
 ### Changed
 - a small spinner replaces the pulsing sync dot and shows during initial loads, reconnects, automatic relists and namespace refreshes, including requests without progress counts
+- better shrinking/wrapping of filter fields and breadcrumbs with low horizontal space
 
 ## [0.9.0] - 2026-11-27
 ### Added

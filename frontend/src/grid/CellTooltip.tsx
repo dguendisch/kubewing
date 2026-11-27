@@ -17,7 +17,7 @@ const sameBox = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.width === b.
 const inBox = (e: MouseEvent, b: Box) => e.clientX >= b.x && e.clientX < b.x + b.width && e.clientY >= b.y && e.clientY < b.y + b.height;
 
 /** A hover card outside the canvas: native text selection, without re-rendering the table. */
-export function CellTooltip({ ref }: { ref: Ref<CellTooltipHandle> }) {
+export function CellTooltip({ ref, label = "cell details" }: { ref: Ref<CellTooltipHandle>; label?: string }) {
   const [tip, setTip] = useState<Tip>();
   const [position, setPosition] = useState({ x: 0, y: 0, maxHeight: window.innerHeight - 16 });
   const [copyStatus, setCopyStatus] = useState("");
@@ -158,7 +158,7 @@ export function CellTooltip({ ref }: { ref: Ref<CellTooltipHandle> }) {
     <div
       ref={element}
       role="dialog"
-      aria-label="cell details"
+      aria-label={label}
       tabIndex={-1}
       className="fixed z-50 flex max-w-[min(40rem,calc(100vw-16px))] flex-col overflow-hidden rounded border border-border bg-bg-elev text-small text-fg shadow-dialog outline-none"
       style={{ left: position.x, top: position.y, maxHeight: position.maxHeight }}

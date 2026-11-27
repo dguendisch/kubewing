@@ -7991,10 +7991,14 @@ test.describe("⌘⇧O: open a cluster", () => {
     await page.keyboard.press("Escape");
     const pane = page.locator(`section[data-pane="${(await inspect(page)).focusedPane}"]`);
     const where = pane.locator("header").getByLabel("location");
+    const locationTip = page.getByRole("dialog", { name: "location details" });
     // the landscape reads the rule's label (match: tape-garden), as a chip; no chip of its own before it
     await expect(where).toHaveAttribute("data-plane", "shoot");
     await expect(where.getByLabel("context label")).toHaveText("GARDEN");
-    await expect(where.getByLabel("context label")).toHaveAttribute("title", /^tape-garden/);
+    await where.getByLabel("context label").hover();
+    await expect(locationTip).toContainText("landscape: garden tape-garden");
+    await expect(locationTip).toContainText("open garden tape-garden");
+    await page.keyboard.press("Escape");
     await expect(pane.locator("header").getByLabel("context label")).toHaveCount(1);
     await expect(where).toHaveText(/^GARDEN›seed soil›◉ SHOOTfoo\/bar$/);
     // the tab still leads with it; the frame isn't colored
@@ -8025,21 +8029,29 @@ test.describe("⌘⇧O: open a cluster", () => {
           const r = el.getBoundingClientRect();
           // a box narrower than its content draws past its right edge unless it clips (truncate)
           const clips = getComputedStyle(el).overflowX !== "visible";
-          return { left: r.left, right: clips ? r.right : Math.max(r.right, r.left + el.scrollWidth) };
+          return { top: r.top, bottom: r.bottom, left: r.left, right: clips ? r.right : Math.max(r.right, r.left + el.scrollWidth) };
         };
-        const row = (parent: Element) => [...parent.children].filter((c) => c.getBoundingClientRect().width > 0 && getComputedStyle(c).position !== "absolute");
+        const visible = (el: Element) => getComputedStyle(el).visibility !== "hidden" && el.getBoundingClientRect().width > 0;
+        const row = (parent: Element) => [...parent.children].filter((c) => visible(c) && getComputedStyle(c).position !== "absolute");
         const bad: string[] = [];
         const check = (items: Element[]) => {
-          for (let i = 0; i + 1 < items.length; i++) {
-            const [a, b] = [drawn(items[i]!), drawn(items[i + 1]!)];
-            if (a.right > b.left + 0.5) bad.push(`${(items[i] as HTMLElement).innerText.trim() || items[i]!.tagName} × ${(items[i + 1] as HTMLElement).innerText.trim() || items[i + 1]!.tagName}`);
+          for (let i = 0; i < items.length; i++) {
+            for (let j = i + 1; j < items.length; j++) {
+              const [a, b] = [drawn(items[i]!), drawn(items[j]!)];
+              if (a.right > b.left + 0.5 && b.right > a.left + 0.5 && a.bottom > b.top + 0.5 && b.bottom > a.top + 0.5) {
+                bad.push(`${(items[i] as HTMLElement).innerText.trim() || items[i]!.tagName} × ${(items[j] as HTMLElement).innerText.trim() || items[j]!.tagName}`);
+              }
+            }
           }
           for (const el of items) {
             const d = drawn(el);
             if (d.left < box.left - 0.5 || d.right > box.right + 0.5) bad.push(`${(el as HTMLElement).innerText.trim() || el.tagName} leaves the header`);
           }
         };
-        check(row(h));
+        // The filter group moves below the other items in narrow panes; check both rows and their children.
+        for (const parent of [h, ...h.querySelectorAll("div")]) {
+          if (getComputedStyle(parent).display === "flex") check(row(parent));
+        }
         const crumb = h.querySelector('[aria-label="location"]');
         if (crumb) {
           check(row(crumb));
@@ -8047,19 +8059,55 @@ test.describe("⌘⇧O: open a cluster", () => {
           const c = crumb.getBoundingClientRect();
           for (const part of crumb.querySelectorAll("*")) {
             const r = part.getBoundingClientRect();
-            if (r.width > 0 && (r.right > c.right + 0.5 || r.left < c.left - 0.5)) bad.push(`${(part as HTMLElement).innerText.trim()} spills out of the breadcrumb`);
+            if (visible(part) && (r.right > c.right + 0.5 || r.left < c.left - 0.5)) bad.push(`${(part as HTMLElement).innerText.trim()} spills out of the breadcrumb`);
           }
         }
         return bad;
       });
     const size = page.viewportSize()!;
-    for (const width of [1100, 900, 760, 640]) {
+    const filter = pane.getByLabel("filter", { exact: true });
+    const fullWidth = (await filter.boundingBox())!.width;
+    const shown = () => where.evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""));
+    const stages = new Set<string>();
+    let wider = Infinity;
+    for (const width of [1100, 1000, 900, 800, 780, 760, 640, 480, 440, 420, 400, 380, 360, 340]) {
       await page.setViewportSize({ width, height: size.height });
+      await expect.poll(async () => (await pane.boundingBox())!.width).toBeLessThanOrEqual(width);
       await expect.poll(overlaps, { message: `at ${width}px` }).toEqual([]);
-      // and the breadcrumb holds all its parts (it clips what it can't: the badge and the name mustn't be what's clipped)
-      expect(await where.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `breadcrumb clipped at ${width}px`).toBe(true);
+      // Shorten the fields before moving them to row two; the checkbox always stays above with the location.
+      const [f, l, h] = await Promise.all([filter.boundingBox(), where.boundingBox(), pane.getByRole("checkbox", { name: "hide healthy" }).boundingBox()]);
+      expect(f!.y > l!.y + l!.height, `filters on row two at ${width}px`).toBe(width < 768);
+      expect(h!.y).toBeGreaterThanOrEqual(l!.y - 1);
+      expect(h!.y).toBeLessThan(l!.y + l!.height);
+      if (width >= 768) {
+        expect(f!.width).toBeLessThanOrEqual(wider);
+        wider = f!.width;
+        if (width === 780) expect(f!.width).toBeLessThan(fullWidth * 0.6);
+      }
+      stages.add(await shown());
     }
+    // Keep the landscape and seed before dropping the seed, and use dots only as the last resort.
+    expect([...stages]).toEqual(expect.arrayContaining(["GARDEN›seedsoil›...", "GARDEN›...", "..."]));
+    await expect(where).toHaveText("...", { useInnerText: true });
+    await expect(where).not.toHaveAttribute("title");
+    await where.hover();
+    await expect(locationTip).toBeVisible({ timeout: 1000 });
+    await expect(locationTip).toContainText("landscape: garden tape-garden");
+    await expect(locationTip).toContainText("shoot: loam");
+    await expect(locationTip).toContainText("seed: soil");
+    await expect(locationTip).toContainText("context:");
+    await locationTip.hover();
+    await expect(locationTip.getByRole("button", { name: "Copy all" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(locationTip).toBeHidden();
+    // A larger UI font must also collapse safely and recover when the pane becomes wide again.
+    await page.setViewportSize({ width: 640, height: size.height });
+    await page.evaluate(() => document.documentElement.style.setProperty("--kw-font-size", "20px"));
+    await expect.poll(overlaps).toEqual([]);
+    await expect.poll(shown).toMatch(/^GARDEN›.*\.\.\.$/);
+    await page.evaluate(() => document.documentElement.style.removeProperty("--kw-font-size"));
     await page.setViewportSize(size);
+    await expect(where.getByRole("button", { name: "plane shoot" })).toBeVisible();
   });
 
   test("safety.chip: false shows the landscape's label as its text in the rule's color, without a chip, in the header and the clusters dialog", async ({ page }) => {
@@ -8257,7 +8305,9 @@ test.describe("⌘⇧O: open a cluster", () => {
     await expect(where()).toHaveText(/^tape-garden›seed loam›⛭ CPfoo\/baz$/);
     // the landscape's safety rule (match: tape-garden) labels its seed's cluster too
     await expect(page.locator(`section[data-pane="${s.focusedPane}"] header`).getByLabel("context label")).toHaveText("GARDEN");
-    await expect(where()).toHaveAttribute("title", /seed: loam \(managed seed: shoot garden\/loam on seed soil\)/);
+    await where().hover();
+    await expect(page.getByRole("dialog", { name: "location details" })).toContainText("seed: loam (managed seed: shoot garden/loam on seed soil)");
+    await page.keyboard.press("Escape");
     await expect(page.getByRole("tab", { selected: true })).toContainText("⛭");
     // narrow: landscape and seed give way, the badge stays whole and inside the header
     const size = page.viewportSize()!;

@@ -5,6 +5,7 @@ import { loadLocation, locationKey, useLocations } from "../store/location";
 import { neverUsed, type Location, type SafetyRule } from "../transport/types";
 import { ruleColor } from "./safetyStyle";
 import { locationParts, planeColor, planes, type Crumb } from "./location";
+import { CellTooltip, type CellTooltipHandle } from "../grid/CellTooltip";
 
 /** A pane's location (bridge.Location), fetched once per cluster and namespace. */
 export function useLocation(cluster: string, namespace: string): Location | undefined {
@@ -42,7 +43,7 @@ export function LocationCrumb({
   const parts = locationParts(location);
   if (!parts) {
     return (
-      <span className="shrink-0 text-fg-muted" title={fallbackTitle}>
+      <span className="min-w-[3ch] truncate text-fg-muted" style={{ flex: `0 ${shrinkFirst} auto` }} title={fallbackTitle ? `${fallback}\n${fallbackTitle}` : fallback}>
         {fallback}
       </span>
     );
@@ -68,66 +69,114 @@ function labelLandscape(parts: NonNullable<ReturnType<typeof locationParts>>, ru
 const location = (c: Crumb) => c.open?.garden ?? c.text;
 
 function Crumbs({ paneId, parts, context }: { paneId: string; parts: NonNullable<ReturnType<typeof locationParts>>; context: string }) {
+  const outer = useRef<HTMLSpanElement>(null);
   const ref = useRef<HTMLSpanElement>(null);
   const least = useLeastWidth(ref);
+  const compact = least.mode !== "full";
+  const ancestors = least.mode === "parents" ? parts.before : least.mode === "landscape" ? parts.before.slice(0, 1) : [];
+  const tooltip = useRef<CellTooltipHandle>(null);
+  const detail = `${parts.title}\ncontext: ${context}`;
+  const showTooltip = (e: React.MouseEvent<HTMLSpanElement> | React.FocusEvent<HTMLSpanElement>) => {
+    const hint = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-location-tip]")?.dataset.locationTip : undefined;
+    tooltip.current?.show(hint ? `${detail}\n\n${hint}` : detail, e.currentTarget.getBoundingClientRect());
+  };
+  useEffect(() => { tooltip.current?.hide(); }, [detail, least.mode]);
+  useEffect(() => {
+    const hide = () => tooltip.current?.hide();
+    const ro = new ResizeObserver(hide);
+    if (outer.current) ro.observe(outer.current);
+    window.addEventListener("resize", hide);
+    window.addEventListener("blur", hide);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", hide);
+      window.removeEventListener("blur", hide);
+    };
+  }, []);
   const { word, icon, badge, lift } = planes[parts.plane];
   const switchable = parts.plane === "shoot" || parts.plane === "controlPlane";
   const color = planeColor[parts.plane];
   return (
     /*
       As wide as its texts while the header has room; short of it, it gives way before the header's other
-      items, down to its parts' least (useLeastWidth), and clips besides, so nothing ever lands on what follows it.
+      items. Below its parts' least, keep the landscape and seed, then only the landscape, then dots.
       Inside, landscape and seed give way first, then the notes after the name, the name last, each down to a few
       letters; the badges, separators and the safety chip never.
     */
-    <span
-      ref={ref}
-      aria-label="location"
-      data-plane={parts.plane}
-      title={`${parts.title}\ncontext: ${context}`}
-      className="flex items-center gap-1 overflow-hidden whitespace-nowrap"
-      style={{ flex: `0 ${shrinkFirst} auto`, minWidth: least.all ?? 0 }}
-    >
-      {/* landscape and seed in a box of their own, which alone shrinks while it can: they give way wholly before the name does */}
-      {parts.before.length ? (
-        <span data-least="row" className="flex items-center gap-1" style={{ flex: `0 ${shrinkFirst} auto`, minWidth: least.before ?? 0 }}>
-          {parts.before.map((c, i) => (
-            <span key={i} className="contents">
-              <CrumbPart paneId={paneId} crumb={c} style={c.safety ? chip(c.safety, c.plain) : fit(c.text, beforeMin, 1)} />
-              <span data-least="fixed" className="shrink-0 text-fg-muted">
-                ›
-              </span>
+    <>
+      <span
+        ref={outer}
+        aria-label="location"
+        data-plane={parts.plane}
+        className="relative min-w-[3ch] overflow-hidden whitespace-nowrap"
+        style={{ flex: `0 ${shrinkFirst} auto` }}
+        onMouseMove={showTooltip}
+        onMouseLeave={() => tooltip.current?.leave()}
+        onFocus={showTooltip}
+        onBlur={() => tooltip.current?.leave()}
+      >
+        {/* Keep the parts laid out while collapsed, so their measured width and the flex basis stay stable. */}
+        <span
+          ref={ref}
+          aria-hidden={compact || undefined}
+          inert={compact}
+          className={`flex items-center gap-1 ${compact ? "invisible" : ""}`}
+          style={{ minWidth: least.all ?? 0 }}
+        >
+          {/* landscape and seed in a box of their own, which alone shrinks while it can: they give way wholly before the name does */}
+          {parts.before.length ? (
+            <span data-least="row" className="flex items-center gap-1" style={{ flex: `0 ${shrinkFirst} auto`, minWidth: least.before ?? 0 }}>
+              {parts.before.map((c, i) => (
+                <span key={i} className="contents">
+                  <CrumbPart paneId={paneId} crumb={c} style={c.safety ? chip(c.safety, c.plain) : fit(c.text, beforeMin, 1)} />
+                  <span data-least="fixed" className="shrink-0 text-fg-muted">
+                    ›
+                  </span>
+                </span>
+              ))}
             </span>
+          ) : null}
+          <button
+            type="button"
+            data-least="fixed"
+            aria-label={`plane ${word}`}
+            data-location-tip={switchable ? `${word}: ⌥⌘O switches to the ${parts.plane === "shoot" ? "control plane" : "shoot"}` : word}
+            disabled={!switchable}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => switchable && switchPanePlane(paneId)}
+            // an outlined chip: a light tint of the plane's hue, a sharp border in it, rounded
+            className={`shrink-0 rounded-md border px-1.5 leading-4 font-semibold ${switchable ? "cursor-pointer hover:brightness-125" : "cursor-default"}`}
+            style={{ color, borderColor: color, background: `color-mix(in srgb, ${color} 16%, transparent)` }}
+          >
+            {/* relative: raised without moving anything else */}
+            <span aria-hidden className="relative" style={{ top: `-${lift}` }}>
+              {icon}
+            </span>{" "}
+            {badge}
+          </button>
+          {parts.name ? (
+            <span data-least="text" className="truncate font-semibold" style={{ color, ...fit(parts.name, nameMin, 1) }}>
+              {parts.name}
+            </span>
+          ) : null}
+          {parts.after.map((c, i) => (
+            <CrumbPart key={i} paneId={paneId} crumb={c} style={fit(c.text, afterMin, shrinkNext)} />
           ))}
         </span>
-      ) : null}
-      <button
-        type="button"
-        data-least="fixed"
-        aria-label={`plane ${word}`}
-        title={switchable ? `${word}: ⌥⌘O switches to the ${parts.plane === "shoot" ? "control plane" : "shoot"}` : word}
-        disabled={!switchable}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => switchable && switchPanePlane(paneId)}
-        // an outlined chip: a light tint of the plane's hue, a sharp border in it, rounded
-        className={`shrink-0 rounded-md border px-1.5 leading-4 font-semibold ${switchable ? "cursor-pointer hover:brightness-125" : "cursor-default"}`}
-        style={{ color, borderColor: color, background: `color-mix(in srgb, ${color} 16%, transparent)` }}
-      >
-        {/* relative: raised without moving anything else */}
-        <span aria-hidden className="relative" style={{ top: `-${lift}` }}>
-          {icon}
-        </span>{" "}
-        {badge}
-      </button>
-      {parts.name ? (
-        <span data-least="text" className="truncate font-semibold" style={{ color, ...fit(parts.name, nameMin, 1) }}>
-          {parts.name}
-        </span>
-      ) : null}
-      {parts.after.map((c, i) => (
-        <CrumbPart key={i} paneId={paneId} crumb={c} style={fit(c.text, afterMin, shrinkNext)} />
-      ))}
-    </span>
+        {compact ? (
+          <span className="absolute inset-0 flex items-center gap-1 text-fg-muted">
+            {ancestors.map((c, i) => (
+              <span key={i} className="contents">
+                <CrumbPart paneId={paneId} crumb={c} style={c.safety ? chip(c.safety, c.plain) : fit(c.text, beforeMin, 1)} />
+                <span className="shrink-0">›</span>
+              </span>
+            ))}
+            <span className="shrink-0">...</span>
+          </span>
+        ) : null}
+      </span>
+      <CellTooltip ref={tooltip} label="location details" />
+    </>
   );
 }
 
@@ -138,17 +187,22 @@ function Crumbs({ paneId, parts, context }: { paneId: string; parts: NonNullable
  * the gaps between all of them. Not the browser's min-content, which counts a
  * truncating text in full (the breadcrumb couldn't shrink), nor counted
  * letters (they came out short of badges' borders and glyphs, and the parts
- * spilled over what follows). Measured again whenever a part's size changes,
- * never while hidden (a background tab: no width at all).
+ * spilled over what follows). The outer box can shrink further: drop the
+ * current cluster, then the seed, then the landscape. Measure each remaining
+ * ancestor plus its separator and the dots. Measured again whenever that box
+ * or a part's size changes, never while hidden (a background tab: no width at all).
  */
-function useLeastWidth(ref: RefObject<HTMLSpanElement | null>): { all?: number; before?: number } {
-  const [least, setLeast] = useState<{ all?: number; before?: number }>({});
+type CrumbLayout = { all?: number; before?: number; mode: "full" | "parents" | "landscape" | "ellipsis" };
+
+function useLeastWidth(ref: RefObject<HTMLSpanElement | null>): CrumbLayout {
+  const [least, setLeast] = useState<CrumbLayout>({ mode: "full" });
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    const outer = el?.parentElement;
+    if (!el || !outer) return;
     // a row's least: its parts' (a row inside it counts as one part) and the gaps between them
-    const row = (r: HTMLElement): number => {
-      const parts = [...r.querySelectorAll<HTMLElement>("[data-least]")].filter((p) => p.parentElement?.closest("[data-least=row]") === (r.dataset.least === "row" ? r : null));
+    const row = (r: HTMLElement, limit = Infinity): number => {
+      const parts = [...r.querySelectorAll<HTMLElement>("[data-least]")].filter((p) => p.parentElement?.closest("[data-least=row]") === (r.dataset.least === "row" ? r : null)).slice(0, limit);
       const gap = parseFloat(getComputedStyle(r).columnGap) || 0;
       let w = Math.max(0, parts.length - 1) * gap;
       for (const p of parts) w += p.dataset.least === "row" ? row(p) : p.dataset.least === "text" ? parseFloat(getComputedStyle(p).minWidth) || 0 : p.getBoundingClientRect().width;
@@ -159,10 +213,18 @@ function useLeastWidth(ref: RefObject<HTMLSpanElement | null>): { all?: number; 
       const box = el.querySelector<HTMLElement>(":scope > [data-least=row]");
       const all = Math.ceil(row(el));
       const before = box ? Math.ceil(row(box)) : undefined;
-      setLeast((old) => (old.all === all && old.before === before ? old : { all, before }));
+      const available = outer.getBoundingClientRect().width + 0.5;
+      const dots = parseFloat(getComputedStyle(outer).minWidth); // 3ch, in the current font
+      const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+      const mode = available >= all ? "full"
+        : box && available >= before! + gap + dots ? "parents"
+        : box && available >= row(box, 2) + gap + dots ? "landscape"
+        : "ellipsis";
+      setLeast((old) => (old.all === all && old.before === before && old.mode === mode ? old : { all, before, mode }));
     };
     measure();
     const ro = new ResizeObserver(measure);
+    ro.observe(outer);
     for (const p of el.querySelectorAll("[data-least]")) ro.observe(p);
     return () => ro.disconnect();
   });
@@ -171,8 +233,8 @@ function useLeastWidth(ref: RefObject<HTMLSpanElement | null>): { all?: number; 
 
 /**
  * Who gives way first, as flex-shrink weights (shares of the shortage, in
- * proportion to weight × width): in the header the breadcrumb before the
- * filter fields (weight 1); in it the landscape and seed box by far, then the
+ * proportion to weight × width): in the header the breadcrumb before other
+ * flexible items; in it the landscape and seed box by far, then the
  * notes after the name, the name last. Whole numbers: weights that add up to
  * less than 1 shrink by that fraction of the shortage only.
  */
@@ -205,7 +267,7 @@ function CrumbPart({ paneId, crumb, style }: { paneId: string; crumb: Crumb; sty
   const safety = crumb.safety ? `${crumb.plain ? "" : "border px-1.5 "}leading-4 font-semibold hover:brightness-125` : "";
   if (!target)
     return (
-      <span data-least={crumb.safety ? "fixed" : "text"} aria-label={crumb.safety ? "context label" : undefined} title={crumb.title} className={crumb.safety ? safety : `truncate ${crumb.muted ? "text-fg-muted" : ""}`} style={style}>
+      <span data-least={crumb.safety ? "fixed" : "text"} aria-label={crumb.safety ? "context label" : undefined} data-location-tip={crumb.title} className={crumb.safety ? safety : `truncate ${crumb.muted ? "text-fg-muted" : ""}`} style={style}>
         {crumb.text}
       </span>
     );
@@ -213,7 +275,7 @@ function CrumbPart({ paneId, crumb, style }: { paneId: string; crumb: Crumb; sty
     <button
       type="button"
       data-least={crumb.safety ? "fixed" : "text"}
-      title={crumb.title}
+      data-location-tip={crumb.title}
       style={style}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => void openTarget(paneId, { ...target, used: neverUsed, from: "jump", rule: { context: "", confirm: [] } }, crumb.text)}
