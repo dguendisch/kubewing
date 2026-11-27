@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { Detail, FramePayload, Transport } from "../src/transport/types";
+import type { Config, Detail, FramePayload, Transport } from "../src/transport/types";
 
 type Inspect = {
   focus: string;
@@ -8208,7 +8208,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     await page.keyboard.press("Escape");
   });
 
-  test("the viewer's header starts as its table's: labels, name, where (the location), resource, namespace", async ({ page }) => {
+  test("the viewer's header starts as its table's: labels, name, where (the location), resource, namespace; resource.chip applies live to both", async ({ page }) => {
     await ready(page);
     await page.keyboard.press("ControlOrMeta+Shift+O");
     await page.getByRole("combobox", { name: "cluster" }).fill("tape-garden");
@@ -8225,6 +8225,9 @@ test.describe("⌘⇧O: open a cluster", () => {
     await expect(header(table).getByLabel("location")).toHaveAttribute("data-plane", "garden");
     const want = await where(table);
     expect(want).toEqual(["GARDEN", expect.stringContaining("GARDEN"), expect.stringContaining("shoots")]);
+    const resource = (pane: string) => header(pane).getByLabel("resource");
+    const color = await resource(table).evaluate((el) => getComputedStyle(el).color);
+    await expect(resource(table)).toHaveCSS("border-top-width", "1px");
     const scope = await header(table).getByText(/^(-A|-n .+)$/).innerText();
     // ⏎: the viewer over the table, the same start, then the object's path
     await page.keyboard.press("Enter");
@@ -8241,6 +8244,21 @@ test.describe("⌘⇧O: open a cluster", () => {
     await expect(header(split).getByRole("navigation", { name: "object path" })).toBeVisible();
     await expect.poll(() => where(split)).toEqual(want);
     await expect(header(split).getByText(scope, { exact: true })).toBeVisible();
+    // Applying settings updates both open headers; omitting resource restores the default chip.
+    for (const chip of [false, true, undefined]) {
+      await page.evaluate((chip) => {
+        const kw = (window as unknown as { __kw: { config: { getState(): { config: Config } }; applyConfig(c: Config): void } }).__kw;
+        const c = kw.config.getState().config;
+        kw.applyConfig({ ...c, config: { ...c.config, resource: chip === undefined ? undefined : { chip } } });
+      }, chip);
+      for (const pane of [table, split]) {
+        await expect(resource(pane)).toHaveCSS("border-top-width", chip === false ? "0px" : "1px");
+        await expect(resource(pane)).toHaveCSS("color", color);
+        if (chip === false) await expect(resource(pane)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        else await expect(resource(pane)).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        await expect.poll(() => where(pane)).toEqual(want);
+      }
+    }
   });
 
   test("⌘J on a garden's shoot and seed rows: its clusters, opened here, in a split or (⌘⏎) a new tab; errors stay in the menu", async ({ page }) => {

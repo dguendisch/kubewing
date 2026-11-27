@@ -405,11 +405,12 @@ function LogFilter({ paneId, value, focused, shown, total }: { paneId: string; v
   );
 }
 
-/** The resource type: its plural in bold, the group only where the plural is ambiguous; the qualified name on hover. */
+/** The resource type: an accent chip (resource.chip: false for plain text), its plural in bold; the qualified name on hover. */
 export function ResourceName({ pane }: { pane: S.PaneState }) {
   const r = resourceLabel(pane);
+  const chip = useConfig((c) => c.config?.config.resource?.chip !== false);
   return (
-    <span aria-label="resource" title={r.full} className="shrink-0 text-accent">
+    <span aria-label="resource" title={r.full} className={`shrink-0 text-accent ${chip ? "rounded-md border border-accent bg-accent/16 px-1.5 leading-4 whitespace-nowrap" : ""}`}>
       <span className="font-semibold">{r.name}</span>
       {r.group}
     </span>

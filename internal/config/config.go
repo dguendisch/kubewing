@@ -50,6 +50,7 @@ type Config struct {
 	Contexts []ContextRule `json:"contexts"`
 	// Safety is how rules show (their enforcement is Contexts').
 	Safety   Safety        `json:"safety"`
+	Resource Resource      `json:"resource"`
 	Debug    Debug         `json:"debug"`
 	OpsPod   OpsPod        `json:"opsPod"`
 	Terminal Terminal      `json:"terminal"`
@@ -140,6 +141,13 @@ type Safety struct {
 
 // SafetyLabels are the values of safety.label.
 var SafetyLabels = []string{"badge", "landscape"}
+
+// Resource configures resource names in pane headers.
+type Resource struct {
+	// Chip shows the name as an accent-colored chip; false keeps just the
+	// text, without the tint and border; nil = true.
+	Chip *bool `json:"chip,omitempty"`
+}
 
 // Launch configures a launch from a terminal.
 type Launch struct {
@@ -499,6 +507,7 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 		}
 		e.Config.Safety.Frame = c.Safety.Frame
 		e.Config.Safety.Chip = c.Safety.Chip
+		e.Config.Resource = c.Resource
 		e.Config.Theme = c.Theme
 		for _, f := range []struct {
 			name        string

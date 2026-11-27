@@ -1,6 +1,7 @@
 # Changelog
 ## [Unreleased]
 ### Changed
+- resource names in pane headers use rounded chips with an accent border and subtle tint; `resource.chip: false` in `config.yaml` restores plain text in the same color
 - a small spinner replaces the pulsing sync dot and shows during initial loads, reconnects, automatic relists and namespace refreshes, including requests without progress counts
 - better shrinking/wrapping of filter fields and breadcrumbs with low horizontal space
 - disable native spellchecking, autocorrection and automatic capitalization in text fields

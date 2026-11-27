@@ -506,7 +506,7 @@ export interface ContextRule {
 /** Mirrors config.Effective: the user's ~/.kubewing/ files, as loaded. */
 export interface Config {
   dir: string;
-  config: { theme?: string; font?: FontConfig; diff: { ignore: { path: string; kinds?: string[] }[] }; contexts: ContextRule[]; debug?: DebugConfig; opsPod?: OpsPodConfig; terminal?: { font?: TerminalFontConfig; scrollback: number; copyOnSelect?: boolean; pasteOnRightClick?: boolean }; logs?: { tail: number; maxStreams: number; buffer: number }; launch?: { wait?: boolean }; focusFollowsMouse?: boolean; safety?: SafetyDisplay };
+  config: { theme?: string; font?: FontConfig; diff: { ignore: { path: string; kinds?: string[] }[] }; contexts: ContextRule[]; debug?: DebugConfig; opsPod?: OpsPodConfig; terminal?: { font?: TerminalFontConfig; scrollback: number; copyOnSelect?: boolean; pasteOnRightClick?: boolean }; logs?: { tail: number; maxStreams: number; buffer: number }; launch?: { wait?: boolean }; focusFollowsMouse?: boolean; safety?: SafetyDisplay; resource?: ResourceDisplay };
   keybindings: UserBinding[];
   /** Token name (theme.css without --color-) → color. */
   theme: Record<string, string>;
@@ -594,6 +594,12 @@ export interface SafetyDisplay {
   /** Color the pane frame (default true). */
   frame?: boolean;
   /** label: landscape: the landscape's label as a chip (default true); false: just its text in the rule's color. */
+  chip?: boolean;
+}
+
+/** Mirrors config.Resource: resource names in pane headers. */
+export interface ResourceDisplay {
+  /** Show an accent-colored chip (default true); false: just the text in the same color. */
   chip?: boolean;
 }
 
