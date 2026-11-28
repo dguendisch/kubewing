@@ -8,6 +8,9 @@ import { keysProblems, keysReference, keysStarter } from "../keys/keysReference"
 
 /** How long typing pauses before the text is checked. */
 const CHECK_MS = 250;
+const MIN_SPLIT = 20;
+const MAX_SPLIT = 80;
+const clampSplit = (value: number) => Math.max(MIN_SPLIT, Math.min(MAX_SPLIT, value));
 
 /**
  * ⌘,: config.yaml in an editor, the reference (every setting with its
@@ -47,6 +50,9 @@ function Dialog({ file }: { file: ConfigFile }) {
   const [done, setDone] = useState(false);
   // a new config.yaml is the reference already (commented out); otherwise it's beside the file
   const [showRef, setShowRef] = useState(file.exists || file.file === "keybindings.yaml");
+  const [split, setSplit] = useState(50);
+  const panels = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; split: number; width: number } | undefined>(undefined);
   // Esc on unsaved edits asks first (a second Esc drops them): WKWebView has no window.confirm
   const [dropAsked, setDropAsked] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -160,8 +166,8 @@ function Dialog({ file }: { file: ConfigFile }) {
           reference
         </button>
       </div>
-      <div className="flex min-h-0 flex-1 gap-3">
-        <div className="min-w-0 flex-1 border border-border">
+      <div ref={panels} className="flex min-h-0 flex-1">
+        <div id="config-editor-current" className="min-w-0 border border-border" style={{ flex: `${showRef ? split : 100} 1 0%` }}>
           <Editor
             label={file.file}
             initial={kind.starter}
@@ -176,12 +182,52 @@ function Dialog({ file }: { file: ConfigFile }) {
           />
         </div>
         {showRef ? (
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <div className="text-fg-muted">{kind.refHint}</div>
-            <div className="min-h-0 flex-1 border border-border">
-              <Viewer label="reference" slot={`config/reference/${file.file}`} value={kind.reference} />
+          <>
+            <div
+              role="separator"
+              aria-label="current config width"
+              aria-orientation="vertical"
+              aria-controls="config-editor-current"
+              aria-valuemin={MIN_SPLIT}
+              aria-valuemax={MAX_SPLIT}
+              aria-valuenow={Math.round(split)}
+              tabIndex={0}
+              title="Drag to resize · double-click to center · ←/→ to resize"
+              className="group flex w-3 shrink-0 cursor-col-resize touch-none justify-center outline-none"
+              onPointerDown={(e) => {
+                if (e.button !== 0 || !e.isPrimary || !panels.current) return;
+                const width = panels.current.clientWidth - e.currentTarget.offsetWidth;
+                if (width <= 0) return;
+                e.preventDefault();
+                e.currentTarget.focus();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                drag.current = { x: e.clientX, split, width };
+              }}
+              onPointerMove={(e) => {
+                if (!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                setSplit(clampSplit(drag.current.split + (e.clientX - drag.current.x) / drag.current.width * 100));
+              }}
+              onPointerUp={(e) => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+              }}
+              onLostPointerCapture={() => { drag.current = undefined; }}
+              onDoubleClick={() => setSplit(50)}
+              onKeyDown={(e) => {
+                if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "Home" && e.key !== "End") return;
+                e.preventDefault();
+                e.stopPropagation();
+                setSplit((value) => e.key === "Home" ? MIN_SPLIT : e.key === "End" ? MAX_SPLIT : clampSplit(value + (e.key === "ArrowLeft" ? -5 : 5)));
+              }}
+            >
+              <div className="w-px bg-border group-hover:bg-accent group-active:bg-accent group-focus-visible:bg-accent" />
             </div>
-          </div>
+            <div className="flex min-w-0 flex-col gap-1" style={{ flex: `${100 - split} 1 0%` }}>
+              <div className="text-fg-muted">{kind.refHint}</div>
+              <div className="min-h-0 flex-1 border border-border">
+                <Viewer label="reference" slot={`config/reference/${file.file}`} value={kind.reference} />
+              </div>
+            </div>
+          </>
         ) : null}
       </div>
       {problems.length || saveProblems.length ? (
