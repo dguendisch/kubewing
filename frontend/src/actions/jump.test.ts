@@ -171,7 +171,7 @@ describe("jump menu clusters", () => {
   it("come first, after the field's references; the highlight starts on them; disabled ones say why", () => {
     const items = jumpItems(shoot);
     expect(items.map((i) => i.section).slice(0, 3)).toEqual(["clusters", "clusters", "namespace"]);
-    expect(view(items).slice(0, 2)).toEqual(["shoot bar | live/shoot--foo--bar |  | 0", "control plane of bar |  | garden live: kubeconfig gone | 0"]);
+    expect(view(items).slice(0, 2)).toEqual(["shoot bar |  |  | 0", "control plane of bar |  | garden live: kubeconfig gone | 0"]);
     expect(items[0]!.cluster?.shoot).toBe("bar");
     expect(items[0]!.target).toBeUndefined();
     expect(firstJumpable(items)).toBe(0);

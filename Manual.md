@@ -651,7 +651,7 @@ Each entry starts with its resource type (**replicaset** web-7d4, **pods** in sh
 
 `j`/`k` move (wrapping around), `⏎` jumps in place, `⇧⏎` opens the target in a split below, `Esc` closes.
 
-**Clusters of a shoot or seed.** In a pane on a garden, `⌘J` on a shoot, seed or managed seed row lists its clusters first, highlighted, each with the context name it will get (and its safety label). It opens like a pick in `⌘⇧O` (see [Opening a cluster](#opening-a-cluster-o)): with nothing listed and `⌘O` over it, the shoot in all namespaces, the control plane in the shoot's namespace on its seed, a seed in all namespaces.
+**Clusters of a shoot or seed.** In a pane on a garden, `⌘J` on a shoot, seed or managed seed row lists its clusters first, with the first entry highlighted. It opens like a pick in `⌘⇧O` (see [Opening a cluster](#opening-a-cluster-o)): with nothing listed and `⌘O` over it, the shoot in all namespaces, the control plane in the shoot's namespace on its seed, a seed in all namespaces.
 
 - `⏎` opens it in the pane (`⌘←` goes back to the rows), `⇧⏎` in a split below, `⌘⏎` in a new tab.
 - On a seed row, the menu checks its ManagedSeed in the current garden to offer the backing shoot's control plane. If that record is absent or cannot be read, it offers the seed alone.

@@ -87,7 +87,7 @@ export function jumpItems(rel: Relations, scan: Pick<JumpState, "scanning" | "sc
     label: c.label,
     type: c.type,
     cluster: c.entry,
-    detail: scan.resolving === c.id ? "resolving…" : c.entry.name,
+    detail: scan.resolving === c.id ? "resolving…" : undefined,
     disabled: c.entry.disabled,
     note: scan.clusterError?.id === c.id ? scan.clusterError.message : undefined,
   }));

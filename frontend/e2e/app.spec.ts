@@ -8709,12 +8709,12 @@ test.describe("⌘⇧O: open a cluster", () => {
     await list("shoots", 3);
     await expect(page.locator(`section[data-pane="${(await inspect(page)).focusedPane}"] header`).getByLabel("location")).toHaveAttribute("data-plane", "garden");
 
-    // a shoot row: its shoot and control plane first, highlighted, with their context names
+    // a shoot row: its shoot and control plane first, highlighted
     await select("shoot-baz");
     await page.keyboard.press("ControlOrMeta+J");
     await expect(jump.getByRole("separator").first()).toHaveAccessibleName("clusters");
     await expect(jump).toContainText("⌘⏎ tab");
-    await expect(jump.getByRole("menuitem").nth(0)).toHaveText(/^shoot baz.*tape-garden\/shoot--foo--baz$/);
+    await expect(jump.getByRole("menuitem").nth(0)).toHaveText("shoot baz");
     await expect(jump.getByRole("menuitem").nth(1)).toHaveText(/^control plane of baz/);
     await expect(jump.locator("[data-active]")).toContainText("shoot baz");
     // ⏎: the shoot here, listing nothing yet (⌘O over it); ⌘← goes back to the shoots
@@ -8860,7 +8860,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     await list("seeds", 2);
     await select("seed-soil");
     await page.keyboard.press("ControlOrMeta+J");
-    await expect(jump.getByRole("menuitem").nth(0)).toHaveText(/^seed soil.*tape-garden\/seed--soil$/);
+    await expect(jump.getByRole("menuitem").nth(0)).toHaveText("seed soil");
     await expect(jump.getByRole("menuitem").filter({ hasText: /^control plane of shoot/ })).toHaveCount(0);
     await page.keyboard.press("Enter");
     await expect(jump.getByRole("menuitem").nth(0)).toContainText("no login secret");
@@ -8869,7 +8869,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     await select("seed-loam");
     const tabs = (await inspect(page)).tabs.length;
     await page.keyboard.press("ControlOrMeta+J");
-    await expect(jump.getByRole("menuitem").nth(0)).toHaveText(/^seed loam/);
+    await expect(jump.getByRole("menuitem").nth(0)).toHaveText("seed loam");
     await expect(jump.getByRole("menuitem").nth(1)).toHaveText(/^control plane of shoot loam/);
     await page.keyboard.press("j");
     await page.keyboard.press("Enter");
