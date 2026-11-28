@@ -1,10 +1,10 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { openCluster } from "../commands";
 import { chord, keyFor, prettyKey } from "../keys/keymap";
 import { useConfig } from "../store/config";
 import { bridge, setUI, useUI } from "../store/store";
 import * as S from "../store/state";
-import type { ClusterEntry, ClusterList } from "../transport/types";
+import type { ClusterEntry, ClusterList, ClusterOpen } from "../transport/types";
 import { item as listItem, items as listItems, keepIndex, type Item, type Plane } from "./clusterList";
 import { planeColor, planes as planeMarks } from "./location";
 import { Badges, usePlainLabel } from "./Pane";
@@ -80,9 +80,14 @@ function Picker({ paneId }: { paneId: string }) {
   const [plane, setPlane] = useState<Plane>("shoot");
   const [error, setError] = useState<string>();
   const now = useMemo(() => new Date(), [list]);
+  const live = useRef(false);
 
   const load = () => bridge().clusters().then(setList, (e: unknown) => setError(errorText(e)));
-  useEffect(() => void load(), []);
+  useEffect(() => {
+    live.current = true;
+    void load();
+    return () => { live.current = false; };
+  }, []);
   // the patterns are matched in Go (gardenctl's regexps); a later answer for an older text is dropped
   useEffect(() => {
     let live = true;
@@ -116,21 +121,37 @@ function Picker({ paneId }: { paneId: string }) {
   const cur = shown[active];
 
   const close = () => setUI(S.closeOverlay);
+  const finishOpen = async (o: ClusterOpen, to: S.ClusterTarget) => {
+    if (!live.current) return; // closed or reopened while resolving / reading the clipboard
+    if (o.choices?.length) {
+      setChoices(o.choices);
+      setActive(0);
+      return;
+    }
+    close();
+    await openCluster(paneId, o.cluster, o.namespace ?? "", to);
+  };
   const pick = async (it: Item | undefined, to: S.ClusterTarget) => {
     if (!it || busy) return;
     if (it.entry.disabled) return setError(it.entry.disabled);
     setError(undefined);
     setBusy(it.entry.garden ? `resolving ${it.label}… (the garden may ask to log in)` : `opening ${it.label}…`);
     try {
-      const o = await bridge().openCluster(it.entry);
-      if (o.choices?.length) {
-        setChoices(o.choices);
-        setActive(0);
-        return;
-      }
-      if (useUI.getState().overlay?.kind !== "clusters") return; // closed meanwhile
-      close();
-      await openCluster(paneId, o.cluster, o.namespace ?? "", to);
+      await finishOpen(await bridge().openCluster(it.entry), to);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(undefined);
+    }
+  };
+  const importClipboard = async (to: S.ClusterTarget) => {
+    if (busy) return;
+    setError(undefined);
+    setBusy("importing kubeconfig from clipboard…");
+    try {
+      const contents = await bridge().pasteText();
+      if (!live.current) return;
+      await finishOpen(await bridge().importKubeconfig(contents), to);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -255,7 +276,16 @@ function Picker({ paneId }: { paneId: string }) {
       </ul>
       <div className="flex items-center gap-3 border-t border-border px-2 py-0.5 text-fg-muted">
         <Toggle label="gardener shoot" keyHint="⇥" options={planes} value={plane} onChange={setPlane} dim={!cur?.row.shoot} />
-        <span aria-label="keys" className="ml-auto">
+        <button
+          type="button"
+          disabled={!!busy}
+          title="Import a kubeconfig for this session only; Shift-click to split, Cmd-click for a new tab"
+          className="mx-auto shrink-0 rounded border border-border px-1.5 leading-tight hover:text-fg focus-visible:outline-accent disabled:opacity-50"
+          onClick={(e) => void importClipboard(e.shiftKey ? "pane" : e.metaKey ? "tab" : "here")}
+        >
+          from clipboard
+        </button>
+        <span aria-label="keys">
           {pretty(keyOf("menu.run"), "⏎")} here · {pretty(keyOf("menu.runSplit"), "⇧⏎")} split · {pretty(keyOf("menu.runTab"), "⌘⏎")} tab · esc close
         </span>
       </div>

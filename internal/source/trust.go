@@ -235,6 +235,9 @@ func inspectConfig(cluster string, raw *clientcmdapi.Config) (TrustReview, error
 	r.Sources = files
 	if len(files) == 0 {
 		r.Sources = []string{ConfigKey(cluster)}
+		if strings.HasPrefix(ConfigKey(cluster), "clipboard:") {
+			r.Sources = []string{"clipboard (this session)"}
+		}
 	}
 	if len(files) > 1 {
 		r.Warnings = append(r.Warnings, "Multiple kubeconfig files are merged. Check that the destination and credentials belong together.")

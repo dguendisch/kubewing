@@ -1107,6 +1107,8 @@ export interface Transport {
   matchTarget(text: string): Promise<ClusterEntry[]>;
   /** Makes an entry a cluster to open; a Gardener target is looked up in its garden (may ask to log in). */
   openCluster(e: ClusterEntry): Promise<ClusterOpen>;
+  /** Imports clipboard YAML/JSON for this session only, with the usual trust review. */
+  importKubeconfig(text: string): Promise<ClusterOpen>;
   /** Removes a cluster from the recent ones. */
   forgetCluster(e: ClusterEntry): Promise<void>;
   /** ⌥⌘O: the control plane of a shoot a pane shows, or the shoot of a control plane (one ⌘⇧O opened); may ask to log in. */

@@ -94,6 +94,7 @@ export function wsTransport(url: string): Transport {
     clusters: () => call("Clusters"),
     matchTarget: (t) => call("MatchTarget", t),
     openCluster: (e) => call("OpenCluster", e),
+    importKubeconfig: (t) => call("ImportKubeconfig", t),
     forgetCluster: (e) => call("ForgetCluster", e),
     otherPlane: (c, ns) => call("OtherPlane", c, ns),
     location: (c, ns) => call("Location", c, ns),

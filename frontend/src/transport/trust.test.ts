@@ -10,7 +10,7 @@ type Call = <T>(method: string, ...args: unknown[]) => Promise<T>;
 beforeEach(() => useKubeconfigTrust.setState({ requests: [] }));
 
 describe("kubeconfig review", () => {
-  it("deduplicates simultaneous opens, waits for explicit approval and retries both", async () => {
+  it.each(["Open", "ImportKubeconfig"])("deduplicates simultaneous %s calls, waits for explicit approval and retries both", async (method) => {
     let approved = false;
     const raw = vi.fn(async (method: string) => {
       if (method === "KubeconfigReview") return details();
@@ -19,7 +19,7 @@ describe("kubeconfig review", () => {
       return "opened";
     });
     const call = withKubeconfigTrust(raw as Call);
-    const first = call("Open", "one"), second = call("Open", "two");
+    const first = call(method, "one"), second = call(method, "two");
     await vi.waitFor(() => expect(useKubeconfigTrust.getState().requests).toHaveLength(1));
     expect(raw.mock.calls.filter(([m]) => m === "KubeconfigReview")).toHaveLength(1);
     expect(approved).toBe(false);
@@ -29,13 +29,13 @@ describe("kubeconfig review", () => {
     expect(useKubeconfigTrust.getState().requests).toHaveLength(0);
   });
 
-  it("cancellation rejects the operation without approval or retry", async () => {
+  it.each(["Open", "ImportKubeconfig"])("cancellation rejects %s without approval or retry", async (method) => {
     const raw = vi.fn(async (method: string) => { if (method === "KubeconfigReview") return details(); throw blocked(); });
-    const outcome = withKubeconfigTrust(raw as Call)("Open").catch((e: Error) => e.message);
+    const outcome = withKubeconfigTrust(raw as Call)(method).catch((e: Error) => e.message);
     await vi.waitFor(() => expect(useKubeconfigTrust.getState().requests).toHaveLength(1));
     useKubeconfigTrust.getState().requests[0]!.cancel();
     expect(await outcome).toContain("cancelled");
-    expect(raw.mock.calls.map(([m]) => m)).toEqual(["Open", "KubeconfigReview"]);
+    expect(raw.mock.calls.map(([m]) => m)).toEqual([method, "KubeconfigReview"]);
   });
 
   it("requires another review if the backend finds changed settings on retry", async () => {

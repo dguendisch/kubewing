@@ -8314,6 +8314,14 @@ test.describe("⌘⇧O: open a cluster", () => {
     await context.fill("vrtgrd");
     await context.press("Tab");
     await expect(context).toHaveValue("virtual-garden");
+    // Opening the file starts completion even though no resource is listed yet.
+    await page.getByRole("combobox", { name: "resource" }).fill("po");
+    await expect(page.getByRole("listbox", { name: "resource suggestions" }).getByRole("option", { name: /^pods/ })).toBeVisible();
+    const namespace = page.getByRole("combobox", { name: "namespace" });
+    const previousNamespace = await namespace.inputValue();
+    await namespace.fill("kube-sys");
+    await expect(page.getByRole("listbox", { name: "namespace suggestions" }).getByRole("option", { name: "kube-system", exact: true })).toBeVisible();
+    await namespace.fill(previousNamespace);
     await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
     await page.keyboard.press("Enter");
     await expect.poll(async () => (await focused(page)).spec).toMatchObject({ resource: "e2e-static", context: expect.stringMatching(/^@\d+\/virtual-garden$/) });

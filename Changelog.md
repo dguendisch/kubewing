@@ -1,6 +1,7 @@
 # Changelog
 ## [Unreleased]
 ### Added
+- import and open a kubeconfig from the clipboard in `⌘⇧O`, kept only for the current app session
 - `⌘J` on a managed seed in the seeds list offers both the seed and its shoot's control plane
 - map unmanaged Gardener seeds to regional GKE clusters in settings; opening a seed or its shoot control planes uses your gcloud login, and reconnect refreshes the generated kubeconfig
 - exec-plugin allowlist command paths support `*` wildcards, so versioned paths such as `/opt/homebrew/Cellar/kubernetes-cli/1.*.0/bin/kubectl` keep matching after minor-version upgrades
@@ -16,6 +17,7 @@
 - closing the last pane in the last window now opens the cluster dialog with an empty pane
 
 ### Fixed
+- resource and namespace completion starts immediately when opening a kubeconfig file, recent kubeconfig context or clipboard import, without first listing a resource
 - `⌥⌘O` after jumping into a managed seed opens its own shoot's control plane
 - connection failures while switching contexts show the first discovery error in the pane, status line and connection details, with a disconnected state and a reconnect action
 - jump menus entries have now tooltips, including candidate namespaces and names, match reasons and unavailable-state explanations; text can be selected or copied

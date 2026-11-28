@@ -767,7 +767,7 @@ type ContextList struct {
 }
 
 // Catalog returns completion data for a context ("" = current). It never
-// connects: contexts without an open pane yet return an empty snapshot.
+// connects: contexts not explicitly opened yet return an empty snapshot.
 // Snapshots fill in asynchronously; poll while Loading.
 func (s *Service) Catalog(cluster string) catalog.Snapshot {
 	if s.opts.Catalog == nil {

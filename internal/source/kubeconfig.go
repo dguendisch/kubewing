@@ -1,6 +1,7 @@
 package source
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -119,6 +120,46 @@ func RegisterConfig(key string, raw *clientcmdapi.Config) string {
 	}
 	kubeconfigs.entries[i].raw = raw.DeepCopy()
 	return "@" + strconv.Itoa(i+1)
+}
+
+// ImportKubeconfig keeps clipboard contents in memory for this process only.
+// The content key makes retries reuse the same configuration without replacing
+// an already open cluster when another kubeconfig has the same context name.
+// It only parses data; the caller must check trust before using the result.
+func ImportKubeconfig(text string) (cluster, namespace string, err error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return "", "", fmt.Errorf("clipboard is empty; copy a kubeconfig first")
+	}
+	raw, err := clientcmd.Load([]byte(text))
+	if err != nil {
+		// Parser errors can quote input, including credentials.
+		return "", "", fmt.Errorf("clipboard does not contain a valid kubeconfig (YAML or JSON)")
+	}
+	if len(raw.Contexts) == 0 {
+		return "", "", fmt.Errorf("clipboard kubeconfig has no contexts")
+	}
+	if raw.CurrentContext == "" && len(raw.Contexts) == 1 {
+		for name := range raw.Contexts {
+			raw.CurrentContext = name
+		}
+	}
+	if raw.CurrentContext == "" {
+		return "", "", fmt.Errorf("clipboard kubeconfig has several contexts; set current-context before importing")
+	}
+	ctx := raw.Contexts[raw.CurrentContext]
+	if ctx == nil {
+		return "", "", fmt.Errorf("clipboard kubeconfig has no context %q", raw.CurrentContext)
+	}
+	if cl := raw.Clusters[ctx.Cluster]; cl == nil || cl.Server == "" {
+		return "", "", fmt.Errorf("clipboard kubeconfig context %q has no cluster with an API server", raw.CurrentContext)
+	}
+	if ctx.AuthInfo != "" && raw.AuthInfos[ctx.AuthInfo] == nil {
+		return "", "", fmt.Errorf("clipboard kubeconfig has no user %q", ctx.AuthInfo)
+	}
+	key := fmt.Sprintf("clipboard:%x", sha256.Sum256([]byte(text)))
+	ref := RegisterConfig(key, raw)
+	return JoinCluster(ref, raw.CurrentContext), ctx.Namespace, nil
 }
 
 // ConfigKey returns the key of a cluster's in-memory kubeconfig ("" for

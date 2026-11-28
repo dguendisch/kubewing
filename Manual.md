@@ -125,7 +125,7 @@ Under the hood each pane is a *pipeline* (`source → stages → render`), which
 - Fields open with their value selected; the list opens as you type (or with `↓`). The closest match stays selected even when the typed letters are not consecutive. `⇥` completes, `⏎` completes and opens, `⌥↑`/`⌥↓` first/last suggestion, `Esc` closes the list, then the dialog. Text without a match still opens as typed (any resource, CRDs included).
 - A jump's field selector and CEL filter (see [Navigating](#10-navigating-between-resources)) aren't carried into `⌘O`, since they wouldn't apply to another resource.
 
-Resource and namespace completion comes from a per-context **catalog**, fetched in the background once a pane is open on that context. kubewing never connects to a context on its own, so it never triggers an exec-plugin login you didn't ask for. The catalog follows CRD and namespace changes and refreshes every 5 minutes. A partly broken discovery (an aggregated API down) or a forbidden namespace list shows a hint instead of failing.
+Resource and namespace completion comes from a per-context **catalog**, fetched in the background when you open a cluster or list a resource. Opening a cluster through `⌘⇧O`, including a recent entry, kubeconfig file or clipboard import, starts completion after any required trust review, before you pick the first resource. Browsing other contexts in `⌘O` does not connect to them or trigger logins. The catalog follows CRD and namespace changes and refreshes every 5 minutes. A partly broken discovery (an aggregated API down) or a forbidden namespace list shows a hint instead of failing.
 
 ### Opening a cluster: `⌘⇧O`
 
@@ -135,6 +135,7 @@ Resource and namespace completion comes from a per-context **catalog**, fetched 
 - **Typing** ranks the list by shoot, project, garden, context name and kubeconfig file (`shoot--foo--bar` finds the shoot `bar` of project `foo`).
 - **Pasting a Gardener dashboard URL** (or an API server host, or `garden/shoot--project--name`) shows what gardenctl's patterns make of it: the shoot (see the toggle below for its control plane). A dashboard URL of a project (no shoot) is the project in its garden.
 - **A path** (`/…`, `~/…`) opens that kubeconfig file at its current context; `⌘O` then lists its other contexts.
+- **from clipboard** in the bottom bar reads copied kubeconfig YAML or JSON and opens its current context (or its only context if no current context is set). The usual trust review applies. The import stays in memory until kubewing quits; it is not saved to disk or the recent-cluster list. `⇧`-click opens a split, `⌘`-click a new tab. `⌘O` lists the imported config's other contexts.
 
 `↑`/`↓` move, `⌥↑`/`⌥↓` first/last, `Esc` closes. Like a jump (`⌘J`), the highlighted cluster opens with:
 

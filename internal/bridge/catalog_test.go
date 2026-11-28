@@ -3,11 +3,14 @@ package bridge
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/dguendisch/kubewing/internal/catalog"
+	"github.com/dguendisch/kubewing/internal/config"
 	"github.com/dguendisch/kubewing/internal/source"
 )
 
@@ -81,5 +84,82 @@ func TestCatalogOnlyForOpenedContexts(t *testing.T) {
 	}
 	if op.count("prod") != 0 {
 		t.Fatal("catalog connected to a context nobody opened")
+	}
+}
+
+func TestCatalogAfterExplicitClusterOpen(t *testing.T) {
+	const text = `apiVersion: v1
+kind: Config
+current-context: first
+clusters: [{name: c, cluster: {server: "https://completion.example"}}]
+contexts:
+- {name: first, context: {cluster: c}}
+- {name: second, context: {cluster: c}}
+`
+	for _, kind := range []string{"file", "recent", "clipboard"} {
+		t.Run(kind, func(t *testing.T) {
+			previous := source.KubeconfigTrust
+			source.KubeconfigTrust = source.NewTrustStore("")
+			t.Cleanup(func() { source.KubeconfigTrust = previous })
+			op := &catalogOpener{asked: map[string]int{}}
+			cat := catalog.New(op, catalog.Options{})
+			defer cat.Close()
+			// Real trust checks, with discovery served by the fake catalog.
+			svc := New(source.NewRegistry(source.NewClusterOpener()), &recorder{}, Options{Catalog: cat})
+			path := filepath.Join(t.TempDir(), "kubeconfig")
+			if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			ref := source.RegisterKubeconfig([]string{path})
+			want, untouched := ref+"/first", ref+"/second"
+			entry := ClusterEntry{Cluster: config.Cluster{Kubeconfig: []string{path}}}
+			open := func() (ClusterOpen, error) { return svc.OpenCluster(entry) }
+			switch kind {
+			case "recent":
+				entry.Context = "second"
+				if err := svc.opts.Clusters.Add(entry.Cluster); err != nil {
+					t.Fatal(err)
+				}
+				entry = svc.Clusters().Recent[0]
+				want, untouched = untouched, want
+			case "clipboard":
+				var err error
+				want, _, err = source.ImportKubeconfig(text)
+				if err != nil {
+					t.Fatal(err)
+				}
+				ref, _ = source.SplitCluster(want)
+				untouched = ref + "/second"
+				open = func() (ClusterOpen, error) { return svc.ImportKubeconfig(text) }
+			}
+			_, err := open()
+			var required *source.TrustRequired
+			if !errors.As(err, &required) {
+				t.Fatalf("want trust review, got %v", err)
+			}
+			if snap := svc.Catalog(want); snap.Gen != 0 {
+				t.Fatalf("discovery started before approval: %+v", snap)
+			}
+			if err := source.KubeconfigTrust.Approve(required.ID, false); err != nil {
+				t.Fatal(err)
+			}
+			opened, err := open()
+			if err != nil || opened.Cluster != want {
+				t.Fatalf("open: %+v %v, want %q", opened, err, want)
+			}
+			if snap := svc.Catalog(want); snap.Gen == 0 {
+				t.Fatal("explicit cluster open did not start completion before a resource was listed")
+			}
+			deadline := time.Now().Add(2 * time.Second)
+			for snap := svc.Catalog(want); snap.Loading || len(snap.Resources) != 1 || len(snap.Namespaces) != 1; snap = svc.Catalog(want) {
+				if time.Now().After(deadline) {
+					t.Fatalf("completion never loaded: %+v", snap)
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if snap := svc.Catalog(untouched); snap.Gen != 0 || op.count(untouched) != 0 {
+				t.Fatalf("discovery started for another context: %+v", snap)
+			}
+		})
 	}
 }

@@ -31,7 +31,7 @@ type Call = <T>(method: string, ...args: unknown[]) => Promise<T>;
 
 // Only operations that stop before doing work on a trust failure are retried.
 // Never replay mutations or session starts through a generic RPC interceptor.
-const reviewable = new Set(["Open", "OpenCluster", "OtherPlane", "PrepareTerminal", "Reconnect"]);
+const reviewable = new Set(["Open", "OpenCluster", "ImportKubeconfig", "OtherPlane", "PrepareTerminal", "Reconnect"]);
 
 export function withKubeconfigTrust(call: Call): Call {
   const pending = new Map<string, Promise<void>>();

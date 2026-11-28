@@ -78,7 +78,7 @@ func (s *Service) gardenConfig() (gardener.Config, error) {
 // and its watches running. Ordinary kubeconfigs are reread by Connect.
 func (s *Service) refreshKubeconfig(cluster string) error {
 	key := source.ConfigKey(cluster)
-	if key == "" || s.opts.Gardener == nil {
+	if key == "" || strings.HasPrefix(key, "clipboard:") || s.opts.Gardener == nil {
 		return nil
 	}
 	cfg, err := s.gardenConfig()
@@ -199,11 +199,29 @@ func (s *Service) OpenCluster(e ClusterEntry) (ClusterOpen, error) {
 		s.shoots[o.Cluster] = shootInfo{seed: o.Seed.Name, isSeed: o.IsSeed}
 	}
 	s.mu.Unlock()
-	// picked explicitly: the connection is wanted, so ⌘O completes on it before a pane lists anything
-	if s.opts.Catalog != nil {
-		s.opts.Catalog.Track(o.Cluster)
+	return s.openedCluster(o.Cluster, o.Namespace), nil
+}
+
+// ImportKubeconfig opens clipboard contents without saving them to disk or
+// recent clusters. Trust is checked before returning a usable cluster.
+func (s *Service) ImportKubeconfig(text string) (ClusterOpen, error) {
+	cluster, namespace, err := source.ImportKubeconfig(text)
+	if err != nil {
+		return ClusterOpen{}, err
 	}
-	return ClusterOpen{Cluster: o.Cluster, Namespace: o.Namespace}, nil
+	if err := s.checkKubeconfig(cluster); err != nil {
+		return ClusterOpen{}, err
+	}
+	return s.openedCluster(cluster, namespace), nil
+}
+
+// openedCluster starts completion for an explicitly chosen, trusted context,
+// before its first resource listing. Every successful cluster open uses it.
+func (s *Service) openedCluster(cluster, namespace string) ClusterOpen {
+	if s.opts.Catalog != nil {
+		s.opts.Catalog.Track(cluster)
+	}
+	return ClusterOpen{Cluster: cluster, Namespace: namespace}
 }
 
 // OtherPlane is the shoot of a control plane, or the control plane of a
@@ -340,7 +358,7 @@ func (s *Service) openKubeconfig(c config.Cluster) (ClusterOpen, error) {
 		return ClusterOpen{}, err
 	}
 	// recorded once a pane opened on it (OpenPipeline)
-	return ClusterOpen{Cluster: source.JoinCluster(ref, ctx), Namespace: ns[ctx]}, nil
+	return s.openedCluster(source.JoinCluster(ref, ctx), ns[ctx]), nil
 }
 
 // recordCluster notes a kubeconfig context a pane opened on as recently

@@ -130,6 +130,9 @@ func (a *App) MatchTarget(text string) ([]bridge.ClusterEntry, error) {
 func (a *App) OpenCluster(e bridge.ClusterEntry) (bridge.ClusterOpen, error) {
 	return a.svc.OpenCluster(e)
 }
+func (a *App) ImportKubeconfig(text string) (bridge.ClusterOpen, error) {
+	return a.svc.ImportKubeconfig(text)
+}
 func (a *App) ForgetCluster(e bridge.ClusterEntry) error { return a.svc.ForgetCluster(e) }
 func (a *App) OtherPlane(cluster, namespace string) (bridge.ClusterOpen, error) {
 	return a.svc.OtherPlane(cluster, namespace)

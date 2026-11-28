@@ -2,9 +2,9 @@
 // (resource types, namespaces) for completion. Snapshots are fetched in the
 // background and kept fresh by change watches plus a periodic refresh.
 //
-// A context is only tracked once a pane opened on it, i.e. once its
-// connection exists: the catalog never starts a connection on its own, so it
-// never triggers exec-plugin logins (gardenlogin, OIDC) in the background.
+// A context is only tracked after a pane opens on it or the user explicitly
+// opens a cluster and its trust check succeeds. Browsing contexts never starts
+// connections or exec-plugin logins (gardenlogin, OIDC).
 package catalog
 
 import (
@@ -96,7 +96,7 @@ func (c *Catalog) Get(cluster string, track bool) Snapshot {
 	return e.snap.clone()
 }
 
-// Track starts tracking a context (after a pane opened on it).
+// Track starts tracking a context after an explicit, trusted cluster or pane open.
 func (c *Catalog) Track(cluster string) { c.Get(cluster, true) }
 
 // Invalidate requests a refetch of resource types, e.g. after a resolve miss

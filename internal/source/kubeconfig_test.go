@@ -8,12 +8,71 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 )
+
+const clipboardKubeconfig = `apiVersion: v1
+kind: Config
+current-context: imported
+clusters: [{name: c, cluster: {server: "https://clipboard.example"}}]
+users: [{name: u, user: {token: clipboard-token}}]
+contexts:
+- {name: imported, context: {cluster: c, user: u, namespace: clipboard-ns}}
+- {name: other, context: {cluster: c, user: u}}
+`
+
+func TestImportKubeconfig(t *testing.T) {
+	cluster, ns, err := ImportKubeconfig(clipboardKubeconfig)
+	if err != nil || !strings.HasSuffix(cluster, "/imported") || ns != "clipboard-ns" {
+		t.Fatalf("import: %q %q %v", cluster, ns, err)
+	}
+	if _, files, err := Kubeconfig(cluster); err != nil || len(files) != 0 {
+		t.Fatalf("import must stay in memory: %v %v", files, err)
+	}
+	names, current, _, err := Contexts(cluster)
+	slices.Sort(names)
+	if err != nil || current != "imported" || !slices.Equal(names, []string{"imported", "other"}) {
+		t.Fatalf("contexts: %v %q %v", names, current, err)
+	}
+	if again, _, err := ImportKubeconfig(" \n" + clipboardKubeconfig); err != nil || again != cluster {
+		t.Fatalf("retry must reuse the import: %q %v", again, err)
+	}
+	other, _, err := ImportKubeconfig(strings.ReplaceAll(clipboardKubeconfig, "clipboard.example", "other.example"))
+	if err != nil || other == cluster {
+		t.Fatalf("different contents must not replace an import: %q %v", other, err)
+	}
+	if server, err := Server(cluster); err != nil || server != "https://clipboard.example" {
+		t.Fatalf("original import changed: %q %v", server, err)
+	}
+	json := `{"apiVersion":"v1","kind":"Config","clusters":[{"name":"c","cluster":{"server":"https://json.example"}}],"contexts":[{"name":"only","context":{"cluster":"c"}}]}`
+	if got, _, err := ImportKubeconfig(json); err != nil || !strings.HasSuffix(got, "/only") {
+		t.Fatalf("JSON with one context and no current-context: %q %v", got, err)
+	}
+}
+
+func TestImportKubeconfigInvalid(t *testing.T) {
+	for _, tt := range []struct{ text, want string }{
+		{" \n", "clipboard is empty"},
+		{"apiVersion: v1\nkind: Config\nusers: secret-clipboard-token", "valid kubeconfig"},
+		{"apiVersion: v1\nkind: Config", "no contexts"},
+		{strings.ReplaceAll(clipboardKubeconfig, "current-context: imported", "current-context: missing"), "no context"},
+		{strings.ReplaceAll(clipboardKubeconfig, "current-context: imported", ""), "several contexts"},
+		{strings.ReplaceAll(clipboardKubeconfig, "cluster: c", "cluster: missing"), "no cluster"},
+		{strings.ReplaceAll(clipboardKubeconfig, "user: u", "user: missing"), "no user"},
+	} {
+		t.Run(tt.want, func(t *testing.T) {
+			cluster, _, err := ImportKubeconfig(tt.text)
+			if err == nil || !strings.Contains(err.Error(), tt.want) || strings.Contains(err.Error(), "secret-clipboard-token") || cluster != "" {
+				t.Fatalf("got %q %v, want error containing %q without clipboard secrets", cluster, err, tt.want)
+			}
+		})
+	}
+}
 
 func writeKubeconfig(t *testing.T, path, current string, contexts ...string) {
 	t.Helper()
