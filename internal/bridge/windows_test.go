@@ -202,6 +202,63 @@ func TestServiceWindowClosedClosesItsStreams(t *testing.T) {
 	}
 }
 
+func TestCloseWindowKeepsTheOnlyWindow(t *testing.T) {
+	svc := New(nil, nil, Options{})
+	var main, other inbox
+	r := svc.Router()
+	r.Register(MainWindow, main.emit)
+	if svc.CloseWindow(MainWindow) {
+		t.Fatal("closed the only window")
+	}
+	// A reserved window has no frontend yet and cannot replace this one.
+	name := r.NewName()
+	if svc.CloseWindow(MainWindow) {
+		t.Fatal("an unregistered window allowed the only window to close")
+	}
+	r.Register(name, other.emit)
+	r.Ready(name)
+	if !svc.CloseWindow(MainWindow) {
+		t.Fatal("did not close the original window while another remained")
+	}
+	if svc.CloseWindow(name) {
+		t.Fatal("closed the last window after the original one was gone")
+	}
+	if got := r.List(); len(got) != 1 || got[0].Name != name {
+		t.Fatalf("remaining windows: %v", got)
+	}
+}
+
+// A native close returns before the window's closing hook unregisters it.
+type deferredCloseHost struct{ closed chan string }
+
+func (*deferredCloseHost) OpenWindow(string, Rect)    {}
+func (h *deferredCloseHost) CloseWindow(name string)  { h.closed <- name }
+func (*deferredCloseHost) Bounds(string) (Rect, bool) { return Rect{}, true }
+func (*deferredCloseHost) Pointer() PointerInfo       { return PointerInfo{} }
+
+func TestConcurrentLastTabClosesKeepOneWindow(t *testing.T) {
+	svc := New(nil, nil, Options{})
+	var main, other inbox
+	r := svc.Router()
+	r.Register(MainWindow, main.emit)
+	r.Register("w1", other.emit)
+	h := &deferredCloseHost{closed: make(chan string, 2)}
+	r.SetHost(h)
+	results := make(chan bool, 2)
+	for _, name := range []string{MainWindow, "w1"} {
+		go func() { results <- svc.CloseWindow(name) }()
+	}
+	first, second := <-results, <-results
+	if first == second || len(h.closed) != 1 {
+		t.Fatalf("close results %v, %v; %d native closes", first, second, len(h.closed))
+	}
+	svc.WindowClosed(<-h.closed)
+	remaining := r.List()
+	if len(remaining) != 1 || svc.CloseWindow(remaining[0].Name) {
+		t.Fatalf("last window not retained: %v", remaining)
+	}
+}
+
 func TestSendWindow(t *testing.T) {
 	svc := New(nil, nil, Options{})
 	var main, w1 inbox

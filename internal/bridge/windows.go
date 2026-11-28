@@ -101,7 +101,10 @@ const windowReadyWait = 15 * time.Second
 // one; the streams the old page opened stay with the old registration.
 type Window struct {
 	name string
-	emit func(event string, data any)
+	// closing is guarded by Windows.mu: pending native closes no longer count
+	// as another window when deciding whether to keep the last one open.
+	closing bool
+	emit    func(event string, data any)
 
 	mu      sync.Mutex
 	queue   []queued
@@ -495,17 +498,37 @@ func (s *Service) AwaitWindow(name string) error {
 // WindowReady: the calling window's frontend listens now.
 func (s *Service) WindowReady(ctx context.Context) { s.win.Ready(windowOf(ctx)) }
 
-// CloseWindow closes a window other than the main one (its last pane moved
-// away); what it still shows closes with it.
-func (s *Service) CloseWindow(name string) {
-	if name == MainWindow {
-		return
+// beginClose reserves a close while another registered window remains.
+// The host may close asynchronously, so reserve under the router's lock:
+// simultaneous last-tab closes must leave one window open.
+func (r *Windows) beginClose(name string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	w := r.byName[name]
+	if w == nil || w.closing {
+		return false
+	}
+	for _, other := range r.focus {
+		if other != name && !r.byName[other].closing {
+			w.closing = true
+			return true
+		}
+	}
+	return false
+}
+
+// CloseWindow closes a window whose last pane closed or moved away. The
+// only remaining window stays open: its frontend starts the cluster picker.
+func (s *Service) CloseWindow(name string) bool {
+	if !s.win.beginClose(name) {
+		return false
 	}
 	if h := s.win.hostOf(); h != nil {
 		h.CloseWindow(name) // the host calls WindowClosed as it goes
-		return
+		return true
 	}
 	s.WindowClosed(name)
+	return true
 }
 
 // WindowClosed: a window is gone; the streams it still owned close.

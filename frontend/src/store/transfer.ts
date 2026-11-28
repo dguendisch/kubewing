@@ -53,7 +53,7 @@ function encode(u: Uint8Array): string {
 /**
  * Hands panes of this window to another one: what Go runs for them sends
  * its events there from now on, and `send` gets their snapshots to send
- * along. Then they leave this window (`leave`, as if closed; a detached
+ * along. Then they leave this window (`leave`, as if closed; a
  * window left empty closes), but what they run lives on there.
  */
 async function handOver(paneIds: string[], target: string, send: (panes: PaneHandoff[]) => Promise<void>, leave: (s: S.UIState) => S.UIState): Promise<void> {
@@ -120,7 +120,7 @@ async function handOver(paneIds: string[], target: string, send: (panes: PaneHan
 /**
  * Sends a pane of this window to another one, to land at `to` there. The
  * pane leaves this window once it's on its way; if this was its last, the
- * window closes (the main one stays, with a fresh pane).
+ * window closes.
  */
 export async function sendPane(paneId: string, target: string, to: S.MoveTarget): Promise<void> {
   await handOver(
@@ -134,7 +134,7 @@ export async function sendPane(paneId: string, target: string, to: S.MoveTarget)
 /**
  * Sends a tab of this window, with all its panes, to another one, to land
  * at index `at` of its tab bar. If it was this window's last tab, the window
- * closes (the main one stays, with a fresh tab).
+ * closes.
  */
 export async function sendTab(tabId: string, target: string, at: number): Promise<void> {
   const tab = useUI.getState().tabs.find((t) => t.id === tabId);

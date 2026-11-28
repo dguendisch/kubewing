@@ -260,7 +260,7 @@ func (a *App) LogsFollow(id string, follow bool) error { return a.svc.LogsFollow
 func (a *App) OpenWindow(bounds bridge.Rect) (string, error) { return a.svc.OpenWindow(bounds) }
 func (a *App) AwaitWindow(name string) error                 { return a.svc.AwaitWindow(name) }
 func (a *App) WindowReady(ctx context.Context)               { a.svc.WindowReady(ctx) }
-func (a *App) CloseWindow(name string)                       { a.svc.CloseWindow(name) }
+func (a *App) CloseWindow(name string) bool                  { return a.svc.CloseWindow(name) }
 func (a *App) Pointer() (bridge.PointerInfo, error) {
 	p, ok := a.svc.Pointer()
 	if !ok {

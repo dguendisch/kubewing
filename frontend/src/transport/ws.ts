@@ -180,8 +180,9 @@ export function wsTransport(url: string): Transport {
     windowReady: () => call("WindowReady"),
     // the browser window closes itself (Go has no window to close headless)
     closeWindow: async (n) => {
-      await call("CloseWindow", n);
-      if (n === new URLSearchParams(location.search).get("window")) window.close();
+      const closed = await call<boolean>("CloseWindow", n);
+      if (closed && n === (new URLSearchParams(location.search).get("window") || "main")) window.close();
+      return closed;
     },
     windows: () => call("Windows"),
     pointer: () => call("Pointer"),

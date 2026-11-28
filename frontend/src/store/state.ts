@@ -360,8 +360,6 @@ export interface UIState {
   /** The cheat sheet's find (⌘F in the help overlay): the query and the current match. */
   helpFind?: { query: string; index: number };
   nextId: number;
-  /** Default spec for new panes (current kube context). */
-  defaults: PaneSpec;
   /** Tab ids, most recently used first (see touchTab). */
   mru: string[];
   /** ⌃⇥ switcher while ⌃ is held: index into mru of the highlighted tab. */
@@ -370,8 +368,10 @@ export interface UIState {
   wrap: boolean;
   /** Object YAML (viewer and editor) shows each line's field manager in the gutter; session-wide, toggled with b (⌘B in the editor). */
   blame?: boolean;
-  /** A window a pane was detached into (not the main one): it closes with its last pane instead of starting a fresh one. */
+  /** A window a pane was detached into (not the main one). */
   detached?: boolean;
+  /** Another window is open: closing the last tab closes this window. */
+  otherWindows?: boolean;
 }
 
 /** Namespace a context starts in: the kubeconfig's, else "" (all). "" (or "@1/") = the current context. */
@@ -398,7 +398,6 @@ export function initialState(context = "", namespace = ""): UIState {
     panes: { v1: { id: "v1", spec, selected: 0 } },
     focus: "table",
     nextId: 2,
-    defaults: spec,
     mru: ["t1"],
     wrap: true,
   };
@@ -899,13 +898,18 @@ export const isAll = (resource: string) => resource.trim().toLowerCase() === all
 /**
  * The start without a current context (no kubeconfig, or none set as
  * current): a pane listing nothing with ⌘⇧O open over it, not client-go's
- * fallback (localhost:8080, connection refused). New tabs, and the pane left
- * when the last tab closes, start empty too.
+ * fallback (localhost:8080, connection refused). Also the fresh start when
+ * the last tab in the only remaining window closes. Keep ids increasing
+ * so callbacks from closed panes cannot update the new pane.
  */
-export function pickClusterState(): UIState {
-  const s = initialState();
-  const spec = clusterSpec("");
-  return openOverlay({ ...s, panes: { v1: { ...s.panes.v1!, spec } }, defaults: spec }, { kind: "clusters", pane: "v1" });
+export function pickClusterState(s = emptyState()): UIState {
+  const id = `v${s.nextId}`;
+  const tab: Tab = { id: `t${s.nextId}`, layout: leaf(id), focused: id };
+  return openOverlay({
+    ...s, tabs: [tab], activeTab: 0, nextId: s.nextId + 1,
+    panes: { [id]: { id, spec: clusterSpec(""), selected: 0 } },
+    mru: [tab.id], switcher: undefined, helpFind: undefined, focus: "table", overlay: undefined,
+  }, { kind: "clusters", pane: id });
 }
 
 /**
@@ -940,8 +944,8 @@ export function newTab(s: UIState): UIState {
 }
 
 /**
- * Closes a tab; the main window's last tab is replaced by a fresh one so the
- * app always has a pane. Another window's last tab leaves it empty: it closes.
+ * Closes a tab. The last tab closes its window if another window remains;
+ * otherwise start fresh with the cluster picker and no listing.
  */
 export function closeTab(s: UIState, index = s.activeTab, dropPanes = true): UIState {
   // its name field goes with it
@@ -949,19 +953,8 @@ export function closeTab(s: UIState, index = s.activeTab, dropPanes = true): UIS
   const panes = { ...s.panes };
   if (dropPanes) for (const id of paneIds(s.tabs[index]!.layout)) delete panes[id];
   const tabs = s.tabs.filter((_, i) => i !== index);
-  if (tabs.length === 0 && s.detached) return { ...s, tabs, panes, activeTab: 0, overlay: undefined };
-  if (tabs.length === 0) {
-    const id = `v${s.nextId}`;
-    return {
-      ...s,
-      tabs: [{ id: `t${s.nextId}`, layout: leaf(id), focused: id }],
-      activeTab: 0,
-      nextId: s.nextId + 1,
-      panes: { ...panes, [id]: { id, spec: { ...s.defaults }, selected: 0 } },
-      focus: "table",
-      overlay: undefined,
-    };
-  }
+  if (tabs.length === 0 && s.otherWindows) return { ...s, tabs, panes, activeTab: 0, mru: [], switcher: undefined, overlay: undefined };
+  if (tabs.length === 0) return pickClusterState(s);
   if (index !== s.activeTab) {
     // another tab went away (a session ended there): stay where the user is
     return { ...s, tabs, panes, activeTab: s.activeTab > index ? s.activeTab - 1 : s.activeTab };
@@ -1131,10 +1124,9 @@ export function insertTab(s: UIState, tab: Tab, panes: PaneState[], at: number):
   return { state: { ...s, tabs, panes: all, activeTab: i, nextId, focus: "table", overlay: undefined, switcher: undefined }, ids };
 }
 
-/** A window other than the main one, started empty: it waits for the pane it was opened for. */
+/** An empty window, waiting for a pane or a fresh start with the cluster picker. */
 export function emptyState(): UIState {
-  const spec = initialSpec();
-  return { tabs: [], activeTab: 0, panes: {}, focus: "table", nextId: 1, defaults: spec, mru: [], wrap: true, detached: true };
+  return { tabs: [], activeTab: 0, panes: {}, focus: "table", nextId: 1, mru: [], wrap: true };
 }
 
 /** ⌘⇧I, a double-click on the tab: the tab's name field, in place. */

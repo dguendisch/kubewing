@@ -975,13 +975,36 @@ test("cmd+w closes a single-pane tab, but asks when the tab has splits", async (
   s = await inspect(page);
   expect(s.overlays).toEqual([]);
   expect(Object.keys(s.panes).sort()).toEqual(["v1", "v3"]);
-  // ⏎ accepts; the last tab is replaced by a fresh one
+  // ⏎ accepts; the only window starts fresh at the cluster picker
   await page.keyboard.press("ControlOrMeta+W");
   await page.keyboard.press("Enter");
   s = await inspect(page);
-  expect(s.overlays).toEqual([]);
+  expect(s.overlays).toEqual(["clusters"]);
   expect(s.tabs).toHaveLength(1);
   expect(Object.keys(s.panes)).toHaveLength(1);
+  expect((await focused(page)).spec.resource).toBe("");
+  expect((await focused(page)).serverId).toBeUndefined();
+  await expect(page.getByRole("dialog", { name: "open cluster" })).toBeVisible();
+});
+
+test("closing the last pane or tab in the only window opens the cluster picker without a listing", async ({ page }) => {
+  await openTape(page);
+  for (const key of ["ControlOrMeta+W", "Control+D"]) {
+    const old = (await inspect(page)).focusedPane;
+    await page.keyboard.press(key);
+    await expect(page.getByRole("dialog", { name: "open cluster" })).toBeVisible();
+    const s = await inspect(page);
+    expect(s.tabs).toHaveLength(1);
+    expect(s.focusedPane).not.toBe(old);
+    expect(s.panes[s.focusedPane]!.spec).toMatchObject({ resource: "", context: "", namespace: "", grep: "" });
+    expect(s.panes[s.focusedPane]!.serverId).toBeUndefined();
+    await page.keyboard.press("Escape");
+    expect((await inspect(page)).focus).toBe("table");
+    await page.keyboard.press("ControlOrMeta+O");
+    await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await focused(page)).total).toBe(8);
+  }
 });
 
 test("filter bar: / focuses, grep narrows rows, esc puts the previous grep back and returns to table", async ({ page }) => {
@@ -4246,6 +4269,42 @@ test.describe("object actions", () => {
       await expect.poll(() => w.evaluate(() => !!(window as unknown as Partial<Kw>).__kw && (window as unknown as Kw).__kw.windowName)).toMatch(/^w\d+$/);
       return w;
     };
+
+    for (const first of ["original", "detached"] as const) {
+      test(`closing the ${first} window's last tab closes it; the last remaining window opens the cluster picker`, async ({ page, baseURL }) => {
+        // Chromium only lets script-opened windows close themselves. The blank
+        // fixture page launches the original app window, just as Go does natively.
+        const popup = page.waitForEvent("popup");
+        await page.evaluate((url) => { window.open(url, "_blank", "popup"); }, baseURL!);
+        const original = await popup;
+        await openStatic(original);
+        await original.keyboard.press("ControlOrMeta+Shift+D");
+        const w = await detach(original, "v2");
+        await expect.poll(async () => !!(await focused(w)).serverId).toBe(true);
+        const closing = first === "original" ? original : w;
+        const remaining = first === "original" ? w : original;
+        const serverId = (await focused(remaining)).serverId;
+        const closed = closing.waitForEvent("close");
+        if (first === "original") await closing.keyboard.press("ControlOrMeta+W");
+        else {
+          await closing.getByRole("tab").hover();
+          await closing.getByRole("button", { name: /^close tab / }).click();
+        }
+        await closed;
+        await expect.poll(() => remaining.evaluate(() => (window as unknown as Kw).__kw.bridge().windows().then((l) => l.length))).toBe(1);
+        expect((await focused(remaining)).serverId).toBe(serverId);
+        await remaining.keyboard.press("ControlOrMeta+W");
+        await expect(remaining.getByRole("dialog", { name: "open cluster" })).toBeVisible();
+        expect(remaining.isClosed()).toBe(false);
+        expect((await focused(remaining)).spec.resource).toBe("");
+        expect((await focused(remaining)).serverId).toBeUndefined();
+        await remaining.keyboard.press("Escape");
+        await openStatic(remaining, false);
+        await remaining.keyboard.press("Control+D");
+        await expect(remaining.getByRole("dialog", { name: "open cluster" })).toBeVisible();
+        expect((await focused(remaining)).serverId).toBeUndefined();
+      });
+    }
 
     test("navigation history keeps its tables when a pane moves to another window", async ({ page }) => {
       await openStatic(page);

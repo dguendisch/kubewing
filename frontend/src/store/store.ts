@@ -12,14 +12,14 @@ import { checkFollow, contextNamespace, emptyState, initialState, pickClusterSta
 import { logBuffers } from "../logs/buffer";
 import { useUpdate } from "../update/update";
 import { earlyExits, forgetSeq, handedOff, receivedSeq } from "./streams";
-import { isMainWindow, useWindows, windowName } from "./window";
+import { isMainWindow, otherWindows, useWindows, windowName } from "./window";
 
 /**
  * UI state (layout, focus, overlays) lives in a React-subscribed store.
  * High-frequency pane data lives outside React: grids subscribe directly
  * and repaint via Glide's updateCells, bypassing re-render.
  */
-export const useUI = create<UIState>(() => (isMainWindow ? initialState() : emptyState()));
+export const useUI = create<UIState>(() => (isMainWindow ? initialState() : { ...emptyState(), detached: true }));
 
 /** Kubeconfig contexts: kubewing's own loaded before the first render; ⌘O re-reads its pane's kubeconfig's. */
 export const useContexts = create<{ list?: ContextList }>(() => ({}));
@@ -105,8 +105,11 @@ export function connect(t: Transport) {
     }
   });
   t.onWindow((m) => {
-    if (m.kind === "windows") useWindows.setState({ names: (m.data as string[]) ?? [] });
-    else windowMessage?.(m);
+    if (m.kind === "windows") {
+      const names = (m.data as string[]) ?? [];
+      useWindows.setState({ names });
+      setUI((s) => ({ ...s, otherWindows: otherWindows(names).length > 0 }));
+    } else windowMessage?.(m);
   });
   t.onPortForwards((l) => usePortForwards.setState({ list: l }, true));
   t.portForwards().then((l) => usePortForwards.setState({ list: l }, true), () => {});
@@ -130,8 +133,11 @@ export function connect(t: Transport) {
   // component is mounted: hidden tabs, navigation history and panes re-parented by a split keep their data.
   // What was handed to another window lives on there.
   useUI.subscribe((next, prev) => {
-    // a detached window whose last pane closed or left closes too
-    if (next.detached && next.tabs.length === 0 && prev.tabs.length > 0) void t.closeWindow(windowName).catch(() => {});
+    // The backend checks again: another window may have closed since its last announcement.
+    if (next.tabs.length === 0 && prev.tabs.length > 0) {
+      const restart = () => setUI((s) => s.tabs.length ? s : pickClusterState({ ...s, otherWindows: false }));
+      void t.closeWindow(windowName).then((closed) => { if (!closed) restart(); }, restart);
+    }
     for (const id of orphanedServerPanes(prev, next)) {
       if (handedOff.has(id)) continue;
       t.close(id).catch(() => {});
@@ -160,9 +166,10 @@ export async function loadContexts() {
   useContexts.setState({ list });
   // another window starts empty and waits for the pane it was opened for
   if (!isMainWindow) return;
-  if (!list?.current) return useUI.setState(pickClusterState(), true);
+  const otherWindows = useUI.getState().otherWindows;
+  if (!list?.current) return useUI.setState({ ...pickClusterState(), otherWindows }, true);
   const ns = contextNamespace(list, "");
-  if (ns) useUI.setState(initialState("", ns), true);
+  if (ns) useUI.setState({ ...initialState("", ns), otherWindows }, true);
 }
 
 export function bridge(): Transport {

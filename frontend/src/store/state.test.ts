@@ -898,10 +898,11 @@ describe("contextNamespace", () => {
     expect(S.contextNamespace(other, "@1/")).toBe("garden"); // that kubeconfig's current context
     expect(S.contextNamespace(other, "@1/s")).toBe("kube-system");
   });
-  it("seeds the first pane and the defaults for new panes", () => {
+  it("seeds the first pane and panes opened from it", () => {
     const s = S.initialState("", "shoot--x");
     expect(s.panes.v1!.spec.namespace).toBe("shoot--x");
-    expect(s.defaults.namespace).toBe("shoot--x");
+    expect(S.focusedPane(S.newTab(s)).spec.namespace).toBe("shoot--x");
+    expect(S.focusedPane(S.splitPane(s, "row")).spec.namespace).toBe("shoot--x");
   });
 });
 
@@ -1022,20 +1023,38 @@ describe("panes moving between windows", () => {
     expect(S.canInsert(s, { tab: "t1", pane: "v9", side: "top" })).toBe(false);
   });
 
-  it("a detached window starts empty, and its last pane leaving (or closing) leaves it empty: it closes, no fresh pane", () => {
+  it.each([false, true])("the last pane closes its window when another remains (detached: %s)", (detached) => {
     const empty = S.emptyState();
     expect(empty.tabs).toEqual([]);
-    expect(empty.detached).toBe(true);
     const { state } = S.insertPane(empty, { id: "x", spec: S.initialSpec(), selected: 0 }, { newTab: true });
-    const s = apply(state, (y) => y);
+    const s = apply({ ...state, detached, otherWindows: true }, (y) => y);
     invariants(s);
-    const closed = S.closePane(s, "v1");
-    expect(closed.tabs).toEqual([]);
-    expect(closed.panes).toEqual({});
-    // the main window's last pane is replaced, as always
-    const main = apply(S.initialState(), (y) => S.closePane(y, "v1"));
-    invariants(main);
-    expect(ids(main)).toEqual(["v2"]);
+    for (const closed of [S.closePane(s, "v1"), S.requestCloseTab(s)]) {
+      expect(closed.tabs).toEqual([]);
+      expect(closed.panes).toEqual({});
+      expect(closed.mru).toEqual([]);
+      expect(closed.overlay).toBeUndefined();
+    }
+  });
+
+  it.each([false, true])("the only window starts fresh with the cluster picker (detached: %s)", (detached) => {
+    const s = S.updatePane({ ...S.initialState("old-cluster", "old-namespace"), detached, otherWindows: false, wrap: false, blame: true }, "v1", (p) => ({
+      ...p, serverId: "old-watch", name: "old-name", spec: { ...p.spec, resource: "secrets", grep: "old-filter" },
+    }));
+    for (const op of [S.closePane, S.requestCloseTab]) {
+      const fresh = apply(s, op);
+      invariants(fresh);
+      expect(ids(fresh)).toEqual(["v2"]);
+      expect(S.focusedPane(fresh)).toEqual({ id: "v2", spec: S.clusterSpec(""), selected: 0 });
+      expect(fresh.overlay).toMatchObject({ kind: "clusters", pane: "v2", restore: "table" });
+      expect(fresh.focus).toBe("dialog");
+      expect(fresh.wrap).toBe(false);
+      expect(fresh.blame).toBe(true);
+      expect(S.orphanedServerPanes(s, fresh)).toEqual(["old-watch"]);
+      const again = apply(S.closeOverlay(fresh), op);
+      expect(ids(again)).toEqual(["v3"]);
+      expect(again.overlay).toMatchObject({ kind: "clusters", pane: "v3" });
+    }
   });
 });
 

@@ -1240,8 +1240,8 @@ export interface Transport {
   openWindow(bounds: ScreenRect): Promise<string>;
   /** This window's frontend listens: what was sent to it meanwhile comes now. */
   windowReady(): Promise<void>;
-  /** Closes a window (not the main one); the panes it still shows close with it. */
-  closeWindow(name: string): Promise<void>;
+  /** Closes a window and its panes; false if it is the only window remaining. */
+  closeWindow(name: string): Promise<boolean>;
   /** The open windows, most recently in front first. */
   windows(): Promise<WindowInfo[]>;
   /** The mouse and the window under it, from the OS (macOS app); rejects in the browser (no native windows). */
