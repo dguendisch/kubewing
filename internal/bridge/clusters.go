@@ -210,7 +210,8 @@ func (s *Service) OpenCluster(e ClusterEntry) (ClusterOpen, error) {
 // shoot, a pane shows (cluster and namespace as its spec has them): a target
 // OpenCluster resolved before, opened as one picked in the dialog is. On a
 // seed's cluster (a seed opened, or the seed of a control plane opened) a
-// shoot's namespace there names the shoot (its technical id).
+// shoot's namespace there names the shoot (its technical id). A managed
+// seed without a hosted shoot to return to opens its own control plane.
 func (s *Service) OtherPlane(cluster, namespace string) (ClusterOpen, error) {
 	s.mu.Lock()
 	// a control plane first: its seed's cluster is known by the cluster alone too
@@ -232,9 +233,10 @@ func (s *Service) OtherPlane(cluster, namespace string) (ClusterOpen, error) {
 		t.ControlPlane = !t.ControlPlane
 	default:
 		// a seed's cluster: the shoot of the pane's namespace, else of the context's (gardenctl's),
-		// else the control plane opened there last
+		// else the control plane opened there last, else the managed seed's own control plane
 		_, _, ok := gardener.ShootOfNamespace(namespace)
-		if gl, isGl := source.GardenloginOf(cluster); !ok && isGl {
+		gl, isGl := source.GardenloginOf(cluster)
+		if !ok && isGl {
 			namespace = gl.Namespace
 			_, _, ok = gardener.ShootOfNamespace(namespace)
 		}
@@ -243,8 +245,12 @@ func (s *Service) OtherPlane(cluster, namespace string) (ClusterOpen, error) {
 			t = gardener.Target{Garden: t.Garden, Project: project, Shoot: shoot}
 		case t.Shoot != "":
 			t = gardener.Target{Garden: t.Garden, Project: t.Project, Namespace: t.Namespace, Shoot: t.Shoot}
+		case isGl && gl.Garden == t.Garden:
+			// Gardenlogin authenticates for the managed seed's backing shoot;
+			// its name can differ from the registered seed's.
+			t = gardener.Target{Garden: t.Garden, Namespace: gl.ShootNamespace, Shoot: gl.Shoot, ControlPlane: true}
 		default:
-			return ClusterOpen{}, errors.New("seed " + t.Seed + ": ⌘⇧P switches from a shoot's namespace here (shoot--<project>--<name>) to the shoot")
+			return ClusterOpen{}, errors.New("seed " + t.Seed + ": ⌥⌘O switches from a shoot's namespace here (shoot--<project>--<name>) to the shoot")
 		}
 	}
 	t.Seed = ""

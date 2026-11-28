@@ -8861,6 +8861,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     await select("seed-soil");
     await page.keyboard.press("ControlOrMeta+J");
     await expect(jump.getByRole("menuitem").nth(0)).toHaveText(/^seed soil.*tape-garden\/seed--soil$/);
+    await expect(jump.getByRole("menuitem").filter({ hasText: /^control plane of shoot/ })).toHaveCount(0);
     await page.keyboard.press("Enter");
     await expect(jump.getByRole("menuitem").nth(0)).toContainText("no login secret");
     await page.keyboard.press("Escape");
@@ -8869,6 +8870,11 @@ test.describe("⌘⇧O: open a cluster", () => {
     const tabs = (await inspect(page)).tabs.length;
     await page.keyboard.press("ControlOrMeta+J");
     await expect(jump.getByRole("menuitem").nth(0)).toHaveText(/^seed loam/);
+    await expect(jump.getByRole("menuitem").nth(1)).toHaveText(/^control plane of shoot loam/);
+    await page.keyboard.press("j");
+    await page.keyboard.press("Enter");
+    await expect(jump.getByRole("menuitem").nth(1)).toContainText("seed soil: no login secret");
+    await page.keyboard.press("k");
     await page.keyboard.press("ControlOrMeta+Enter");
     await expect(jump).toHaveCount(0);
     s = await inspect(page);
@@ -8880,6 +8886,11 @@ test.describe("⌘⇧O: open a cluster", () => {
     await expect(seedWhere).toHaveAttribute("data-plane", "seed");
     await expect(seedWhere).toHaveText(/^tape-garden›▣ SEEDloammanaged · shootgarden\/loamonseed soil$/);
     await expect(seedWhere.getByRole("button", { name: "plane seed" })).toBeDisabled();
+    // ⌥⌘O resolves the managed seed's own control plane. Its host soil has
+    // no login secret in the test garden: report that error and keep the seed.
+    await page.keyboard.press("ControlOrMeta+Alt+O");
+    await expect(page.locator(`section[data-pane="${s.focusedPane}"]`).getByRole("status", { name: "pane status" }).getByLabel("message")).toContainText("seed soil: no login secret");
+    await expect.poll(async () => (await focused(page)).spec).toMatchObject({ resource: "", namespace: "", context: expect.stringMatching(/\/tape-garden\/seed--loam$/) });
     // remembered: ⌘⇧O lists the seed
     await page.keyboard.press("ControlOrMeta+Shift+O");
     await page.getByRole("combobox", { name: "cluster" }).fill("seed--loam");

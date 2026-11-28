@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"context"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -23,8 +24,9 @@ type ClusterJump struct {
 // clusterJumps are the clusters a Gardener object of a garden leads to: a
 // shoot's own and its control plane, a seed's (and a managed seed's shoot's
 // control plane too). Nothing for other kinds or clusters that aren't a
-// garden of gardenctl's config. Connects nowhere: OpenCluster resolves them.
-func (s *Service) clusterJumps(cluster string, obj *unstructured.Unstructured, kind, group string) []ClusterJump {
+// garden of gardenctl's config. A Seed row looks up its ManagedSeed in the
+// current garden; OpenCluster resolves the destination only when picked.
+func (s *Service) clusterJumps(ctx context.Context, cluster string, obj *unstructured.Unstructured, kind, group string) []ClusterJump {
 	if g, _, ok := strings.Cut(obj.GetAPIVersion(), "/"); ok {
 		group = g
 	}
@@ -63,13 +65,22 @@ func (s *Service) clusterJumps(cluster string, obj *unstructured.Unstructured, k
 	t := gardener.Target{Garden: g.Identity, Seed: seed}
 	out := []ClusterJump{{ID: "cluster:seed", Label: "seed " + seed, Type: "seed", Entry: s.entry(cfg, targetCluster(t), "jump")}}
 	// a managed seed is a shoot (in project garden), whose control plane is on another seed
-	if kind == "ManagedSeed" {
-		name, _, _ := unstructured.NestedString(obj.Object, "spec", "shoot", "name")
-		if name == "" {
-			name = seed
+	ms := obj
+	if kind == "Seed" {
+		if s.opts.Gardener.Lookup == nil {
+			return out
 		}
-		out = append(out, shoot(obj.GetNamespace(), name, true, "control plane", " of shoot "+name))
+		ms, err = s.opts.Gardener.Lookup.GetObject(ctx, cluster, "managedseeds.seedmanagement.gardener.cloud", "garden", seed)
+		if err != nil {
+			// Unmanaged, or no access to tell: opening the seed is still offered.
+			return out
+		}
 	}
+	name, _, _ := unstructured.NestedString(ms.Object, "spec", "shoot", "name")
+	if name == "" {
+		name = seed
+	}
+	out = append(out, shoot(ms.GetNamespace(), name, true, "control plane", " of shoot "+name))
 	return out
 }
 

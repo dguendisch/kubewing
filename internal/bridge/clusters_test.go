@@ -1,11 +1,14 @@
 package bridge
 
 import (
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/dguendisch/kubewing/internal/config"
 	"github.com/dguendisch/kubewing/internal/gardener"
@@ -140,8 +143,8 @@ func TestClusters(t *testing.T) {
 
 // ⌘J's clusters: a shoot row of a garden ⌘⇧O opened leads to the shoot and
 // its control plane, a seed row to the seed (a managed one: its shoot's
-// kubeconfig, which is also the control planes' connection there), a managed
-// seed row also to its shoot's control plane. Rows of other clusters and
+// kubeconfig, which is also the control planes' connection there) and its
+// shoot's control plane, as a managed seed row does. Rows of other clusters and
 // kinds have none.
 func TestClusterJumps(t *testing.T) {
 	root, _ := filepath.Abs("../..")
@@ -174,6 +177,20 @@ func TestClusterJumps(t *testing.T) {
 			t.Fatal(err)
 		}
 		return rel.Clusters
+	}
+
+	// Offer both destinations before the seed has ever been opened.
+	seed := jumps("seeds", "seed-loam", 2)
+	if len(seed) != 2 || seed[0].Label != "seed loam" || seed[0].Type != "seed" || seed[0].Entry.Seed != "loam" || seed[0].Entry.Name != "tape-garden/seed--loam" ||
+		seed[1].ID != "cluster:controlPlane" || seed[1].Label != "control plane of shoot loam" || seed[1].Type != "control plane" || seed[1].Entry.Shoot != "loam" || seed[1].Entry.Namespace != "garden" || !seed[1].Entry.ControlPlane {
+		t.Fatalf("seed: %+v", seed)
+	}
+	if _, err := svc.OpenCluster(seed[1].Entry); err == nil || !strings.Contains(err.Error(), "seed soil: no login secret") {
+		t.Errorf("seed's control plane: %v", err)
+	}
+	unmanaged := jumps("seeds", "seed-soil", 2)
+	if len(unmanaged) != 1 || unmanaged[0].Entry.Seed != "soil" {
+		t.Fatalf("unmanaged seed: %+v", unmanaged)
 	}
 
 	shoot := jumps("shoots", "shoot-baz", 3)
@@ -227,10 +244,6 @@ func TestClusterJumps(t *testing.T) {
 		}
 	}
 
-	seed := jumps("seeds", "seed-loam", 2)
-	if len(seed) != 1 || seed[0].Label != "seed loam" || seed[0].Type != "seed" || seed[0].Entry.Seed != "loam" || seed[0].Entry.Name != "tape-garden/seed--loam" {
-		t.Fatalf("seed: %+v", seed)
-	}
 	o, err = svc.OpenCluster(seed[0].Entry)
 	if err != nil || o.Cluster != cp.Cluster || o.Namespace != "" {
 		t.Fatalf("seed opened: %+v %v (control plane %s)", o, err, cp.Cluster)
@@ -239,8 +252,9 @@ func TestClusterJumps(t *testing.T) {
 	if l := svc.Clusters(); len(l.Recent) == 0 || l.Recent[0].Seed != "loam" || l.Recent[0].Name != "tape-garden/seed--loam" {
 		t.Errorf("recent: %+v", l.Recent)
 	}
-	// on a seed's cluster, a shoot's namespace names its shoot; other namespaces none
-	if _, err := svc.OtherPlane(o.Cluster, ""); err == nil || !strings.Contains(err.Error(), "seed loam") {
+	// Without a hosted shoot's namespace, switch to the managed seed's own
+	// control plane (on soil, whose login secret is missing in these tapes).
+	if _, err := svc.OtherPlane(o.Cluster, ""); err == nil || !strings.Contains(err.Error(), "seed soil: no login secret") {
 		t.Errorf("other plane of a seed: %v", err)
 	}
 	if o, err := svc.OtherPlane(o.Cluster, "shoot--foo--baz"); err != nil || !strings.HasSuffix(o.Cluster, "/tape-garden/shoot--foo--baz") {
@@ -271,6 +285,84 @@ func TestClusterJumps(t *testing.T) {
 	res = openSynced(t, svc, "source: {cluster: \""+g.Cluster+"\", resource: projects}", 1)
 	if rel, _ := svc.Relations(res.Pane, "project-foo"); rel.Clusters != nil {
 		t.Errorf("a project: %+v", rel.Clusters)
+	}
+}
+
+func TestManagedSeedNavigation(t *testing.T) {
+	root, _ := filepath.Abs("../..")
+	t.Chdir(root)
+	op := &tape.Opener{Tapes: map[string]*tape.Tape{}}
+	for _, n := range []string{"garden-shoots", "garden-projects", "garden-cas", "garden-managedseeds"} {
+		tp, err := tape.Load("testdata/tapes/" + n + ".yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		op.Tapes[tp.Pipeline.Source.Resource] = tp
+	}
+	// The registered seed name need not match its shoot's name.
+	op.Tapes["managedseeds"].Initial[0].Object["metadata"].(map[string]any)["name"] = "registered-loam"
+	login := "apiVersion: v1\nkind: Config\ncurrent-context: soil\nclusters: [{name: c, cluster: {server: https://soil.example}}]\ncontexts: [{name: soil, context: {cluster: c}}]\n"
+	op.Tapes["secrets"] = &tape.Tape{LookupOnly: true, Initial: []tape.Object{{Object: map[string]any{
+		"apiVersion": "v1", "kind": "Secret",
+		"metadata": map[string]any{"name": "soil.login", "namespace": "garden"},
+		"data":     map[string]any{"kubeconfig": base64.StdEncoding.EncodeToString([]byte(login))},
+	}}}}
+	newService := func() *Service {
+		return New(source.NewRegistry(op), &recorder{}, Options{
+			Clusters: config.OpenClusters(""),
+			Gardener: &Gardener{Paths: gardener.Paths{Config: "testdata/garden/gardenctl-v2.yaml"}, Lookup: op},
+		})
+	}
+	svc := newService()
+	garden, err := svc.OpenCluster(ClusterEntry{Cluster: config.Cluster{Garden: "tape-garden"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "core.gardener.cloud/v1beta1", "kind": "Seed",
+		"metadata": map[string]any{"name": "registered-loam"},
+	}}
+	jumps := svc.clusterJumps(t.Context(), garden.Cluster, row, "Seed", "core.gardener.cloud")
+	if len(jumps) != 2 || jumps[0].Entry.Seed != "registered-loam" || jumps[1].Entry.Shoot != "loam" || jumps[1].Entry.Namespace != "garden" || !jumps[1].Entry.ControlPlane {
+		t.Fatalf("managed seed jumps: %+v", jumps)
+	}
+	if cp, err := svc.OpenCluster(jumps[1].Entry); err != nil || !strings.HasSuffix(cp.Cluster, "/tape-garden/seed--soil") || cp.Namespace != "shoot--garden--loam" {
+		t.Fatalf("managed seed control plane jump: %+v %v", cp, err)
+	}
+	seed, err := svc.OpenCluster(jumps[0].Entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Both a seed opened here and one recognized from its kubeconfig can
+	// switch immediately, with all namespaces or an ordinary seed namespace.
+	for _, service := range []*Service{svc, newService()} {
+		for _, ns := range []string{"", "kube-system"} {
+			cp, err := service.OtherPlane(seed.Cluster, ns)
+			if err != nil || !strings.HasSuffix(cp.Cluster, "/tape-garden/seed--soil") || cp.Namespace != "shoot--garden--loam" {
+				t.Fatalf("managed seed in %q: %+v %v", ns, cp, err)
+			}
+			shoot, err := service.OtherPlane(cp.Cluster, cp.Namespace)
+			if err != nil || !strings.HasSuffix(shoot.Cluster, "/tape-garden/shoot--garden--loam") || shoot.Namespace != "" {
+				t.Fatalf("back to the seed's shoot: %+v %v", shoot, err)
+			}
+		}
+		// A hosted shoot's namespace still takes precedence over the seed's shoot.
+		if shoot, err := service.OtherPlane(seed.Cluster, "shoot--foo--baz"); err != nil || !strings.HasSuffix(shoot.Cluster, "/tape-garden/shoot--foo--baz") {
+			t.Errorf("hosted shoot: %+v %v", shoot, err)
+		}
+	}
+	// An unmanaged seed has no shoot of its own to switch to.
+	soil, err := svc.OpenCluster(ClusterEntry{Cluster: config.Cluster{Garden: "tape-garden", Seed: "soil"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.OtherPlane(soil.Cluster, ""); err == nil || !strings.Contains(err.Error(), "shoot's namespace") {
+		t.Errorf("unmanaged seed: %v", err)
+	}
+	withoutLookup := newService()
+	withoutLookup.opts.Gardener.Lookup = nil
+	if got := withoutLookup.clusterJumps(t.Context(), garden.Cluster, row, "Seed", "core.gardener.cloud"); len(got) != 1 || got[0].Entry.Seed != "registered-loam" {
+		t.Errorf("seed without ManagedSeed lookup: %+v", got)
 	}
 }
 
