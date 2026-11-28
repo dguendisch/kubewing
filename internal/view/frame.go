@@ -26,6 +26,9 @@ type ColumnInfo struct {
 	// timestamp the frontend renders relative to its own clock) or
 	// "restarts" (a pod's "3 (<RFC3339>)", the timestamp rendered alike).
 	Type string `json:"type,omitempty"`
+	// Path or Expr is the source of a custom column, shown on header hover.
+	Path string `json:"path,omitempty"`
+	Expr string `json:"expr,omitempty"`
 }
 
 // Mark is a row-level diff marker.

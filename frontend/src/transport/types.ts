@@ -6,6 +6,9 @@ export type ColumnType = "" | "number" | "bytes" | "age" | "restarts";
 export interface ColumnInfo {
   name: string;
   type?: ColumnType;
+  /** Source of a custom column, shown on header hover. */
+  path?: string;
+  expr?: string;
 }
 
 export type Mark = "" | "added" | "deleted";

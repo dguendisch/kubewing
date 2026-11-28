@@ -250,7 +250,7 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
                 }}
               />
             ) : (
-              <span className={r.shown ? "text-fg" : "text-fg-muted"} title={r.name} onDoubleClick={() => startRename(r)}>{columnTitle(r.name, titles)}</span>
+              <span className={r.shown ? "text-fg" : "text-fg-muted"} title={r.path ?? r.expr ?? r.name} onDoubleClick={() => startRename(r)}>{columnTitle(r.name, titles)}</span>
             )}
             {isWide(r) ? <span className="rounded bg-bg px-1 text-tiny text-fg-muted">wide</span> : null}
             {r.metric ? <span className="rounded bg-bg px-1 text-tiny text-fg-muted">{r.metric === "usage" ? "metrics" : "requests/limits"}</span> : null}

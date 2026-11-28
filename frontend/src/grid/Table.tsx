@@ -249,10 +249,12 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
     return undefined;
   };
 
-  // Extra condition details or the full text of a clipped cell. A separate
+  // Custom column sources, condition details or the full text of a clipped cell. A separate
   // overlay updates while the pointer is still, without re-rendering the grid.
   const tooltip = useRef<CellTooltipHandle>(null);
-  const hovered = useRef<{ col: number; row: number; key: string; column: string; bounds: Rectangle }>(undefined);
+  const hovered = useRef<{ col: number; column: string; bounds: Rectangle } & (
+    { kind: "header" } | { kind: "cell"; row: number; key: string }
+  )>(undefined);
   const clearTooltip = () => {
     hovered.current = undefined;
     tooltip.current?.hide();
@@ -262,12 +264,18 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
     const h = hovered.current;
     if (h) {
       const d = data.current;
-      const row = rowAt(d, h.row);
-      if (row?.key !== h.key || d.columns[h.col]?.name !== h.column) return clearTooltip();
-      tip = row.tooltips?.[h.col] ?? "";
-      if (!tip) {
-        const text = layout(row, h.col, d.columns[h.col], nowOf(d)).text;
-        if (text && measurer()(text) > h.bounds.width - 2 * (theme.cellHorizontalPadding ?? 8)) tip = text;
+      const column = d.columns[h.col];
+      if (!column || column.name !== h.column) return clearTooltip();
+      if (h.kind === "header") {
+        tip = column.path ?? column.expr ?? "";
+      } else {
+        const row = rowAt(d, h.row);
+        if (row?.key !== h.key) return clearTooltip();
+        tip = row.tooltips?.[h.col] ?? "";
+        if (!tip) {
+          const text = layout(row, h.col, column, nowOf(d)).text;
+          if (text && measurer()(text) > h.bounds.width - 2 * (theme.cellHorizontalPadding ?? 8)) tip = text;
+        }
       }
     }
     if (tip && h) {
@@ -277,14 +285,20 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
     else tooltip.current?.hide();
   };
   const onItemHovered = (args: GridMouseEventArgs) => {
-    if (args.kind !== "cell") return tooltip.current?.leave();
+    if (args.kind !== "cell" && args.kind !== "header") return tooltip.current?.leave();
     if (tooltip.current?.interacting()) return;
     const [col, row] = args.location;
     const d = data.current;
-    const r = rowAt(d, row);
     const column = d.columns[col];
-    if (!r || !column) return tooltip.current?.leave();
-    hovered.current = { col, row, key: r.key, column: column.name, bounds: args.bounds };
+    if (!column) return clearTooltip();
+    const source = { col, column: column.name, bounds: args.bounds };
+    if (args.kind === "header") {
+      hovered.current = { ...source, kind: "header" };
+    } else {
+      const r = rowAt(d, row);
+      if (!r) return clearTooltip();
+      hovered.current = { ...source, kind: "cell", row, key: r.key };
+    }
     refreshTooltip.current(true);
   };
   useEffect(() => {

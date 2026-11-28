@@ -3,25 +3,31 @@
   "seq": 1,
   "columns": [
     {
-      "name": "NAMESPACE"
+      "name": "NAMESPACE",
+      "path": "metadata.namespace"
     },
     {
-      "name": "NAME"
+      "name": "NAME",
+      "path": "metadata.name"
     },
     {
       "name": "RESTARTS",
-      "type": "number"
+      "type": "number",
+      "expr": "o.status.containerStatuses.map(c, c.restartCount).sum()"
     },
     {
-      "name": "IMAGE"
+      "name": "IMAGE",
+      "path": "spec.containers[0].image"
     },
     {
       "name": "MEM",
-      "type": "bytes"
+      "type": "bytes",
+      "expr": "o.metadata.annotations[\"mem\"]"
     },
     {
       "name": "AGE",
-      "type": "age"
+      "type": "age",
+      "path": "metadata.creationTimestamp"
     }
   ],
   "total": 3,

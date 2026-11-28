@@ -1,6 +1,7 @@
 # Changelog
 ## [Unreleased]
 ### Added
+- custom column names show their field path or CEL expression in a tooltip
 - configurable terminal carets: `terminal.cursorStyle` selects block, bar (pipe), or underline, and `terminal.cursorBlink` toggles blinking; changes apply to open shells
 
 ### Fixed

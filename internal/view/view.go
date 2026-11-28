@@ -377,6 +377,7 @@ func (v *View) resolveColumns(render []pipeline.Column, defs []metav1.TableColum
 			if err != nil {
 				return nil, err
 			}
+			cs[0].info.Path, cs[0].info.Expr = c.Path, c.Expr
 			out = append(out, cs...)
 			continue
 		}
