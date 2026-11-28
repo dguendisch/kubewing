@@ -1,6 +1,7 @@
 # Builds kubewing.app for a pushed release tag and publishes it as a GitHub release.
 # Tags come from `make release` (scripts/release.sh); vX.Y.Z-rc.N becomes a pre-release.
-# Run by hand (workflow_dispatch), it only builds: the zip is a workflow artifact, no release.
+# Run by hand (workflow_dispatch), it only builds: an unsigned workflow artifact, no release.
+# Signing uses the protected 'release' environment; see Development.md for its GitHub settings.
 name: release
 
 on:
@@ -20,22 +21,23 @@ jobs:
     # arm64; Wails needs cgo against Cocoa/WebKit, so no cross-compiling from Linux
     runs-on: macos-15
     timeout-minutes: 30
-    permissions:
-      contents: write # gh release create
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     env:
-      TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      TAG: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # tags and main, for the checks and git describe
+          persist-credentials: false
 
       - name: Check the tag
         if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # checkout leaves a lightweight copy of the tag: fetch the annotated one (its message is the notes)
-          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
-          [[ $(git cat-file -t "$TAG") == tag ]] || { echo "::error::$TAG isn't an annotated tag (use make release)"; exit 1; }
-          git merge-base --is-ancestor "$TAG" origin/main || { echo "::error::$TAG isn't on main"; exit 1; }
+          gh auth setup-git
+          bash scripts/check-release-tag.sh "$TAG"
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -70,45 +72,80 @@ jobs:
           bin/kubewing.app/Contents/MacOS/kubewing -version
           ls bin/*.zip bin/*.sha256 | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Sign
-        # the updater installs only signed zips; once build/release-key.pub is committed, a release must be signed
-        env:
-          KUBEWING_SIGNING_KEY: ${{ secrets.KUBEWING_SIGNING_KEY }}
-        run: |
-          if [[ -z $KUBEWING_SIGNING_KEY ]]; then
-            [[ -f build/release-key.pub && -n $TAG ]] && { echo "::error::build/release-key.pub is committed, but the KUBEWING_SIGNING_KEY secret is missing"; exit 1; }
-            echo "::warning::no KUBEWING_SIGNING_KEY: the zip is unsigned, the updater won't install it"
-            exit 0
-          fi
-          make sign ${TAG:+VERSION=${TAG#v}}
-
       - name: Upload the build
-        if: env.TAG == ''
+        id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kubewing-macos-arm64
           path: |
             bin/*.zip
             bin/*.sha256
-            bin/*.sig
+          if-no-files-found: error
           retention-days: 7
 
-      - name: Publish the release
-        if: env.TAG != ''
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # gh release create
+    env:
+      TAG: ${{ github.ref_name }}
+      # A fresh runner and caches: build-time code must not modify the signer.
+      GOPATH: ${{ github.workspace }}/.cache/gopath
+      GOCACHE: ${{ github.workspace }}/.cache/gobuild
+      GOFLAGS: -mod=readonly
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Recheck the tag before signing
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git tag -l --format='%(contents:body)' "$TAG" > "$RUNNER_TEMP/notes.md"
+          gh auth setup-git
+          bash scripts/check-release-tag.sh "$TAG"
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Build the signer
+        run: go build -trimpath -o "$RUNNER_TEMP/releasesign" ./internal/update/cmd/releasesign
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: bin
+
+      - name: Sign
+        env:
+          KUBEWING_SIGNING_KEY: ${{ secrets.KUBEWING_SIGNING_KEY }}
+        run: |
+          [[ -n $KUBEWING_SIGNING_KEY ]] || { echo "::error::KUBEWING_SIGNING_KEY is missing from the release environment"; exit 1; }
+          [[ -s build/release-key.pub ]] || { echo "::error::build/release-key.pub is missing"; exit 1; }
+          "$RUNNER_TEMP/releasesign" "bin/kubewing-${TAG#v}-macos-arm64.zip"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git for-each-ref --format='%(contents:body)' "refs/tags/$TAG" > "$RUNNER_TEMP/notes.md"
           flags=(--latest)
           [[ $TAG == *-rc.* ]] && flags=(--prerelease --latest=false)
-          shopt -s nullglob
-          gh release create "$TAG" bin/*.zip bin/*.sha256 bin/*.zip.sig \
+          asset="bin/kubewing-${TAG#v}-macos-arm64.zip"
+          gh release create "$TAG" "$asset" "$asset.sha256" "$asset.sig" \
             --verify-tag --title "kubewing ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
 
   # the updater's release list (release-list.yml), now naming this release
   list:
-    needs: build
-    if: github.ref_type == 'tag'
+    needs: publish
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     permissions:
       contents: write
     uses: ./.github/workflows/release-list.yml
