@@ -108,7 +108,7 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
       style={pos ? { left: pos.x, top: pos.y } : undefined}
     >
       <div className="flex border-b border-border px-3 pb-1 text-fg-muted">
-        <span className="truncate">
+        <span className="truncate" title={title}>
           jump from <span className="text-fg">{title}</span>
         </span>
         <span className="ml-auto shrink-0 pl-2">
@@ -129,7 +129,7 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
           <button
             role="menuitem"
             aria-disabled={it.disabled ? true : undefined}
-            title={it.disabled ?? it.note}
+            title={[it.label, it.disabled ?? it.note].filter(Boolean).join("\n")}
             data-active={i === index || undefined}
             className={`flex w-full items-baseline gap-2 py-0.5 pr-3 text-left ${i === index ? "bg-bg-hover" : ""} ${it.disabled ? "text-fg-muted" : "text-fg"}`}
             style={{ paddingLeft: `${0.75 + (it.indent ?? 0) * 0.75}rem` }}
