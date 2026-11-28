@@ -19,6 +19,20 @@ const pod: Relations = {
 const view = (items: ReturnType<typeof jumpItems>) => items.map((i) => [i.label, i.detail ?? "", i.disabled ?? "", i.indent ?? 0].join(" | "));
 
 describe("jump menu items", () => {
+  it("offers manager searches explicitly and preserves candidate evidence without owner placeholders", () => {
+    const items = jumpItems(pod, { managers: ["kube-controller-manager", "helm"] });
+    expect(items[0]!.managers).toEqual(["kube-controller-manager"]);
+    expect(items[1]!.managers).toEqual(["helm"]);
+    expect(firstJumpable(items)).toBe(0);
+    const candidates = jumpItems({ kind: "manager", name: "kube-controller-manager", candidates: true, items: [
+      { id: "pod:p", section: "candidate", label: "pod kube-system/controller-1", target: { resource: "pods", namespace: "kube-system" }, note: "label component=kube-controller-manager" },
+      { id: "error", section: "candidate", label: "Deployment lookup incomplete", gone: "forbidden" },
+    ] });
+    expect(candidates).toHaveLength(2);
+    expect(candidates[0]!.note).toBe("label component=kube-controller-manager");
+    expect(candidates[1]!.disabled).toBe("forbidden");
+  });
+
   it("owners indent up the chain; gone ones are disabled with why; the scan is offered", () => {
     expect(view(jumpItems(pod))).toEqual([
       "pods in shop |  |  | 0",

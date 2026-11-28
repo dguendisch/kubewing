@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
-import { dispatch, editSlot, editUp, flash, jumpToField, objectFreezeControls } from "../commands";
+import { dispatch, editSlot, editUp, flash, jumpToField, openManagerJump, objectFreezeControls } from "../commands";
 import { Editor } from "../editor/Editor";
 import type { BlameState } from "../editor/blame";
 import { setDiffRange, useDiffNavOf, viewSlot, Viewer, type ContextAction, type FieldRefs, type ViewState } from "../editor/Viewer";
@@ -398,7 +398,7 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
           // one diff editor and its models across versions and followed rows
           <Viewer key="diff" label="diff" original={data.prevNorm} value={data.curNorm} contextActions={actions} refs={refs} {...viewer} />
         ) : (
-          <Viewer key="yaml" label="yaml" value={data.yaml} viewState={viewState} contextActions={actions} refs={refs} blame={serverId ? { serverId, key: data.key } : undefined} onBlame={setBlamed} {...viewer} />
+          <Viewer key="yaml" label="yaml" value={data.yaml} viewState={viewState} contextActions={actions} refs={refs} blame={serverId ? { serverId, key: data.key, jump: (m, at) => openManagerJump(pane.id, data.key, m, at) } : undefined} onBlame={setBlamed} {...viewer} />
         )}
       </div>
     </div>
@@ -409,8 +409,8 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
 function BlameNote({ state, editing }: { state: BlameState; editing?: boolean }) {
   const what = state.error ? `blame: ${state.error}` : state.missing ? "blame: no managedFields on this object" : "blame";
   const title = editing
-    ? "each line's field manager as it is on the server (from managedFields); a line typed in has none until applied; hover a name for all owners"
-    : "each line's field manager (from managedFields) and how long ago it wrote; hover a name for all owners. The object as it is now, also while showing the past";
+    ? "each line's field manager as it is on the server (from managedFields); a line typed in has none until applied; hover for all owners, click to find controller / pods"
+    : "each line's field manager (from managedFields) and how long ago it wrote; hover for all owners, click to find controller / pods. The object as it is now, also while showing the past";
   return (
     <span role="status" aria-label="blame" title={title} className={`min-w-0 truncate ${state.error ? "text-deleted" : "text-accent"}`}>
       {what}
@@ -726,7 +726,7 @@ function EditView({ pane, e, focused, sharedViewState }: { pane: S.PaneState; e:
                 onFocus={focus}
                 slot={`${pane.id}/edit`}
                 refs={refs}
-                blame={pane.serverId ? { serverId: pane.serverId, key: e.key } : undefined}
+                blame={pane.serverId ? { serverId: pane.serverId, key: e.key, jump: (m, at) => openManagerJump(pane.id, e.key, m, at) } : undefined}
                 onBlame={setBlamed}
                 contextActions={decodeAction}
                 onChange={(yaml) => setUI((x) => S.setEditText(x, pane.id, yaml))}

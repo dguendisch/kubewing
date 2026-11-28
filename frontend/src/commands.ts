@@ -1396,7 +1396,15 @@ function openJump() {
   const yaml = fieldAtCursor(pane);
   // from an object's YAML: below the cursor's line (scrolled out of view: below the header)
   const at = o?.kind === "menu" ? o.at : ((yaml && cursorOf(yamlSlot(pane)).at?.()) ?? belowHeader(pane));
-  setUI((x) => S.openOverlay(S.closeOverlay(x), { kind: "jump", pane: pane.id, key, index: 0, rowIndex: pane.object ? undefined : pane.selected, at, yaml }));
+  const blame = !!s.blame && !!yaml && (!pane.object?.diff || !!pane.object?.edit) && !pane.object?.edit?.levels?.length;
+  setUI((x) => S.openOverlay(S.closeOverlay(x), { kind: "jump", pane: pane.id, key, index: 0, rowIndex: pane.object ? undefined : pane.selected, at, yaml, blame }));
+}
+
+/** A blame label (or its ⌘J entry): look for the managers' pods/workloads on request. */
+export function openManagerJump(paneId: string, key: string, managers: string[], at?: { x: number; y: number }) {
+  const pane = useUI.getState().panes[paneId];
+  if (!pane?.serverId || pane.object?.key !== key || !managers.length) return;
+  setUI((s) => S.openOverlay(S.focusPane(S.closeOverlay(s), paneId), { kind: "jump", pane: paneId, key, managers, index: 0, at }));
 }
 
 /**
@@ -1466,6 +1474,7 @@ export async function runJump(index: number, where: S.ClusterTarget) {
   if (item.scan) return void useJump.getState().scan?.();
   const pane = useUI.getState().panes[o.pane];
   if (!pane) return;
+  if (item.managers && o.key) return openManagerJump(pane.id, o.key, item.managers, o.at);
   if (item.cluster) return void jumpToCluster(pane.id, item.id, item.cluster, where);
   if (!item.target) return;
   setUI(S.closeOverlay);

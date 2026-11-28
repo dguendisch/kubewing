@@ -31,6 +31,8 @@ const (
 	SectionEvents    Section = "events"
 	// SectionField: the references at the cursor of a YAML view.
 	SectionField Section = "field"
+	// SectionCandidate: possible pods/workloads behind a field manager.
+	SectionCandidate Section = "candidate"
 )
 
 // Target is where a jump lands, in the pane's context. Unset fields are

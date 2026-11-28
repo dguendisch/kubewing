@@ -8,7 +8,7 @@ import type { ClusterEntry, OwnedScan, Relation, Relations } from "../transport/
  * (a Gardener shoot's, control plane's, seed's) carries a ⌘⇧O entry instead,
  * opened as a pick there: here, in a split or (⌘⏎) in a new tab.
  */
-export type JumpSection = Relation["section"] | "clusters";
+export type JumpSection = Relation["section"] | "clusters" | "manager";
 
 export interface JumpItem {
   id: string;
@@ -29,15 +29,18 @@ export interface JumpItem {
   indent?: number;
   /** A cluster to open (resolved only when chosen: the garden may ask to log in). */
   cluster?: ClusterEntry;
+  /** Explicitly search for a field manager's controller / pods. */
+  managers?: string[];
 }
 
-export const sectionTitle: Record<JumpSection, string> = { field: "at the cursor", clusters: "clusters", namespace: "namespace", owner: "owners", owned: "owned", reference: "references", events: "events" };
+export const sectionTitle: Record<JumpSection, string> = { field: "at the cursor", clusters: "clusters", namespace: "namespace", owner: "owners", owned: "owned", reference: "references", events: "events", candidate: "possible controllers / pods", manager: "field managers" };
 
 /** State of the open jump menu (read by the dispatcher for ⏎ / j / k). */
 export interface JumpState {
   rel?: Relations;
   /** From an object's YAML: what the field at the cursor refers to (loading: undefined). */
   field?: Relation[];
+  managers?: string[];
   items: JumpItem[];
   /** The owned scan: running, its result, or what went wrong. */
   scanning?: boolean;
@@ -66,7 +69,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
  * the scan found (kinds already listed aren't repeated). References and
  * events follow the owned section, scan entries included.
  */
-export function jumpItems(rel: Relations, scan: Pick<JumpState, "scanning" | "scanned" | "scanError" | "scanAsked" | "field" | "resolving" | "clusterError"> = {}): JumpItem[] {
+export function jumpItems(rel: Relations, scan: Pick<JumpState, "scanning" | "scanned" | "scanError" | "scanAsked" | "field" | "resolving" | "clusterError" | "managers"> = {}): JumpItem[] {
   const field: JumpItem[] = (scan.field ?? []).map((r) => ({
     id: r.id,
     section: "field",
@@ -106,7 +109,7 @@ export function jumpItems(rel: Relations, scan: Pick<JumpState, "scanning" | "sc
     (r.section === "events" ? events : r.section === "reference" ? refs : out).push(it);
   }
   // sections in a fixed order (namespace, owners, owned): the placeholder goes after the namespace entries
-  if (!rel.items.some((r) => r.section === "owner")) {
+  if (!rel.candidates && !rel.items.some((r) => r.section === "owner")) {
     const at = out.findIndex((i) => i.section === "owned");
     out.splice(at < 0 ? out.length : at, 0, { id: "owner:none", section: "owner", label: "no owner", disabled: "no ownerReferences" });
   }
@@ -134,16 +137,17 @@ export function jumpItems(rel: Relations, scan: Pick<JumpState, "scanning" | "sc
         scan: true,
       });
     }
-  } else if (!out.some((i) => i.section === "owned")) {
+  } else if (!rel.candidates && !out.some((i) => i.section === "owned")) {
     out.push({ id: "owned:none", section: "owned", label: "nothing known", disabled: "no uid to look for" });
   }
   // after the owned scan's entries
-  return [...field, ...clusters, ...out, ...refs, ...events];
+  const managers: JumpItem[] = (scan.managers ?? []).map((m) => ({ id: `manager:${m}`, section: "manager", label: `find controller / pods for ${m}…`, managers: [m] }));
+  return [...field, ...managers, ...clusters, ...out, ...refs, ...events];
 }
 
 /** The first entry that can be run (the highlight's start: the field section's, a cluster, else past the namespace), or 0. */
 export function firstJumpable(items: JumpItem[]): number {
-  const f = items.findIndex((x) => jumpable(x) && (x.section === "field" || x.section === "clusters"));
+  const f = items.findIndex((x) => jumpable(x) && (x.section === "field" || x.section === "clusters" || x.section === "manager"));
   if (f >= 0) return f;
   const i = items.findIndex((x) => jumpable(x) && !x.scan && x.section !== "namespace");
   if (i >= 0) return i;

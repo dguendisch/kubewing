@@ -503,6 +503,12 @@ The YAML viewer and editor initially collapse `kubectl.kubernetes.io/last-applie
 - In the editor `⌘B` toggles it (`b` is text there). It follows what you type: owners stay with their lines, a line you add has none until it's applied, and once applied the fields you changed are `kubewing`'s. While the YAML doesn't parse (mid-typing), the names are blank and the header says why.
 - It shows the object as it is now, also in a pane showing the past (time travel).
 
+**Find the manager's controller or pods.** Click a name in the blame gutter, or place the cursor on its line and use `⌘J` → **find controller / pods for …**. A click searches all managers on that line; the keyboard menu lets you choose one. The results open here with `⏎` or in a split with `⇧⏎`; from the editor they always open in a split, keeping your draft.
+
+The search runs only when requested, in the current cluster across namespaces. It matches exact pod/workload names and the labels `app.kubernetes.io/name`, `app.kubernetes.io/component`, `app`, `component` and `k8s-app`. It also follows controller owner references with matching UIDs, so a Deployment leads to its ReplicaSets and pods, and a matching pod leads back to its controller. Deployments, StatefulSets, DaemonSets, ReplicaSets, Jobs and CronJobs are searched, including workloads with no running pods. Each result shows why it matched; up to 80 candidates are shown, with any omitted matches or failed lookups reported.
+
+A field manager is an arbitrary client name, so these are **candidates**, not proof of which process wrote the field. A name such as `kube-controller-manager` often matches a component label. A client such as kubectl, a host service such as kubelet, or a controller in another cluster may have no matching pod here. Names that differ from workload names and labels also produce no match; the search does not guess from substrings, images or executable names.
+
 ### Object diff: `d`
 
 `d` in the YAML view (or **diff** in the row menu) shows a side-by-side diff of the previous vs. current object (normalized as for the table), following new versions as they come in.

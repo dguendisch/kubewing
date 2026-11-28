@@ -60,6 +60,7 @@ export function wailsTransport(): Transport {
     relations: (p, k) => call("Relations", p, k),
     fieldRefs: (p, t) => call("FieldRefs", p, t),
     blame: (p, k, t) => call("Blame", p, k, t),
+    managerRelations: (p, k, m) => call("ManagerRelations", p, k, m),
     fieldRelations: (p, t, l) => call("FieldRelations", p, t, l),
     ownedScan: (p, k) => call("OwnedScan", p, k),
     eventsTarget: (p, k) => call("EventsTarget", p, k),

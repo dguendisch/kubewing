@@ -19,7 +19,7 @@ export function JumpMenu() {
   const overlay = useUI((s) => s.overlay);
   const serverId = useUI((s) => (s.overlay ? s.panes[s.overlay.pane]?.serverId : undefined));
   if (overlay?.kind !== "jump" || !serverId || !overlay.key) return null;
-  return <Menu key={overlay.key} serverId={serverId} rowKey={overlay.key} />;
+  return <Menu key={`${serverId}:${overlay.key}:${JSON.stringify(overlay.managers)}`} serverId={serverId} rowKey={overlay.key} />;
 }
 
 function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
@@ -28,6 +28,8 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
   const rowIndex = useUI((s) => s.overlay?.rowIndex);
   // opened from an object's YAML: the text and cursor line, read once (the menu is for that moment)
   const [field] = useState(() => useUI.getState().overlay?.yaml);
+  const [managers] = useState(() => useUI.getState().overlay?.managers);
+  const [blame] = useState(() => useUI.getState().overlay?.blame);
   const el = useRef<HTMLDivElement>(null);
   const { rel, items, scanning, resolving } = useJump();
   const [error, setError] = useState<string>();
@@ -52,13 +54,17 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
           .fieldRelations(serverId, field.text, field.line)
           .catch((e: unknown) => [{ id: "field:error", section: "field" as const, label: "references at the cursor", gone: String((e as Error)?.message ?? e) }])
       : Promise.resolve(undefined);
-    Promise.all([bridge().relations(serverId, rowKey), fieldRels])
+    const lineManagers = blame && field
+      ? bridge().blame(serverId, rowKey, field.text).then((r) => [...new Set(r.lines.find((l) => l.line === field.line)?.owners.map((o) => o.manager) ?? [])]).catch(() => [])
+      : Promise.resolve(undefined);
+    const lookup = managers ? bridge().managerRelations(serverId, rowKey, managers) : bridge().relations(serverId, rowKey);
+    Promise.all([lookup, fieldRels, lineManagers])
       .then(
-        ([r, f]) => {
+        ([r, f, m]) => {
           if (!live) return;
           const scan = () => runScan(serverId, rowKey, select);
-          const next = jumpItems(r, { field: f });
-          useJump.setState({ rel: r, field: f, items: next, scan }, true);
+          const next = jumpItems(r, { field: f, managers: m });
+          useJump.setState({ rel: r, field: f, managers: m, items: next, scan }, true);
           select(next);
         },
         (e) => live && setError(String((e as Error)?.message ?? e)),
@@ -87,14 +93,18 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
     setPos(anchor && placeMenu(anchor, { width: m.offsetWidth, height: m.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }));
   }, [serverId, rowIndex, at?.x, at?.y, items.length, !!error]);
 
+  useEffect(() => {
+    el.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [index, items]);
+
   const title = rel ? `${rel.kind.toLowerCase()} ${rel.name}${rel.namespace ? ` · ${rel.namespace}` : ""}` : "…";
   return (
     <div
       ref={el}
       role="menu"
       aria-label={`jump from ${rel?.name ?? "…"}`}
-      aria-busy={!rel || scanning || !!resolving || undefined}
-      className={`absolute z-40 flex w-96 flex-col border border-accent bg-bg-elev py-1 shadow-menu ${pos ? "" : "top-24 left-1/2 -translate-x-1/2"}`}
+      aria-busy={(!rel && !error) || scanning || !!resolving || undefined}
+      className={`absolute z-40 flex max-h-[80vh] w-96 flex-col overflow-y-auto border border-accent bg-bg-elev py-1 shadow-menu ${pos ? "" : "top-24 left-1/2 -translate-x-1/2"}`}
       style={pos ? { left: pos.x, top: pos.y } : undefined}
     >
       <div className="flex border-b border-border px-3 pb-1 text-fg-muted">
@@ -106,8 +116,9 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
           {rel?.clusters?.length ? ` · ${keyOf("menu.runTab") ?? "⌘⏎"} tab` : ""}
         </span>
       </div>
+      {managers ? <div className="border-b border-border px-3 py-1 text-small text-fg-muted">Candidates in this cluster, across namespaces. A manager name does not identify the writer.</div> : null}
       {error ? <div role="alert" className="px-3 py-0.5 text-deleted">{error}</div> : null}
-      {!rel && !error ? <div className="px-3 py-0.5 text-fg-muted">{field ? "looking up references and owners…" : "looking up owners…"}</div> : null}
+      {!rel && !error ? <div className="px-3 py-0.5 text-fg-muted">{managers ? "looking for controllers and pods…" : field ? "looking up references and owners…" : "looking up owners…"}</div> : null}
       {items.map((it, i) => (
         <div key={it.id}>
           {i === 0 || items[i - 1]!.section !== it.section ? (

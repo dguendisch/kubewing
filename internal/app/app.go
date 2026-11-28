@@ -188,6 +188,9 @@ func (a *App) FieldRefs(pane, text string) ([]bridge.FieldMark, error) {
 func (a *App) Blame(pane, key, text string) (bridge.BlameResult, error) {
 	return a.svc.Blame(pane, key, text)
 }
+func (a *App) ManagerRelations(pane, key string, managers []string) (bridge.Relations, error) {
+	return a.svc.ManagerRelations(pane, key, managers)
+}
 func (a *App) FieldRelations(pane, text string, line int) ([]relations.Relation, error) {
 	return a.svc.FieldRelations(pane, text, line)
 }

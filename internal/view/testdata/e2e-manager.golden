@@ -1,0 +1,26 @@
+--- frame 0
+{
+  "seq": 1,
+  "columns": [
+    {
+      "name": "NAME"
+    }
+  ],
+  "total": 1,
+  "offset": 0,
+  "order": [
+    "bm-managed"
+  ],
+  "rows": [
+    {
+      "key": "bm-managed",
+      "cells": [
+        "managed"
+      ]
+    }
+  ],
+  "status": {
+    "synced": true,
+    "objects": 1
+  }
+}

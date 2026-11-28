@@ -6079,6 +6079,57 @@ test.describe("object actions", () => {
 });
 
 test.describe("blame (b)", () => {
+  test("manager jumps find candidate controllers and pods, keep edits, and explain missing matches", async ({ page }) => {
+    await openTape(page, "e2e-manager", 1);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("b");
+    const yaml = page.locator('[data-viewer="single"]');
+    const web = yaml.locator(".line-numbers").filter({ hasText: /^web$/ });
+    await expect(web).toHaveCount(1);
+    await web.click();
+    const menu = page.getByRole("menu", { name: "jump from web", exact: true });
+    await expect(menu).toContainText("A manager name does not identify the writer");
+    await expect(menu.getByRole("menuitem", { name: /deployment shop\/web/ })).toContainText('name matches "web"');
+    await expect(menu.getByRole("menuitem", { name: /pod lab\/web-other/ })).toBeVisible();
+    await menu.getByRole("menuitem", { name: /pod shop\/web-7d9f-a/ }).click();
+    await expect.poll(async () => (await focused(page)).rows.map((r) => r.key)).toEqual(["rp-web-a"]);
+    expect((await focused(page)).spec.resource).toBe("rel-pods");
+    await page.keyboard.press("ControlOrMeta+ArrowLeft");
+    await expect.poll(async () => (await focused(page)).spec.resource).toBe("e2e-manager");
+    await page.keyboard.press("Enter");
+    await expect(web).toBeVisible();
+
+    // Keyboard access reads managers at the cursor but only searches on request.
+    await yaml.locator(".view-line", { hasText: "replicas: 3" }).click();
+    await page.keyboard.press("ControlOrMeta+J");
+    await page.getByRole("menuitem", { name: "find controller / pods for web…" }).click();
+    await expect(menu.getByRole("menuitem", { name: /deployment shop\/web/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // A client outside this cluster has no guessed target.
+    await yaml.locator(".line-numbers").filter({ hasText: /^kubectl-client-side-apply$/ }).click();
+    const missing = page.getByRole("menu", { name: "jump from kubectl-client-side-apply", exact: true });
+    await expect(missing.getByRole("menuitem", { name: /no matching pods or workloads/ })).toHaveAttribute("aria-disabled", "true");
+    await page.keyboard.press("Escape");
+
+    // Editing always opens the candidate in a split, preserving the draft.
+    await page.keyboard.press("d"); // editing from the diff also offers manager jumps
+    await page.keyboard.press("e");
+    const originalPane = (await inspect(page)).focusedPane;
+    const edit = page.getByRole("region", { name: "edit object" });
+    await edit.locator(".view-line", { hasText: "replicas: 3" }).click();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("4");
+    await expect(edit.locator(".line-numbers").filter({ hasText: /^web$/ })).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+J");
+    await page.getByRole("menuitem", { name: "find controller / pods for web…" }).click();
+    await menu.getByRole("menuitem", { name: /deployment shop\/web/ }).click();
+    await expect.poll(async () => (await focused(page)).rows.map((r) => r.key)).toEqual(["rd-web"]);
+    expect((await inspect(page)).objects[originalPane]?.editing).toBe(true);
+    await expect(edit).toContainText("replicas: 4");
+  });
+
   async function openBlame(page: Page) {
     await openTape(page, "e2e-blame", 2);
   }

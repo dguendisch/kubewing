@@ -1,0 +1,28 @@
+# Blame navigation: a client called web, whose candidates are the rel-*
+# workloads/pods; kubectl on the label has no matching in-cluster workload.
+lookupOnly: true
+pipeline:
+  source: {resource: deployments, namespace: blame}
+columns:
+  - {name: Name, type: string, priority: 0}
+initial:
+  - object:
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: managed
+        namespace: blame
+        uid: bm-managed
+        resourceVersion: "1"
+        labels: {app: managed}
+        managedFields:
+          - manager: web
+            operation: Update
+            fieldsType: FieldsV1
+            fieldsV1: {f:spec: {f:replicas: {}}}
+          - manager: kubectl-client-side-apply
+            operation: Update
+            fieldsType: FieldsV1
+            fieldsV1: {f:metadata: {f:labels: {f:app: {}}}}
+      spec: {replicas: 3}
+    cells: [managed]

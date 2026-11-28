@@ -1,6 +1,7 @@
 # Changelog
 ## [Unreleased]
 ### Added
+- click a blame manager name, or use its entry in `⌘J`, to find candidate controllers and pods in the current cluster, with match reasons and verified controller relationships
 - custom column names show their field path or CEL expression in a tooltip
 - configurable terminal carets: `terminal.cursorStyle` selects block, bar (pipe), or underline, and `terminal.cursorBlink` toggles blinking; changes apply to open shells
 

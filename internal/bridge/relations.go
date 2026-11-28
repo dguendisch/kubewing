@@ -33,6 +33,8 @@ type Relations struct {
 	Name      string               `json:"name"`
 	Namespace string               `json:"namespace,omitempty"`
 	Items     []relations.Relation `json:"items"`
+	// Candidates: inferred manager matches, not an object's relations.
+	Candidates bool `json:"candidates,omitempty"`
 	// Scan: the owned scan can look further (any kind owned by this UID).
 	Scan bool `json:"scan,omitempty"`
 	// ScanAll: the scan covers all namespaces and cluster-scoped types

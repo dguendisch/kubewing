@@ -256,6 +256,10 @@ export interface Overlay {
   rows?: number;
   /** jump: from an object's YAML (view, diff or editor), its text and the cursor line: the field section's references. */
   yaml?: { text: string; line: number };
+  /** jump: explicitly search for these field managers' pods/workloads. */
+  managers?: string[];
+  /** jump: include the cursor line's managers, without searching yet. */
+  blame?: boolean;
   pane: string;
   key?: string;
   /** closeTab: the tab to close (not the index: tabs move while the dialog is open). renameTab: the tab named. */

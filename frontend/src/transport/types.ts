@@ -699,7 +699,7 @@ export interface JumpTarget {
 /** Mirrors relations.Relation: one jump menu entry. */
 export interface Relation {
   id: string;
-  section: "field" | "namespace" | "owner" | "owned" | "reference" | "events";
+  section: "field" | "namespace" | "owner" | "owned" | "reference" | "events" | "candidate";
   label: string;
   /** The start of label naming the resource type ("replicaset" of "replicaset web-7d4"), set apart in the menu. */
   type?: string;
@@ -750,6 +750,8 @@ export interface Relations {
   name: string;
   namespace?: string;
   items: Relation[];
+  /** Inferred manager matches, not an object's relations. */
+  candidates?: boolean;
   /** The owned scan can look for any kind owned by this object. */
   scan?: boolean;
   /** The scan spans all namespaces and cluster-scoped types (asks first). */
@@ -1155,6 +1157,7 @@ export interface Transport {
   fieldRefs(pane: string, text: string): Promise<FieldMark[]>;
   /** Which field manager owns the fields on each line of text (the row's YAML as shown or typed); text that doesn't parse is an error. */
   blame(pane: string, key: string, text: string): Promise<BlameResult>;
+  managerRelations(pane: string, key: string, managers: string[]): Promise<Relations>;
   /** The jump menu's field section: what the field at line (0-based) of text refers to, looked up. */
   fieldRelations(pane: string, text: string, line: number): Promise<Relation[]>;
   /** Where v goes: the events about the row's object (read-only; refused for an event). */

@@ -57,6 +57,7 @@ export type BlameState = { missing?: boolean; error?: string };
 export interface BlameOf {
   serverId: string;
   key: string;
+  jump?: (managers: string[], at: { x: number; y: number }) => void;
 }
 
 /**
@@ -69,6 +70,7 @@ export interface BlameOf {
 export function showBlame(ed: Monaco.editor.ICodeEditor, of: BlameOf, onState?: (s: BlameState) => void) {
   let gen = 0;
   let col: ReturnType<typeof blameColumn> | undefined;
+  let owners = new Map<number, string[]>();
   const dom = ed.getDomNode();
   const apply = () => {
     const c = col;
@@ -86,6 +88,7 @@ export function showBlame(ed: Monaco.editor.ICodeEditor, of: BlameOf, onState?: 
         (r) => {
           if (g !== gen) return;
           col = blameColumn(r);
+          owners = new Map(r.lines.map((l) => [l.line + 1, [...new Set(l.owners.map((o) => o.manager))]]));
           onState?.({ missing: r.missing });
           apply();
         },
@@ -94,6 +97,7 @@ export function showBlame(ed: Monaco.editor.ICodeEditor, of: BlameOf, onState?: 
           // YAML mid-typing: no owners until it parses again (the old ones would be on the wrong lines);
           // the column keeps its width, so the text doesn't shift while typing
           col = col && { labels: new Map(), titles: new Map(), width: col.width };
+          owners.clear();
           onState?.({ error: e.message });
           apply();
         },
@@ -105,7 +109,17 @@ export function showBlame(ed: Monaco.editor.ICodeEditor, of: BlameOf, onState?: 
       const margin = e.target.element?.closest(".line-numbers") as HTMLElement | null;
       if (!margin) return;
       const n = e.target.position?.lineNumber;
-      margin.title = (n && col?.titles.get(n)) || "";
+      const title = (n && col?.titles.get(n)) || "";
+      margin.title = title && of.jump ? `${title}\nClick: find controller / pods · ⌘J: menu at cursor` : title;
+      margin.style.cursor = title && of.jump ? "pointer" : "";
+    }),
+    ed.onMouseDown((e) => {
+      if (!e.event.leftButton || !e.target.element?.closest(".line-numbers")) return;
+      const managers = e.target.position && owners.get(e.target.position.lineNumber);
+      if (!managers?.length || !of.jump) return;
+      e.event.preventDefault();
+      e.event.stopPropagation();
+      of.jump(managers, { x: e.event.posx, y: e.event.posy });
     }),
   ];
   return {
@@ -114,6 +128,7 @@ export function showBlame(ed: Monaco.editor.ICodeEditor, of: BlameOf, onState?: 
       gen++;
       col = undefined;
       subs.forEach((d) => d.dispose());
+      dom?.querySelectorAll<HTMLElement>(".line-numbers").forEach((n) => { n.style.removeProperty("cursor"); n.removeAttribute("title"); });
       apply();
     },
   };
