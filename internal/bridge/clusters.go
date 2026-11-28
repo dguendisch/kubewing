@@ -73,6 +73,24 @@ func (s *Service) gardenConfig() (gardener.Config, error) {
 	return gardener.LoadConfig(s.opts.Gardener.Paths.Config)
 }
 
+// refreshKubeconfig rebuilds Gardener's in-memory configuration before the
+// trust check and connection reset. Failed lookups leave the current client
+// and its watches running. Ordinary kubeconfigs are reread by Connect.
+func (s *Service) refreshKubeconfig(cluster string) error {
+	key := source.ConfigKey(cluster)
+	if key == "" || s.opts.Gardener == nil {
+		return nil
+	}
+	cfg, err := s.gardenConfig()
+	if err != nil {
+		return err
+	}
+	r := gardener.Resolver{Config: cfg, Lookup: s.opts.Gardener.Lookup}
+	ctx, cancel := context.WithTimeout(context.Background(), resolveTimeout)
+	defer cancel()
+	return r.Refresh(ctx, key)
+}
+
 // Clusters lists the clusters to pick from: recently opened ones merged
 // with gardenctl sessions' targets (at most config.MaxClusters), and the
 // gardens of gardenctl-v2.yaml. Read anew on every call; connects nowhere.

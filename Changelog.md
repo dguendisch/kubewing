@@ -1,5 +1,7 @@
 # Changelog
 ## [Unreleased]
+### Fixed
+- reconnecting a Gardener target (`⌘⇧R`) refreshes its API addresses, CA certificates and seed login configuration without needing to pick the target again or restart the app
 
 ## [0.10.0] - 2026-11-28
 ### Added

@@ -1763,6 +1763,9 @@ export async function reconnect(paneId: string) {
   if (!pane) return;
   // a shell's or log pane's spec is the table's it came from: the same context
   const context = pane.spec.context;
+  // Gardener refreshes can wait for a garden login or trust review. Keep the
+  // message until the request finishes, then replace it with its outcome.
+  setUI((x) => S.updatePane(x, paneId, (p) => ({ ...p, flash: { text: `reconnecting ${S.clusterLabel(context)}…` } })));
   try {
     const n = await bridge().reconnect(context);
     const failed = S.failedPanes(useUI.getState(), context);

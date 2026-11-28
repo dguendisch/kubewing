@@ -1,11 +1,17 @@
 package source
 
 import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
+	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 )
 
@@ -94,6 +100,73 @@ func TestRegisterKubeconfig(t *testing.T) {
 	}
 	if _, err := Connect("@999/x"); err == nil {
 		t.Error("unknown reference connected")
+	}
+}
+
+// A changed API address takes effect on reconnect, for both the process's
+// kubeconfig and a file opened later. Both names for the current context
+// must send requests to the new server, after reviewing the changed config.
+func TestReconnectReloadsKubeconfig(t *testing.T) {
+	for _, mode := range []string{"own", "registered"} {
+		t.Run(mode, func(t *testing.T) {
+			trustStoreForTest(t, "")
+			server := func(name string) *httptest.Server {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path != "/api/v1/namespaces" {
+						t.Errorf("unexpected request: %s", r.URL.Path)
+						http.NotFound(w, r)
+						return
+					}
+					w.Header().Set("Content-Type", "application/json")
+					fmt.Fprintf(w, `{"apiVersion":"meta.k8s.io/v1","kind":"PartialObjectMetadataList","items":[{"metadata":{"name":%q}}]}`, name)
+				}))
+				t.Cleanup(srv.Close)
+				return srv
+			}
+			oldServer, newServer := server("old"), server("new")
+			file := filepath.Join(t.TempDir(), "kubeconfig")
+			raw := trustConfig()
+			write := func(url string) {
+				t.Helper()
+				raw.Clusters["c"].Server = url
+				if err := clientcmd.WriteToFile(*raw, file); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(oldServer.URL)
+			t.Setenv("KUBECONFIG", file)
+			ref := ""
+			if mode == "registered" {
+				t.Setenv("KUBECONFIG", filepath.Join(t.TempDir(), "own"))
+				ref = RegisterKubeconfig([]string{file})
+			}
+			current, named := JoinCluster(ref, ""), JoinCluster(ref, "test")
+			opener := NewClusterOpener()
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			check := func(want string) {
+				t.Helper()
+				for _, cluster := range []string{current, named} {
+					names, err := opener.Namespaces(ctx, cluster)
+					if err != nil || !slices.Equal(names, []string{want}) {
+						t.Fatalf("Namespaces(%q) = %v, %v; want [%s]", cluster, names, err, want)
+					}
+				}
+			}
+			approveConfig(t, current)
+			check("old")
+			write(newServer.URL)
+			check("old") // Existing connections retain their approved configuration.
+			review := requireReview(t, opener.CheckKubeconfig(named))
+			if review.Server != newServer.URL {
+				t.Fatalf("review server = %q; want %q", review.Server, newServer.URL)
+			}
+			if err := KubeconfigTrust.Approve(review.ID, false); err != nil {
+				t.Fatal(err)
+			}
+			opener.Reconnect(named)
+			check("new")
+		})
 	}
 }
 

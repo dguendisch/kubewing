@@ -107,8 +107,8 @@ func clusterEnvironment(cluster string) []string {
 
 // RegisterConfig returns the reference of a kubeconfig built in memory,
 // known by key: the same "@n" for the same key, its config replaced by raw
-// (a target picked again gets fresh addresses and CA, its open connections
-// stay as they are until a reconnect).
+// (a target refreshed or picked again gets fresh addresses and CA; its open
+// connections stay as they are until a reconnect).
 func RegisterConfig(key string, raw *clientcmdapi.Config) string {
 	kubeconfigs.mu.Lock()
 	defer kubeconfigs.mu.Unlock()

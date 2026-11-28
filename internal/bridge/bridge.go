@@ -295,6 +295,9 @@ func (s *Service) ConnectionStats(cluster string) *source.ConnectionStats {
 // shows as changes. Open shells, port-forwards and log streams keep their
 // own connection. It returns how many watches restarted.
 func (s *Service) Reconnect(cluster string) (int, error) {
+	if err := s.refreshKubeconfig(cluster); err != nil {
+		return 0, fmt.Errorf("refresh kubeconfig: %w", err)
+	}
 	if err := s.checkKubeconfig(cluster); err != nil {
 		return 0, err
 	}
