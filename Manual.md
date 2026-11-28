@@ -155,7 +155,7 @@ Entries that can't be opened (a garden whose kubeconfig is missing) are greyed o
 | Target | Opens | Context name | Namespace |
 |---|---|---|---|
 | shoot | the shoot, authenticated by gardenlogin | `<garden>/shoot--<project>--<name>` | all |
-| shoot's control plane | its seed (a managed seed through its shoot, otherwise the seed's login secret) | `<garden>/seed--<seed>` | the shoot's, on the seed |
+| shoot's control plane | its seed (a managed seed through its shoot, otherwise a provider mapping or the seed's login secret) | `<garden>/seed--<seed>` | the shoot's, on the seed |
 | seed | the seed, as for a control plane | `<garden>/seed--<seed>` | all |
 | project | the garden | `<garden>` | the project's |
 | garden | the garden | `<garden>` | all |
@@ -165,6 +165,25 @@ Entries that can't be opened (a garden whose kubeconfig is missing) are greyed o
 - A value that several gardens' patterns match (`shoot--foo--bar` without a garden prefix, two gardens with the same patterns) is listed once per garden, where gardenctl would refuse it.
 - The garden is one connection however many of its projects and lookups you open, so you log in once. A shoot's kubeconfig is built in memory and lives as long as kubewing runs: nothing is written to disk.
 - A seed is a target of its own when a pattern names one (a `seed` group), a gardenctl session targets one, or `⌘J` opened it from a seed row. A seed and the control planes on it are one connection.
+
+**Unmanaged seeds on GKE.** In `~/.kubewing/config.yaml` (`⌘,`), map a seed to its GKE cluster:
+
+```yaml
+gardener:
+  unmanagedSeeds:
+    - garden: landscape-x
+      seed: seed-y
+      gke:
+        cluster: cluster-a
+        region: europe-west1
+        project: project-c
+```
+
+`garden` is the exact `identity` from `gardenctl-v2.yaml`, and `seed` is the exact Gardener seed name; neither is a pattern. Add one entry per garden/seed pair. GKE regional clusters are supported for now. Managed seeds still resolve through their shoots. Without a mapping, an unmanaged seed uses the kubeconfig in Secret `garden/<seed>.login`, then `garden/<seed>.oidc`.
+
+Install the Google Cloud CLI and `gke-gcloud-auth-plugin` on kubewing's `PATH`, then run `gcloud auth login` in a terminal. The mapping uses the active gcloud account/configuration, including `CLOUDSDK_CONFIG` and `CLOUDSDK_ACTIVE_CONFIG_NAME` inherited when kubewing starts. It runs the equivalent of `gcloud container clusters get-credentials cluster-a --region europe-west1 --project project-c`, importing a private temporary kubeconfig and deleting it afterwards. Your existing kubeconfig and current context stay unchanged. Authentication uses the gcloud login, with automatic refresh by `gke-gcloud-auth-plugin`; no `gcloud auth application-default login` is needed. The usual kubeconfig trust review still applies.
+
+The mapping works when opening the seed itself and when switching to any shoot's control plane on it. Save settings, then open the target or reconnect (`⌘⇧R`) to apply a changed mapping and fetch fresh cluster details. If gcloud needs a fresh login, its instructions appear in the error: log in from a terminal and retry. A failed configured provider lookup is shown as an error; it does not fall back to a login Secret. Garden lookups, including the ManagedSeed check, still require access to the garden.
 
 ### Where you are: the pane header
 
@@ -205,7 +224,7 @@ The pop-up also shows initial-list progress and the current error, if any. **Las
 
 **Reconnect** (`⌘⇧R`, the button in the connection pop-up, or File → Reconnect) doesn't wait for the retry: it drops the connection to the focused pane's context and lists every resource shown from that context again, over a fresh connection. Use it after the network comes back, or when a pane looks stuck while still saying connected. Panes keep their rows, filters and recorded history; whatever changed in the meantime shows as changes. Panes on that context whose open had failed open again. Shells, port-forwards and log tails keep their own connection.
 
-Reconnect also rereads kubeconfig files, including ones opened from another terminal or through `⌘⇧O`. After changing an API server address or credentials in a file, use `⌘⇧R`; no app restart is needed. For Gardener targets opened through `⌘⇧O` or `⌘J`, it fetches current addresses, CA certificates and seed login configuration from the garden; reconnecting a garden itself rereads its kubeconfig. The status line says **reconnecting…** while this runs, and the garden may ask you to log in. Existing connections don't pick up changes automatically, and changed settings may need a new trust review. A failed refresh or cancelled review leaves the existing connection running.
+Reconnect also rereads kubeconfig files, including ones opened from another terminal or through `⌘⇧O`. After changing an API server address or credentials in a file, use `⌘⇧R`; no app restart is needed. For Gardener targets opened through `⌘⇧O` or `⌘J`, it fetches current addresses, CA certificates and seed login configuration from the garden or configured seed provider; reconnecting a garden itself rereads its kubeconfig. The status line says **reconnecting…** while this runs, and the garden may ask you to log in. Existing connections don't pick up changes automatically, and changed settings may need a new trust review. A failed refresh or cancelled review leaves the existing connection running.
 
 Errors (a failed list or watch, a CEL filter failing on some objects, an action refused, such as a delete denied by an admission webhook) show their first line, wrapped to at most two lines. A click opens the full message, selectable (`⌘C`) or with **copy all**; `Esc` or a click elsewhere closes it. When client-go only says "the server rejected our request for an unknown reason", kubewing adds what the server actually answered and its HTTP status.
 

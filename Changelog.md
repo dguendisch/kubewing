@@ -1,6 +1,7 @@
 # Changelog
 ## [Unreleased]
 ### Added
+- map unmanaged Gardener seeds to regional GKE clusters in settings; opening a seed or its shoot control planes uses your gcloud login, and reconnect refreshes the generated kubeconfig
 - exec-plugin allowlist command paths support `*` wildcards, so versioned paths such as `/opt/homebrew/Cellar/kubernetes-cli/1.*.0/bin/kubectl` keep matching after minor-version upgrades
 - draggable divider for the config editor (between current config and reference)
 - color swatches in the settings editor: hover or click a swatch to pick a color, then `⌘S` to save and apply

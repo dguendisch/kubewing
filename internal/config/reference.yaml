@@ -30,6 +30,16 @@ kubeconfigTrust:            # skip trust review for matching exec plugins; no ru
                             # HTTPS with verification only; a TLS server-name override must also match
                             # trusts the whole matching config, including CA changes; TLS settings are kept
 
+gardener:
+  unmanagedSeeds:           # optional provider mappings; managed seeds still use gardenlogin
+    - garden: landscape-x   # exact gardenctl identity (not its alias), no wildcards
+      seed: seed-y          # exact Gardener seed name; one mapping per garden/seed
+      gke:                  # GKE is currently the only provider
+        cluster: cluster-a
+        region: europe-west1
+        project: project-c  # uses gcloud's active login; requires gcloud and gke-gcloud-auth-plugin
+                            # unmapped seeds use garden/<seed>.login, then .oidc
+
 safety:                     # how the context rules above show
   label: badge              # badge: a chip of its own; landscape: on Gardener clusters the landscape's name becomes the chip (its rule's label)
   frame: true               # false: the pane frame keeps its usual color

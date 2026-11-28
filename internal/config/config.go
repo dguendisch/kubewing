@@ -49,6 +49,7 @@ type Config struct {
 	// Contexts are per-context safety rules; the first matching rule wins.
 	Contexts        []ContextRule   `json:"contexts"`
 	KubeconfigTrust KubeconfigTrust `json:"kubeconfigTrust"`
+	Gardener        Gardener        `json:"gardener"`
 	// Safety is how rules show (their enforcement is Contexts').
 	Safety    Safety        `json:"safety"`
 	Resource  Resource      `json:"resource"`
@@ -529,6 +530,20 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 				continue
 			}
 			e.Config.KubeconfigTrust.ExecAllowlist = append(e.Config.KubeconfigTrust.ExecAllowlist, r)
+		}
+		seeds := map[[2]string]bool{}
+		for i, m := range c.Gardener.UnmanagedSeeds {
+			if err := m.Validate(); err != nil {
+				errf(File, "gardener.unmanagedSeeds[%d]: %v", i, err)
+				continue
+			}
+			key := [2]string{m.Garden, m.Seed}
+			if seeds[key] {
+				errf(File, "gardener.unmanagedSeeds[%d]: duplicate mapping for garden %q, seed %q", i, m.Garden, m.Seed)
+				continue
+			}
+			seeds[key] = true
+			e.Config.Gardener.UnmanagedSeeds = append(e.Config.Gardener.UnmanagedSeeds, m)
 		}
 		if l := c.Safety.Label; l != "" && !slices.Contains(SafetyLabels, l) {
 			errf("config.yaml", "safety.label: unknown %q (known: %v)", l, SafetyLabels)

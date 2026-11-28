@@ -85,7 +85,7 @@ func (s *Service) refreshKubeconfig(cluster string) error {
 	if err != nil {
 		return err
 	}
-	r := gardener.Resolver{Config: cfg, Lookup: s.opts.Gardener.Lookup}
+	r := gardener.Resolver{Config: cfg, Lookup: s.opts.Gardener.Lookup, UnmanagedSeeds: s.Config().Config.Gardener.UnmanagedSeeds}
 	ctx, cancel := context.WithTimeout(context.Background(), resolveTimeout)
 	defer cancel()
 	return r.Refresh(ctx, key)
@@ -161,7 +161,7 @@ func (s *Service) OpenCluster(e ClusterEntry) (ClusterOpen, error) {
 	if s.opts.Gardener == nil || s.opts.Gardener.Lookup == nil {
 		return ClusterOpen{}, errors.New("no Gardener support")
 	}
-	r := gardener.Resolver{Config: cfg, Lookup: s.opts.Gardener.Lookup}
+	r := gardener.Resolver{Config: cfg, Lookup: s.opts.Gardener.Lookup, UnmanagedSeeds: s.Config().Config.Gardener.UnmanagedSeeds}
 	ctx, cancel := context.WithTimeout(context.Background(), resolveTimeout)
 	defer cancel()
 	t := gardener.Target{Garden: e.Garden, Project: e.Project, Namespace: e.Namespace, Shoot: e.Shoot, ControlPlane: e.ControlPlane, Seed: e.Seed}

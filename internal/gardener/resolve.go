@@ -13,6 +13,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 
+	"github.com/dguendisch/kubewing/internal/config"
 	"github.com/dguendisch/kubewing/internal/source"
 )
 
@@ -76,6 +77,8 @@ func (a *Ambiguous) Error() string {
 type Resolver struct {
 	Config Config
 	Lookup Lookup
+	// UnmanagedSeeds overrides login secrets for exactly matched garden identities and seeds.
+	UnmanagedSeeds []config.SeedMapping
 	// Register makes a kubeconfig built in memory a cluster ("@n"); default source.RegisterConfig.
 	Register func(key string, raw *clientcmdapi.Config) string
 }
@@ -241,7 +244,7 @@ func (r *Resolver) controlPlane(ctx context.Context, garden string, g Garden, sh
 }
 
 // seed is a seed's cluster: a managed seed by its shoot's kubeconfig
-// (project garden), another one by its login secret, as gardenctl does.
+// (project garden), another one by a configured provider or its login secret.
 // Named <garden>/seed--<seed>, so its control planes and the seed itself
 // share one connection. What its lookups learned of the seed comes with it.
 func (r *Resolver) seed(ctx context.Context, garden string, g Garden, seed string) (string, Seed, error) {
@@ -266,7 +269,7 @@ func (r *Resolver) seed(ctx context.Context, garden string, g Garden, seed strin
 		info := Seed{Name: seed, Known: true, Managed: true, Shoot: name, Host: host}
 		return source.JoinCluster(r.register("seed:"+g.Identity+"/"+seed, raw), ctxName), info, nil
 	case apierrors.IsNotFound(err):
-		raw, err := r.seedLogin(ctx, garden, seed)
+		raw, err := r.unmanagedSeed(ctx, garden, g.Identity, seed)
 		if err != nil {
 			return "", Seed{}, err
 		}
@@ -278,6 +281,23 @@ func (r *Resolver) seed(ctx context.Context, garden string, g Garden, seed strin
 	default:
 		return "", Seed{}, fmt.Errorf("managed seed %s: %w", seed, err)
 	}
+}
+
+func (r *Resolver) unmanagedSeed(ctx context.Context, garden, identity, seed string) (*clientcmdapi.Config, error) {
+	for _, m := range r.UnmanagedSeeds {
+		if m.Garden != identity || m.Seed != seed {
+			continue
+		}
+		if err := m.Validate(); err != nil {
+			return nil, fmt.Errorf("seed %s in garden %s: %w", seed, identity, err)
+		}
+		raw, err := gkeKubeconfig(ctx, *m.GKE)
+		if err != nil {
+			return nil, fmt.Errorf("seed %s in garden %s: %w", seed, identity, err)
+		}
+		return raw, nil
+	}
+	return r.seedLogin(ctx, garden, seed)
 }
 
 // seedLogin is a seed's kubeconfig from its secret garden/<seed>.login (else .oidc).
