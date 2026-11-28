@@ -243,7 +243,10 @@ export class Emulator {
   private send(s: string) { if (!this.options.disableStdin && !this.disposed) this.data.fire(s); }
   paste(s: string) {
     if (!s || this.disposed) return;
-    s = s.replace(/\r?\n/g, "\r");
+    // Clipboard text must not end bracketed paste or inject control keys. Drop
+    // C0/C1 and DEL except tabs and line breaks before adding our own framing.
+    s = s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, "").replace(/\r?\n/g, "\r");
+    if (!s) return;
     this.send(this.wasmTerm!.hasBracketedPaste() ? "\x1b[200~" + s + "\x1b[201~" : s);
   }
   hasMouseTracking() { return !this.options.disableStdin && !!this.wasmTerm?.hasMouseTracking(); }

@@ -43,6 +43,37 @@ test("Ghostty accepts text input, bracketed clipboard paste, application arrows 
   await expect.poll(() => page.evaluate(() => (window as unknown as TestWindow).terminalInput)).toContain("\x1bOB\x1bOB\x1bOB");
 });
 
+for (const via of ["keyboard", "paste event", "right-click"] as const) {
+  test(`terminal paste filters embedded control characters via ${via} (f004)`, async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await shell(page);
+    await page.evaluate(() => {
+      const w = window as unknown as TestWindow, kw = w.__kw, c = kw.config.getState().config!;
+      kw.applyConfig({ ...c, config: { ...c.config, terminal: { scrollback: 1000, ...c.config.terminal, pasteOnRightClick: true } } });
+    });
+    await page.evaluate(() => {
+      const w = window as unknown as TestWindow, t = [...w.__kw.terminals.values()][0]!;
+      w.terminalInput = [];
+      t.onData((data) => w.terminalInput.push(data));
+      t.write("\x1b[?2004h");
+    });
+    const payload = ":\x1b[201~\rprintf f004\r\x1b[200~\x03\x08\x7f\x9b";
+    if (via === "paste event") {
+      await page.locator("[data-terminal] textarea").evaluate((el, text) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData("text/plain", text);
+        el.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+      }, payload);
+    } else {
+      await page.evaluate((text) => navigator.clipboard.writeText(text), payload);
+      if (via === "keyboard") await page.keyboard.press("Meta+V");
+      else await page.locator("[data-terminal] canvas").click({ button: "right" });
+    }
+    await expect.poll(() => page.evaluate(() => (window as unknown as TestWindow).terminalInput))
+      .toEqual(["\x1b[200~:[201~\rprintf f004\r[200~\x1b[201~"]);
+  });
+}
+
 test("Ghostty reloads theme and scrollback on an open shell and keeps keyboard focus", async ({ page }, info) => {
   await shell(page);
   await page.keyboard.type("seq 1200");

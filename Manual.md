@@ -777,6 +777,8 @@ Find matches across visual line wraps, including in scrollback. Copying joins th
 
 **Paste on right-click** (`terminal.pasteOnRightClick: true` in `config.yaml`, off by default): a right-click in a shell pastes the clipboard, as `⌘V` does. A program in the shell that uses the mouse itself (vim, tmux or htop with mouse support on) gets the right-click instead. With copy on select on too, it works as in PuTTY: select to copy, right-click to paste.
 
+Terminal pastes remove control characters other than tabs and line breaks, so hidden escape sequences cannot bypass the shell's bracketed-paste protection. Shells with that protection enabled let you review pasted commands before pressing `⏎`. In shells without it, pasted line breaks can still run commands immediately.
+
 A session that never started, or a shell that exits non-zero before your first keystroke, keeps its pane so the reason stays readable.
 
 ### Exec: `x`
