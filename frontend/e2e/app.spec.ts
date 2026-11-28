@@ -56,6 +56,12 @@ async function openTape(page: Page, resource = "e2e-pods", objects = 3) {
     .toBe(objects);
 }
 
+/** Pick a context in ⌘O without submitting the source yet. */
+async function pickContext(page: Page, context: string) {
+  await page.getByRole("combobox", { name: "context" }).fill(context);
+  await page.getByRole("listbox", { name: "context suggestions" }).getByRole("option", { name: context, exact: true }).click();
+}
+
 const focused = async (page: Page) => {
   const s = await inspect(page);
   return s.panes[s.focusedPane]!;
@@ -1664,9 +1670,9 @@ test("⌘O: picking a context that sets a namespace in the kubeconfig prefills i
   await page.keyboard.press("ControlOrMeta+O");
   const ns = page.getByRole("combobox", { name: "namespace" });
   await expect(ns).toHaveValue(""); // the current context (tape) sets none
-  await page.getByLabel("context").selectOption("tape-dev");
+  await pickContext(page, "tape-dev");
   await expect(ns).toHaveValue("prod");
-  await page.getByLabel("context").selectOption("tape-live");
+  await pickContext(page, "tape-live");
   await expect(ns).toHaveValue("");
 });
 
@@ -2231,6 +2237,59 @@ test("cmd+1..9 jump to tabs (9 = last); tab headers show the shortcut", async ({
 test.describe("⌘O completion", () => {
   const options = (page: Page, field: string) => page.getByRole("listbox", { name: `${field} suggestions` }).getByRole("option");
 
+  test("contexts complete fuzzy names with Tab, browse with arrows and close with Esc", async ({ page }) => {
+    await ready(page);
+    await page.keyboard.press("ControlOrMeta+O");
+    const context = page.getByRole("combobox", { name: "context" });
+    const resource = page.getByRole("combobox", { name: "resource" });
+    const ns = page.getByRole("combobox", { name: "namespace" });
+    await expect(resource).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(context).toBeFocused();
+    await context.fill("tpdv");
+    await expect(options(page, "context").first()).toHaveText("tape-dev");
+    await expect(options(page, "context").first()).toHaveAttribute("aria-selected", "true");
+    await context.press("Tab");
+    await expect(context).toHaveValue("tape-dev");
+    await expect(context).toBeFocused();
+    await expect(ns).toHaveValue("prod");
+    await context.press("Tab");
+    await expect(resource).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await context.press("ArrowDown");
+    await expect(options(page, "context").first()).toContainText("(current)");
+    await expect(options(page, "context").filter({ hasText: /^tape-prod$/ })).toBeVisible();
+    await context.press("Alt+ArrowDown");
+    await expect(options(page, "context").last()).toHaveAttribute("aria-selected", "true");
+    await context.press("Escape");
+    await expect(options(page, "context")).toHaveCount(0);
+    expect((await inspect(page)).overlays).toEqual(["open"]);
+    await context.press("Escape");
+    expect((await inspect(page)).overlays).toEqual([]);
+  });
+
+  test("Enter opens the completed context with its namespace; an unchanged context keeps an edited namespace", async ({ page }) => {
+    await ready(page);
+    await page.keyboard.press("ControlOrMeta+O");
+    const context = page.getByRole("combobox", { name: "context" });
+    await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
+    await context.fill("tape-d");
+    await expect(options(page, "context").first()).toHaveText("tape-dev");
+    await context.press("Enter");
+    await expect.poll(async () => (await focused(page)).spec).toMatchObject({ context: "tape-dev", namespace: "prod", resource: "e2e-static" });
+    await page.keyboard.press("ControlOrMeta+O");
+    await page.getByRole("combobox", { name: "namespace" }).fill("custom");
+    await context.focus();
+    await context.press("Enter");
+    await expect.poll(async () => (await focused(page)).spec).toMatchObject({ context: "tape-dev", namespace: "custom" });
+    // The current-context entry is also completable and clears the dev namespace.
+    await page.keyboard.press("ControlOrMeta+O");
+    await context.fill("current");
+    await expect(options(page, "context").first()).toContainText("(current)");
+    await context.press("Enter");
+    await expect.poll(async () => (await focused(page)).spec).toMatchObject({ context: "", namespace: "" });
+  });
+
   test("prefix completes, enter opens the completed resource", async ({ page }) => {
     await ready(page);
     await page.keyboard.press("ControlOrMeta+O");
@@ -2767,7 +2826,7 @@ test.describe("safety model", () => {
   async function openStatic(page: Page, context = "") {
     await ready(page);
     await page.keyboard.press("ControlOrMeta+O");
-    if (context) await page.getByRole("combobox", { name: "context" }).selectOption(context);
+    if (context) await pickContext(page, context);
     await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
     await page.keyboard.press("Enter");
     await expect.poll(async () => {
@@ -4032,7 +4091,7 @@ test.describe("object actions", () => {
   async function openStatic(page: Page, context: string | false = "") {
     if (context !== false) await ready(page);
     await page.keyboard.press("ControlOrMeta+O");
-    if (context) await page.getByRole("combobox", { name: "context" }).selectOption(context);
+    if (context) await pickContext(page, context);
     await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
     await page.keyboard.press("Enter");
     await expect.poll(async () => {
@@ -4990,7 +5049,7 @@ test.describe("object actions", () => {
     await expect(page.getByLabel("message")).toContainText("read-only context");
     await expect(page.getByRole("dialog", { name: "debug container" })).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+O");
-    await page.getByRole("combobox", { name: "context" }).selectOption("tape-dev");
+    await pickContext(page, "tape-dev");
     await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
     await page.keyboard.press("Enter");
     await expect.poll(async () => (await focused(page)).rows.some((r) => r.key === "s-cfg")).toBe(true);
@@ -5121,7 +5180,7 @@ test.describe("object actions", () => {
     const menu = (p: Page) => p.getByRole("menu");
     await ready(page);
     await page.keyboard.press("ControlOrMeta+O");
-    await page.getByRole("combobox", { name: "context" }).selectOption("tape-dev");
+    await pickContext(page, "tape-dev");
     await page.getByRole("combobox", { name: "resource" }).fill("nodes");
     await page.keyboard.press("Enter");
     await expect.poll(async () => (await focused(page)).rows.length).toBe(3);
@@ -5614,7 +5673,7 @@ test.describe("object actions", () => {
     await expect(page.getByLabel("message")).toContainText("read-only context");
     expect(Object.keys((await inspect(page)).panes)).toHaveLength(1);
     await page.keyboard.press("ControlOrMeta+O");
-    await page.getByRole("combobox", { name: "context" }).selectOption("tape-dev");
+    await pickContext(page, "tape-dev");
     await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
     await page.keyboard.press("Enter");
     await expect(page.locator("section[data-pane] header").first()).toContainText("DEV");
@@ -5632,7 +5691,7 @@ test.describe("object actions", () => {
     async function openMeta(page: Page, context = "") {
       await ready(page);
       await page.keyboard.press("ControlOrMeta+O");
-      if (context) await page.getByRole("combobox", { name: "context" }).selectOption(context);
+      if (context) await pickContext(page, context);
       await page.getByRole("combobox", { name: "resource" }).fill("e2e-meta");
       await page.keyboard.press("Enter");
       await expect.poll(async () => {
@@ -6316,7 +6375,7 @@ test.describe("context menu (⌘⏎, right-click)", () => {
   async function openStatic(page: Page, context = "") {
     await ready(page);
     await page.keyboard.press("ControlOrMeta+O");
-    if (context) await page.getByRole("combobox", { name: "context" }).selectOption(context);
+    if (context) await pickContext(page, context);
     await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
     await page.keyboard.press("Enter");
     await expect.poll(async () => {
@@ -8182,7 +8241,23 @@ test.describe("⌘⇧O: open a cluster", () => {
     await page.keyboard.press("Enter");
     await expect(dialog(page)).toHaveCount(0);
     await expect.poll(async () => (await focused(page)).spec).toMatchObject({ resource: "", context: expect.stringMatching(/^@\d+\/virtual-garden$/) });
-    await page.keyboard.press("Escape");
+    // ⌘O shows only that file's context names, without the internal kubeconfig reference.
+    const context = page.getByRole("combobox", { name: "context" });
+    await expect(context).toHaveValue("virtual-garden");
+    await context.press("ArrowDown");
+    const contexts = page.getByRole("listbox", { name: "context suggestions" }).getByRole("option");
+    await expect(contexts).toHaveText(["(current)virtual-garden", "virtual-garden"]);
+    await context.fill("vrtgrd");
+    await context.press("Tab");
+    await expect(context).toHaveValue("virtual-garden");
+    await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await focused(page)).spec).toMatchObject({ resource: "e2e-static", context: expect.stringMatching(/^@\d+\/virtual-garden$/) });
+    // Its (current) entry must stay in that kubeconfig too.
+    await page.keyboard.press("ControlOrMeta+O");
+    await context.fill("current");
+    await context.press("Enter");
+    await expect.poll(async () => (await focused(page)).spec).toMatchObject({ context: expect.stringMatching(/^@\d+\/$/) });
   });
 
   test("↑ on the first entry of an overflowing list picks the last, even with the mouse resting over the list", async ({ page }) => {

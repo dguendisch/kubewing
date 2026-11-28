@@ -27,6 +27,11 @@ function OpenDialog({ pane }: { pane: S.PaneState }) {
   // here: it would ride along, unseen, onto a resource it doesn't apply to
   const [spec, setSpec] = useState<S.PaneSpec>(() => S.openSpec(pane.spec));
   const cat = useCatalog(spec.context, true);
+  // The field shows context names; the pane keeps the kubeconfig reference too.
+  const inContext = (name: string): S.PaneSpec => {
+    const context = kubeconfig ? `${kubeconfig}/${name}` : name;
+    return context === spec.context ? spec : { ...spec, context, namespace: S.contextNamespace(list, context) };
+  };
 
   // re-read on every open: contexts added to the kubeconfig meanwhile show up
   useEffect(() => {
@@ -70,14 +75,18 @@ function OpenDialog({ pane }: { pane: S.PaneState }) {
             </span>
           )}
         </span>
-        <select aria-label="context" className={field} value={spec.context} onChange={(e) => setSpec({ ...spec, context: e.target.value, namespace: S.contextNamespace(list, e.target.value) })}>
-          <option value={kubeconfig ? `${kubeconfig}/` : ""}>(current)</option>
-          {contexts.map((c) => (
-            <option key={c} value={c}>
-              {S.clusterLabel(c)}
-            </option>
-          ))}
-        </select>
+        <Combobox
+          label="context"
+          className={`w-full ${field}`}
+          value={S.splitCluster(spec.context).context}
+          placeholder="(current)"
+          onChange={(context) => setSpec(inContext(context))}
+          onSubmit={(context) => submit(inContext(context))}
+          candidates={[
+            { value: "", label: "(current)", detail: list?.current ? S.clusterLabel(list.current) : undefined },
+            ...contexts.map((c) => ({ value: S.splitCluster(c).context, label: S.clusterLabel(c) })),
+          ]}
+        />
       </label>
       <label className="flex flex-col gap-1 text-fg-muted">
         resource

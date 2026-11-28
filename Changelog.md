@@ -7,6 +7,7 @@
 - configurable terminal carets: `terminal.cursorStyle` selects block, bar (pipe), or underline, and `terminal.cursorBlink` toggles blinking; changes apply to open shells
 
 ### Changed
+- the context field in `⌘O` uses the app's completion list, with fuzzy search and keyboard navigation
 - closing the last pane in the last window now opens the cluster dialog with an empty pane
 
 ### Fixed

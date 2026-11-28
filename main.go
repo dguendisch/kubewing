@@ -256,7 +256,11 @@ func runHeadless(addr string, opener source.Opener, opts bridge.Options, fromTap
 		api.Updater = update.New(update.Options{Current: current, Feed: update.File(releases), StateDir: stateDir, Emit: hub.Emit})
 	}
 	if fromTapes {
-		api.ContextsFn = func(string) (bridge.ContextList, error) {
+		api.ContextsFn = func(cluster string) (bridge.ContextList, error) {
+			// Explicitly opened kubeconfigs still list their own contexts.
+			if ref, _ := source.SplitCluster(cluster); ref != "" {
+				return app.KubeContexts(cluster)
+			}
 			// tape-dev sets a namespace like a kubeconfig context can (e2e: new panes start in it)
 			return bridge.ContextList{Contexts: []string{"tape", "tape-dev", "tape-live", "tape-prod"}, Current: "tape", Namespaces: map[string]string{"tape-dev": "prod"}}, nil
 		}
