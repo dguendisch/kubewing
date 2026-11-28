@@ -1,5 +1,7 @@
 # Changelog
 ## [Unreleased]
+
+## [0.10.0] - 2026-11-28
 ### Added
 - configurable exec-plugin allowlist for exact API server hosts and wildcard subdomains: matching kubeconfigs skip trust review
 - `showContextname: false` in a `contexts` rule hides the kubeconfig context name in pane headers
