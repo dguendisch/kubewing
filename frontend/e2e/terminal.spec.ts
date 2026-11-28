@@ -143,6 +143,47 @@ test("Ghostty finds and copies wrapped scrollback after scrolling and resizing",
   }
 });
 
+test("terminal caret settings apply on open and reload without losing output, selection or focus", async ({ page }) => {
+  await ready(page);
+  const setCursor = (cursorStyle?: "block" | "bar" | "underline", cursorBlink?: boolean) => page.evaluate(({ cursorStyle, cursorBlink }) => {
+    const kw = (window as unknown as TestWindow).__kw, c = kw.config.getState().config!;
+    kw.applyConfig({ ...c, config: { ...c.config, terminal: { scrollback: 10000, ...c.config.terminal, cursorStyle, cursorBlink } } });
+  }, { cursorStyle, cursorBlink });
+  const cursor = () => page.evaluate(() => {
+    const { cursorStyle, cursorBlink } = [...(window as unknown as TestWindow).__kw.terminals.values()][0]!.options;
+    return { cursorStyle, cursorBlink };
+  });
+  await setCursor("bar", false);
+  await page.keyboard.press("Control+T");
+  await expect.poll(async () => (await terminal(page))?.screen).toContain("local:tape$");
+  expect(await cursor()).toEqual({ cursorStyle: "bar", cursorBlink: false });
+  const canvas = await page.locator("[data-terminal] canvas").elementHandle();
+  const y = await page.evaluate(() => {
+    const t = [...(window as unknown as TestWindow).__kw.terminals.values()][0]!;
+    t.clear();
+    t.write("keep caret selection\r\nprompt> ");
+    return t.renderer!.getMetrics().height / 2;
+  });
+  await page.locator("[data-terminal] canvas").dblclick({ position: { x: 5, y } });
+  const selection = () => page.evaluate(() => [...(window as unknown as TestWindow).__kw.terminals.values()][0]!.getSelection());
+  expect(await selection()).toBe("keep");
+  for (const style of ["block", "bar", "underline"] as const) {
+    for (const blink of [true, false]) {
+      await setCursor(style, blink);
+      await expect.poll(cursor).toEqual({ cursorStyle: style, cursorBlink: blink });
+      expect(await canvas!.evaluate((el) => el.isConnected)).toBe(true);
+      expect((await terminal(page))!.screen).toContain("keep caret selection");
+      expect(await selection()).toBe("keep");
+      await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
+    }
+  }
+  await setCursor();
+  await expect.poll(cursor).toEqual({ cursorStyle: "block", cursorBlink: true });
+  await page.keyboard.type("echo after caret change");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await terminal(page))?.screen).toContain("echo after caret change\necho after caret change");
+});
+
 test("closing a terminal during WASM loading leaves no late emulator or focus change", async ({ page }) => {
   let release!: () => void;
   const wait = new Promise<void>((resolve) => { release = resolve; });

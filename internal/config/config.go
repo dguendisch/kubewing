@@ -272,6 +272,10 @@ type TerminalFont struct {
 // Terminal configures terminal panes (local, exec, debug) and shared log options.
 type Terminal struct {
 	Font TerminalFont `json:"font"`
+	// CursorStyle is block (default), bar (a vertical pipe), or underline.
+	CursorStyle string `json:"cursorStyle,omitempty"`
+	// CursorBlink defaults to true; false keeps the caret steady.
+	CursorBlink *bool `json:"cursorBlink,omitempty"`
 	// Scrollback is how many lines a terminal keeps beyond the screen.
 	Scrollback int `json:"scrollback"`
 	// CopyOnSelect copies a mouse selection to the clipboard as the button is
@@ -562,6 +566,13 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 		}
 		e.Config.Font = c.Font
 		e.Config.Terminal.Font = c.Terminal.Font
+		switch c.Terminal.CursorStyle {
+		case "", "block", "bar", "underline":
+			e.Config.Terminal.CursorStyle = c.Terminal.CursorStyle
+		default:
+			errf(File, "terminal.cursorStyle: unknown %q (known: block, bar, underline)", c.Terminal.CursorStyle)
+		}
+		e.Config.Terminal.CursorBlink = c.Terminal.CursorBlink
 		switch n := c.Terminal.Scrollback; {
 		case n == 0: // unset: the default
 		case n < MinScrollback || n > MaxScrollback:

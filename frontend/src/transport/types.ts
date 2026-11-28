@@ -507,7 +507,7 @@ export interface ContextRule {
 /** Mirrors config.Effective: the user's ~/.kubewing/ files, as loaded. */
 export interface Config {
   dir: string;
-  config: { theme?: string; font?: FontConfig; diff: { ignore: { path: string; kinds?: string[] }[] }; contexts: ContextRule[]; kubeconfigTrust?: { execAllowlist: { command: string; argsPrefix?: string[]; domains: string[] }[] | null }; debug?: DebugConfig; opsPod?: OpsPodConfig; terminal?: { font?: TerminalFontConfig; scrollback: number; copyOnSelect?: boolean; pasteOnRightClick?: boolean }; logs?: { tail: number; maxStreams: number; buffer: number }; launch?: { wait?: boolean }; focusFollowsMouse?: boolean; safety?: SafetyDisplay; resource?: ResourceDisplay; plane?: PlaneDisplay; landscape?: LandscapeDisplay };
+  config: { theme?: string; font?: FontConfig; diff: { ignore: { path: string; kinds?: string[] }[] }; contexts: ContextRule[]; kubeconfigTrust?: { execAllowlist: { command: string; argsPrefix?: string[]; domains: string[] }[] | null }; debug?: DebugConfig; opsPod?: OpsPodConfig; terminal?: { font?: TerminalFontConfig; cursorStyle?: "block" | "bar" | "underline"; cursorBlink?: boolean; scrollback: number; copyOnSelect?: boolean; pasteOnRightClick?: boolean }; logs?: { tail: number; maxStreams: number; buffer: number }; launch?: { wait?: boolean }; focusFollowsMouse?: boolean; safety?: SafetyDisplay; resource?: ResourceDisplay; plane?: PlaneDisplay; landscape?: LandscapeDisplay };
   keybindings: UserBinding[];
   /** Token name (theme.css without --color-) → color. */
   theme: Record<string, string>;

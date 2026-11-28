@@ -199,6 +199,37 @@ func TestFocusFollowsMouseConfig(t *testing.T) {
 	}
 }
 
+// Unset cursor fields retain the default; false must survive loading explicitly.
+func TestTerminalCursorConfig(t *testing.T) {
+	for _, c := range []struct {
+		name, yaml, style string
+		blink             *bool
+		problem           string
+	}{
+		{name: "omitted"},
+		{name: "block", yaml: "cursorStyle: block, cursorBlink: true", style: "block", blink: &yes},
+		{name: "steady pipe", yaml: "cursorStyle: bar, cursorBlink: false", style: "bar", blink: &no},
+		{name: "underline", yaml: "cursorStyle: underline", style: "underline"},
+		{name: "blink only", yaml: "cursorBlink: false", blink: &no},
+		{name: "invalid style", yaml: "cursorStyle: beam, cursorBlink: false", blink: &no, problem: `terminal.cursorStyle: unknown "beam" (known: block, bar, underline)`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := Load(write(t, map[string]string{File: "terminal: {" + c.yaml + "}\n"}))
+			want := Terminal{Scrollback: DefaultScrollback, CursorStyle: c.style, CursorBlink: c.blink}
+			if diff := cmp.Diff(want, e.Config.Terminal); diff != "" {
+				t.Error(diff)
+			}
+			if c.problem == "" {
+				if len(e.Errors) != 0 {
+					t.Errorf("unexpected errors: %v", e.Errors)
+				}
+			} else if len(e.Errors) != 1 || !strings.Contains(e.Errors[0], c.problem) {
+				t.Errorf("errors: %v, want %q", e.Errors, c.problem)
+			}
+		})
+	}
+}
+
 // terminal.copyOnSelect: off unless set.
 func TestCopyOnSelectConfig(t *testing.T) {
 	if Load(write(t, map[string]string{"config.yaml": "theme: default\n"})).Config.Terminal.CopyOnSelect {

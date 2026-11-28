@@ -44,6 +44,8 @@ export function Terminal({ session, focused, find, onFindResult, onInput, onResi
   const term = useRef<Emulator>(undefined);
   const search = useRef<Search>(undefined);
   const scrollback = useConfig((s) => s.config?.config.terminal?.scrollback ?? DEFAULT_SCROLLBACK);
+  const cursorStyle = useConfig((s) => s.config?.config.terminal?.cursorStyle ?? "block");
+  const cursorBlink = useConfig((s) => s.config?.config.terminal?.cursorBlink ?? true);
   const cb = useRef({ onInput, onResize, onExit, onFocus, onFindResult });
   cb.current = { onInput, onResize, onExit, onFocus, onFindResult };
   const findRef = useRef(find);
@@ -55,7 +57,8 @@ export function Terminal({ session, focused, find, onFindResult, onInput, onResi
       ghostty: createGhostty(ghostty),
       fontFamily: terminalFont().family,
       fontSize: terminalFont().size,
-      cursorBlink: true,
+      cursorStyle,
+      cursorBlink,
       scrollback,
       theme: JSON.parse(palette),
     });
@@ -114,6 +117,11 @@ export function Terminal({ session, focused, find, onFindResult, onInput, onResi
       term.current = undefined;
     };
   }, [session, ghostty, palette, scrollback]);
+
+  // Caret changes update the renderer without replaying output or losing selection.
+  useEffect(() => {
+    term.current?.setCursor(cursorStyle, cursorBlink);
+  }, [cursorStyle, cursorBlink, session, ghostty, palette, scrollback]);
 
   // claimed like an editor's focus: a sibling pane closing (⌃D in another shell) re-parents this one, dropping the browser focus
   useEffect(() => {

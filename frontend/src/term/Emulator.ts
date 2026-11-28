@@ -7,6 +7,7 @@ export interface EmulatorOptions {
   ghostty: Ghostty;
   fontFamily: string;
   fontSize: number;
+  cursorStyle?: "block" | "bar" | "underline";
   cursorBlink: boolean;
   scrollback: number;
   theme: ITheme;
@@ -300,6 +301,12 @@ export class Emulator {
     this.renderer!.resize(this.cols, this.rows);
     this.force = true;
     this.fit();
+  }
+  setCursor(style: NonNullable<EmulatorOptions["cursorStyle"]>, blink: boolean) {
+    this.options.cursorStyle = style; this.options.cursorBlink = blink;
+    this.renderer!.setCursorStyle(style);
+    this.renderer!.setCursorBlink(blink);
+    this.force = true;
   }
   focus() { this.textarea?.focus({ preventScroll: true }); }
   blur() { this.textarea?.blur(); }

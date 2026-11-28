@@ -779,6 +779,8 @@ Find matches across visual line wraps, including in scrollback. Copying joins th
 
 **Paste on right-click** (`terminal.pasteOnRightClick: true` in `config.yaml`, off by default): a right-click in a shell pastes the clipboard, as `⌘V` does. A program in the shell that uses the mouse itself (vim, tmux or htop with mouse support on) gets the right-click instead. With copy on select on too, it works as in PuTTY: select to copy, right-click to paste.
 
+**Caret:** `terminal.cursorStyle` in `config.yaml` chooses `block` (default), `bar` (a vertical pipe), or `underline`. Set `terminal.cursorBlink: false` for a steady caret; the default is blinking. Both settings apply immediately to open shells, including local terminals, exec and debug sessions.
+
 Terminal pastes remove control characters other than tabs and line breaks, so hidden escape sequences cannot bypass the shell's bracketed-paste protection. Shells with that protection enabled let you review pasted commands before pressing `⏎`. In shells without it, pasted line breaks can still run commands immediately.
 
 A session that never started, or a shell that exits non-zero before your first keystroke, keeps its pane so the reason stays readable.
@@ -1078,6 +1080,8 @@ terminal:
   font:                     # shell and log output; omitted fields inherit font above
     family: Menlo           # an installed monospace font or a list
     size: 14                # px, 8 … 24; omit to inherit font.size
+  cursorStyle: block        # block, bar (vertical pipe), underline; shell panes only
+  cursorBlink: true         # false: steady caret; changes apply to open shells
   scrollback: 10000         # lines, 100 … 1000000
   copyOnSelect: false       # true: selecting with the mouse copies, in terminals and logs alike
   pasteOnRightClick: false  # true: a right-click in a shell pastes the clipboard

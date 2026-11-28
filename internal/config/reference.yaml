@@ -58,6 +58,8 @@ terminal:
   font:                     # shell and log output; omitted fields inherit font above
     family: Menlo           # an installed monospace font or a list; empty: inherit font.family
     size: 14                # px, 8 … 24; omitted or 0: inherit font.size
+  cursorStyle: block        # block, bar (vertical pipe), underline; shell panes only
+  cursorBlink: true         # false: steady caret; changes apply to open shells
   scrollback: 10000         # lines kept beyond the screen, 100 … 1000000
   copyOnSelect: false       # true: selecting with the mouse copies, in terminals and logs alike
   pasteOnRightClick: false  # true: a right-click in a shell pastes the clipboard
