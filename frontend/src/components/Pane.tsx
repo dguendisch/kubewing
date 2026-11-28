@@ -985,6 +985,7 @@ function StatusLine({ pane }: { pane: S.PaneState }) {
     return paneData.subscribe(pane.serverId, (x) => setD((prev) => (prev?.status === x.status && prev?.total === x.total ? prev : x)));
   }, [pane.serverId]);
   const st = d?.status;
+  const error = pane.error || st?.error;
   return (
     <footer role="status" className="flex gap-3 border-t border-border bg-bg-elev px-2 py-0.5 text-fg-muted" aria-label="pane status">
       {st?.snapshot ? <Listed paneId={pane.id} st={st} /> : <ConnectionStatus pane={pane} st={st} />}
@@ -998,7 +999,7 @@ function StatusLine({ pane }: { pane: S.PaneState }) {
       ) : null}
       {st?.skipped ? <Skipped pane={pane} n={st.skipped} /> : null}
       {st?.snapshot ? <AutoRefresh pane={pane} /> : null}
-      {st?.error ? <StatusError paneId={pane.id} which="source" text={st.error} /> : null}
+      {error ? <StatusError paneId={pane.id} which="source" text={error} /> : null}
       {st?.filterErrors ? <StatusError paneId={pane.id} which="filter" text={st.filterError ?? ""} prefix={`filter failed on ${st.filterErrors}: `} /> : null}
       {st?.metricsError ? (
         <span aria-label="metrics hint" className="truncate" title={st.metricsError}>

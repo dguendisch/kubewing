@@ -11,6 +11,7 @@
 - closing the last pane in the last window now opens the cluster dialog with an empty pane
 
 ### Fixed
+- connection failures while switching contexts show the first discovery error in the pane, status line and connection details, with a disconnected state and a reconnect action
 - jump menus entries have now tooltips, including candidate namespaces and names, match reasons and unavailable-state explanations; text can be selected or copied
 - `⌘Q` quits the app when a terminal pane has focus
 - reconnecting a Gardener target (`⌘⇧R`) refreshes its API addresses, CA certificates and seed login configuration without needing to pick the target again or restart the app

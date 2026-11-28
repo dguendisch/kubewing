@@ -11,16 +11,16 @@ import { Spinner } from "./Spinner";
 
 type Status = PaneData["status"] | undefined;
 
-function stateName(st: Status) {
-  return st?.loading || !st?.synced ? "syncing" : st.error ? "disconnected" : "connected";
+function stateName(st: Status, error?: string) {
+  return error || st?.error ? "disconnected" : st?.loading || !st?.synced ? "syncing" : "connected";
 }
 
 /** The same entry opens details during the initial list and after it. */
 export function ConnectionStatus({ pane, st }: { pane: S.PaneState; st: Status }) {
   const open = useUI((s) => s.overlay?.kind === "connection" && s.overlay.pane === pane.id);
   const key = useKey("source.connection");
-  const name = stateName(st);
-  const error = st?.error || pane.error;
+  const error = pane.error || st?.error;
+  const name = stateName(st, error);
   const loading = name === "syncing" && !error;
   const progress = loading && st?.loadTotal ? syncProgress(st.loaded ?? 0, st.loadTotal) : "";
   return (
@@ -39,7 +39,7 @@ export function ConnectionStatus({ pane, st }: { pane: S.PaneState; st: Status }
       }}
     >
       <span aria-label={name}>
-        {loading ? <Spinner /> : !st?.synced && error ? "○" : <span className={error ? "text-deleted" : "text-connected"}>●</span>} {name}{progress ? ` ${progress}` : ""}
+        {loading ? <Spinner /> : <span className={error ? "text-deleted" : "text-connected"}>{st?.synced ? "●" : "○"}</span>} {name}{progress ? ` ${progress}` : ""}
       </span>
     </button>
   );
@@ -66,6 +66,7 @@ function Detail({ pane, at }: { pane: S.PaneState; at?: { x: number; y: number }
   const [error, setError] = useState("");
   const [now, setNow] = useState(Date.now());
   const st = usePaneStatus(pane.serverId);
+  const sourceError = pane.error || st?.error;
   const key = useKey("source.reconnect");
 
   useLayoutEffect(() => {
@@ -122,7 +123,7 @@ function Detail({ pane, at }: { pane: S.PaneState; at?: { x: number; y: number }
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setUI(S.closeOverlay); } }}
     >
       <div className="flex items-center border-b border-border px-3 py-1">
-        <span>Connection · {stateName(st)}</span>
+        <span>Connection · {stateName(st, sourceError)}</span>
         <button type="button" aria-label="close connection details" className="ml-auto text-fg-muted hover:text-fg" onClick={() => setUI(S.closeOverlay)}>×</button>
       </div>
       <div className="space-y-3 px-3 py-2">
@@ -148,9 +149,9 @@ function Detail({ pane, at }: { pane: S.PaneState; at?: { x: number; y: number }
           </Explanation>
         </div>
         {error ? <p role="alert" className="break-words text-deleted">Couldn’t read connection details: {error}</p> : stats === undefined ? <p className="text-fg-muted">Loading connection details…</p> : stats === null ? <p className="text-fg-muted">Transfer statistics aren’t available for this source yet.</p> : null}
-        {st?.error && <div className="space-y-1">
-          <p className="text-deleted">{st.synced ? "Updates stopped; showing the last received rows." : "The initial list is stalled."} Retrying automatically.</p>
-          <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words text-deleted select-text">{st.error}</pre>
+        {sourceError && <div className="space-y-1">
+          <p className="text-deleted">{pane.error ? "Couldn’t open this source. Use Reconnect to try again." : `${st?.synced ? "Updates stopped; showing the last received rows." : "The initial list is stalled."} Retrying automatically.`}</p>
+          <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words text-deleted select-text">{sourceError}</pre>
         </div>}
         <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
           <button type="button" className="border border-border px-2 py-1 text-accent hover:bg-bg" onClick={() => { setUI(S.closeOverlay); void reconnect(pane.id); }}>

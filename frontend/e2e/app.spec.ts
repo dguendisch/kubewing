@@ -146,11 +146,75 @@ test("switching sources shows a spinner during discovery, clearing it on success
     await page.evaluate((fail) => (window as unknown as HeldOpen).finishOpen(fail), fail);
     if (fail) {
       await expect(page.locator("section[data-pane]").getByRole("alert")).toContainText("discovery failed");
-      await expect(status.getByLabel("syncing").locator("[aria-hidden]")).toHaveCount(0);
+      await expect(status.getByLabel("syncing")).toHaveCount(0);
+      await expect(status.getByLabel("disconnected")).toBeVisible();
     } else {
       await expect(status.getByLabel("connected")).toBeVisible();
     }
   }
+});
+
+test("a context discovery timeout is visible in the pane, status and connection details; reconnect retries", async ({ page }) => {
+  await openTape(page);
+  const failure = 'resolve "e2e-pods": discover API resources: Get "https://192.0.2.1/api": dial tcp 192.0.2.1:443: i/o timeout';
+  await page.evaluate((failure) => {
+    const b = (window as unknown as { __kw: { bridge(): Transport } }).__kw.bridge();
+    const open = b.open.bind(b);
+    b.open = async () => {
+      b.open = open;
+      throw new Error(failure);
+    };
+  }, failure);
+  await page.keyboard.press("ControlOrMeta+O");
+  await pickContext(page, "tape-prod");
+  await page.getByRole("button", { name: "open ⏎", exact: true }).click();
+  const status = page.getByRole("status", { name: "pane status" });
+  await expect(page.getByRole("alert", { name: "connection error" })).toHaveText(failure);
+  await expect(status.getByLabel("disconnected")).toBeVisible();
+  await expect(status.getByLabel("syncing")).toHaveCount(0);
+  const entry = status.getByRole("button", { name: "pane error" });
+  await expect(entry).toHaveText(failure);
+  await entry.click();
+  await expect(page.getByRole("dialog", { name: "error detail" }).getByLabel("error text")).toHaveText(failure);
+  await page.keyboard.press("Escape");
+  await status.getByRole("button", { name: "connection details" }).click();
+  const detail = page.getByRole("dialog", { name: "connection details" });
+  await expect(detail).toContainText("Connection · disconnected");
+  await expect(detail).toContainText("tape-prod");
+  await expect(detail).toContainText(failure);
+  await expect(detail).toContainText("Use Reconnect to try again");
+  await expect(detail).not.toContainText("Retrying automatically");
+  await detail.getByRole("button", { name: /^Reconnect/ }).click();
+  await expect(status.getByLabel("connected")).toBeVisible();
+  await expect(entry).toHaveCount(0);
+  await expect(page.getByRole("alert", { name: "connection error" })).toHaveCount(0);
+});
+
+test("a late discovery failure from the previous context cannot replace the current pane", async ({ page }) => {
+  await openTape(page);
+  type HeldOpen = { __kw: { bridge(): Transport }; failOpen(): void };
+  await page.evaluate(() => {
+    const w = window as unknown as HeldOpen;
+    const b = w.__kw.bridge(), open = b.open.bind(b);
+    b.open = async () => {
+      b.open = open;
+      return new Promise((_, reject) => { w.failOpen = () => reject(new Error("previous context timed out")); });
+    };
+  });
+  await page.keyboard.press("ControlOrMeta+O");
+  await pickContext(page, "tape-prod");
+  await page.getByRole("button", { name: "open ⏎", exact: true }).click();
+  const status = page.getByRole("status", { name: "pane status" });
+  await expect(status.getByLabel("syncing")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+O");
+  await pickContext(page, "tape-dev");
+  await page.getByRole("button", { name: "open ⏎", exact: true }).click();
+  await expect(status.getByLabel("connected")).toBeVisible();
+  const serverId = (await focused(page)).serverId;
+  await page.evaluate(() => (window as unknown as HeldOpen).failOpen());
+  await expect(status.getByLabel("connected")).toBeVisible();
+  await expect(page.getByRole("alert", { name: "connection error" })).toHaveCount(0);
+  expect((await focused(page)).serverId).toBe(serverId);
 });
 
 test.describe("columns (per resource type)", () => {

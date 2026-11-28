@@ -1742,6 +1742,7 @@ export async function applySpec(paneId: string, spec: S.PaneSpec, keepReselect =
     const sort = spec.sort ?? res.sort;
     setUI((x) => S.updatePane(x, paneId, (q) => ({ ...q, spec: sort === spec.sort ? q.spec : { ...q.spec, sort }, serverId: res.pane, context: res.context, kind: res.kind, type: res.type, ambiguous: res.ambiguous, opening: false })));
   } catch (e) {
+    if (useUI.getState().panes[paneId]?.spec !== spec) return;
     setUI((x) => S.updatePane(x, paneId, (q) => ({ ...q, error: String((e as Error).message ?? e), serverId: undefined, opening: false })));
   }
 }

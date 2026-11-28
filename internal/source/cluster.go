@@ -133,7 +133,10 @@ type Resolved struct {
 func (c *Cluster) Resolve(resource string) (Resolved, error) {
 	gvr, err := c.resolve(resource)
 	if err != nil {
-		c.disco.Invalidate() // maybe a new CRD
+		if !meta.IsNoMatchError(err) {
+			return Resolved{}, err
+		}
+		c.deferred.Reset() // maybe a new CRD; reset mappings as well as discovery
 		if gvr, err = c.resolve(resource); err != nil {
 			return Resolved{}, err
 		}
@@ -164,11 +167,17 @@ func ambiguous(mapper meta.RESTMapper, plural string) bool {
 }
 
 func (c *Cluster) resolve(resource string) (schema.GroupVersionResource, error) {
+	// The shortcut expander swallows discovery errors, then its delegate
+	// discovers again. Return a failed connection immediately, before it can
+	// spend another timeout with only a log message visible to the user.
+	if _, err := c.disco.ServerGroups(); err != nil {
+		return schema.GroupVersionResource{}, fmt.Errorf("discover API resources: %w", err)
+	}
 	r := strings.ToLower(strings.TrimSpace(resource))
 	gvr, gr := schema.ParseResourceArg(r)
 	if gvr != nil {
-		if g, err := c.mapper.ResourceFor(*gvr); err == nil {
-			return g, nil
+		if g, err := c.mapper.ResourceFor(*gvr); !meta.IsNoMatchError(err) {
+			return g, err
 		}
 	}
 	return c.mapper.ResourceFor(gr.WithVersion(""))
