@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/dguendisch/kubewing/internal/config"
 )
@@ -42,6 +43,14 @@ func (s *TrustStore) allowsExec(r TrustReview, environ []string) bool {
 			continue
 		}
 		if len(r.Args) < len(rule.ArgsPrefix) || !slices.Equal(r.Args[:len(rule.ArgsPrefix)], rule.ArgsPrefix) {
+			continue
+		}
+		if strings.Contains(rule.Command, "*") {
+			// Inspection already resolved and pinned the executable. Match its
+			// whole path; * never crosses a directory separator.
+			if match, err := filepath.Match(rule.Command, r.Command); err == nil && match {
+				return true
+			}
 			continue
 		}
 		// Resolve against the same launch environment as the kubeconfig, not

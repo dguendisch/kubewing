@@ -24,6 +24,7 @@ contexts:                   # safety rules per kubeconfig context, the first mat
 kubeconfigTrust:            # skip trust review for matching exec plugins; no rules by default
   execAllowlist:
     - command: kubectl      # executable name on the launch PATH, or an absolute path; matched by resolved path
+                            # absolute paths may use * within components, e.g. /opt/homebrew/Cellar/kubernetes-cli/1.*.0/bin/kubectl
       argsPrefix: [gardenlogin, get-client-certificate]   # optional, exact leading arguments; remaining arguments are allowed
       domains: [api.example.com, "*.example.org"]        # exact host or any nested subdomain; *. excludes the base domain
                             # HTTPS with verification only; a TLS server-name override must also match

@@ -26,6 +26,10 @@ func allowlistPlugin(t *testing.T) string {
 func TestExecAllowlistBoundaries(t *testing.T) {
 	store := trustStoreForTest(t, "")
 	plugin, impostor := allowlistPlugin(t), allowlistPlugin(t)
+	resolved, err := filepath.EvalSymlinks(plugin)
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("PATH", filepath.Dir(plugin))
 	base := trustConfig()
 	base.Clusters["c"].Server = "https://api.dev.example.com:6443"
@@ -79,17 +83,94 @@ func TestExecAllowlistBoundaries(t *testing.T) {
 		}, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			store.SetExecAllowlist(rules)
 			raw := base.DeepCopy()
 			tt.edit(raw.Clusters["c"], raw.AuthInfos["u"])
 			cluster := RegisterConfig(t.Name(), raw) + "/"
-			_, err := approvedConfig(cluster)
-			if tt.want {
-				if err != nil {
+			for _, command := range []string{filepath.Base(plugin), resolved + "*"} {
+				t.Run(command, func(t *testing.T) {
+					rules[0].Command = command
+					store.SetExecAllowlist(rules)
+					_, err := approvedConfig(cluster)
+					if tt.want {
+						if err != nil {
+							t.Fatal(err)
+						}
+					} else {
+						requireReview(t, err)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestExecAllowlistCommandWildcards(t *testing.T) {
+	store := trustStoreForTest(t, "")
+	for _, tt := range []struct {
+		name, command, pattern, target string
+		want                           bool
+	}{
+		{name: "middle wildcard", command: "Cellar/kubernetes-cli/1.37.0/bin/kubectl", want: true},
+		{name: "upgraded minor", command: "Cellar/kubernetes-cli/1.38.0/bin/kubectl", want: true},
+		{name: "empty wildcard", command: "Cellar/kubernetes-cli/1..0/bin/kubectl", want: true},
+		{name: "different major", command: "Cellar/kubernetes-cli/2.37.0/bin/kubectl"},
+		{name: "different patch", command: "Cellar/kubernetes-cli/1.37.1/bin/kubectl"},
+		{name: "different package", command: "Cellar/other/1.37.0/bin/kubectl"},
+		{name: "different executable", command: "Cellar/kubernetes-cli/1.37.0/bin/other"},
+		{name: "executable suffix", command: "Cellar/kubernetes-cli/1.37.0/bin/kubectl-evil"},
+		{name: "path suffix", command: "Cellar/kubernetes-cli/1.37.0/bin/kubectl/other"},
+		{name: "nested directory", command: "Cellar/kubernetes-cli/1.37/extra.0/bin/kubectl"},
+		{name: "whole component", command: "Cellar/kubernetes-cli/2.38.1/bin/kubectl", pattern: "Cellar/kubernetes-cli/*/bin/kubectl", want: true},
+		{name: "leading wildcard", command: "Cellar/kubernetes-cli/1.37.0/bin/kubectl", pattern: "Cellar/kubernetes-cli/*.0/bin/kubectl", want: true},
+		{name: "multiple wildcards", command: "Cellar/kubernetes-cli/1.37.1/bin/kubectl", pattern: "Cellar/*/1.*.*/bin/kube*", want: true},
+		{name: "no recursive wildcard", command: "Cellar/kubernetes-cli/1.37/extra.0/bin/kubectl", pattern: "Cellar/kubernetes-cli/**/bin/kubectl"},
+		{name: "symlink to matching target", command: "bin/kubectl", target: "Cellar/kubernetes-cli/1.37.0/bin/kubectl", want: true},
+		{name: "symlink outside pattern", command: "Cellar/kubernetes-cli/1.37.0/bin/kubectl", target: "other/kubectl"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// macOS temporary directories can themselves contain symlinks.
+			dir, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			command := filepath.Join(dir, tt.command)
+			target := command
+			if tt.target != "" {
+				target = filepath.Join(dir, tt.target)
+			}
+			if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(target, []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if tt.target != "" {
+				if err := os.MkdirAll(filepath.Dir(command), 0o700); err != nil {
 					t.Fatal(err)
 				}
-			} else {
+				if err := os.Symlink(target, command); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pattern := tt.pattern
+			if pattern == "" {
+				pattern = "Cellar/kubernetes-cli/1.*.0/bin/kubectl"
+			}
+			store.SetExecAllowlist([]config.ExecTrustRule{{Command: filepath.Join(dir, pattern), Domains: []string{"api.example.com"}}})
+			raw := trustConfig()
+			raw.Clusters["c"].Server = "https://api.example.com"
+			raw.AuthInfos["u"].Exec = &clientcmdapi.ExecConfig{Command: command, APIVersion: "client.authentication.k8s.io/v1", InteractiveMode: clientcmdapi.NeverExecInteractiveMode}
+			cluster := RegisterConfig(t.Name(), raw) + "/"
+			approved, err := approvedConfig(cluster)
+			if !tt.want {
 				requireReview(t, err)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := approved.AuthInfos["u"].Exec.Command; got != target {
+				t.Fatalf("executable = %q, want pinned target %q", got, target)
 			}
 		})
 	}

@@ -14,6 +14,7 @@ type KubeconfigTrust struct {
 
 // ExecTrustRule approves an executable for API server hosts. ArgsPrefix, when
 // set, restricts its first arguments (e.g. kubectl's gardenlogin subcommand).
+// Absolute command paths may use * within any path component.
 // Matching rules approve the entire selected config, including CA changes.
 type ExecTrustRule struct {
 	Command    string   `json:"command"`
@@ -22,9 +23,12 @@ type ExecTrustRule struct {
 }
 
 func (r ExecTrustRule) Validate() error {
-	if r.Command == "" || strings.ContainsAny(r.Command, "\x00\r\n\t*?[]") ||
-		(!filepath.IsAbs(r.Command) && (strings.ContainsAny(r.Command, "/\\") || strings.Contains(r.Command, " ") || r.Command == "." || r.Command == "..")) {
-		return fmt.Errorf("command must be an executable name or an absolute path, without wildcards")
+	if r.Command == "" || strings.ContainsAny(r.Command, "\x00\r\n\t?[]") ||
+		(!filepath.IsAbs(r.Command) && (strings.ContainsAny(r.Command, "/\\* ") || r.Command == "." || r.Command == "..")) {
+		return fmt.Errorf("command must be an executable name or an absolute path with optional * wildcards")
+	}
+	if strings.Contains(r.Command, "*") && strings.Contains(r.Command, "\\") {
+		return fmt.Errorf("command path patterns must not contain backslashes")
 	}
 	if len(r.Domains) == 0 {
 		return fmt.Errorf("domains must contain at least one host or *.domain pattern")

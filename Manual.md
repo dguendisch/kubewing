@@ -956,13 +956,16 @@ kubeconfigTrust:
       domains: [api.example.com, "*.clusters.example.com"]
     - command: /opt/homebrew/bin/gke-gcloud-auth-plugin
       domains: [gke.example.com]
+    - command: /opt/homebrew/Cellar/kubernetes-cli/1.*.0/bin/kubectl
+      argsPrefix: [gardenlogin, get-client-certificate]
+      domains: [api.example.com, "*.clusters.example.com"]
 ```
 
 Every rule pairs one executable with its allowed destinations. Any matching rule skips the entire review, including when CA data or CA file references change. The kubeconfig's CA and TLS verification are still used for the connection.
 
 | Field | Meaning |
 |---|---|
-| `command` | Required. An executable name resolved through the launching terminal's `PATH`, or an absolute path. Symlinks are resolved on both sides; a different executable with the same filename does not match. No command wildcards. |
+| `command` | Required. An executable name resolved through the launching terminal's `PATH`, or an absolute path. Exact names and paths resolve symlinks on both sides. Absolute paths may contain `*` anywhere: each star matches zero or more characters within one path component, against the executable's full resolved path. For example, `1.*.0` matches `1.37.0` and `1.38.0`. Wildcards never cross `/`; `**` has no recursive meaning. Wildcards in bare names, `?`, `[]` and backslash escapes in patterns are unsupported. |
 | `argsPrefix` | Optional list of exact, case-sensitive leading arguments. `[gardenlogin, get-client-certificate]` permits that subcommand and any following arguments. Omit it to allow all arguments to the executable. |
 | `domains` | Required, nonempty list. `example.com` matches only that host; `"*.example.com"` matches `api.example.com` and `api.dev.example.com`, but not `example.com`. List both to include the base domain. Matching ignores case, a final DNS dot and the API port. Use hostnames or exact IP addresses, without a URL scheme, port or path. Only a leading `*.` wildcard is supported. |
 
@@ -1071,7 +1074,7 @@ safety: {label: badge, frame: true, chip: true}   # how they show: landscape put
 
 kubeconfigTrust:            # skip trust review for matching exec plugins; no rules by default
   execAllowlist:
-    - command: kubectl      # executable name on the launch PATH, or an absolute path
+    - command: kubectl      # executable name on the launch PATH, or an absolute path; * in paths matches within a component
       argsPrefix: [gardenlogin, get-client-certificate]   # optional exact leading arguments
       domains: [example.com, "*.example.com"]            # exact host and all nested subdomains
                             # CA changes need no review; HTTPS and TLS verification remain required

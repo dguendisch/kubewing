@@ -1,6 +1,7 @@
 # Changelog
 ## [Unreleased]
 ### Added
+- exec-plugin allowlist command paths support `*` wildcards, so versioned paths such as `/opt/homebrew/Cellar/kubernetes-cli/1.*.0/bin/kubectl` keep matching after minor-version upgrades
 - draggable divider for the config editor (between current config and reference)
 - color swatches in the settings editor: hover or click a swatch to pick a color, then `⌘S` to save and apply
 - click a blame manager name, or use its entry in `⌘J`, to find candidate controllers and pods in the current cluster, with match reasons and verified controller relationships

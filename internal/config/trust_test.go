@@ -53,6 +53,11 @@ kubeconfigTrust:
       domains: [example.com, "*.example.com"]
     - command: /opt/homebrew/bin/gke-gcloud-auth-plugin
       domains: [gke.example.com]
+    - command: /opt/homebrew/Cellar/kubernetes-cli/1.*.0/bin/kubectl
+      argsPrefix: [gardenlogin]
+      domains: [api.example.com]
+    - command: /opt/*/bin/kube*
+      domains: [api.example.com]
 `
 	e := Load(write(t, map[string]string{File: text}))
 	if len(e.Errors) != 0 {
@@ -61,6 +66,8 @@ kubeconfigTrust:
 	want := []ExecTrustRule{
 		{Command: "kubectl", ArgsPrefix: []string{"gardenlogin", "get-client-certificate"}, Domains: []string{"example.com", "*.example.com"}},
 		{Command: "/opt/homebrew/bin/gke-gcloud-auth-plugin", Domains: []string{"gke.example.com"}},
+		{Command: "/opt/homebrew/Cellar/kubernetes-cli/1.*.0/bin/kubectl", ArgsPrefix: []string{"gardenlogin"}, Domains: []string{"api.example.com"}},
+		{Command: "/opt/*/bin/kube*", Domains: []string{"api.example.com"}},
 	}
 	if diff := cmp.Diff(want, e.Config.KubeconfigTrust.ExecAllowlist); diff != "" {
 		t.Error(diff)
@@ -92,7 +99,14 @@ func TestInvalidExecTrustRules(t *testing.T) {
 		`{command: ./kubectl, domains: [example.com]}`,
 		`{command: ../kubectl, domains: [example.com]}`,
 		`{command: "~/bin/kubectl", domains: [example.com]}`,
-		`{command: "/bin/*", domains: [example.com]}`,
+		`{command: "*", domains: [example.com]}`,
+		`{command: "kube*", domains: [example.com]}`,
+		`{command: "bin/*", domains: [example.com]}`,
+		`{command: "./bin/*", domains: [example.com]}`,
+		`{command: "/bin/kube?tl", domains: [example.com]}`,
+		`{command: "/bin/kube[ct]tl", domains: [example.com]}`,
+		`{command: '/bin/kube\*', domains: [example.com]}`,
+		`{command: '/bin/kube*\', domains: [example.com]}`,
 		`{command: "kubectl gardenlogin", domains: [example.com]}`,
 		`{command: kubectl, argsPrefix: ["\0"], domains: [example.com]}`,
 	} {
