@@ -158,6 +158,7 @@ export function CellTooltip({ ref, label = "cell details" }: { ref: Ref<CellTool
     <div
       ref={element}
       role="dialog"
+      data-hover-card
       aria-label={label}
       tabIndex={-1}
       className="fixed z-50 flex max-w-[min(40rem,calc(100vw-16px))] flex-col overflow-hidden rounded border border-border bg-bg-elev text-small text-fg shadow-dialog outline-none"

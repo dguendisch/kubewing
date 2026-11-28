@@ -33,7 +33,7 @@ export function useKeys() {
           return;
         }
         // Selection and the copy button use browser keys while the card has focus.
-        if (e.target instanceof Element && e.target.closest('[role="dialog"][aria-label="cell details"]') && fieldReserved(c)) return;
+        if (e.target instanceof Element && e.target.closest("[data-hover-card]") && fieldReserved(c)) return;
         if (!["Meta", "Control", "Shift", "Alt"].includes(e.key)) tip.dismiss();
       }
       // an open Monaco find widget closes on Esc before the detail view does

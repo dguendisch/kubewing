@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { placeMenu, rowLocators, type Anchor } from "../actions/anchor";
 import { firstJumpable, jumpItems, jumpable, sectionTitle, useJump } from "../actions/jump";
 import { runJump } from "../commands";
+import { CellTooltip, type CellTooltipHandle } from "../grid/CellTooltip";
 import { useConfig } from "../store/config";
 import { bridge, setUI, useUI } from "../store/store";
 import { keyFor, prettyKey } from "../keys/keymap";
@@ -31,9 +32,11 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
   const [managers] = useState(() => useUI.getState().overlay?.managers);
   const [blame] = useState(() => useUI.getState().overlay?.blame);
   const el = useRef<HTMLDivElement>(null);
+  const tooltip = useRef<CellTooltipHandle>(null);
   const { rel, items, scanning, resolving } = useJump();
   const [error, setError] = useState<string>();
   const bindings = useConfig((s) => s.bindings);
+  const showTooltip = (text: string, source: HTMLElement) => tooltip.current?.show(text, source.getBoundingClientRect());
   const keyOf = (cmd: string) => {
     const k = keyFor(bindings, cmd, "menu");
     return k && prettyKey(k);
@@ -97,6 +100,17 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
     el.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
   }, [index, items]);
 
+  useEffect(() => { tooltip.current?.hide(); }, [items, pos]);
+  useEffect(() => {
+    const hide = () => tooltip.current?.hide();
+    window.addEventListener("resize", hide);
+    window.addEventListener("blur", hide);
+    return () => {
+      window.removeEventListener("resize", hide);
+      window.removeEventListener("blur", hide);
+    };
+  }, []);
+
   const title = rel ? `${rel.kind.toLowerCase()} ${rel.name}${rel.namespace ? ` · ${rel.namespace}` : ""}` : "…";
   return (
     <div
@@ -106,9 +120,10 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
       aria-busy={(!rel && !error) || scanning || !!resolving || undefined}
       className={`absolute z-40 flex max-h-[80vh] w-96 flex-col overflow-y-auto border border-accent bg-bg-elev py-1 shadow-menu ${pos ? "" : "top-24 left-1/2 -translate-x-1/2"}`}
       style={pos ? { left: pos.x, top: pos.y } : undefined}
+      onScroll={() => tooltip.current?.hide()}
     >
       <div className="flex border-b border-border px-3 pb-1 text-fg-muted">
-        <span className="truncate" title={title}>
+        <span className="truncate" onMouseMove={(e) => showTooltip(title, e.currentTarget)} onMouseLeave={() => tooltip.current?.leave()}>
           jump from <span className="text-fg">{title}</span>
         </span>
         <span className="ml-auto shrink-0 pl-2">
@@ -129,11 +144,16 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
           <button
             role="menuitem"
             aria-disabled={it.disabled ? true : undefined}
-            title={[it.label, it.disabled ?? it.note].filter(Boolean).join("\n")}
             data-active={i === index || undefined}
             className={`flex w-full items-baseline gap-2 py-0.5 pr-3 text-left ${i === index ? "bg-bg-hover" : ""} ${it.disabled ? "text-fg-muted" : "text-fg"}`}
             style={{ paddingLeft: `${0.75 + (it.indent ?? 0) * 0.75}rem` }}
-            onMouseMove={() => !it.disabled && setUI((s) => (s.overlay?.kind === "jump" && s.overlay.index !== i ? { ...s, overlay: { ...s.overlay, index: i } } : s))}
+            onMouseMove={(e) => {
+              if (!it.disabled) setUI((s) => (s.overlay?.kind === "jump" && s.overlay.index !== i ? { ...s, overlay: { ...s.overlay, index: i } } : s));
+              showTooltip([it.label, it.disabled ?? it.note].filter(Boolean).join("\n"), e.currentTarget);
+            }}
+            onMouseLeave={() => tooltip.current?.leave()}
+            onFocus={(e) => showTooltip([it.label, it.disabled ?? it.note].filter(Boolean).join("\n"), e.currentTarget)}
+            onBlur={() => tooltip.current?.leave()}
             onClick={(e) => void runJump(i, e.shiftKey ? "pane" : e.metaKey && it.cluster ? "tab" : "here")}
           >
             <span className="truncate">
@@ -146,6 +166,7 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
           </button>
         </div>
       ))}
+      <CellTooltip ref={tooltip} label="jump details" />
     </div>
   );
 }

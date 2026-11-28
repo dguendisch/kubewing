@@ -10,7 +10,7 @@
 - closing the last pane in the last window now opens the cluster dialog with an empty pane
 
 ### Fixed
-- jump-menu tooltips show the full entry text, including candidate namespaces and names, together with the match reason or unavailable-state explanation
+- jump menus entries have now tooltips, including candidate namespaces and names, match reasons and unavailable-state explanations; text can be selected or copied
 - `⌘Q` quits the app when a terminal pane has focus
 - reconnecting a Gardener target (`⌘⇧R`) refreshes its API addresses, CA certificates and seed login configuration without needing to pick the target again or restart the app
 

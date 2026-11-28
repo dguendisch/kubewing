@@ -6132,6 +6132,47 @@ test.describe("object actions", () => {
 });
 
 test.describe("blame (b)", () => {
+  test("jump menu hover cards show full names after 250 ms and support copying without jumping", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openTape(page, "e2e-manager", 1);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("b");
+    await page.locator('[data-viewer="single"] .line-numbers').filter({ hasText: /^web$/ }).click();
+    const menu = page.getByRole("menu", { name: "jump from web", exact: true });
+    const entry = menu.getByRole("menuitem", { name: /deployment shop\/web/ });
+    await expect(entry).toBeVisible();
+    await page.mouse.move(0, 0);
+    const box = (await entry.boundingBox())!;
+    const now = new Date();
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(now);
+    await page.mouse.move(box.x + 20, box.y + box.height / 2);
+    const tip = page.getByRole("dialog", { name: "jump details" });
+    await page.clock.runFor(249);
+    await expect(tip).toHaveCount(0);
+    await page.clock.runFor(1);
+    await expect(tip).toBeVisible();
+    await page.clock.resume();
+    const text = 'deployment shop/web\nname matches "web"';
+    await expect(tip.locator(".select-text")).toHaveText(text);
+    expect(await entry.getAttribute("title")).toBeNull();
+    await tip.hover();
+    await tip.getByRole("button", { name: "Copy all" }).focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(text);
+    await expect(menu).toBeVisible();
+    expect((await focused(page)).spec.resource).toBe("e2e-manager");
+    await page.keyboard.press("Escape");
+    await expect(tip).toBeHidden();
+    await expect(menu).toBeVisible();
+    await menu.getByText("jump from", { exact: false }).first().hover();
+    await expect(tip.locator(".select-text")).toHaveText("manager web");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(tip).toBeHidden();
+  });
+
   test("manager jumps find candidate controllers and pods, keep edits, and explain missing matches", async ({ page }) => {
     await openTape(page, "e2e-manager", 1);
     await page.keyboard.press("Enter");
