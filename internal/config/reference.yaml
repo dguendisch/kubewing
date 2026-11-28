@@ -21,7 +21,15 @@ contexts:                   # safety rules per kubeconfig context, the first mat
     confirm: [delete, exec, debug, opspod, edit, terminal, label, annotate, scale, restart]   # need a confirmation (delete and restart always do)
     strict: false           # true: a confirmation needs the object's name typed
 
-safety:                     # how the rules above show
+kubeconfigTrust:            # skip trust review for matching exec plugins; no rules by default
+  execAllowlist:
+    - command: kubectl      # executable name on the launch PATH, or an absolute path; matched by resolved path
+      argsPrefix: [gardenlogin, get-client-certificate]   # optional, exact leading arguments; remaining arguments are allowed
+      domains: [api.example.com, "*.example.org"]        # exact host or any nested subdomain; *. excludes the base domain
+                            # HTTPS with verification only; a TLS server-name override must also match
+                            # trusts the whole matching config, including CA changes; TLS settings are kept
+
+safety:                     # how the context rules above show
   label: badge              # badge: a chip of its own; landscape: on Gardener clusters the landscape's name becomes the chip (its rule's label)
   frame: true               # false: the pane frame keeps its usual color
   chip: true                # false: with label: landscape, the label is just its text in the rule's color, no chip

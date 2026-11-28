@@ -921,13 +921,39 @@ The macOS menu bar (File / Object / View / Pane / Tab / Help) lists the app's co
 
 ### Trusting a kubeconfig
 
-Before connecting to a context for the first time, kubewing asks **Trust this kubeconfig?** The review lists its source files, API server, authentication method, TLS settings and proxy. A credential program is shown with its resolved executable path, separate arguments, environment overrides and any additional cluster configuration it receives. References to local token, key, certificate and CA files are listed before their contents are read.
+Before connecting to a context for the first time, kubewing asks **Trust this kubeconfig?**, unless it matches an exec-plugin allowlist rule below. The review lists its source files, API server, authentication method, TLS settings and proxy. A credential program is shown with its resolved executable path, separate arguments, environment overrides and any additional cluster configuration it receives. References to local token, key, certificate and CA files are listed before their contents are read.
 
 **Cancel** (also `Esc`, or `⏎` when the dialog first opens) stops the connection. **Trust and continue** approves those settings and resumes. With **Remember approval** checked, the approval survives restarts; unchecked, it lasts for this run. A changed endpoint, credential program, arguments, environment overrides, file references, TLS settings or embedded credentials needs another review. Changing only the namespace or the kubeconfig's filename or location does not. Source locations remain visible in the review. Relative credential and executable paths are resolved before approval: moving a kubeconfig so that it refers to different local files still needs review. Only fingerprints are saved in `kubeconfig-trust.json` in the state directory; to clear approvals, quit kubewing, delete that file and restart.
 
 The same review applies to the startup context, kubeconfigs passed in from another terminal, reconnects, local terminals, and configurations fetched from Gardener Secrets. Imported files are kept separate from your default kubeconfig. If you explicitly combine files through `$KUBECONFIG`, review the combined destination and credential source carefully.
 
 A trusted credential program runs with your account's permissions and inherited environment. It can access other files, run other commands and load other kubeconfigs; approval does not sandbox it. A local terminal likewise gives you an ordinary shell. Trust only configurations whose source and requested access you can verify. Legacy `auth-provider` entries are refused; use an exec credential plugin or embedded credentials instead.
+
+#### Exec-plugin allowlist
+
+To skip the review for known credential plugins on specific API server domains, add rules to `config.yaml` (also editable with `⌘,`). No plugins are allowlisted by default.
+
+```yaml
+kubeconfigTrust:
+  execAllowlist:
+    - command: kubectl
+      argsPrefix: [gardenlogin, get-client-certificate]
+      domains: [api.example.com, "*.clusters.example.com"]
+    - command: /opt/homebrew/bin/gke-gcloud-auth-plugin
+      domains: [gke.example.com]
+```
+
+Every rule pairs one executable with its allowed destinations. Any matching rule skips the entire review, including when CA data or CA file references change. The kubeconfig's CA and TLS verification are still used for the connection.
+
+| Field | Meaning |
+|---|---|
+| `command` | Required. An executable name resolved through the launching terminal's `PATH`, or an absolute path. Symlinks are resolved on both sides; a different executable with the same filename does not match. No command wildcards. |
+| `argsPrefix` | Optional list of exact, case-sensitive leading arguments. `[gardenlogin, get-client-certificate]` permits that subcommand and any following arguments. Omit it to allow all arguments to the executable. |
+| `domains` | Required, nonempty list. `example.com` matches only that host; `"*.example.com"` matches `api.example.com` and `api.dev.example.com`, but not `example.com`. List both to include the base domain. Matching ignores case, a final DNS dot and the API port. Use hostnames or exact IP addresses, without a URL scheme, port or path. Only a leading `*.` wildcard is supported. |
+
+Rules apply to the API server URL's host, over HTTPS with certificate verification enabled. If the kubeconfig overrides the TLS server name, that name must also match the same rule. HTTP, disabled TLS verification, a different executable, or a destination outside the rule still requires review. Invalid rules are reported and ignored; YAML decoding errors, duplicate keys or unknown settings disable the allowlist for that load.
+
+A rule approves the matching kubeconfig's arguments after the prefix, environment overrides, other credentials, proxy and local file references too. Use `argsPrefix` to scope a general-purpose executable to its credential subcommand. Saving settings applies the allowlist to subsequent connection, reconnect and local-terminal checks. Removing a rule restores the usual review unless you separately approved that exact kubeconfig; allowlist matches are never saved as remembered approvals. Existing connections and terminals keep their configuration.
 
 ### Cluster safety rules
 
@@ -1025,6 +1051,13 @@ diff:
 
 contexts: []                # safety rules, see Safety
 safety: {label: badge, frame: true, chip: true}   # how they show: landscape puts a landscape's label on its name; frame: false keeps frames plain; chip: false shows that label as colored text
+
+kubeconfigTrust:            # skip trust review for matching exec plugins; no rules by default
+  execAllowlist:
+    - command: kubectl      # executable name on the launch PATH, or an absolute path
+      argsPrefix: [gardenlogin, get-client-certificate]   # optional exact leading arguments
+      domains: [example.com, "*.example.com"]            # exact host and all nested subdomains
+                            # CA changes need no review; HTTPS and TLS verification remain required
 
 debug:
   image: nicolaka/netshoot  # prefilled debug image

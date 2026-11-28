@@ -47,7 +47,8 @@ type Config struct {
 	Font  Font   `json:"font"`
 	Diff  Diff   `json:"diff"`
 	// Contexts are per-context safety rules; the first matching rule wins.
-	Contexts []ContextRule `json:"contexts"`
+	Contexts        []ContextRule   `json:"contexts"`
+	KubeconfigTrust KubeconfigTrust `json:"kubeconfigTrust"`
 	// Safety is how rules show (their enforcement is Contexts').
 	Safety    Safety        `json:"safety"`
 	Resource  Resource      `json:"resource"`
@@ -518,6 +519,13 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 			}
 			e.Config.Contexts = append(e.Config.Contexts, r)
 		}
+		for i, r := range c.KubeconfigTrust.ExecAllowlist {
+			if err := r.Validate(); err != nil {
+				errf(File, "kubeconfigTrust.execAllowlist[%d]: %v", i, err)
+				continue
+			}
+			e.Config.KubeconfigTrust.ExecAllowlist = append(e.Config.KubeconfigTrust.ExecAllowlist, r)
+		}
 		if l := c.Safety.Label; l != "" && !slices.Contains(SafetyLabels, l) {
 			errf("config.yaml", "safety.label: unknown %q (known: %v)", l, SafetyLabels)
 		} else {
@@ -713,6 +721,11 @@ func decode(readFile func(string) ([]byte, error), file string, v any, errf func
 		errf(file, "%v", lerr)
 		return false
 	} else {
+		// Never apply trust exceptions from a lenient parse: an unknown field
+		// (e.g. a misspelled argsPrefix) or duplicate key could widen a rule.
+		if c, ok := v.(*Config); ok {
+			c.KubeconfigTrust = KubeconfigTrust{}
+		}
 		errf(file, "%v", err)
 		return true
 	}

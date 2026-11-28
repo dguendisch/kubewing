@@ -149,6 +149,7 @@ func (s *Service) setConfig(cfg config.Effective) {
 	s.cfg = cfg
 	s.norm = normalize.New(cfg.Config.Diff.Ignore...)
 	s.guard.SetPolicy(safety.NewPolicy(cfg.Config.Contexts))
+	source.KubeconfigTrust.SetExecAllowlist(cfg.Config.KubeconfigTrust.ExecAllowlist)
 }
 
 // viewOptions are the view options for a new pane on sub.

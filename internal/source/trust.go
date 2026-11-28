@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/dguendisch/kubewing/internal/config"
+
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 )
@@ -59,11 +61,12 @@ type TrustRequired struct{ ID string }
 func (e *TrustRequired) Error() string { return "kubeconfig trust required [" + e.ID + "]" }
 
 type TrustStore struct {
-	mu         sync.Mutex
-	dir        string
-	approved   map[string]bool
-	persistent map[string]bool
-	pending    map[string]TrustReview
+	mu            sync.Mutex
+	dir           string
+	approved      map[string]bool
+	persistent    map[string]bool
+	pending       map[string]TrustReview
+	execAllowlist []config.ExecTrustRule
 }
 
 func NewTrustStore(dir string) *TrustStore {
@@ -194,8 +197,10 @@ func approvedConfig(cluster string) (*clientcmdapi.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := KubeconfigTrust.require(r); err != nil {
-		return nil, err
+	if !KubeconfigTrust.allowsExec(r, clusterEnvironment(cluster)) {
+		if err := KubeconfigTrust.require(r); err != nil {
+			return nil, err
+		}
 	}
 	return raw, nil
 }
