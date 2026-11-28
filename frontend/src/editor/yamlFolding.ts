@@ -7,8 +7,12 @@ export interface FoldRange {
 }
 
 const itemRe = /^-(\s|$)/;
-const keyRe = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s"'#].*?):(?:\s+(.*))?$/;
-const blockRe = /^[|>][-+0-9]*\s*(#.*)?$/;
+// Match only through the key's separator. Validating the value with a .* tail
+// and an end anchor lets colon-heavy values trigger quadratic backtracking.
+// Dot-all keeps U+2028/U+2029 on their existing Monaco line, without rewriting YAML.
+const keyRe = /^(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s"'#].*?):(?:\s+|$)/s;
+const blockRe = /^[|>][-+0-9]*\s*(#.*)?$/s;
+const maxSyntaxLength = 4096;
 
 /**
  * Folding ranges of block YAML, for Monaco's folding and sticky scroll.
@@ -50,6 +54,8 @@ export function yamlFoldingRanges(lines: string[]): FoldRange[] {
       stack.pop();
     }
     last = i;
+    // Long lines still close and extend enclosing folds, but open no new ones.
+    if (raw.length > maxSyntaxLength) continue;
     // each "- " opens a list item; its node starts after the dash and spaces
     let dash = col;
     while (itemRe.test(rest)) {
@@ -65,7 +71,7 @@ export function yamlFoldingRanges(lines: string[]): FoldRange[] {
     }
     const kv = rest.match(keyRe);
     if (!kv) continue;
-    const v = kv[2] ?? "";
+    const v = rest.slice(kv[0].length);
     if (v === "" || v.startsWith("#")) stack.push({ start: i, col, kind: "key" });
     else if (blockRe.test(v)) stack.push({ start: i, col, kind: "text" });
   }

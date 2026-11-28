@@ -12,6 +12,7 @@
 - disable native spellchecking, autocorrection and automatic capitalization in text fields
 
 ### Fixed
+- opening YAML with long values containing Unicode line separators no longer freezes the window
 - terminal pastes remove hidden control characters that could bypass the shell's paste protection and run commands before pressing Enter
 - recent gardenctl session targets and local terminal targeting use its private per-user temporary directory, including resolved macOS paths; this integration requires gardenctl v2.19.0 or newer (gardenctl remains optional for using kubewing)
 - completion keeps the closest match selected even when the typed letters are not consecutive, so `⏎` accepts it in the open resource dialog and other completion fields

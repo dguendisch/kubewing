@@ -66,4 +66,63 @@ describe("yamlFoldingRanges", () => {
       { start: 2, end: 3 },
     ]);
   });
+
+  it.each(["plain", "urn:example:key", '"quoted: key"', "'single: key'", '"escaped\\\" key"', "'doubled '' key'"])("finds the value after the key %s", (key) => {
+    expect(fold([`${key}: # children`, "  child: value", `${key}: 'inline: value'`, "  continuation"].join("\n")))
+      .toEqual([{ start: 1, end: 2 }]);
+  });
+
+  it.each(["\u2028", "\u2029"])("keeps Unicode separator %j inside a comment on its Monaco line", (separator) => {
+    expect(fold([
+      `metadata: # before${separator}after`,
+      "  labels:",
+      "    app: demo",
+      `script: | # before${separator}after`,
+      "  body:",
+      "    text: not a nested mapping",
+    ].join("\n"))).toEqual([
+      { start: 1, end: 3 },
+      { start: 2, end: 3 },
+      { start: 4, end: 6 },
+    ]);
+  });
+
+  it.each(["\u2028", "\u2029"])("handles colon-heavy values ending in Unicode separator %j", (separator) => {
+    // Two spaces and NBSP survive the Go YAML emitter's line wrapping. Cover
+    // both ordinary lines and lines above the syntax detection limit.
+    for (const gap of ["  ", "\u00a0"]) {
+      for (const repeats of [512, 4096]) {
+        const value = `a:${gap}`.repeat(repeats) + `a${separator}b`;
+        expect(fold([
+          "data:",
+          `  payload: '${value}'`,
+          "  next:",
+          "  - child",
+          "other:",
+          "  child: value",
+        ].join("\n"))).toEqual([
+          { start: 1, end: 4 },
+          { start: 3, end: 4 },
+          { start: 5, end: 6 },
+        ]);
+      }
+    }
+  });
+
+  it("treats oversized syntax as content while closing and extending enclosing folds", () => {
+    const longKey = "k".repeat(8192) + ":";
+    expect(fold([
+      "before:",
+      "  child: value",
+      longKey,
+      "  continuation",
+      "after:",
+      `  ${longKey}`,
+      "    continuation",
+      "end: value",
+    ].join("\n"))).toEqual([
+      { start: 1, end: 2 },
+      { start: 5, end: 7 },
+    ]);
+  });
 });
