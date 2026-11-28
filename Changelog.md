@@ -5,6 +5,7 @@
 - configurable terminal carets: `terminal.cursorStyle` selects block, bar (pipe), or underline, and `terminal.cursorBlink` toggles blinking; changes apply to open shells
 
 ### Fixed
+- `⌘Q` quits the app when a terminal pane has focus
 - reconnecting a Gardener target (`⌘⇧R`) refreshes its API addresses, CA certificates and seed login configuration without needing to pick the target again or restart the app
 
 ## [0.10.0] - 2026-11-28

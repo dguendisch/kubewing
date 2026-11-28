@@ -154,6 +154,11 @@ export class Emulator {
     }, { signal });
     this.textarea.addEventListener("focus", () => { if (this.wasmTerm?.hasFocusEvents()) this.send("\x1b[I"); }, { signal });
     this.textarea.addEventListener("blur", () => { if (this.wasmTerm?.hasFocusEvents()) this.send("\x1b[O"); }, { signal });
+    // Leave ⌘Q uncancelled for the native Quit menu. Ghostty's custom key
+    // handler always prevents default, so bypass its listener entirely.
+    this.textarea.addEventListener("keydown", (e) => {
+      if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "KeyQ") e.stopImmediatePropagation();
+    }, { signal });
     this.inputHandler = new InputHandler(o.ghostty, this.textarea, (s) => {
       this.clearSelection();
       this.scrollToBottom();

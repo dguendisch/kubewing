@@ -18,6 +18,26 @@ async function shell(page: Page) {
   await expect.poll(async () => (await terminal(page))?.screen).toContain("local:tape$");
 }
 
+test("terminal leaves Cmd+Q to the native Quit menu without sending shell input", async ({ page }) => {
+  await shell(page);
+  await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
+  const result = await page.evaluate(() => {
+    const t = [...(window as unknown as TestWindow).__kw.terminals.values()][0]!;
+    const input: string[] = [];
+    const sub = t.onData((data) => input.push(data));
+    // Synthetic events exercise cancellation without quitting the test browser.
+    const quit = new KeyboardEvent("keydown", { key: "q", code: "KeyQ", metaKey: true, bubbles: true, cancelable: true });
+    t.textarea!.dispatchEvent(quit);
+    const quitInput = [...input];
+    for (const ctrlKey of [false, true]) {
+      t.textarea!.dispatchEvent(new KeyboardEvent("keydown", { key: "q", code: "KeyQ", ctrlKey, bubbles: true, cancelable: true }));
+    }
+    sub.dispose();
+    return { prevented: quit.defaultPrevented, quitInput, input };
+  });
+  expect(result).toEqual({ prevented: false, quitInput: [], input: ["q", "\x11"] });
+});
+
 test("Ghostty accepts text input, bracketed clipboard paste, application arrows and SGR mouse reports", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await shell(page);
