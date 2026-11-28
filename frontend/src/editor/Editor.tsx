@@ -20,6 +20,8 @@ interface Props {
   value?: string;
   /** The language of the text (YAML unless set). */
   language?: "yaml" | "json" | "plaintext";
+  /** Inline color swatches with Monaco's picker (settings). */
+  colorDecorators?: boolean;
   onChange: (text: string) => void;
   /** ⌘⏎ in the editor (⏎ is a newline here). */
   onSubmit?: () => void;
@@ -51,10 +53,10 @@ interface Props {
 /**
  * Editable YAML in Monaco (the ops pod dialog's "show YAML"), themed like
  * the read-only Viewer. Esc reaches the dialog (closes the YAML), unless
- * Monaco's find widget is open. ⌘D deletes the line (Monaco's own ⌘⇧K too),
+ * Monaco's find widget or color picker is open. ⌘D deletes the line (Monaco's own ⌘⇧K too),
  * ⌥↑/⌥↓ move it, ⌘/ comments it in or out.
  */
-export function Editor({ initial, value, language = "yaml", onChange, onSubmit, onSave, label, autoFocus = true, onFocus, slot, refs, at, viewState, sharedViewState, blame, onBlame, contextActions }: Props) {
+export function Editor({ initial, value, language = "yaml", colorDecorators = false, onChange, onSubmit, onSave, label, autoFocus = true, onFocus, slot, refs, at, viewState, sharedViewState, blame, onBlame, contextActions }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const themeGen = useConfig((s) => s.themeGen);
   const cb = useRef({ onChange, onSubmit, onSave, onFocus, refs, onBlame });
@@ -79,7 +81,7 @@ export function Editor({ initial, value, language = "yaml", onChange, onSubmit, 
       if (disposed || !host.current) return;
       defineTheme(m);
       const model = m.editor.createModel(initial, language);
-      const ed = m.editor.create(host.current, { ...common, ...fontOptions(), readOnly: false, domReadOnly: false, renderLineHighlight: "line", stickyScroll: { enabled: false }, tabSize: 2, model, ariaLabel: label });
+      const ed = m.editor.create(host.current, { ...common, ...fontOptions(), readOnly: false, domReadOnly: false, renderLineHighlight: "line", stickyScroll: { enabled: false }, colorDecorators, colorDecoratorsActivatedOn: "clickAndHover", tabSize: 2, model, ariaLabel: label });
       editor.current = ed;
       const saved = viewState?.state ?? sharedViewState?.state;
       if (saved) ed.restoreViewState(saved as Monaco.editor.ICodeEditorViewState);
@@ -170,6 +172,18 @@ export function Editor({ initial, value, language = "yaml", onChange, onSubmit, 
       });
   }, [themeGen]);
 
-  return <div ref={host} data-editor="yaml" className="h-full w-full" />;
+  return <div
+    ref={host}
+    data-editor="yaml"
+    className="h-full w-full"
+    onKeyDownCapture={(e) => {
+      // Handle this before Monaco hides its hover, so Esc dismisses only the picker.
+      if (e.key !== "Escape" || !host.current?.querySelector(".monaco-hover:not(.hidden) .colorpicker-widget")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      editor.current?.trigger("keyboard", "editor.action.hideHover", null);
+      editor.current?.focus();
+    }}
+  />;
 }
 

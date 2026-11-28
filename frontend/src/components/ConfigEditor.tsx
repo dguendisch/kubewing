@@ -165,6 +165,7 @@ function Dialog({ file }: { file: ConfigFile }) {
           <Editor
             label={file.file}
             initial={kind.starter}
+            colorDecorators={file.file === "config.yaml"}
             onChange={(t) => {
               setDropAsked(false);
               setDone(false);

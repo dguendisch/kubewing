@@ -1025,6 +1025,7 @@ Configuration lives in `~/.kubewing/` (or `$KUBEWING_HOME`, or `-config`). All f
 `⌘,` (or **kubewing → Settings → General…**) opens `config.yaml` in an editor, with a reference beside it: every setting with its default (or an example) and what it does. Copy what you need from there; **reference** shows or hides it.
 
 - Without a `config.yaml` yet, the editor starts with the reference commented out, so nothing changes until you uncomment a line (`⌘/` comments lines in and out).
+- Color literals such as `color: "#679ad1"` show a swatch. Hover or click it to open the color picker; choosing a color edits the value, and `⌘Z` undoes it. `Esc` dismisses the picker first.
 - Problems show below the editor as you type, as kubewing would read the file. Whether the configured fonts are installed is checked when you save: it shows there too then.
 - `⌘S` saves and applies at once, like `⌘⇧,`. If the file still has problems, it's saved anyway and those parts fall back to defaults (and show in the banner once the editor is closed: while it's open, the banner is hidden).
 - `Esc` closes. With unsaved edits it asks first; a second `Esc` drops them.

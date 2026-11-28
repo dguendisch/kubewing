@@ -2448,6 +2448,59 @@ test.describe("config (testdata/config)", () => {
     await expect(dialog).toHaveCount(0);
   });
 
+  test("settings color picker edits quoted YAML, supports undo and saves through ⌘S", async ({ page }) => {
+    await ready(page);
+    const original = 'contexts:\n  - {match: "*-dev", color: "#679ad1"} # keep this comment\n  - {match: "*-prod", color: prod}\n';
+    type Kw = { __kw: { bridge(): Transport }; colorSaved?: string };
+    // Keep the shared config fixture intact; check the exact text sent to SaveConfig.
+    await page.evaluate((text) => {
+      const w = window as unknown as Kw;
+      const b = w.__kw.bridge();
+      const read = b.configFile.bind(b);
+      b.configFile = (file) => read(file).then((c) => ({ ...c, text }));
+      b.saveConfig = async (_file, text) => {
+        w.colorSaved = text;
+        return b.config();
+      };
+    }, original);
+    await page.keyboard.press("ControlOrMeta+,");
+    const dialog = page.getByRole("dialog", { name: "settings" });
+    const editor = dialog.locator("[data-editor=yaml]");
+    const textarea = dialog.getByRole("textbox", { name: "config.yaml" });
+    const swatch = editor.locator(".colorpicker-color-decoration");
+    await expect(swatch).toHaveCount(1);
+    await expect(swatch).toHaveCSS("background-color", "rgb(103, 154, 209)");
+    // The reference remains read-only, without color controls.
+    await expect(dialog.locator(".colorpicker-color-decoration")).toHaveCount(1);
+    await swatch.click();
+    const picker = editor.locator(".colorpicker-widget");
+    await expect(picker).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(picker).toBeHidden();
+    await expect(dialog).toBeVisible();
+    await expect(dialog).not.toContainText("esc again drops the edits");
+    await swatch.hover();
+    await expect(picker).toBeVisible();
+    await picker.locator(".saturation-wrap").click({ position: { x: 30, y: 30 } });
+    const chosen = (await picker.locator(".picked-color-presentation").textContent())!;
+    expect(chosen).toMatch(/^#[a-f0-9]{6}$/);
+    expect(chosen).not.toBe("#679ad1");
+    // Rendered text includes swatch spacing; the saved YAML below must remain exact.
+    await expect(editor.locator(".view-lines")).toContainText(chosen);
+    await expect(dialog).toContainText("edited");
+    await textarea.focus();
+    await page.keyboard.press("ControlOrMeta+Z");
+    await expect(editor.locator(".view-lines")).toContainText("#679ad1");
+    await expect(dialog.getByText("edited", { exact: true })).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+Shift+Z");
+    await expect(editor.locator(".view-lines")).toContainText(chosen);
+    await page.keyboard.press("ControlOrMeta+S");
+    await expect(dialog).toContainText("saved and applied");
+    expect(await page.evaluate(() => (window as unknown as Kw).colorSaved)).toBe(original.replace("#679ad1", chosen));
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
+
   // Go asks the system (CoreText) whether the font is installed on load and save, not while typing (config_test.go);
   // the save here is stubbed to what Go's would return, so the shared fixture isn't written. The main banner waits behind the dialog.
   test("⌘, reports a font that isn't installed on save, not while typing; the main banner is hidden while the editor is open", async ({ page }) => {

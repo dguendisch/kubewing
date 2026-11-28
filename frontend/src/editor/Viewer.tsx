@@ -76,6 +76,8 @@ export const common: Monaco.editor.IEditorOptions = {
   folding: true,
   stickyScroll: { enabled: true },
   contextmenu: true,
+  // Color swatches are opt-in for the settings editor.
+  colorDecorators: false,
 };
 
 /**
