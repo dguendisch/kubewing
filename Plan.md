@@ -28,6 +28,16 @@ What's not done yet. What works is in the [Manual](Manual.md), how it's built in
 
 A regular pane entered through **Relationships…** in `⌘J` or the row menu. The selected object stays at the root; expanding a branch answers “how is this related?” one step at a time. Call the view **Relationships**: ownership, field references and selector matches have different meanings, and none alone proves a runtime dependency or traffic flow.
 
+**UI choice: a tree with aligned status text.** Think of a file explorer: compact rows, expandable branches and a detail beside each resource. The hierarchy explains the path from the root, while the status alignment makes siblings easy to scan. This fits narrow split panes and kubewing's existing keyboard interaction.
+
+| Presentation | Role | Tradeoff |
+|---|---|---|
+| Expandable tree | Default relationship view | Keeps names, relationship labels and the route from the root readable; shared objects can appear in several branches. |
+| Ordinary resource table | **Open as table** on a related set | Best for comparing many pods, sorting, metrics and bulk actions; the tree preserves the exploration path. |
+| Graphical boxes and edges | Possible later overview of a bounded set of relationships | Shows shared targets and converging paths well, but needs more space, layout rules and pan/zoom controls as the set grows. |
+
+The first version delivers the tree and table navigation. A later **Graph** mode could visualize the same loaded relationships with labeled edges and a stable layered layout; changing presentation would not fetch further relationships. Validate that need after using the tree on real troubleshooting tasks.
+
 **Layout.** Keep the existing pane header with cluster, namespace and root kind/name. Below it, an indented outline with disclosure arrows, quiet connector lines, the existing resource-type styling, and a narrow status column. Each object's children are grouped by relationship: **Owned by**, **Owns**, **References**, **Selects pods**, **Runs on** / **Runs pods**, and eventually **Used by**. Only offer applicable groups. Namespace and events stay available through the object's ordinary jump menu. An example after expanding a Service's pods and one pod's references (other branches omitted):
 
 ```text
@@ -48,18 +58,22 @@ service checkout
 ↑↓ move · ←→ fold/expand · ⏎ YAML · ⇧⏎ split
 ```
 
+Use the existing font, row density, selection highlight and theme tokens. Relationship labels are muted; resource kinds use the existing accent; connector lines stay quiet. The resource area takes the remaining width beside a compact status area. Long names have a full-value tooltip and appear in the selection footer; narrow panes show status inline. Selection and keyboard focus belong to the whole row. The footer explains the selected relationship, and YAML opens through the existing in-place or split interaction.
+
 The root's relationship groups appear first; object lists and further relationships load when expanded. Show counts only once known, `…` while loading, and an explicit empty result after a successful lookup. Keep kind and name readable; show namespace on a row when it differs from the root's, and API group where needed to disambiguate kinds. Status uses existing health colors plus text; missing, forbidden and unverified are distinct. A missing reference is visible and selectable so its reason can be inspected. Show the selected edge's explanation in a small footer (e.g. `spec.volumes[name=data].persistentVolumeClaim.claimName` or `spec.selector: app=checkout`), with an action to open the referring field in YAML. No automatic inference that an unhealthy relative makes its parent unhealthy.
 
 **Interaction.** `⏎` on Relationships… enters the tree in place; `⇧⏎` opens it in a split, as other jump entries do. Inside the tree:
 
 - `↑`/`↓` or `j`/`k` move through visible rows; `→` expands or moves to the first child; `←` collapses or moves to the parent. Clicking a row selects; its disclosure arrow expands. Use an accessible tree with keyboard focus independent of expansion.
-- `⏎` on an object opens its YAML in place; `Esc` returns to the tree with selection, scroll and expansion intact. `⇧⏎` opens YAML in an adjacent split so the tree remains visible. On a relationship group, `⏎` expands/collapses; an explicit **Open as table** action opens the related set with its selector/filter visible.
+- `⏎` on an object opens its YAML in place; `Esc` returns to the tree with selection, scroll and expansion intact. `⇧⏎` opens YAML in an adjacent split so the tree remains visible. On a relationship group, `⏎` expands/collapses; an explicit **Open as table** action opens the related set with its selector/filter visible, including matches beyond the loaded tree page. For a mixed-kind group, choose the resource kind first.
 - `⌘J`, events and the context menu act on the selected object. **Make root** recenters on it and records a history step; `⌘←` returns to the previous root or source view, restoring the tree. No new global shortcut needed initially.
 - Find searches the loaded tree by kind/name/namespace, retaining ancestor paths and stating its scope. It does not trigger recursive cluster scans.
 
 **Graph behavior and load.** Kubernetes relationships form a graph. Repeat shared objects under each relevant branch, reusing their fetched data; combine multiple fields from the same parent into one target row with a `2×` explanation. If an object already occurs on the current ancestor path, render a terminal `↩ already above` link that focuses that ancestor. Only direct edges nest: Deployment → ReplicaSet → Pod, Pod → PVC → PV; today's transitive jump shortcuts must retain their intermediate edges instead of appearing to be direct ownership. Selector matches get their own label even when the same objects also occur through ownership.
 
 Expand one level per request, with bounded concurrency, cancellation on pane close/root change, and paged lists (initially 50 children plus **Load more** / **Open as table**). Never silently truncate: display partial results and retry/load actions. Unknown owned kinds and reverse references require explicit scan actions, with scope shown; retain the existing confirmation for a cluster-scoped owned scan. Sort stably by kind/name, preserving focus when results arrive. Start with fetched snapshots and **Refresh**, including “fetched at” per loaded branch; refresh revalidates loaded branches and preserves surviving paths. No recursive watches initially. Opening from a historical/deleted row must identify the root's recorded state and that further lookups use current cluster data; this is not a historical cluster snapshot. Cross-cluster traversal is a later feature.
+
+**Frontend approach.** Render a React DOM tree with `tree` / `treeitem` semantics and status included in each row's accessible description. Project expanded branches into a flat visible-row list for keyboard movement and, if needed, windowing. Keep resource identity separate from its occurrence path: fetch/cache an object once, but store selection and expansion per path so shared targets behave independently under different branches. Integrate with the pane, command and navigation-history stores; ordinary table navigation continues through the existing pipeline targets.
 
 **Delivery.**
 

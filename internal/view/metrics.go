@@ -167,13 +167,15 @@ func exporterColumn(col nodeexporter.Column) colSpec {
 		typ = pipeline.TypeNumber
 	}
 	name := strings.ToUpper(col.Name)
-	return metricCol(name, typ, fromNodeExporter, func(_ map[string]any, d metricData) string {
+	c := metricCol(name, typ, fromNodeExporter, func(_ map[string]any, d metricData) string {
 		value, ok := d.exporter[name]
 		if !ok {
 			return ""
 		}
 		return strconv.FormatFloat(value, 'f', -1, 64)
 	})
+	c.info.NodeExporter = &col
+	return c
 }
 
 // SetNodeExporter replaces the available definitions on config reload.

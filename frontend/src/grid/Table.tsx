@@ -25,6 +25,7 @@ import { columnTitle } from "./columns";
 import { drawGauge, metricGauge } from "./gauge";
 import { CellTooltip, type CellTooltipHandle } from "./CellTooltip";
 import { grepRanges, parseGrep, type Range } from "../components/grep";
+import { metricSummary } from "../components/nodeExporterForm";
 import { nowOf, rowAt, type PaneData } from "./rowcache";
 import { boundaryAt, charAt, current, selectIn, setTextSel, shownRange, textStart, useTextSel, wordAt, type TextSel } from "./textsel";
 import type { ColumnInfo, RowData } from "../transport/types";
@@ -279,7 +280,7 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
       const column = d.columns[h.col];
       if (!column || column.name !== h.column) return clearTooltip();
       if (h.kind === "header") {
-        tip = column.path ?? column.expr ?? "";
+        tip = column.nodeExporter ? metricSummary(column.nodeExporter) : column.path ?? column.expr ?? "";
       } else {
         const row = rowAt(d, h.row);
         if (row?.key !== h.key) return clearTooltip();

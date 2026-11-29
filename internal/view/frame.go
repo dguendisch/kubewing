@@ -1,5 +1,7 @@
 package view
 
+import "github.com/dguendisch/kubewing/internal/nodeexporter"
+
 // Frame is the unit pushed over the bridge. It only ever describes the
 // requested viewport window; full objects are never included.
 //
@@ -26,9 +28,10 @@ type ColumnInfo struct {
 	// timestamp the frontend renders relative to its own clock) or
 	// "restarts" (a pod's "3 (<RFC3339>)", the timestamp rendered alike).
 	Type string `json:"type,omitempty"`
-	// Path or Expr is the source of a custom column, shown on header hover.
-	Path string `json:"path,omitempty"`
-	Expr string `json:"expr,omitempty"`
+	// Source of a custom or node-exporter column, shown on header hover.
+	Path         string               `json:"path,omitempty"`
+	Expr         string               `json:"expr,omitempty"`
+	NodeExporter *nodeexporter.Column `json:"nodeExporter,omitempty"`
 }
 
 // Mark is a row-level diff marker.
