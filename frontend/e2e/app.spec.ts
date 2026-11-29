@@ -4166,7 +4166,7 @@ test.describe("decode (⏎ in the YAML)", () => {
 
     test("a managed resource's kubeconfig two levels down: edited, esc encodes it back up, ⌘S previews and ⏎ writes it", async ({ page }) => {
       await openSecrets(page);
-      await yamlOf(page, "managedresource-edit");
+      const dialog = await yamlOf(page, "managedresource-edit");
       await page.keyboard.press("e");
       await expect(editor(page)).toContainText("Secret managedresource-edit");
       await clickLine(page, "data.yaml.br:");
@@ -4204,9 +4204,9 @@ test.describe("decode (⏎ in the YAML)", () => {
       await page.keyboard.press("Enter");
       await expect(editor(page)).toHaveCount(0);
       await expect(page.getByLabel("message").filter({ hasText: "edited" }).first()).toHaveText(/edited .*managedresource-edit/);
-      // the object as written decodes to the edit
-      await page.keyboard.press("Enter");
-      const dialog = page.getByRole("region", { name: "object detail" });
+      // Saving returns to the object's YAML; another Enter would decode the restored cursor's field.
+      // The object as written decodes to the edit.
+      await expect(dialog).toBeVisible();
       await dialog.locator(".view-line", { hasText: "data.yaml.br:" }).click();
       await page.keyboard.press("Enter");
       await decoded(page).locator(".view-line", { hasText: "kubeconfig:" }).click();
