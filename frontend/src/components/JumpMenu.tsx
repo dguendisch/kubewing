@@ -11,8 +11,8 @@ import { keyFor, prettyKey } from "../keys/keymap";
  * ⌘J: where the selected row leads — its namespace, its owners up the chain,
  * what it owns and refers to; from its YAML first what the field at the
  * cursor refers to. Go computes every entry as a pipeline (internal/relations);
- * ⏎ shows it in this pane (Esc in the table goes back), ⇧⏎ in a split
- * below. The owned scan (any kind owned by this UID) runs only on request.
+ * ⏎ shows it in this pane (⌘← goes back), ⇧⏎ in a split below, ⌘⏎ in a
+ * new tab. The owned scan (any kind owned by this UID) runs only on request.
  * A Gardener row of a garden first lists its clusters (shoot, control plane,
  * seed), opened as a ⌘⇧O pick: resolved only when chosen, ⌘⏎ in a new tab.
  */
@@ -127,8 +127,7 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
           jump from <span className="text-fg">{title}</span>
         </span>
         <span className="ml-auto shrink-0 pl-2">
-          ⏎ here · {keyOf("menu.runSplit") ?? "⇧⏎"} split
-          {rel?.clusters?.length ? ` · ${keyOf("menu.runTab") ?? "⌘⏎"} tab` : ""}
+          ⏎ here · {keyOf("menu.runSplit") ?? "⇧⏎"} split · {keyOf("menu.runTab") ?? "⌘⏎"} tab
         </span>
       </div>
       {managers ? <div className="border-b border-border px-3 py-1 text-small text-fg-muted">Candidates in this cluster, across namespaces. A manager name does not identify the writer.</div> : null}
@@ -154,7 +153,7 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
             onMouseLeave={() => tooltip.current?.leave()}
             onFocus={(e) => showTooltip([it.label, it.disabled ?? it.note].filter(Boolean).join("\n"), e.currentTarget)}
             onBlur={() => tooltip.current?.leave()}
-            onClick={(e) => void runJump(i, e.shiftKey ? "pane" : e.metaKey && it.cluster ? "tab" : "here")}
+            onClick={(e) => void runJump(i, e.shiftKey ? "pane" : e.metaKey ? "tab" : "here")}
           >
             <span className="truncate">
               {it.indent ? "↑ " : ""}

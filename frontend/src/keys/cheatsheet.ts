@@ -142,7 +142,7 @@ const sections: { title: string; rows: Row[] }[] = [
       row("events of the row (⌘← back)", "object.events"),
       row("events of the row in a split to the right", "object.eventsSplit"),
       row("jump (or open a ⌘⇧O cluster) into a split below", "menu.runSplit"),
-      row("open a jump's or ⌘⇧O's cluster in a new tab", "menu.runTab"),
+      row("jump (or open a ⌘⇧O cluster) into a new tab", "menu.runTab"),
       row("back / forward (jumps, ⌘O)", "history.back", "history.forward"),
     ],
   },

@@ -1,6 +1,7 @@
 # Changelog
 ## [Unreleased]
 ### Added
+- `⌘⏎` in the jump menu opens any target in a new tab; `⌘`-click does the same
 - node-exporter metrics through the Kubernetes pod proxy: `m` on nodes includes `LOAD1`, `LOAD5` and `LOAD15`; Gardener exporters are discovered by labels, with configurable endpoints and additional metric columns
 - custom node-exporter columns in the column configurator, with completion for metrics, label filters and collectors; definitions can be edited and stay saved while hidden
 - percentage metrics can show segmented gauges (default), circular dials, or text

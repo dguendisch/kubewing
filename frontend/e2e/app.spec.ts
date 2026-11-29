@@ -7025,7 +7025,7 @@ test.describe("jump to (⌘J)", () => {
     await page.keyboard.press("ControlOrMeta+J");
     await expect(jump(page)).toMatchAriaSnapshot(`
       - menu "jump from web-7d9f-b":
-        - text: jump from pod web-7d9f-b · shop ⏎ here · ⇧⏎ split
+        - text: jump from pod web-7d9f-b · shop ⏎ here · ⇧⏎ split · ⌘⏎ tab
         - separator "namespace"
         - menuitem "rel-pods in shop"
         - menuitem "namespace object shop"
@@ -7428,7 +7428,7 @@ test.describe("jump to (⌘J)", () => {
     await page.keyboard.press("ControlOrMeta+J");
     await expect(jump(page)).toMatchAriaSnapshot(`
       - menu "jump from data-0":
-        - text: jump from persistentvolumeclaim data-0 · shop ⏎ here · ⇧⏎ split
+        - text: jump from persistentvolumeclaim data-0 · shop ⏎ here · ⇧⏎ split · ⌘⏎ tab
         - separator "namespace"
         - menuitem "rel-pvcs in shop"
         - menuitem "namespace object shop"
@@ -7475,7 +7475,7 @@ test.describe("jump to (⌘J)", () => {
     // rules find (in the YAML's order: env, node, service account, volumes), each object once, a missing one disabled
     await expect(jump(page)).toMatchAriaSnapshot(`
       - menu "jump from gizmo-0":
-        - text: jump from pod gizmo-0 · shop ⏎ here · ⇧⏎ split
+        - text: jump from pod gizmo-0 · shop ⏎ here · ⇧⏎ split · ⌘⏎ tab
         - separator "namespace"
         - menuitem "rel-pods in shop"
         - menuitem "namespace object shop"
@@ -7596,7 +7596,7 @@ test.describe("jump to (⌘J)", () => {
     // db's claims by the controller's names (not dbx's namesakes)
     await expect(jump(page)).toMatchAriaSnapshot(`
       - menu "jump from db":
-        - text: jump from statefulset db · shop ⏎ here · ⇧⏎ split
+        - text: jump from statefulset db · shop ⏎ here · ⇧⏎ split · ⌘⏎ tab
         - separator "namespace"
         - menuitem "rel-statefulsets in shop"
         - menuitem "namespace object shop"

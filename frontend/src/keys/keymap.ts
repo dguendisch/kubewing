@@ -339,7 +339,7 @@ export const defaultBindings: Binding[] = [
   { key: "Enter", command: "menu.run", when: ["menu"] },
   // jump menu: ⇧⏎ opens the target in a split below instead of in place
   { key: "Shift+Enter", command: "menu.runSplit", when: ["menu"] },
-  // jump menu: ⌘⏎ opens a cluster (a shoot's, control plane's, seed's) in a new tab
+  // jump menu: ⌘⏎ opens the target in a new tab
   { key: "Meta+Enter", command: "menu.runTab", when: ["menu"] },
   // ⌘J: where this row leads (namespace, owners, owned); jumps in place are a browser-like history:
   // ⌘← back, ⌘→ forward again (table only: in the YAML viewer, the editor and text fields they're start/end of line)

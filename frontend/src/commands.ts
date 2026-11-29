@@ -166,9 +166,8 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
     case "object.eventsSplit":
       return void openEvents(true);
     case "menu.runTab": {
-      // a jump menu's cluster entry in a new tab; other menu entries have no tab of their own
       const o = s.overlay;
-      if (o?.kind === "jump" && useJump.getState().items[o.index ?? 0]?.cluster) return void runJump(o.index ?? 0, "tab");
+      if (o?.kind === "jump") return void runJump(o.index ?? 0, "tab");
       return;
     }
     case "menu.runSplit": {
@@ -1458,10 +1457,10 @@ async function openEvents(inSplit = false) {
 }
 
 /**
- * ⏎ / ⇧⏎ (or a click) on a jump menu entry: the pane shows the target, its
+ * ⏎ / ⇧⏎ / ⌘⏎ (or a click) on a jump menu entry: the pane shows the target, its
  * previous view pushed on the history (⌘← returns, ⌘→ redoes), or
- * the target opens in a split below. Entries without a target (a gone
- * owner) and the scan entry are handled by the menu itself.
+ * the target opens in a split below or a new tab. Entries without a target
+ * (a gone owner) and the scan entry are handled by the menu itself.
  */
 export async function runJump(index: number, where: S.ClusterTarget) {
   const o = useUI.getState().overlay;
@@ -1475,6 +1474,10 @@ export async function runJump(index: number, where: S.ClusterTarget) {
   if (item.cluster) return void jumpToCluster(pane.id, item.id, item.cluster, where);
   if (!item.target) return;
   setUI(S.closeOverlay);
+  if (where === "tab") {
+    const spec = S.jumpSpec(pane.spec, item.target);
+    return setUI((x) => S.launchTab(x, spec.context, spec.namespace, spec));
+  }
   await jumpTo(pane.id, item.target, where === "pane", o.key);
 }
 

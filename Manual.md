@@ -550,7 +550,7 @@ The YAML viewer and editor initially collapse `kubectl.kubernetes.io/last-applie
 - In the editor `⌘B` toggles it (`b` is text there). It follows what you type: owners stay with their lines, a line you add has none until it's applied, and once applied the fields you changed are `kubewing`'s. While the YAML doesn't parse (mid-typing), the names are blank and the header says why.
 - It shows the object as it is now, also in a pane showing the past (time travel).
 
-**Find the manager's controller or pods.** Click a name in the blame gutter, or place the cursor on its line and use `⌘J` → **find controller / pods for …**. A click searches all managers on that line; the keyboard menu lets you choose one. The results open here with `⏎` or in a split with `⇧⏎`; from the editor they always open in a split, keeping your draft.
+**Find the manager's controller or pods.** Click a name in the blame gutter, or place the cursor on its line and use `⌘J` → **find controller / pods for …**. A click searches all managers on that line; the keyboard menu lets you choose one. The results open here with `⏎`, in a split with `⇧⏎`, or in a new tab with `⌘⏎`; from the editor, `⏎` and `⇧⏎` open in a split, keeping your draft.
 
 The search runs only when requested, in the current cluster across namespaces. It matches exact pod/workload names and the labels `app.kubernetes.io/name`, `app.kubernetes.io/component`, `app`, `component` and `k8s-app`. It also follows controller owner references with matching UIDs, so a Deployment leads to its ReplicaSets and pods, and a matching pod leads back to its controller. Deployments, StatefulSets, DaemonSets, ReplicaSets, Jobs and CronJobs are searched, including workloads with no running pods. Each result shows why it matched; up to 80 candidates are shown, with any omitted matches or failed lookups reported.
 
@@ -674,7 +674,7 @@ Binary values and JWTs (whose signature an edit would break) can't be edited dec
 
 Each entry starts with its resource type (**replicaset** web-7d4, **pods** in shop, **seed** soil), set apart from the name in the same color as the resource in a pane's header.
 
-`j`/`k` move (wrapping around), `⏎` jumps in place, `⇧⏎` opens the target in a split below, `Esc` closes.
+`j`/`k` move (wrapping around), `⏎` jumps in place, `⇧⏎` opens the target in a split below, `⌘⏎` opens it in a new tab, `Esc` closes. Clicking an entry follows the same modifiers: `⇧`-click for a split, `⌘`-click for a new tab.
 
 **Clusters of a shoot or seed.** In a pane on a garden, `⌘J` on a shoot, seed or managed seed row lists its clusters first, with the first entry highlighted. It opens like a pick in `⌘⇧O` (see [Opening a cluster](#opening-a-cluster-o)): with nothing listed and `⌘O` over it, the shoot in all namespaces, the control plane in the shoot's namespace on its seed, a seed in all namespaces.
 
@@ -691,7 +691,7 @@ In an object's YAML view, values that name another object are underlined: `secre
 - `⌘`-click on one jumps there (the pointer turns into a hand while `⌘` is held); `⇧⌘`-click opens it in a split below. A missing object says so in the status line instead.
 - `⌘J` lists what the field at the cursor refers to first, under **at the cursor**, highlighted, above the rest of the menu. On a value, that one object; on a list item (a volume, a container, an `env` entry) or a section (`volumes:`), everything in it. On a line without a reference the menu is as from the table.
 - In the object diff, the right side (the newer version) works the same.
-- In the editor, `⌘J` and `⌘`-click work on the text as typed, and always open in a split to the right, so the edit stays beside it. The marks follow the text a moment after typing.
+- In the editor, `⌘J` and `⌘`-click work on the text as typed, and open in a split to the right, so the edit stays beside it. `⌘⏎` in the jump menu opens a new tab instead, keeping the edit in its original tab. The marks follow the text a moment after typing.
 
 What counts as a reference is a set of built-in rules, which `refs.yaml` extends (see [Configuration](#refsyaml)):
 
