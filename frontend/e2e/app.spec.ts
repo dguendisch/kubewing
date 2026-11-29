@@ -983,17 +983,103 @@ test.describe("columns (per resource type)", () => {
     await expect.poll(async () => (await focused(page)).columns).toEqual(["NAMESPACE", "NAME", "STATUS", "AGE"]);
   });
 
-  test("metric percentages in the warn color from 70%, in bad from 90%", async ({ page }) => {
+  test("metric gauges use green, warn and bad segments", async ({ page }) => {
     await openTape(page, "e2e-wide", 2);
     expect((await tonePixels(page, 0, "warn")) + (await tonePixels(page, 0, "bad"))).toBe(0);
     await page.keyboard.press("m");
     await expect.poll(async () => (await focused(page)).rows[0]?.cells.slice(2, 8)).toEqual(["400m", "80%", "40%", "240.0Mi", "93%", "23%"]);
-    // web-0: 80% of its CPU request in warn, 93% of its memory request in bad
+    // web-0: green lower bands, 80% reaches warn, 93% reaches bad
+    await expect.poll(() => tonePixels(page, 0, "gauge-low")).toBeGreaterThan(5);
     await expect.poll(() => tonePixels(page, 0, "warn")).toBeGreaterThan(5);
     expect(await tonePixels(page, 0, "bad")).toBeGreaterThan(5);
     // web-1 has no percentages
     expect((await tonePixels(page, 1, "warn")) + (await tonePixels(page, 1, "bad"))).toBe(0);
     await page.keyboard.press("m");
+  });
+
+  test("metric gauges: delayed non-sticky tooltips, optional live, numeric sorting and copying unchanged", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openTape(page, "e2e-gauges", 5);
+    await page.keyboard.press("m");
+    const values = async () => (await focused(page)).rows.map((r) => r.cells[3]);
+    const ascending = ["0%", "9%", "90%", "140%", ""];
+    await expect.poll(values).toEqual(ascending);
+    const box = (await page.locator("section[data-pane] canvas").first().boundingBox())!;
+    // %CPU/R follows CPU; the other four metric columns finish the row.
+    const x = box.x + box.width - (68 + 68 + 72 + 68 + 68) + 34;
+    const hover = (row: number) => page.mouse.move(x, box.y + 24 + row * 22 + 11);
+    const tip = page.getByRole("tooltip", { name: "cell details" });
+    const outside = () => page.mouse.move(box.x + 30, box.y - 5);
+    await outside();
+    const now = new Date();
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(now);
+    await hover(0);
+    await page.clock.runFor(249);
+    await expect(tip).toHaveCount(0);
+    await page.clock.runFor(1);
+    await expect(tip).toHaveText("%CPU/R: 0%");
+    await expect(tip.getByRole("button")).toHaveCount(0);
+    await expect(tip).toHaveCSS("pointer-events", "none");
+    await expect(page.locator('section[data-pane] [title^="%CPU/R:"]')).toHaveCount(0);
+    // Moving onto the hint leaves the source: it closes immediately, even with the clock paused.
+    const hint = (await tip.boundingBox())!;
+    await page.mouse.move(hint.x + hint.width / 2, hint.y + hint.height / 2);
+    await expect(tip).toHaveCount(0);
+    await outside();
+    // A brief hover cancels the pending open.
+    await hover(3);
+    await page.clock.runFor(100);
+    await outside();
+    await page.clock.runFor(300);
+    await expect(tip).toHaveCount(0);
+    await page.clock.resume();
+    for (const [row, text] of [[0, "0%"], [3, "140%"], [4, "unavailable"]] as const) {
+      await hover(row);
+      await expect(tip).toHaveText(`%CPU/R: ${text}`);
+    }
+    await expect(page.getByRole("dialog", { name: "cell details" })).toHaveCount(0);
+    await page.mouse.move(box.x + 30, box.y + 12);
+    await expect(tip).toHaveCount(0);
+    await hover(3);
+    await expect(tip).toHaveText("%CPU/R: 140%");
+    await outside();
+    await expect(tip).toHaveCount(0);
+
+    // A double-click exposes and selects the number, so the usual copy still works.
+    await page.mouse.dblclick(x, box.y + 24 + 3 * 22 + 11);
+    await expect.poll(async () => (await focused(page)).textSel?.text).toBe("140%");
+    await page.keyboard.press("ControlOrMeta+C");
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("140%");
+    await page.mouse.click(x, box.y + 24 + 3 * 22 + 11);
+
+    // Default on, explicitly off/on, then omitted again. Changing the preference doesn't change data or order.
+    for (const gauges of [undefined, false, true, undefined]) {
+      await hover(4); // leave the clicked cell before starting a fresh hover
+      await hover(3);
+      await page.evaluate((gauges) => {
+        const kw = (window as unknown as { __kw: { config: { getState(): { config: Config } }; applyConfig(c: Config): void } }).__kw;
+        const c = kw.config.getState().config;
+        kw.applyConfig({ ...c, config: { ...c.config, metrics: { gauges } } });
+      }, gauges);
+      if (gauges === false) {
+        await expect(tip).toHaveCount(0);
+        await expect.poll(() => tonePixels(page, 3, "gauge-low")).toBe(0);
+      } else {
+        await expect(tip).toHaveText("%CPU/R: 140%");
+        await expect.poll(() => tonePixels(page, 3, "gauge-low")).toBeGreaterThan(5);
+      }
+      await expect.poll(values).toEqual(ascending);
+      await page.mouse.click(x, box.y + 12);
+      await expect.poll(async () => (await focused(page)).spec.sort).toBe("%CPU/R");
+      await expect.poll(values).toEqual(ascending);
+      await page.mouse.click(x, box.y + 12);
+      await expect.poll(async () => (await focused(page)).spec.sort).toBe("-%CPU/R");
+      await expect.poll(values).toEqual(["140%", "90%", "9%", "0%", ""]);
+      await page.mouse.click(x, box.y + 12);
+      await expect.poll(async () => (await focused(page)).spec.sort).toBeUndefined();
+      await expect.poll(values).toEqual(ascending);
+    }
   });
 
   test("metric columns start narrow; a dragged width stays across m off and on", async ({ page }) => {

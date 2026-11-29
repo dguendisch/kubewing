@@ -21,7 +21,7 @@ What's not done yet. What works is in the [Manual](Manual.md), how it's built in
 - **Status colors:** user rules (a `tones.yaml` like `health.yaml`: kinds, columns, value patterns); NAME colored by the row's health rule (kinds without a state column); RESTARTS in `warn` for a restart in the last hour.
 - **Names:** persisted with the layout, once there is layout persistence.
 - **Settings editor (`⌘,`):** completion and hover docs from the reference (a YAML schema for Monaco); the other files (`refs.yaml`, `health.yaml`, themes) in the same dialog; completion of command ids and contexts in `keybindings.yaml`; a warning when the file changed on disk while the editor was open.
-- **Metrics:** per-container breakdown (`top --containers`) in the object view or the row menu; metrics in CEL filters (e.g. `m.cpu > 500`); sparklines of recent values (needs kept samples, which could then also feed time travel); metric columns rendered as `cpu-gauge` once that type exists (P1). Allocation: absolute request/limit columns on pods (`CPU REQ`, `MEM REQ`, …, to see who reserves the most on a node after `⌘J`); the unfinished-pods watch is cluster-wide, so a per-node watch for single-node panes on very large clusters. metrics.k8s.io serves only CPU and memory, so more needs other sources (optional):
+- **Metrics:** per-container breakdown (`top --containers`) in the object view or the row menu; metrics in CEL filters (e.g. `m.cpu > 500`); sparklines of recent values (needs kept samples, which could then also feed time travel). Allocation: absolute request/limit columns on pods (`CPU REQ`, `MEM REQ`, …, to see who reserves the most on a node after `⌘J`); the unfinished-pods watch is cluster-wide, so a per-node watch for single-node panes on very large clusters. metrics.k8s.io serves only CPU and memory, so more needs other sources (optional):
   - *Kubelet Summary API, a separate opt-in group:* `nodes/<n>/proxy/stats/summary` (through the API server) for usage metrics.k8s.io doesn't have. Nodes: root/image filesystem used/capacity and inodes (`%DISK`: DiskPressure evictions), network rx/tx (rates from two polls) and errors, PIDs of the max (PIDPressure), memory available/RSS/swap. Pods: ephemeral-storage usage and volume stats, i.e. used/capacity per PVC (a fill level column on PVCs, like `kubectl df-pv`). Costs: needs `nodes/proxy` RBAC (powerful, often not granted: Forbidden shown in the status line like `ErrNoMetrics`), one request per node per poll (a concurrency cap and a slower interval on big clusters), polled since it can't be watched.
 
 ## Relationship tree
@@ -70,7 +70,7 @@ Expand one level per request, with bounded concurrency, cancellation on pane clo
 
 ## P1 — "Shell parity" (v0.5)
 
-1. **Filtering & aggregating** — `groupBy`/`aggregate` pipeline stages and full stage support in the UI: group-by, count, histogram; `cpu-gauge` column type (gradient badge).
+1. **Filtering & aggregating** — `groupBy`/`aggregate` pipeline stages and full stage support in the UI: group-by, count, histogram.
 1. **Command palette** — tab-complete operations, targets, aliases, pipeline stages.
    - Targets: object-name completion (`describe po etcd-ma⇥` without a pane on pods) via metadata-only lists — first real consumer of a generic background-fetch layer.
    - Reuse the `⌘O` completion provider (pure ranker + candidates); revisit cmdk for the palette itself.

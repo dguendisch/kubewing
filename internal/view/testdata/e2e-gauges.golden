@@ -1,0 +1,62 @@
+--- frame 0
+{
+  "seq": 1,
+  "columns": [
+    {
+      "name": "NAMESPACE"
+    },
+    {
+      "name": "NAME"
+    }
+  ],
+  "total": 5,
+  "offset": 0,
+  "order": [
+    "gauge-0",
+    "gauge-9",
+    "gauge-90",
+    "gauge-140",
+    "gauge-missing"
+  ],
+  "rows": [
+    {
+      "key": "gauge-0",
+      "cells": [
+        "default",
+        "gauge-0"
+      ]
+    },
+    {
+      "key": "gauge-9",
+      "cells": [
+        "default",
+        "gauge-9"
+      ]
+    },
+    {
+      "key": "gauge-90",
+      "cells": [
+        "default",
+        "gauge-90"
+      ]
+    },
+    {
+      "key": "gauge-140",
+      "cells": [
+        "default",
+        "gauge-140"
+      ]
+    },
+    {
+      "key": "gauge-missing",
+      "cells": [
+        "default",
+        "gauge-missing"
+      ]
+    }
+  ],
+  "status": {
+    "synced": true,
+    "objects": 5
+  }
+}

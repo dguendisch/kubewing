@@ -59,12 +59,19 @@ type Config struct {
 	OpsPod    OpsPod        `json:"opsPod"`
 	Terminal  Terminal      `json:"terminal"`
 	Logs      Logs          `json:"logs"`
+	Metrics   Metrics       `json:"metrics"`
 	History   HistoryLimits `json:"history"`
 	Launch    Launch        `json:"launch"`
 	Update    Update        `json:"update"`
 	// FocusFollowsMouse focuses the pane under the mouse pointer, without a
 	// click. Default off.
 	FocusFollowsMouse bool `json:"focusFollowsMouse,omitempty"`
+}
+
+// Metrics configures how metric columns are displayed.
+type Metrics struct {
+	// Gauges draws percentage cells as segmented bars; nil = true.
+	Gauges *bool `json:"gauges,omitempty"`
 }
 
 // Font configures the app's default font. Terminal.Font can override it
@@ -555,6 +562,7 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 		e.Config.Resource = c.Resource
 		e.Config.Plane = c.Plane
 		e.Config.Landscape = c.Landscape
+		e.Config.Metrics = c.Metrics
 		e.Config.Theme = c.Theme
 		for _, f := range []struct {
 			name        string

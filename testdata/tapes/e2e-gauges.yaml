@@ -1,0 +1,21 @@
+# Percentage sorting: 9 < 90 < 140 numerically, with zero and missing usage distinct.
+pipeline:
+  source: {resource: e2e-gauges}
+columns:
+  - {name: Name, type: string}
+initial:
+  - object: {apiVersion: v1, kind: Pod, metadata: {name: gauge-0, namespace: default, uid: gauge-0}, spec: {containers: [{name: app, resources: {requests: {cpu: 100m}}}]}}
+    cells: [gauge-0]
+  - object: {apiVersion: v1, kind: Pod, metadata: {name: gauge-9, namespace: default, uid: gauge-9}, spec: {containers: [{name: app, resources: {requests: {cpu: 100m}}}]}}
+    cells: [gauge-9]
+  - object: {apiVersion: v1, kind: Pod, metadata: {name: gauge-90, namespace: default, uid: gauge-90}, spec: {containers: [{name: app, resources: {requests: {cpu: 100m}}}]}}
+    cells: [gauge-90]
+  - object: {apiVersion: v1, kind: Pod, metadata: {name: gauge-140, namespace: default, uid: gauge-140}, spec: {containers: [{name: app, resources: {requests: {cpu: 100m}}}]}}
+    cells: [gauge-140]
+  - object: {apiVersion: v1, kind: Pod, metadata: {name: gauge-missing, namespace: default, uid: gauge-missing}, spec: {containers: [{name: app, resources: {requests: {cpu: 100m}}}]}}
+    cells: [gauge-missing]
+metrics:
+  default/gauge-0: {cpu: 0m, memory: 0Mi}
+  default/gauge-9: {cpu: 9m, memory: 0Mi}
+  default/gauge-90: {cpu: 90m, memory: 0Mi}
+  default/gauge-140: {cpu: 140m, memory: 0Mi}

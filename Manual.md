@@ -315,10 +315,10 @@ Columns and widths are kept in `columns.yaml` across restarts. Changing columns 
 - The usage comes from the cluster's metrics-server. It is read every 15 s, and only while a pane shows a usage column; panes on the same source share the reads.
 - A pod's requests and limits are counted as the scheduler and kubectl count them: its containers summed, sidecars added, an init container as the larger of it and the rest (it runs alone), pod-level resources and the runtime's overhead included. A node's are the sum over its pods that haven't finished; a pod without a limit adds nothing to the limits, so they can be below what the node may really use (and above 100%: overcommitted).
 - The nodes' requests and limits follow the pods live (one watch of the context's pods, while a pane shows such a column), and need no metrics-server. They're separate from `m` because they list every pod of the context first, which takes a few seconds on a big cluster: meanwhile the status line says **loading requests/limits…**. If the pods can't be listed (no permission across namespaces), the status line says why.
-- Percentages from 70% are orange, from 90% red (see **Status colors** in [Columns](#columns)): a node almost full, a pod near its memory limit. A pod using more CPU than it requests shows over 100%, in red too.
-- Percentages are cut off, not rounded, as in kubectl. They sort as numbers, and grep matches them. A pod without metrics yet (pending, just started) has empty cells, sorted last. A percentage is empty if the pod sets no requests (or limits), or if the node has none of the resource (no ephemeral storage in its allocatable, a node without GPUs).
-- New values don't count as a change: no marker, nothing recorded. In time travel the metric cells are empty, since past values aren't known.
-- Without a metrics-server (or without permission to read it) the usage cells stay empty and the status line says so.
+- Percentage columns show segmented gauges by default: green in the lower 70% of the scale, orange from 70–90%, red from 90–100%, with unused segments muted. The last filled segment can be partial. Hover a cell for 250 ms for its whole-number percentage in a tooltip without copy controls; it disappears immediately when the pointer leaves the cell. Values above 100% fill the bar and add a red `+`, with the full value in the tooltip. Absolute CPU and memory values stay as text. Set `metrics.gauges: false` in `config.yaml` to show percentage text instead (orange from 70%, red from 90%); saving applies to open panes immediately.
+- Percentages are cut off, not rounded, as in kubectl. They sort as numbers in either display mode, and grep and copy use the numeric text. Double-click a gauge to select and copy its percentage. A pod without metrics yet (pending, just started) sorts last. An unavailable percentage shows `—` with gauges enabled, or an empty cell with them disabled; zero has an empty bar. Percentages are also unavailable if the pod sets no requests (or limits), or if the node has none of the resource (no ephemeral storage in its allocatable, a node without GPUs).
+- New values don't count as a change: no marker, nothing recorded. In time travel the metric values are unavailable, since past values aren't known.
+- Without a metrics-server (or without permission to read it) usage values are unavailable and the status line says so.
 - Other resource types have no metrics: `m` says so.
 
 **Events** get real timestamps: LAST SEEN and FIRST SEEN (`-o wide`) are taken from the event object as kubectl picks them, shown as ages that tick and sort by the exact time. An events pane starts sorted by LAST SEEN, newest first.
@@ -1127,6 +1127,9 @@ logs:
   maxStreams: 50            # containers followed at once
   buffer: 50000             # retained lines per log pane, 1000 … 5000000; grows to twice this, then trims back
 
+metrics:
+  gauges: true              # percentage gauges with hover values; false: percentage text
+
 history:
   budget: 512Mi             # memory for recorded changes, 1Mi … 64Gi; a reload applies it at once
 
@@ -1234,7 +1237,7 @@ A reload (`⌘⇧,`, or saving in `⌘,`) applies changes at once, to open panes
 
 Two themes are built in: the default one (dark grey with an orange accent) and `blue` (navy with a blue accent); select it with `theme: blue`. Both draw drop shadows below menus and dialogs.
 
-`themes/<name>.yaml` overrides the tokens in [theme.css](frontend/src/theme.css) (colors such as `bg-tab` (the active tab's button), `prod`, `changed`, `added`, `deleted`, `match`, and the [status colors](#columns) `ok`, `warn`, `bad`); select it with `theme: <name>`. A `themes/blue.yaml` changes single tokens of the built-in blue theme. Describe has its own `describe-key`, `describe-key-alt`, `describe-string`, `describe-number` and `describe-ok` tokens; warning and error colors use `warn` and `bad`. The `shadow` token colors the drop shadow below menus and dialogs; `shadow: "#0000"` turns it off.
+`themes/<name>.yaml` overrides the tokens in [theme.css](frontend/src/theme.css) (colors such as `bg-tab` (the active tab's button), `prod`, `changed`, `added`, `deleted`, `match`, and the [status colors](#columns) `ok`, `warn`, `bad`, plus `gauge-low` for the lower band of metric gauges); select it with `theme: <name>`. A `themes/blue.yaml` changes single tokens of the built-in blue theme. Describe has its own `describe-key`, `describe-key-alt`, `describe-string`, `describe-number` and `describe-ok` tokens; warning and error colors use `warn` and `bad`. The `shadow` token colors the drop shadow below menus and dialogs; `shadow: "#0000"` turns it off.
 
 ---
 

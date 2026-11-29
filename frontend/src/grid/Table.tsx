@@ -22,6 +22,7 @@ import { font, gridHeights, unligate } from "../store/font";
 import { bridge, paneData, useColumns } from "../store/store";
 import { clockRendered, layout, withAlpha, type ColorToken } from "./cells";
 import { columnTitle } from "./columns";
+import { drawGauge, metricGauge } from "./gauge";
 import { CellTooltip, type CellTooltipHandle } from "./CellTooltip";
 import { grepRanges, parseGrep, type Range } from "../components/grep";
 import { nowOf, rowAt, type PaneData } from "./rowcache";
@@ -110,6 +111,7 @@ const saveWidthsAfter = 300;
  */
 export function Table({ serverId, grep, selected, focused, type, onSelect, onMark, onContextMenu, onHeaderMenu, onColumnMoved, sort, onSort }: Props) {
   const ref = useRef<DataEditorRef>(null);
+  const gauges = useConfig((s) => s.config?.config.metrics?.gauges !== false);
   const data = useRef<PaneData>(paneData.get(serverId));
   const refreshTooltip = useRef<(show?: boolean) => void>(() => {});
   const [, force] = useReducer((x: number) => x + 1, 0);
@@ -118,7 +120,7 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
   const { theme, colors, heights, ligatures } = useMemo(() => {
     void themeGen;
     const colors: Record<string, string> = {};
-    for (const v of [...Object.values(colorVar), "hidden", "match", "accent", "marked"]) colors[v] = token(v);
+    for (const v of [...Object.values(colorVar), "hidden", "match", "accent", "marked", "border", "gauge-low"]) colors[v] = token(v);
     return { theme: gridTheme(), colors, heights: gridHeights(font().size), ligatures: font().ligatures };
   }, [themeGen]);
 
@@ -130,11 +132,12 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
     if (!r) ranges.set(row, (r = grepRanges(row.cells, terms)));
     return r;
   };
-  // the rows a frame doesn't change would keep their old highlights: repaint the window
+  // Repaint even unchanged rows after a grep or gauge preference change.
   useEffect(() => {
     const d = data.current;
     ref.current?.updateCells(d.order.flatMap((_, i) => d.columns.map((_, c) => ({ cell: [c, d.offset + i] as Item }))));
-  }, [ranges]);
+    refreshTooltip.current();
+  }, [ranges, gauges]);
 
   // lets overlays (context menu) anchor to a row; see actions/anchor.ts
   useEffect(() => {
@@ -252,15 +255,24 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
   // Custom column sources, condition details or the full text of a clipped cell. A separate
   // overlay updates while the pointer is still, without re-rendering the grid.
   const tooltip = useRef<CellTooltipHandle>(null);
+  const gaugeTip = useRef(false);
   const hovered = useRef<{ col: number; column: string; bounds: Rectangle } & (
     { kind: "header" } | { kind: "cell"; row: number; key: string }
   )>(undefined);
   const clearTooltip = () => {
     hovered.current = undefined;
+    gaugeTip.current = false;
     tooltip.current?.hide();
+  };
+  const leaveTooltip = () => {
+    // Keep a detail popover's source while the pointer crosses into it; gauge hints end here.
+    if (gaugeTip.current) hovered.current = undefined;
+    gaugeTip.current = false;
+    tooltip.current?.leave();
   };
   refreshTooltip.current = (show = false) => {
     let tip = "";
+    let gauge = false;
     const h = hovered.current;
     if (h) {
       const d = data.current;
@@ -271,21 +283,27 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
       } else {
         const row = rowAt(d, h.row);
         if (row?.key !== h.key) return clearTooltip();
-        tip = row.tooltips?.[h.col] ?? "";
-        if (!tip) {
-          const text = layout(row, h.col, column, nowOf(d)).text;
-          if (text && measurer()(text) > h.bounds.width - 2 * (theme.cellHorizontalPadding ?? 8)) tip = text;
+        const text = layout(row, h.col, column, nowOf(d)).text;
+        if (metricGauge(text, column, gauges)) {
+          gauge = true;
+          tip = `${column.name}: ${text || "unavailable"}`;
+          if (row.tooltips?.[h.col]) tip += `\n${row.tooltips[h.col]}`;
+        } else {
+          tip = row.tooltips?.[h.col] ?? "";
+          if (!tip && text && measurer()(text) > h.bounds.width - 2 * (theme.cellHorizontalPadding ?? 8)) tip = text;
         }
       }
     }
+    const switched = gaugeTip.current !== gauge;
+    gaugeTip.current = gauge;
     if (tip && h) {
-      if (show) tooltip.current?.show(tip, h.bounds);
-      else tooltip.current?.update(tip, h.bounds);
+      if (show || switched) tooltip.current?.show(tip, h.bounds, { interactive: !gauge });
+      else tooltip.current?.update(tip, h.bounds, { interactive: !gauge });
     } else if (show) tooltip.current?.leave();
     else tooltip.current?.hide();
   };
   const onItemHovered = (args: GridMouseEventArgs) => {
-    if (args.kind !== "cell" && args.kind !== "header") return tooltip.current?.leave();
+    if (args.kind !== "cell" && args.kind !== "header") return leaveTooltip();
     if (tooltip.current?.interacting()) return;
     const [col, row] = args.location;
     const d = data.current;
@@ -325,6 +343,10 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
       return onMark(h.row, e.shiftKey ? "range" : "toggle");
     }
     const cols = data.current.columns;
+    // A gauge has no character positions. A double-click still selects its whole numeric value.
+    if (metricGauge(h.text, cols[h.col], gauges)) {
+      return setTextSel(serverId, e.detail >= 2 ? selectIn(h.r, cols, h.col, "all") : undefined);
+    }
     if (e.detail >= 3) return setTextSel(serverId, selectIn(h.r, cols, h.col, "all"));
     if (e.detail === 2) {
       const w = wordAt(h.text, charAt(h.text, h.x, h.measure));
@@ -453,6 +475,22 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
     ctx.beginPath();
     ctx.rect(rect.x, rect.y, rect.width, rect.height);
     ctx.clip();
+    const sel = useTextSel.getState()[serverId];
+    const selectedText = sel && current(sel, r, data.current.columns) === col;
+    const gauge = r && metricGauge(l.text, column, gauges);
+    if (r && gauge && !selectedText) {
+      // Grep still matches the numeric text: highlight the whole gauge when it does.
+      if (terms.length && rangesOf(r)[col]?.length) {
+        ctx.save();
+        ctx.globalAlpha = 0.45;
+        ctx.fillStyle = colors["match"]!;
+        ctx.fillRect(rect.x + pad - 2, rect.y + 3, Math.max(0, rect.width - 2 * pad + 4), rect.height - 6);
+        ctx.restore();
+      }
+      drawGauge(ctx, rect, gauge, colors, pad, l.strike);
+      ctx.restore();
+      return;
+    }
     // age and restarts cells show "5m" but grep matched the raw timestamp: offsets don't apply
     if (r && terms.length && !clockRendered(column)) {
       ctx.save();
@@ -465,8 +503,7 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
       ctx.restore();
     }
     // the cell's text selection, if it still holds (the text unchanged)
-    const sel = useTextSel.getState()[serverId];
-    if (sel && current(sel, r, data.current.columns) === col) {
+    if (selectedText) {
       const [s, e] = shownRange(sel, nowOf(data.current));
       ctx.save();
       ctx.globalAlpha = 0.5;
@@ -496,7 +533,7 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
   };
 
   return (
-    <div className="contents" onMouseDown={onMouseDown} onMouseLeave={() => tooltip.current?.leave()}>
+    <div className="contents" onMouseDown={onMouseDown} onMouseLeave={leaveTooltip}>
     <DataEditor
       ref={ref}
       width="100%"

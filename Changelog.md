@@ -1,6 +1,7 @@
 # Changelog
 ## [Unreleased]
 ### Added
+- segmented gauges for metric percentages, enabled by default (`metrics.gauges: false` restores text)
 - import and open a kubeconfig from the clipboard in `⌘⇧O`, kept only for the current app session
 - `⌘J` on a managed seed in the seeds list offers both the seed and its shoot's control plane
 - map unmanaged Gardener seeds to regional GKE clusters in settings; opening a seed or its shoot control planes uses your gcloud login, and reconnect refreshes the generated kubeconfig

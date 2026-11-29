@@ -70,6 +70,7 @@ landscape: {chip: false}
 debug: {image: nicolaka/netshoot, profile: netadmin}
 opsPod: {image: ops-toolbelt:latest, namespace: kube-system, chroot: true, hostNetwork: false}
 terminal: {scrollback: 50000}
+metrics: {gauges: false}
 `,
 		"keybindings.yaml": `
 - {key: "Meta+K", command: row.up, when: [table]}
@@ -97,6 +98,7 @@ accent: "rgb(203, 75, 22)"
 			Debug:     Debug{Image: "nicolaka/netshoot", Profile: "netadmin"},
 			OpsPod:    OpsPod{Image: "ops-toolbelt:latest", Namespace: "kube-system", Chroot: &yes, HostNetwork: &no},
 			Terminal:  Terminal{Scrollback: 50000},
+			Metrics:   Metrics{Gauges: &no},
 			Logs:      Logs{Tail: DefaultLogTail, MaxStreams: DefaultLogStreams, Buffer: DefaultLogBuffer},
 		},
 		Keybindings: []Binding{

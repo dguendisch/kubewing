@@ -4,15 +4,20 @@ import { placeMenu, type Box } from "../actions/anchor";
 import { bridge } from "../store/store";
 import { tooltipKeys } from "./tooltipKeys";
 
+interface TooltipOptions {
+  /** false: a passive hint, without copy controls or persistence outside its source. */
+  interactive?: boolean;
+}
+
 export interface CellTooltipHandle {
-  show(text: string, bounds: Box): void;
-  update(text: string, bounds: Box): void;
+  show(text: string, bounds: Box, options?: TooltipOptions): void;
+  update(text: string, bounds: Box, options?: TooltipOptions): void;
   leave(): void;
   hide(): void;
   interacting(): boolean;
 }
 
-type Tip = { text: string; bounds: Box };
+type Tip = { text: string; bounds: Box; interactive: boolean };
 const sameBox = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 const inBox = (e: MouseEvent, b: Box) => e.clientX >= b.x && e.clientX < b.x + b.width && e.clientY >= b.y && e.clientY < b.y + b.height;
 
@@ -32,7 +37,7 @@ export function CellTooltip({ ref, label = "cell details" }: { ref: Ref<CellTool
   const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const previousFocus = useRef<HTMLElement>(undefined);
-  const interacting = () => cardInside.current || dragging.current;
+  const interacting = () => !!current.current?.interactive && (cardInside.current || dragging.current);
   const cancelOpen = () => { clearTimeout(openTimer.current); openTimer.current = undefined; pending.current = undefined; };
   const cancelClose = () => { clearTimeout(closeTimer.current); closeTimer.current = undefined; };
   const selection = () => {
@@ -55,6 +60,7 @@ export function CellTooltip({ ref, label = "cell details" }: { ref: Ref<CellTool
   };
   const scheduleClose = () => {
     if (sourceInside.current || interacting()) return cancelClose();
+    if (current.current && !current.current.interactive) return hide();
     if (current.current && !closeTimer.current) closeTimer.current = setTimeout(() => hide(), 250);
   };
   const copy = (text: string) => {
@@ -72,41 +78,43 @@ export function CellTooltip({ ref, label = "cell details" }: { ref: Ref<CellTool
     const text = selection()?.toString();
     if (text) copy(text);
   } });
-  const update = (text: string, bounds: Box) => {
+  const update = (next: Tip) => {
     if (interacting()) return; // live frames must not replace the text being read or selected
     const prev = current.current;
-    if (prev?.text === text && sameBox(prev.bounds, bounds)) return;
-    current.current = { text, bounds };
+    if (prev?.text === next.text && prev.interactive === next.interactive && sameBox(prev.bounds, next.bounds)) return;
+    current.current = next;
     setTip(current.current);
     setCopyStatus("");
   };
   useImperativeHandle(ref, () => ({
-    show(text, bounds) {
+    show(text, bounds, options) {
       if (interacting()) return;
       if (dismissed.current && sameBox(dismissed.current, bounds)) return;
-      if (current.current && sameBox(current.current.bounds, bounds)) {
+      const next = { text, bounds, interactive: options?.interactive !== false };
+      if (current.current && current.current.interactive === next.interactive && sameBox(current.current.bounds, bounds)) {
         sourceInside.current = true;
         cancelClose();
-        return update(text, bounds);
+        return update(next);
       }
       if (pending.current && sameBox(pending.current.bounds, bounds)) {
-        pending.current = { text, bounds };
+        pending.current = next;
         return;
       }
       hide();
       sourceInside.current = true;
       if (tooltipKeys.current !== controls.current) tooltipKeys.current?.dismiss();
       tooltipKeys.current = controls.current;
-      pending.current = { text, bounds };
+      pending.current = next;
       openTimer.current = setTimeout(() => {
         const next = pending.current;
         cancelOpen();
-        if (next) update(next.text, next.bounds);
+        if (next) update(next);
       }, 250);
     },
-    update(text, bounds) {
-      if (pending.current) pending.current = { text, bounds };
-      else if (current.current) update(text, bounds);
+    update(text, bounds, options) {
+      const next = { text, bounds, interactive: options?.interactive !== false };
+      if (pending.current) pending.current = next;
+      else if (current.current) update(next);
     },
     leave() {
       if (pending.current) hide();
@@ -124,7 +132,7 @@ export function CellTooltip({ ref, label = "cell details" }: { ref: Ref<CellTool
       if (pending.current && !inBox(e, pending.current.bounds)) hide();
       if (!current.current) return;
       sourceInside.current = inBox(e, current.current.bounds);
-      cardInside.current = e.target instanceof Node && !!element.current?.contains(e.target);
+      cardInside.current = current.current.interactive && e.target instanceof Node && !!element.current?.contains(e.target);
       scheduleClose();
     };
     const up = () => { dragging.current = false; scheduleClose(); };
@@ -157,12 +165,12 @@ export function CellTooltip({ ref, label = "cell details" }: { ref: Ref<CellTool
   return createPortal(
     <div
       ref={element}
-      role="dialog"
+      role={tip.interactive ? "dialog" : "tooltip"}
       data-hover-card
       aria-label={label}
-      tabIndex={-1}
+      tabIndex={tip.interactive ? -1 : undefined}
       className="fixed z-50 flex max-w-[min(40rem,calc(100vw-16px))] flex-col overflow-hidden rounded border border-border bg-bg-elev text-small text-fg shadow-dialog outline-none"
-      style={{ left: position.x, top: position.y, maxHeight: position.maxHeight }}
+      style={{ left: position.x, top: position.y, maxHeight: position.maxHeight, pointerEvents: tip.interactive ? undefined : "none" }}
       onMouseEnter={() => { cardInside.current = true; sourceInside.current = false; cancelClose(); }}
       onMouseLeave={() => { cardInside.current = false; scheduleClose(); }}
       onMouseMove={(e) => e.stopPropagation()}
@@ -178,11 +186,11 @@ export function CellTooltip({ ref, label = "cell details" }: { ref: Ref<CellTool
       }}
       onWheel={(e) => e.stopPropagation()}
     >
-      <div className="flex shrink-0 items-center justify-end gap-3 border-b border-border px-3 py-1">
+      {tip.interactive && <div className="flex shrink-0 items-center justify-end gap-3 border-b border-border px-3 py-1">
         <span role="status" className="text-fg-muted">{copyStatus}</span>
         <button type="button" className="rounded px-1 hover:bg-bg-hover focus-visible:outline focus-visible:outline-accent" onClick={() => copy(tip.text)}>Copy all</button>
-      </div>
-      <div className="min-h-0 overflow-auto overscroll-contain px-3 py-2 whitespace-pre-wrap break-words select-text cursor-text">{tip.text}</div>
+      </div>}
+      <div className={`min-h-0 overflow-auto overscroll-contain px-3 py-2 whitespace-pre-wrap break-words ${tip.interactive ? "select-text cursor-text" : "select-none"}`}>{tip.text}</div>
     </div>,
     document.body,
   );

@@ -21,6 +21,7 @@
   --color-ok: var(--color-fg);
   --color-warn: #e5a448;
   --color-bad: #f47067;
+  --color-gauge-low: var(--color-connected); /* lower 70% of metric gauges; upper bands use warn and bad */
   --color-hidden: #c586c0;
   /* kubecolor's describe palette: structural keys cycle by depth, entry keys stay fg;
      numbers and quantities share one color, true and healthy states share green. */

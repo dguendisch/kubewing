@@ -22,6 +22,7 @@ export const themeTokens = [
   "ok",
   "warn",
   "bad",
+  "gauge-low",
   "hidden",
   "describe-key",
   "describe-key-alt",

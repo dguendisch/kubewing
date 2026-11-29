@@ -102,8 +102,8 @@ const rules: Record<string, Rule> = {
 };
 
 /** A metric column's percentage ("%CPU", "%MEM/L", "%CPU REQ", "%PODS" …): from 70% it's getting full, from 90% it is. */
-const percentWarn = 70;
-const percentBad = 90;
+export const percentWarn = 70;
+export const percentBad = 90;
 
 function percent(v: string): Tone | undefined {
   const m = /^(\d+)%$/.exec(v);

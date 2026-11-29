@@ -107,6 +107,12 @@ func TestMetricColumnsSortAndGrep(t *testing.T) {
 	if got := names(v); !slices.Equal(got, []string{"api-0", "api-1", "api-2"}) {
 		t.Fatalf("by %%CPU/R = %v", got)
 	}
+	if err := v.SetStages([]pipeline.Stage{{Sort: []string{"-%CPU/R"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(v); !slices.Equal(got, []string{"api-1", "api-0", "api-2"}) {
+		t.Fatalf("by -%%CPU/R = %v", got)
+	}
 	if err := v.SetStages([]pipeline.Stage{{Grep: "1200m"}}); err != nil {
 		t.Fatal(err)
 	}
