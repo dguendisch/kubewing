@@ -75,6 +75,7 @@ function Picker({ paneId }: { paneId: string }) {
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState<string>();
   const bindings = useConfig((s) => s.bindings);
+  const recentLimit = useConfig((s) => s.config?.config.clusters?.recentLimit);
   const keyOf = (cmd: string) => keyFor(bindings, cmd, "menu");
   // a shoot line opens the shoot or its control plane: shoot at every open
   const [plane, setPlane] = useState<Plane>("shoot");
@@ -85,9 +86,13 @@ function Picker({ paneId }: { paneId: string }) {
   const load = () => bridge().clusters().then(setList, (e: unknown) => setError(errorText(e)));
   useEffect(() => {
     live.current = true;
-    void load();
-    return () => { live.current = false; };
-  }, []);
+    let current = true;
+    void bridge().clusters().then(
+      (list) => { if (current) setList(list); },
+      (e: unknown) => { if (current) setError(errorText(e)); },
+    );
+    return () => { current = false; live.current = false; };
+  }, [recentLimit]);
   // the patterns are matched in Go (gardenctl's regexps); a later answer for an older text is dropped
   useEffect(() => {
     let live = true;

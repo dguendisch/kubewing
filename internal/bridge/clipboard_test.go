@@ -26,7 +26,7 @@ contexts: [{name: clipboard-test, context: {cluster: c, user: u, namespace: impo
 `
 	opener := source.NewClusterOpener()
 	svc := New(source.NewRegistry(opener), &recorder{}, Options{
-		Clusters: config.OpenClusters(dir),
+		Clusters: config.OpenClusters(dir, config.DefaultRecentClusters),
 		// An unrelated broken Gardener config must not block reconnecting an import.
 		Gardener: &Gardener{Paths: gardener.Paths{Config: dir}},
 	})

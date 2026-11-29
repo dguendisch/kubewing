@@ -51,6 +51,7 @@ type Config struct {
 	Contexts        []ContextRule   `json:"contexts"`
 	KubeconfigTrust KubeconfigTrust `json:"kubeconfigTrust"`
 	Gardener        Gardener        `json:"gardener"`
+	Clusters        Clusters        `json:"clusters"`
 	// Safety is how rules show (their enforcement is Contexts').
 	Safety    Safety        `json:"safety"`
 	Resource  Resource      `json:"resource"`
@@ -406,7 +407,7 @@ func (e Effective) Rules() *relations.Rules {
 func Defaults(dir string) Effective {
 	return Effective{
 		Dir:         dir,
-		Config:      Config{Font: Font{Size: DefaultFontSize}, Diff: Diff{Ignore: []normalize.Rule{}}, Contexts: []ContextRule{}, Terminal: Terminal{Scrollback: DefaultScrollback}, Logs: Logs{Tail: DefaultLogTail, MaxStreams: DefaultLogStreams, Buffer: DefaultLogBuffer}, Metrics: Metrics{NodeExporter: (nodeexporter.Config{}).Defaults()}},
+		Config:      Config{Font: Font{Size: DefaultFontSize}, Diff: Diff{Ignore: []normalize.Rule{}}, Contexts: []ContextRule{}, Clusters: Clusters{RecentLimit: DefaultRecentClusters}, Terminal: Terminal{Scrollback: DefaultScrollback}, Logs: Logs{Tail: DefaultLogTail, MaxStreams: DefaultLogStreams, Buffer: DefaultLogBuffer}, Metrics: Metrics{NodeExporter: (nodeexporter.Config{}).Defaults()}},
 		Keybindings: []Binding{},
 		Theme:       map[string]string{},
 		Errors:      []string{},
@@ -624,6 +625,7 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 			min, max int
 			to       *int
 		}{
+			{"clusters.recentLimit", c.Clusters.RecentLimit, 1, MaxRecentClusters, &e.Config.Clusters.RecentLimit},
 			{"logs.tail", c.Logs.Tail, 1, MaxLogTail, &e.Config.Logs.Tail},
 			{"logs.maxStreams", c.Logs.MaxStreams, 1, MaxLogStreams, &e.Config.Logs.MaxStreams},
 			{"logs.buffer", c.Logs.Buffer, MinLogBuffer, MaxLogBuffer, &e.Config.Logs.Buffer},

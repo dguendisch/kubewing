@@ -104,7 +104,9 @@ func main() {
 	}
 	opts.History = config.OpenHistory(*stateDir)
 	opts.Columns = config.OpenColumns(*stateDir)
-	opts.Clusters = config.OpenClusters(*stateDir)
+	cfg := config.Load(opts.ConfigDir)
+	opts.Config = &cfg
+	opts.Clusters = config.OpenClusters(*stateDir, cfg.Config.Clusters.Limit())
 	source.KubeconfigTrust = source.NewTrustStore(*stateDir)
 	if *headless == "" || *gardenHome != "" {
 		paths := gardener.DefaultPaths()

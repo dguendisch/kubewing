@@ -50,7 +50,7 @@ describe("cluster list", () => {
     expect(items(list, [], "foo", now, "controlPlane")[0]!.label).toBe("bar · control plane");
   });
 
-  it.each(["shoot", "controlPlane"] as const)("search keeps last-used order on the %s plane, even with a result limit", (plane) => {
+  it.each(["shoot", "controlPlane"] as const)("search keeps last-used order on the %s plane", (plane) => {
     const staging = "sap-landscape-staging";
     const seed = e({ garden: staging, seed: "gcp-ha", used: "2026-11-02T11:57:00Z", from: "gardenctl" });
     const target = e({ garden: staging, project: "it", shoot: "tmzxw-6bs-mgr", used: "2026-10-30T12:00:00Z" });
@@ -68,7 +68,15 @@ describe("cluster list", () => {
     expect(found[1]!.entry).toBe(plane === "shoot" ? target : pair);
     expect(found[1]!.detail).toContain("4m ago");
     expect(found.find((i) => i.row === olderContext)!.hits).toEqual([0, 1, 2, 3]);
-    expect(items(clusters, [], "stag", now, plane, 2).map((i) => i.row)).toEqual([seed, pair]);
+  });
+
+  it("shows all backend-limited recent entries, even above 100, plus matches and gardens", () => {
+    const recent = Array.from({ length: 250 }, (_, i) => e({ context: `cluster-${i}` }));
+    const match = e({ context: "cluster-match", from: "match" });
+    const clusters = { recent, gardens: [garden] };
+    expect(items(clusters, [], "", now).map((i) => i.row)).toEqual([...recent, garden]);
+    expect(items(clusters, [match], "cluster", now).map((i) => i.row)).toEqual([match, ...recent]);
+    expect(items(clusters, [], "cluster-249", now).some((i) => i.row === recent[249])).toBe(true);
   });
 
   it("a pasted URL: its targets only", () => {

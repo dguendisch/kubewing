@@ -135,7 +135,7 @@ func New(reg *source.Registry, emit Emitter, opts Options) *Service {
 		s.opts.Columns = config.OpenColumns("")
 	}
 	if s.opts.Clusters == nil {
-		s.opts.Clusters = config.OpenClusters("")
+		s.opts.Clusters = config.OpenClusters("", config.DefaultRecentClusters)
 	}
 	if opts.Config != nil {
 		s.setConfig(*opts.Config)
@@ -152,6 +152,7 @@ func (s *Service) setConfig(cfg config.Effective) {
 	s.norm = normalize.New(cfg.Config.Diff.Ignore...)
 	s.guard.SetPolicy(safety.NewPolicy(cfg.Config.Contexts))
 	source.KubeconfigTrust.SetExecAllowlist(cfg.Config.KubeconfigTrust.ExecAllowlist)
+	_ = s.opts.Clusters.SetLimit(cfg.Config.Clusters.Limit())
 }
 
 // viewOptions are the view options for a new pane on sub.

@@ -92,6 +92,7 @@ accent: "rgb(203, 75, 22)"
 				{Match: "*prod*", Label: "PROD", Color: "prod", ReadOnly: true, Confirm: []string{"delete", "exec", "edit"}, Strict: true},
 				{Match: "kind-*", Label: "kind", Color: "#3b8eea"},
 			},
+			Clusters:  Clusters{RecentLimit: DefaultRecentClusters},
 			Resource:  Resource{Chip: &no},
 			Plane:     Plane{Chip: &no},
 			Landscape: Landscape{Chip: &no},

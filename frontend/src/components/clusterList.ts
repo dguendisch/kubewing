@@ -96,7 +96,7 @@ export function pathEntry(text: string): ClusterEntry {
  * pasted), then a kubeconfig path, then matching recent clusters (latest first)
  * and gardens. Empty text keeps them all.
  */
-export function items(list: ClusterList | undefined, matches: ClusterEntry[], text: string, now: Date, plane: Plane = "shoot", limit = 100): Item[] {
+export function items(list: ClusterList | undefined, matches: ClusterEntry[], text: string, now: Date, plane: Plane = "shoot"): Item[] {
   const out: Item[] = [];
   const q = text.trim();
   for (const m of matches) out.push(item(m, plane, now));
@@ -113,13 +113,13 @@ export function items(list: ClusterList | undefined, matches: ClusterEntry[], te
     return { value: String(i), label: it.label, detail: it.detail, aliases: aliases(e) };
   });
   // Reuse matching and highlights, but preserve Go's recency order, including paired planes.
-  // Restore that order before limiting so stronger text matches cannot displace newer clusters.
+  // Go limits the recent list; keep all its entries, pattern matches and configured gardens.
   const filtered = rank(q, cands, cands.length).sort((a, b) => Number(a.candidate.value) - Number(b.candidate.value));
   for (const m of filtered) {
     const row = all[Number(m.candidate.value)]!;
     out.push({ entry: onPlane(row, plane), row, label: m.candidate.label, detail: m.candidate.detail ?? "", hits: m.hits });
   }
-  return out.slice(0, limit);
+  return out;
 }
 
 /** A line of the list: its row, shown on a plane. */

@@ -30,6 +30,10 @@ kubeconfigTrust:            # skip trust review for matching exec plugins; no ru
                             # HTTPS with verification only; a TLS server-name override must also match
                             # trusts the whole matching config, including CA changes; TLS settings are kept
 
+clusters:
+  recentLimit: 100          # recent entries kept and listed in ⌘⇧O, 1 … 10000; 0 or omitted: 100
+                            # saving/reloading applies immediately; lowering it forgets the oldest saved entries
+
 gardener:
   unmanagedSeeds:           # optional provider mappings; managed seeds still use gardenlogin
     - garden: landscape-x   # exact gardenctl identity (not its alias), no wildcards

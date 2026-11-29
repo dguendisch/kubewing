@@ -2,6 +2,7 @@
 ## [Unreleased]
 ### Added
 
+- configurable recent cluster list size with `clusters.recentLimit` (default 100)
 - Explore an object’s relationships in an expandable tree from the jump or row menu, with lazy loading, YAML/split navigation, cycle links and related tables.
 - `⌘⏎` in the jump menu opens any target in a new tab; `⌘`-click does the same
 - node-exporter metrics through the Kubernetes pod proxy: `m` on nodes includes `LOAD1`, `LOAD5` and `LOAD15`; Gardener exporters are discovered by labels, with configurable endpoints and additional metric columns

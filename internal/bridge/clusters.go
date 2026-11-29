@@ -92,7 +92,7 @@ func (s *Service) refreshKubeconfig(cluster string) error {
 }
 
 // Clusters lists the clusters to pick from: recently opened ones merged
-// with gardenctl sessions' targets (at most config.MaxClusters), and the
+// with gardenctl sessions' targets (up to clusters.recentLimit), and the
 // gardens of gardenctl-v2.yaml. Read anew on every call; connects nowhere.
 func (s *Service) Clusters() ClusterList {
 	out := ClusterList{Recent: []ClusterEntry{}, Gardens: []ClusterEntry{}}
@@ -119,8 +119,8 @@ func (s *Service) Clusters() ClusterList {
 	}
 	slices.SortStableFunc(out.Recent, func(a, b ClusterEntry) int { return b.Used.Compare(a.Used) })
 	out.Recent = s.pair(cfg, out.Recent)
-	if len(out.Recent) > config.MaxClusters {
-		out.Recent = out.Recent[:config.MaxClusters]
+	if limit := s.Config().Config.Clusters.Limit(); len(out.Recent) > limit {
+		out.Recent = out.Recent[:limit]
 	}
 	for _, g := range cfg.Gardens {
 		out.Gardens = append(out.Gardens, s.entry(cfg, config.Cluster{Garden: g.Identity}, "garden"))

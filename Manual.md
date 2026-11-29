@@ -131,11 +131,13 @@ Resource and namespace completion comes from a per-context **catalog**, fetched 
 
 `⌘⇧O` (File → Open Cluster…) opens another cluster in the focused pane, a split below or a new tab, without going through a terminal. (`⌘O` opens what's in a cluster, `⌘⇧O` a cluster itself.) It has one field and a list:
 
-- **Empty field:** the clusters you opened recently (up to 100, the latest first), then your gardens. A cluster counts as opened once a pane showed it, whichever way it got there (launch, `⌘O`, `⌘⇧O`). The targets of your gardenctl sessions (each terminal's `gardenctl target`) are listed too, marked `gardenctl`, so the list isn't empty on the first day. `✕` forgets a cluster.
+- **Empty field:** the clusters you opened recently (up to `clusters.recentLimit`, default 100, the latest first), then your gardens. A cluster counts as opened once a pane showed it, whichever way it got there (launch, `⌘O`, `⌘⇧O`). The targets of your gardenctl sessions (each terminal's `gardenctl target`) are listed too, marked `gardenctl`, so the list isn't empty on the first day. `✕` forgets a cluster.
 - **Typing** ranks the list by shoot, project, garden, context name and kubeconfig file (`shoot--foo--bar` finds the shoot `bar` of project `foo`).
 - **Pasting a Gardener dashboard URL** (or an API server host, or `garden/shoot--project--name`) shows what gardenctl's patterns make of it: the shoot (see the toggle below for its control plane). A dashboard URL of a project (no shoot) is the project in its garden.
 - **A path** (`/…`, `~/…`) opens that kubeconfig file at its current context; `⌘O` then lists its other contexts.
 - **from clipboard** in the bottom bar reads copied kubeconfig YAML or JSON and opens its current context (or its only context if no current context is set). The usual trust review applies. The import stays in memory until kubewing quits; it is not saved to disk or the recent-cluster list. `⇧`-click opens a split, `⌘`-click a new tab. `⌘O` lists the imported config's other contexts.
+
+Set `clusters.recentLimit` in Settings (`⌘,`) to keep and list up to 1–10,000 recent entries (default 100; `0` also uses the default). Saving or reloading applies it immediately; lowering it forgets the oldest saved entries. The merged gardenctl targets share the list's limit; configured gardens and pasted target matches remain available separately.
 
 `↑`/`↓` move, `⌥↑`/`⌥↓` first/last, `Esc` closes. Like a jump (`⌘J`), the highlighted cluster opens with:
 
@@ -1115,7 +1117,7 @@ A symlinked `config.yaml` or `keybindings.yaml` (dotfiles) is saved where the li
 | `themes/<name>.yaml` | theme token overrides |
 | `columns.yaml` | written by kubewing: columns and widths per resource type (edit by hand while kubewing isn't running) |
 | `history.yaml` | written by kubewing: recent debug and node-shell images, the last node shell's settings, recent labels and annotations, the window's size |
-| `clusters.yaml` | written by kubewing: the recently opened clusters (`⌘⇧O`), the latest first, at most 100 |
+| `clusters.yaml` | written by kubewing: the recently opened clusters (`⌘⇧O`), the latest first; `clusters.recentLimit` sets the maximum (default 100) |
 | `update.json` | written by kubewing: when it last checked for updates, and the version you skipped |
 
 ### `config.yaml`
@@ -1131,6 +1133,9 @@ font:
 diff:
   ignore:                   # extra noise rules for the diff ("*" matches any list element / map key)
     - {path: metadata.annotations.example\.com/last-sync}
+
+clusters:
+  recentLimit: 100          # recent entries kept and listed in ⌘⇧O, 1 … 10000; 0 or omitted: 100
 
 contexts: []                # safety rules, see Safety
 safety: {label: badge, frame: true, chip: true}   # how they show: landscape puts a landscape's label on its name; frame: false keeps frames plain; chip: false shows that label as colored text

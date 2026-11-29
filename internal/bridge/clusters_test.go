@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"encoding/base64"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +20,92 @@ import (
 type fixedClock struct{ t time.Time }
 
 func (c fixedClock) Now() time.Time { return c.t }
+
+func TestClusterLimitReload(t *testing.T) {
+	dir := t.TempDir()
+	if err := config.WriteFile(dir, config.File, "clusters: {recentLimit: 150}\n"); err != nil {
+		t.Fatal(err)
+	}
+	svc := New(source.NewRegistry(&tape.Opener{}), &eventLog{events: map[string][]any{}}, Options{
+		ConfigDir: dir, Clusters: config.OpenClusters(dir, 150),
+	})
+	for i := range 155 {
+		if err := svc.opts.Clusters.Add(config.Cluster{Context: fmt.Sprint("c", i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := svc.Clusters().Recent; len(got) != 150 || got[0].Context != "c154" || got[149].Context != "c5" {
+		t.Fatalf("initial limit: %+v", got)
+	}
+	if cfg, err := svc.SaveConfig(config.File, "clusters: {recentLimit: 2}\n"); err != nil || len(cfg.Errors) != 0 {
+		t.Fatalf("save: %v %v", err, cfg.Errors)
+	}
+	if got := svc.Clusters().Recent; len(got) != 2 || got[0].Context != "c154" || got[1].Context != "c153" {
+		t.Fatalf("lowered limit: %+v", got)
+	}
+	if got := config.OpenClusters(dir, 150).List(); len(got) != 2 {
+		t.Fatalf("saved after reload: %d entries", len(got))
+	}
+	if cfg, err := svc.SaveConfig(config.File, "clusters: {recentLimit: 3}\n"); err != nil || len(cfg.Errors) != 0 {
+		t.Fatalf("save: %v %v", err, cfg.Errors)
+	}
+	if err := svc.opts.Clusters.Add(config.Cluster{Context: "new"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := svc.Clusters().Recent; len(got) != 3 || got[0].Context != "new" || got[2].Context != "c153" {
+		t.Fatalf("raised limit: %+v", got)
+	}
+}
+
+func TestClusterLimitAfterMergingAndPairing(t *testing.T) {
+	root, _ := filepath.Abs("../..")
+	t.Chdir(root)
+	at := time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)
+	sessions, err := gardener.PrepareSessions(filepath.Join(t.TempDir(), "garden", "sessions"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"newest", "oldest"} {
+		target := filepath.Join(sessions, name, "target.yaml")
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, []byte("garden: tape-garden\nproject: foo\nshoot: "+name+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		used := at.Add(time.Minute)
+		if name == "oldest" {
+			used = at.Add(-3 * time.Minute)
+		}
+		if err := os.Chtimes(target, used, used); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := config.Defaults("")
+	cfg.Config.Clusters.RecentLimit = 3
+	svc := New(source.NewRegistry(&tape.Opener{}), &eventLog{events: map[string][]any{}}, Options{
+		Config: &cfg, Gardener: &Gardener{Paths: gardener.Paths{Config: "testdata/garden/gardenctl-v2.yaml", Sessions: sessions}},
+	})
+	for _, c := range []config.Cluster{
+		{Context: "context", Used: at.Add(-2 * time.Minute)},
+		{Garden: "tape-garden", Project: "foo", Shoot: "paired", ControlPlane: true, Used: at.Add(-time.Minute)},
+		{Garden: "tape-garden", Project: "foo", Shoot: "paired", Used: at},
+	} {
+		if err := svc.opts.Clusters.Add(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l := svc.Clusters()
+	if len(l.Errors) != 0 || len(l.Recent) != 3 || len(l.Gardens) != 2 {
+		t.Fatalf("list: %+v", l)
+	}
+	if l.Recent[0].Shoot != "newest" || l.Recent[0].From != "gardenctl" || l.Recent[1].Shoot != "paired" || l.Recent[2].Context != "context" {
+		t.Fatalf("recency and limit after pairing: %+v", l.Recent)
+	}
+	if alt := l.Recent[1].Alt; alt == nil || !alt.ControlPlane || !alt.Used.Equal(at.Add(-time.Minute)) {
+		t.Fatalf("paired control plane: %+v", alt)
+	}
+}
 
 // The clusters dialog's backend on the test garden (testdata/garden, its
 // objects in the tapes): a dashboard URL matches, resolves to a shoot
@@ -62,7 +149,7 @@ func TestClusters(t *testing.T) {
 	}
 	svc := New(source.NewRegistry(op), &eventLog{events: map[string][]any{}}, Options{
 		Actor: op, Config: &cfg, Clock: fixedClock{at},
-		Clusters: config.OpenClusters(state),
+		Clusters: config.OpenClusters(state, config.DefaultRecentClusters),
 		Gardener: &Gardener{Paths: gardener.Paths{Config: "testdata/garden/gardenctl-v2.yaml", Sessions: sessions}, Lookup: op},
 	})
 
@@ -162,7 +249,7 @@ func TestClusterJumps(t *testing.T) {
 	cfg.Config.Contexts = []config.ContextRule{{Match: "tape-garden/*", Label: "TG"}}
 	svc := New(source.NewRegistry(op), &eventLog{events: map[string][]any{}}, Options{
 		Actor: op, Config: &cfg, Clock: fixedClock{time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)},
-		Clusters: config.OpenClusters(""),
+		Clusters: config.OpenClusters("", config.DefaultRecentClusters),
 		Gardener: &Gardener{Paths: gardener.Paths{Config: "testdata/garden/gardenctl-v2.yaml"}, Lookup: op},
 	})
 	g, err := svc.OpenCluster(ClusterEntry{Cluster: config.Cluster{Garden: "tape-garden"}})
@@ -309,7 +396,7 @@ func TestManagedSeedNavigation(t *testing.T) {
 	}}}}
 	newService := func() *Service {
 		return New(source.NewRegistry(op), &recorder{}, Options{
-			Clusters: config.OpenClusters(""),
+			Clusters: config.OpenClusters("", config.DefaultRecentClusters),
 			Gardener: &Gardener{Paths: gardener.Paths{Config: "testdata/garden/gardenctl-v2.yaml"}, Lookup: op},
 		})
 	}
@@ -398,7 +485,7 @@ func TestOtherPlaneFromKubeconfig(t *testing.T) {
 	cfg.Config.Contexts = []config.ContextRule{{Match: "tape-*", Label: "TG", ReadOnly: true}}
 	svc := New(source.NewRegistry(op), &eventLog{events: map[string][]any{}}, Options{
 		Actor: op, Config: &cfg, Clock: fixedClock{time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)},
-		Clusters: config.OpenClusters(""),
+		Clusters: config.OpenClusters("", config.DefaultRecentClusters),
 		Gardener: &Gardener{Paths: gardener.Paths{Config: "testdata/garden/gardenctl-v2.yaml"}, Lookup: op},
 	})
 	// as gardenctl writes them: gardenlogin with the cluster extension
@@ -507,7 +594,7 @@ func TestTerminalGardenctlTarget(t *testing.T) {
 	log := &eventLog{events: map[string][]any{}}
 	svc := New(source.NewRegistry(op), log, Options{
 		Actor: op, Config: &cfg, Clock: fixedClock{time.Date(2026, 11, 4, 10, 0, 0, 0, time.UTC)},
-		Clusters: config.OpenClusters(""),
+		Clusters: config.OpenClusters("", config.DefaultRecentClusters),
 		Gardener: &Gardener{Paths: gardener.Paths{Config: "testdata/garden/gardenctl-v2.yaml"}, Lookup: op, ShellSessions: sessions},
 	})
 	o, err := svc.OpenCluster(ClusterEntry{Cluster: config.Cluster{Garden: "tape-garden", Project: "foo", Shoot: "bar"}})

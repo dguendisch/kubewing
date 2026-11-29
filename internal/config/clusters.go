@@ -13,8 +13,26 @@ import (
 // ClustersFile is where kubewing remembers the clusters it opened.
 const ClustersFile = "clusters.yaml"
 
-// MaxClusters is how many recent clusters are kept.
-const MaxClusters = 100
+// Recent cluster count bounds and default.
+const (
+	DefaultRecentClusters = 100
+	MaxRecentClusters     = 10_000
+)
+
+// Clusters configures the recently opened clusters and the clusters dialog.
+type Clusters struct {
+	// RecentLimit bounds saved clusters and the list merged with gardenctl
+	// sessions. 0 = the default (100); configured gardens are listed separately.
+	RecentLimit int `json:"recentLimit"`
+}
+
+// Limit returns the validated recent cluster limit, or the default.
+func (c Clusters) Limit() int {
+	if c.RecentLimit < 1 || c.RecentLimit > MaxRecentClusters {
+		return DefaultRecentClusters
+	}
+	return c.RecentLimit
+}
 
 // Cluster is a cluster opened before: a kubeconfig's context, or a Gardener
 // target (Garden set): a garden, project, shoot, control plane or seed.
@@ -49,13 +67,15 @@ func (c Cluster) Same(o Cluster) bool {
 type ClusterStore struct {
 	dir string
 
-	mu   sync.Mutex
-	list []Cluster
+	mu    sync.Mutex
+	list  []Cluster
+	limit int
 }
 
 // OpenClusters loads dir/clusters.yaml; a missing or unreadable file is an empty list.
-func OpenClusters(dir string) *ClusterStore {
-	s := &ClusterStore{dir: dir}
+// limit is applied while loading so larger histories survive a restart.
+func OpenClusters(dir string, limit int) *ClusterStore {
+	s := &ClusterStore{dir: dir, limit: (Clusters{RecentLimit: limit}).Limit()}
 	if dir == "" {
 		return s
 	}
@@ -68,8 +88,8 @@ func OpenClusters(dir string) *ClusterStore {
 	}
 	if yaml.Unmarshal(b, &f) == nil {
 		s.list = f.Clusters
-		if len(s.list) > MaxClusters {
-			s.list = s.list[:MaxClusters]
+		if len(s.list) > s.limit {
+			s.list = s.list[:s.limit]
 		}
 	}
 	return s
@@ -82,7 +102,19 @@ func (s *ClusterStore) List() []Cluster {
 	return slices.Clone(s.list)
 }
 
-// Add moves c to the front (at most MaxClusters) and saves. The same
+// SetLimit applies a new limit, dropping the oldest entries and saving if needed.
+func (s *ClusterStore) SetLimit(limit int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.limit = (Clusters{RecentLimit: limit}).Limit()
+	if len(s.list) <= s.limit {
+		return nil
+	}
+	s.list = slices.Clone(s.list[:s.limit])
+	return s.save()
+}
+
+// Add moves c to the front (up to the configured limit) and saves. The same
 // cluster used again within a minute isn't written again.
 func (s *ClusterStore) Add(c Cluster) error {
 	s.mu.Lock()
@@ -92,8 +124,8 @@ func (s *ClusterStore) Add(c Cluster) error {
 	}
 	s.list = slices.DeleteFunc(s.list, c.Same)
 	s.list = append([]Cluster{c}, s.list...)
-	if len(s.list) > MaxClusters {
-		s.list = s.list[:MaxClusters]
+	if len(s.list) > s.limit {
+		s.list = s.list[:s.limit]
 	}
 	return s.save()
 }
