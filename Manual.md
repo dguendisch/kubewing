@@ -273,6 +273,7 @@ Last operation and error columns show the full details on hover: operation type,
 
 - It lists every server column, `-o wide` ones too (marked `wide`; the **-o wide** switch shows or hides them all at once).
 - `space` shows or hides a column; drag & drop or `⌥↑`/`⌥↓` reorders.
+- `F2`, the pencil button or a double-click on a name renames a column. While renaming a custom column, `Tab` edits its field path or CEL expression; `Shift+Tab` returns to the name. Double-clicking the definition edits it directly. `⏎` accepts the current field; `Esc` cancels that edit. **OK** saves the changes.
 - **Custom columns** take a field path (completed from the pane's live objects, one key at a time: `⏎` on a key with more below, such as `spec.`, goes on with its keys; `⌫` on that final `.` stops there, so `⏎` adds the key itself) or a CEL expression over `o` (keys with dots, such as labels, need CEL: `o.metadata.labels["app.kubernetes.io/name"]`). Each is typed as text, number, bytes or age. `⏎` in the add fields adds the column. An invalid expression is refused in the dialog.
 - `⌫` removes a custom column from the list.
 - `⏎` saves (in the add fields: once they're empty, e.g. right after adding a column). Columns belong to the **resource type** (`pods`, `deployments.apps`), in every context: every pane of that type follows at once.

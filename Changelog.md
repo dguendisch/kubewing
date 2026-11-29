@@ -9,6 +9,7 @@
 - color swatches in the settings editor: hover or click a swatch to pick a color, then `⌘S` to save and apply
 - click a blame manager name, or use its entry in `⌘J`, to find candidate controllers and pods in the current cluster, with match reasons and verified controller relationships
 - custom column names show their field path or CEL expression in a tooltip
+- custom colum edits now allow to edit the path/CEL expression as well
 - configurable terminal carets: `terminal.cursorStyle` selects block, bar (pipe), or underline, and `terminal.cursorBlink` toggles blinking; changes apply to open shells
 
 ### Changed

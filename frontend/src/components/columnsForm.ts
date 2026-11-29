@@ -155,14 +155,20 @@ export interface NewColumn {
 
 export const emptyColumn: NewColumn = { name: "", mode: "path", value: "", type: "" };
 
+/** Validate a custom definition before it can be added or replace an existing one. */
+export function columnDefinitionError(mode: NewColumn["mode"], value: string): string | undefined {
+  if (!value.trim()) return mode === "path" ? "a field path is required, e.g. spec.nodeName" : "a CEL expression is required, e.g. o.spec.nodeName";
+  if (mode === "path" && /\s/.test(value.trim())) return "a field path has no spaces; use CEL for keys with dots, e.g. o.metadata.labels[\"app.kubernetes.io/name\"]";
+}
+
 /**
  * Adds a custom column, shown, after the last shown one. Its name defaults to
  * the path's last segment, upper-cased. Go compiles it on save.
  */
 export function addColumn(rows: ColumnRow[], c: NewColumn): { rows: ColumnRow[] } | { error: string } {
   const value = c.value.trim();
-  if (!value) return { error: c.mode === "path" ? "a field path is required, e.g. spec.nodeName" : "a CEL expression is required, e.g. o.spec.nodeName" };
-  if (c.mode === "path" && /\s/.test(value)) return { error: "a field path has no spaces; use CEL for keys with dots, e.g. o.metadata.labels[\"app.kubernetes.io/name\"]" };
+  const error = columnDefinitionError(c.mode, value);
+  if (error) return { error };
   const name = (c.name.trim() || defaultName(value)).toUpperCase();
   if (rows.some((r) => r.name.toUpperCase() === name)) return { error: `there is a column ${name} already` };
   const row: ColumnRow = { name, shown: true, type: c.type || undefined, ...(c.mode === "path" ? { path: value } : { expr: value }) };

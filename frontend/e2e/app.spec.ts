@@ -737,6 +737,97 @@ test.describe("columns (per resource type)", () => {
     await expect.poll(() => titleCount(page, "CPU")).toBe(2);
   });
 
+  for (const { mode, label, original, replacement, cells } of [
+    { mode: "path", label: "path", original: "spec.nodeName", replacement: "metadata.name", cells: ["web-0", "web-1"] },
+    { mode: "expr", label: "expression", original: "o.spec.nodeName", replacement: 'o.spec.nodeName + "!"', cells: ["node-a!", "node-b!"] },
+  ]) {
+    test(`Tab edits a custom column's ${label}; Shift+Tab returns to its name, saves and cancels`, async ({ page }) => {
+      await openTape(page, "e2e-wide", 2);
+      await page.keyboard.press("o");
+      await page.getByLabel("column source").selectOption(mode);
+      await page.getByRole(mode === "path" ? "combobox" : "textbox", { name: `column ${label}`, exact: true }).fill(original);
+      await page.getByLabel("column name", { exact: true }).fill("Host");
+      await page.getByLabel("column name", { exact: true }).press("Enter");
+      await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+      await expect.poll(async () => (await focused(page)).rows.map((r) => r.cells[4])).toEqual(["node-a", "node-b"]);
+
+      const name = dialog(page).getByRole("textbox", { name: "rename HOST", exact: true });
+      const definition = dialog(page).getByRole("textbox", { name: `${label} HOST`, exact: true });
+      const edit = async () => {
+        await columnList(page).nth(4).focus();
+        await page.keyboard.press("F2");
+        await name.press("Tab");
+        await expect(definition).toBeFocused();
+      };
+      const saved = () => expect.poll(async () => (await focused(page)).view?.columns?.find((c) => c.name === "HOST"));
+
+      await page.keyboard.press("o");
+      await columnList(page).nth(4).focus();
+      await page.keyboard.press("F2");
+      await name.fill("Machine");
+      await name.press("Tab");
+      await expect(definition).toBeFocused();
+      await expect(definition).toHaveValue(original);
+      await definition.fill(replacement);
+      await definition.press("Shift+Tab");
+      await expect(name).toBeFocused();
+      await expect(name).toHaveValue("Machine");
+      await name.press("Tab");
+      await expect(definition).toHaveValue(replacement);
+      await definition.press("End");
+      await page.keyboard.type("x");
+      await definition.press("Backspace"); // edits text without removing the column
+      await definition.press("Enter");
+      await expect(columnList(page).nth(4)).toBeFocused();
+      await expect(dialog(page).getByRole("checkbox", { name: "HOST", exact: true })).toBeChecked();
+      await page.keyboard.press("Enter");
+      await expect(dialog(page)).toBeHidden();
+      await saved().toEqual({ name: "HOST", [mode]: replacement });
+      await expect.poll(async () => (await focused(page)).rows.map((r) => r.cells[4])).toEqual(cells);
+      await expect.poll(() => titleCount(page, "Machine")).toBe(1);
+
+      await page.keyboard.press("o");
+      await edit();
+      await expect(definition).toHaveValue(replacement);
+      await definition.fill("   ");
+      await definition.press("Enter");
+      await expect(dialog(page).getByRole("alert")).toContainText("required");
+      await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+      await expect(dialog(page)).toBeVisible();
+      await saved().toEqual({ name: "HOST", [mode]: replacement });
+      await definition.press("Escape");
+      await expect(columnList(page).nth(4)).toBeFocused();
+      await expect(columnList(page).nth(4)).toContainText(replacement);
+      await edit();
+      await definition.fill(original);
+      await dialog(page).getByRole("button", { name: "cancel", exact: true }).click();
+      await expect(dialog(page)).toBeHidden();
+      await saved().toEqual({ name: "HOST", [mode]: replacement });
+
+      // OK also commits a definition while its editor still has focus.
+      await page.keyboard.press("o");
+      await edit();
+      await definition.fill(original);
+      await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+      await expect(dialog(page)).toBeHidden();
+      await saved().toEqual({ name: "HOST", [mode]: original });
+      await page.keyboard.press("o");
+      await edit();
+      await expect(definition).toHaveValue(original);
+      await definition.press("Tab");
+      await expect(page.getByLabel("column name", { exact: true })).toBeFocused();
+      // Removing a column with an invalid draft must also discard its editor.
+      await columnList(page).nth(4).getByText(original, { exact: true }).dblclick();
+      await expect(definition).toBeFocused();
+      await definition.fill("");
+      await dialog(page).getByRole("button", { name: "remove HOST", exact: true }).click();
+      await expect(columnList(page).nth(4)).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(dialog(page)).toBeHidden();
+      await saved().toBeUndefined();
+    });
+  }
+
   test("rename an inferred condition column and cancel the dialog without saving", async ({ page }) => {
     await openTape(page, "e2e-shoot-conditions", 2);
     await page.keyboard.press("o");

@@ -6,7 +6,7 @@ import { columnTitle, renameColumn } from "../grid/columns";
 import { bridge, setUI, useColumns, useUI } from "../store/store";
 import * as S from "../store/state";
 import type { ColumnChoices, ColumnType, FieldKeys, MetricsPlace } from "../transport/types";
-import { addColumn, conditionsOn, emptyColumn, initialColumns, isCustom, isWide, metricsOn, move, moveTo, pathCandidates, pathContext, remove, resetColumns, toConfig, toggle, toggleConditions, toggleMetrics, toggleWide, wideOn, type ColumnRow, type MetricGroup, type NewColumn } from "./columnsForm";
+import { addColumn, columnDefinitionError, conditionsOn, emptyColumn, initialColumns, isCustom, isWide, metricsOn, move, moveTo, pathCandidates, pathContext, remove, resetColumns, toConfig, toggle, toggleConditions, toggleMetrics, toggleWide, wideOn, type ColumnRow, type MetricGroup, type NewColumn } from "./columnsForm";
 
 /**
  * o (or a right-click on the header): the pane's columns, kept per resource
@@ -16,7 +16,7 @@ import { addColumn, conditionsOn, emptyColumn, initialColumns, isCustom, isWide,
  * any resource's conditions and constraints (independent switches),
  * and custom ones can be added by field path or CEL (both completed from
  * the pane's live objects). In the list ↑/↓ move,
- * space shows/hides, F2 renames, ⌥↑/⌥↓ (or drag & drop) reorder, ⌫ removes a custom column; ⏎ saves
+ * space shows/hides, F2 renames (Tab edits a custom definition), ⌥↑/⌥↓ (or drag & drop) reorder, ⌫ removes a custom column; ⏎ saves
  * (from anywhere but the add fields), Esc cancels.
  */
 export function ColumnsDialog() {
@@ -45,7 +45,7 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
   const [add, setAdd] = useState<NewColumn>(emptyColumn);
   const [error, setError] = useState<string>();
   const [titles, setTitles] = useState(() => useColumns.getState().types[type]?.titles ?? {});
-  const [renaming, setRenaming] = useState<{ name: string; value: string }>();
+  const [editing, setEditing] = useState<{ name: string; field: "title" | "path" | "expr"; value: string }>();
   const hasWidths = useColumns((c) => Object.keys(c.types[type]?.widths ?? {}).length > 0);
   // per metric group: where its columns go when switched on, where they were when switched off (saved with OK)
   const [places, setPlaces] = useState<Partial<Record<MetricGroup, MetricsPlace | undefined>>>(() => ({ usage: useColumns.getState().types[type]?.metrics, alloc: useColumns.getState().types[type]?.allocation }));
@@ -76,6 +76,7 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
 
   const update = (next: ColumnRow[], focus = at) => {
     setRows(next);
+    if (editing && !next.some((r) => r.name === editing.name)) setEditing(undefined);
     setError(undefined);
     setAt(Math.max(0, Math.min(focus, next.length - 1)));
   };
@@ -85,18 +86,37 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
   const refocus = useRef(false);
   useEffect(() => {
     // the list follows the focused row (keyboard)
-    if (renaming) return;
+    if (editing) return;
     if (refocus.current || list.current?.contains(document.activeElement)) list.current?.querySelectorAll("li")[at]?.focus();
     refocus.current = false;
-  }, [at, rows, renaming]);
+  }, [at, rows, editing]);
 
-  const save = () =>
-    void submitColumns(type, toConfig(rows, choices.defaults), Object.fromEntries(switched.map((g) => [g, places[g] ?? null])), renaming ? renameColumn(titles, renaming.name, renaming.value) : titles).then((err) => err && setError(err));
-  const startRename = (r: ColumnRow) => setRenaming({ name: r.name, value: columnTitle(r.name, titles) });
-  const finishRename = (commit: boolean) => {
-    if (commit && renaming) setTitles((t) => renameColumn(t, renaming.name, renaming.value));
-    setRenaming(undefined);
-    refocus.current = true;
+  const editedValues = () => {
+    if (!editing) return { rows, titles };
+    if (editing.field === "title") return { rows, titles: renameColumn(titles, editing.name, editing.value) };
+    const error = columnDefinitionError(editing.field, editing.value);
+    if (error) {
+      setError(error);
+      return;
+    }
+    return { rows: rows.map((r) => r.name === editing.name ? { ...r, [editing.field]: editing.value.trim() } : r), titles };
+  };
+  const save = () => {
+    const next = editedValues();
+    if (next) void submitColumns(type, toConfig(next.rows, choices.defaults), Object.fromEntries(switched.map((g) => [g, places[g] ?? null])), next.titles).then((err) => err && setError(err));
+  };
+  const startEdit = (r: ColumnRow, field: "title" | "path" | "expr" = "title") => setEditing({ name: r.name, field, value: field === "title" ? columnTitle(r.name, titles) : r[field] ?? "" });
+  const finishEdit = (commit: boolean, focus = true) => {
+    if (commit) {
+      const next = editedValues();
+      if (!next) return false;
+      setRows(next.rows);
+      setTitles(next.titles);
+    }
+    setEditing(undefined);
+    setError(undefined);
+    refocus.current = focus;
+    return true;
   };
   const removeRow = (i: number) => {
     const row = rows[i];
@@ -135,7 +155,7 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
       update(toggle(rows, at));
     } else if (k === "F2" && rows[at]) {
       e.preventDefault();
-      startRename(rows[at]);
+      startEdit(rows[at]);
     } else if ((k === "Backspace" || k === "Delete") && rows[at] && isCustom(rows[at])) {
       e.preventDefault();
       removeRow(at);
@@ -144,6 +164,29 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
 
   const field = "rounded border border-border bg-bg px-2 py-1 text-fg outline-none focus:border-accent";
   const button = "rounded border border-border px-2 py-0.5 text-fg-muted hover:border-accent hover:text-fg";
+  const editor = (r: ColumnRow) => editing && (
+    <input
+      autoFocus
+      aria-label={`${editing.field === "title" ? "rename" : editing.field === "path" ? "path" : "expression"} ${r.name}`}
+      className={"min-w-0 flex-1 " + field}
+      value={editing.value}
+      placeholder={editing.field === "title" ? r.name : undefined}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setEditing({ ...editing, value: e.target.value })}
+      onBlur={() => finishEdit(true, false)}
+      onKeyDown={(e) => {
+        // Editing text must not toggle, reorder or remove the row.
+        e.stopPropagation();
+        if (e.key === "Tab" && !e.altKey && !e.ctrlKey && !e.metaKey && isCustom(r) && (editing.field === "title" ? !e.shiftKey : e.shiftKey)) {
+          e.preventDefault();
+          if (finishEdit(true)) startEdit(r, editing.field === "title" ? (r.path ? "path" : "expr") : "title");
+        } else if (e.key === "Enter" || e.key === "Escape") {
+          e.preventDefault();
+          finishEdit(e.key === "Enter");
+        }
+      }}
+    />
+  );
 
   return (
     <form
@@ -209,7 +252,7 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
             tabIndex={i === at ? 0 : -1}
             onFocus={() => setAt(i)}
             // drag & drop reorders; the accent line shows where it lands
-            draggable={renaming?.name !== r.name}
+            draggable={editing?.name !== r.name}
             onDragStart={(e) => {
               e.dataTransfer.effectAllowed = "move";
               e.dataTransfer.setData("text/plain", r.name);
@@ -230,34 +273,21 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
           >
             <span aria-hidden className="text-fg-muted">⠿</span>
             <input type="checkbox" tabIndex={-1} aria-label={r.name} checked={r.shown} onChange={() => update(toggle(rows, i), i)} />
-            {renaming?.name === r.name ? (
-              <input
-                autoFocus
-                aria-label={"rename " + r.name}
-                className={"min-w-0 flex-1 " + field}
-                value={renaming.value}
-                placeholder={r.name}
-                onFocus={(e) => e.currentTarget.select()}
-                onChange={(e) => setRenaming({ name: r.name, value: e.target.value })}
-                onBlur={() => finishRename(true)}
-                onKeyDown={(e) => {
-                  // Editing text must not toggle, reorder or remove the row.
-                  e.stopPropagation();
-                  if (e.key === "Enter" || e.key === "Escape") {
-                    e.preventDefault();
-                    finishRename(e.key === "Enter");
-                  }
-                }}
-              />
+            {editing?.name === r.name && editing.field === "title" ? (
+              editor(r)
             ) : (
-              <span className={r.shown ? "text-fg" : "text-fg-muted"} title={r.path ?? r.expr ?? r.name} onDoubleClick={() => startRename(r)}>{columnTitle(r.name, titles)}</span>
+              <span className={r.shown ? "text-fg" : "text-fg-muted"} title={r.path ?? r.expr ?? r.name} onDoubleClick={() => startEdit(r)}>{columnTitle(r.name, titles)}</span>
             )}
             {isWide(r) ? <span className="rounded bg-bg px-1 text-tiny text-fg-muted">wide</span> : null}
             {r.metric ? <span className="rounded bg-bg px-1 text-tiny text-fg-muted">{r.metric === "usage" ? "metrics" : "requests/limits"}</span> : null}
             {r.missing ? <span className="rounded bg-bg px-1 text-tiny text-deleted" title="this resource has no such server column">missing</span> : null}
-            {isCustom(r) ? <span className="truncate text-small text-fg-muted">{r.path ?? r.expr}</span> : null}
+            {isCustom(r) ? (
+              editing?.name === r.name && editing.field !== "title" ? editor(r) : (
+                <span className="truncate text-small text-fg-muted" onDoubleClick={() => startEdit(r, r.path ? "path" : "expr")}>{r.path ?? r.expr}</span>
+              )
+            ) : null}
             <span className="flex-1" />
-            <button type="button" tabIndex={-1} aria-label={"rename " + r.name} title="rename (F2)" className="text-fg-muted hover:text-fg" onClick={() => startRename(r)}>✎</button>
+            <button type="button" tabIndex={-1} aria-label={"rename " + r.name} title="rename (F2)" className="text-fg-muted hover:text-fg" onClick={() => startEdit(r)}>✎</button>
             {isCustom(r) ? (
               <button
                 type="button"
@@ -365,7 +395,7 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
           OK
         </button>
       </div>
-      <div className="text-small text-fg-muted">space show · F2 rename · drag or ⌥↑↓ move · ⏎ save · esc cancel</div>
+      <div className="text-small text-fg-muted">space show · F2 rename · ⇥ definition · drag or ⌥↑↓ move · ⏎ save · esc cancel</div>
     </form>
   );
 }
