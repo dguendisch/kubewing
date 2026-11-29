@@ -80,9 +80,8 @@ func TestRBACServiceAccountScopesAndSubjects(t *testing.T) {
 		t.Fatalf("namespace restriction must retain cluster grants: %+v %v", limited, err)
 	}
 	info, _ := s.RowInfo(pane, "rsa-gizmo")
-	jumps, _ := s.Relations(pane, "rsa-gizmo")
-	if !info.RBAC || !jumps.RBAC {
-		t.Fatal("RBAC entry points missing")
+	if !info.RBAC {
+		t.Fatal("RBAC row menu entry missing")
 	}
 }
 
@@ -192,9 +191,8 @@ func TestRBACPodUsesItsAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	info, _ := s.RowInfo(pane, "rp-gizmo-0")
-	jumps, _ := s.Relations(pane, "rp-gizmo-0")
-	if !info.RBAC || !jumps.RBAC {
-		t.Fatal("pods must offer RBAC in the row and jump menus")
+	if !info.RBAC {
+		t.Fatal("pods must offer RBAC in the row menu")
 	}
 	pod, err := op.GetObject(context.Background(), "", "rel-pods", "shop", "gizmo-0")
 	if err != nil {

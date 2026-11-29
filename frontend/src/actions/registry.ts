@@ -56,6 +56,7 @@ export const rowActions: RowAction[] = [
   // read-only and metadata only: also on tombstones (the last state still has its owners)
   { command: "object.relationships", label: "relationship tree…", group: "navigate", available: () => true, split: "object.relationshipsSplit" },
   { command: "object.rbac", label: (r) => rbacLabel(r.kind) + "…", group: "navigate", available: (r) => r.rbac ? true : "needs a pod, service account, role or cluster role", split: "object.rbacSplit" },
+  { command: "object.access", label: "check access…", group: "navigate", available: () => true, split: "object.accessSplit" },
   { command: "object.jump", label: "jump to…", group: "navigate", available: () => true },
   { command: "object.exec", label: "exec shell", group: "connect", available: pod, mutates: true },
   { command: "object.debug", label: "debug container…", group: "connect", available: pod, mutates: true, multi: (r) => r.kind === "Pod", multiLabel: (n) => `debug containers in ${n} pods…` },

@@ -8,7 +8,7 @@ What's not done yet. What works is in the [Manual](Manual.md), how it's built in
 
 ## Follow-ups of done features
 
-- **RBAC:** current-user access checks through SelfSubjectAccessReview; checks for another identity where SubjectAccessReview is permitted; resource-first “who can do this?” searches. Shipped service-account grants and role recipients: [RBAC views](Manual.md#rbac-views).
+- **RBAC:** checks for another identity where SubjectAccessReview is permitted; resource-first “who can do this?” searches. Shipped: [current-connection access checks](Manual.md#access-checks), service-account grants and role recipients in [RBAC views](Manual.md#rbac-views).
 
 - **Terminal renderer:** programming ligatures in shell/log canvases; native WKWebView input/clipboard smoke coverage.
 - **Hide healthy:** a "why not healthy" hint (the failing check of the rule, e.g. in the row tooltip or the YAML view); more Gardener kinds once asked for (BackupBucket/BackupEntry live in `extensions.gardener.cloud` and `core.gardener.cloud`, ControllerInstallation, ManagedSeed).

@@ -63,6 +63,8 @@ export function wailsTransport(): Transport {
     relations: (p, k) => call("Relations", p, k),
     relationshipRoot: (p, k) => call("RelationshipRoot", p, k),
     rbac: (p, r, ns, id) => call("RBAC", p, r, ns, id),
+    accessTarget: (p, k) => call("AccessTarget", p, k),
+    checkAccess: (p, c, id) => call("CheckAccess", p, c, id),
     relationshipRefresh: (p, r, id) => call("RelationshipRefresh", p, r, id),
     relationshipBranch: (p, g, c, id) => call("RelationshipBranch", p, g, c, id),
     cancelRelationship: (id) => call("CancelRelationship", id),

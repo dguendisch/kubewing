@@ -1,4 +1,5 @@
 import type { CommandId } from "../keys/keymap";
+import type { AccessState } from "../access/model";
 export const relationshipControls = new Map<string, (command: CommandId) => boolean>();
 import type { RBACReport, RelationshipGroup, RelationshipIdentity, RelationshipNode, RelationshipPage } from "../transport/types";
 import { matchGrep, parseGrep } from "../components/grep";
@@ -13,8 +14,9 @@ export interface RelationshipView {
   selected: string;
   scroll: number;
   query: string;
-  /** RBAC uses the same root, history and object navigation as the tree. */
-  mode?: "rbac";
+  /** RBAC and access checks reuse the tree's root, history and split navigation. */
+  mode?: "rbac" | "access";
+  access?: AccessState;
   rbac?: { namespace: string; query: string; hideClusterWide?: boolean; selected: number; scroll: number; report?: RBACReport };
 }
 

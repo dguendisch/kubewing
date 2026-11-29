@@ -110,6 +110,7 @@ const layout: { title: string; entries: Entry[] }[] = [
       ["Terminal Right", "terminal.splitRight"],
       ["Maximize Pane", "pane.toggleMaximize"],
       ["Name Pane…", "pane.rename"],
+      ["check access…", "view.checkAccess"],
       null,
       ["Next Pane", "pane.focusNext"],
       ["Previous Pane", "pane.focusPrev"],

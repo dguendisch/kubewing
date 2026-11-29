@@ -4,7 +4,7 @@
  * Every key path (JS keydown, native menu accelerator) resolves through
  * resolve() into the single command dispatcher (src/commands.ts).
  */
-export const focusContexts = ["table", "relationships", "rbac", "rbacnamespace", "filter", "detail", "palette", "dialog", "switcher", "confirm", "terminal", "ended", "termfind", "logs", "logsfilter", "logsfind", "forwards", "menu", "help", "helpfind", "edit", "editpreview", "travel"] as const;
+export const focusContexts = ["table", "relationships", "rbac", "rbacnamespace", "access", "accessform", "filter", "detail", "palette", "dialog", "switcher", "confirm", "terminal", "ended", "termfind", "logs", "logsfilter", "logsfind", "forwards", "menu", "help", "helpfind", "edit", "editpreview", "travel"] as const;
 export type FocusContext = (typeof focusContexts)[number];
 
 export type CommandId =
@@ -90,6 +90,9 @@ export type CommandId =
   | "object.relationshipsSplit"
   | "object.rbac"
   | "object.rbacSplit"
+  | "object.access"
+  | "object.accessSplit"
+  | "view.checkAccess"
   | "relationships.expand"
   | "relationships.collapse"
   | "relationships.root"
@@ -183,7 +186,7 @@ export const commandIds: readonly CommandId[] = [
   "mark.toggle", "mark.down", "mark.up", "mark.pageDown", "mark.pageUp", "mark.first", "mark.last", "mark.all",
   "detail.open", "detail.openSplit", "detail.close", "detail.toggleDiff", "detail.showYaml", "detail.refresh", "detail.toggleWrap", "detail.toggleFreeze", "detail.toggleBlame", "detail.decode", "diff.next", "diff.prev", "diff.older", "diff.newer",
   "source.open", "cluster.open", "cluster.otherPlane", "config.reload", "config.edit", "config.editKeys", "source.reconnect", "source.connection", "source.refresh",
-  "object.delete", "object.diff", "object.copyName", "table.copy", "table.clearSelection", "object.copyCell", "object.menu", "object.jump", "object.relationships", "object.relationshipsSplit", "object.rbac", "object.rbacSplit", "relationships.expand", "relationships.collapse", "relationships.root", "relationships.table", "object.events", "object.eventsSplit", "menu.run", "menu.runSplit", "menu.runTab", "history.back", "history.forward", "object.describe", "object.describeSplit", "object.exec", "object.edit", "object.editSplit", "object.debug", "object.opsPod", "terminal.splitDown", "terminal.splitRight", "object.portForward", "object.label", "object.annotate", "object.scale", "object.restart", "object.logs", "view.logs",
+  "object.delete", "object.diff", "object.copyName", "table.copy", "table.clearSelection", "object.copyCell", "object.menu", "object.jump", "object.relationships", "object.relationshipsSplit", "object.rbac", "object.rbacSplit", "object.access", "object.accessSplit", "view.checkAccess", "relationships.expand", "relationships.collapse", "relationships.root", "relationships.table", "object.events", "object.eventsSplit", "menu.run", "menu.runSplit", "menu.runTab", "history.back", "history.forward", "object.describe", "object.describeSplit", "object.exec", "object.edit", "object.editSplit", "object.debug", "object.opsPod", "terminal.splitDown", "terminal.splitRight", "object.portForward", "object.label", "object.annotate", "object.scale", "object.restart", "object.logs", "view.logs",
   "rbac.tree", "rbac.root", "rbac.rootSplit", "rbac.rootTab", "rbac.openTab", "rbac.toggleClusterWide",
   "logs.focusFilter", "logs.blurFilter", "logs.toggleTimestamps", "logs.toggleFollow", "logs.clear", "logs.find", "logs.findNext", "logs.findPrev", "logs.findClose",
   "logs.lineDown", "logs.lineUp", "logs.pageDown", "logs.pageUp", "logs.top", "logs.bottom",
@@ -205,19 +208,19 @@ export const defaultBindings: Binding[] = [
   { key: "ArrowLeft", command: "relationships.collapse", when: ["relationships"] },
   { key: "Enter", command: "detail.open", when: ["relationships", "rbac"] },
   { key: "Shift+Enter", command: "detail.openSplit", when: ["relationships", "rbac"] },
-  { key: "ArrowDown", command: "row.down", when: ["relationships", "rbac"] },
-  { key: "J", command: "row.down", when: ["relationships", "rbac"] },
-  { key: "ArrowUp", command: "row.up", when: ["relationships", "rbac"] },
-  { key: "K", command: "row.up", when: ["relationships", "rbac"] },
-  { key: "Home", command: "row.first", when: ["relationships", "rbac"] },
-  { key: "End", command: "row.last", when: ["relationships", "rbac"] },
-  { key: "Escape", command: "detail.close", when: ["relationships", "rbac"] },
+  { key: "ArrowDown", command: "row.down", when: ["relationships", "rbac", "access"] },
+  { key: "J", command: "row.down", when: ["relationships", "rbac", "access"] },
+  { key: "ArrowUp", command: "row.up", when: ["relationships", "rbac", "access"] },
+  { key: "K", command: "row.up", when: ["relationships", "rbac", "access"] },
+  { key: "Home", command: "row.first", when: ["relationships", "rbac", "access"] },
+  { key: "End", command: "row.last", when: ["relationships", "rbac", "access"] },
+  { key: "Escape", command: "detail.close", when: ["relationships", "rbac", "access"] },
   { key: "Meta+J", command: "object.jump", when: ["relationships", "rbac"] },
   { key: "Meta+Enter", command: "object.menu", when: ["relationships"] },
   { key: "V", command: "object.events", when: ["relationships"] },
-  { key: "Meta+ArrowLeft", command: "history.back", when: ["relationships", "rbac"] },
-  { key: "Meta+ArrowRight", command: "history.forward", when: ["relationships", "rbac"] },
-  { key: "Meta+R", command: "source.refresh", when: ["relationships", "rbac"] },
+  { key: "Meta+ArrowLeft", command: "history.back", when: ["relationships", "rbac", "access"] },
+  { key: "Meta+ArrowRight", command: "history.forward", when: ["relationships", "rbac", "access"] },
+  { key: "Meta+R", command: "source.refresh", when: ["relationships", "rbac", "access", "accessform"] },
 
   { key: "T", command: "rbac.tree", when: ["rbac"] },
   { key: "H", command: "rbac.toggleClusterWide", when: ["rbac"] },
@@ -313,7 +316,7 @@ export const defaultBindings: Binding[] = [
   { key: "Shift+H", command: "travel.field", when: ["detail"] },
   // in the detail view ⌘F is Monaco's find
   { key: "Meta+F", command: "filter.focus", when: ["table", "relationships", "rbac", "filter", "rbacnamespace"] },
-  { key: "Escape", command: "filter.blur", when: ["filter", "rbacnamespace"] },
+  { key: "Escape", command: "filter.blur", when: ["filter", "rbacnamespace", "accessform"] },
   // in an object view: a decoded level up; at the top, back to the table (or a split closes)
   { key: "Escape", command: "detail.close", when: ["detail"] },
   { key: "J", command: "row.down", when: ["table"] },

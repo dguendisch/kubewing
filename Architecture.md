@@ -231,6 +231,12 @@ Lists use `RelationPager` with 500 candidates per page, at most 10,000 bindings 
 
 The RBAC table is another mode of `RelationshipView`, sharing roots, object materialization, splits and pane history with the tree. Its report, namespace, grep, selection and scroll survive navigation; refresh and scope changes supersede pending responses. `RBACPane` renders rules with their provenance and `rbac.ts` preserves policy-rule boundaries rather than expanding wildcards or merging independently granted rules. Native and WebSocket transports expose the same `RBAC` method.
 
+## Access checks
+
+`bridge/access.go` exposes metadata-only targets and individual SelfSubjectAccessReview requests. The source pane fixes the connection; `source.AccessReviewer` uses its existing authenticated HTTP client, including kubeconfig impersonation, without discovery or target/RBAC reads during a review. Collection verbs drop the name restriction; named subresource creates retain it. Review failures propagate as errors, while allowed/denied, reason and evaluationError remain separate in successful responses. Requests use the relationship deadline/cancellation mechanism, including cancellation when the owning pane closes.
+
+`frontend/src/access/` is an access mode of the existing relationship pane state, reusing history, splits and transport leases. Common checks run once on entry; results and custom input survive navigation. Each operation has an independent request generation so a late reply cannot overwrite a newer result; unmount cancels pending requests and revisiting restarts unfinished checks. Resource discovery provides optional form completion, with explicit qualified resource names usable without it. The diagnostic view never executes the reviewed action or changes the local safety policy.
+
 ## Blame
 
 Who set each line of an object's YAML (`b`, `⌘B` in the editor), as kubectl-blame does, from `metadata.managedFields`.

@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import type { ClusterEntry, OwnedScan, Relation, Relations } from "../transport/types";
-import { rbacLabel } from "../relationships/rbac";
 
 /**
  * The jump menu (⌘J): where a row leads, as Go computed it (see
@@ -27,7 +26,6 @@ export interface JumpItem {
   /** The "scan for owned…" entry: ⏎ runs the owned scan instead of jumping. */
   scan?: boolean;
   relationships?: boolean;
-  rbac?: boolean;
   /** An owner further up the chain (indented). */
   indent?: number;
   /** A cluster to open (resolved only when chosen: the garden may ask to log in). */
@@ -146,7 +144,6 @@ export function jumpItems(rel: Relations, scan: Pick<JumpState, "scanning" | "sc
   // after the owned scan's entries
   const managers: JumpItem[] = (scan.managers ?? []).map((m) => ({ id: `manager:${m}`, section: "manager", label: `find controller / pods for ${m}…`, managers: [m] }));
   const explore: JumpItem[] = rel.candidates ? [] : [{ id: "relationships", section: "relationships", label: "Relationship tree…", relationships: true }];
-  if (rel.rbac) explore.push({ id: "rbac", section: "relationships", label: rbacLabel(rel.kind) + "…", rbac: true });
   return [...field, ...managers, ...clusters, ...out, ...refs, ...events, ...explore];
 }
 

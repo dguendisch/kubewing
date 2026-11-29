@@ -15,6 +15,7 @@ import type { JumpTarget, RelationshipGroup, RelationshipNode, RelationshipPage,
 import { branchKey, identity, mergePage, newTree, relationshipCells, relationshipControls, treeRows, visibleSelection, type RelationshipView, type TreeRow } from "./model";
 import { RelationshipMenu, type RelationshipAction } from "./RelationshipMenu";
 import { RBACPane } from "./RBACPane";
+import { AccessPane } from "../access/AccessPane";
 import { rbacLabel, supportsRBAC } from "./rbac";
 
 const label = (n: RelationshipNode) => n.object.kind.toLowerCase() + " " + n.object.name;
@@ -22,6 +23,7 @@ const button = "shrink-0 rounded px-1 hover:bg-bg-hover disabled:opacity-40";
 
 type Props = { pane: S.PaneState; rule?: SafetyRule; focused: boolean; filterField?: S.FilterField };
 export function RelationshipPane(props: Props) {
+  if (props.pane.relationships?.mode === "access") return <AccessPane key={props.pane.relationships.id} {...props} />;
   return props.pane.relationships?.mode === "rbac" ? <RBACPane key={props.pane.relationships.id} {...props} /> : <RelationshipTree {...props} />;
 }
 

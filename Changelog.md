@@ -2,6 +2,7 @@
 ## [Unreleased]
 
 ### Added
+- **check access…** in the row menu shows the current connection’s Kubernetes authorization for an object, including pod logs/exec and workload scaling and custom checks with resource and namespace completion
 - RBAC view for pods and service accounts and “granted to” views for roles, with namespace scopes, group grants, rule restrictions, ...
 
 ## [1.0.0] - 2026-11-29

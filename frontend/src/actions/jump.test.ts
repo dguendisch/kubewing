@@ -183,7 +183,8 @@ describe("jump menu clusters", () => {
 });
 
 it("offers the relationship pane independently of target and scan entries", () => {
-  const item = allJumpItems({ kind: "Pod", name: "p", items: [] }).at(-1)!;
+  const items = allJumpItems({ kind: "Pod", name: "p", items: [] });
+  const item = items.find((i) => i.relationships)!;
   expect(item).toMatchObject({ id: "relationships", label: "Relationship tree…", section: "relationships", relationships: true });
   expect(item.disabled).toBeUndefined();
 });

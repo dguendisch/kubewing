@@ -25,7 +25,7 @@ export const paneTitle = (p: PaneState | undefined, rule?: SafetyRule, icon = ""
   const lead = `${rule?.label ? `${rule.label} · ` : ""}${icon ? `${icon} ` : ""}`;
   // ⌘⇧O's pane listing nothing yet: its cluster
   if (!p.spec.resource && !p.term && !p.logs) return `${lead}${p.name ?? (clusterLabel(p.spec.context) || "…")}`;
-  if (p.relationships && !p.object) return lead + (p.name ?? (p.relationships.mode === "rbac" ? "RBAC · " : "Relationship tree · ") + p.relationships.root.object.name);
+  if (p.relationships && !p.object) return lead + (p.name ?? (p.relationships.mode === "access" ? "Access · " : p.relationships.mode === "rbac" ? "RBAC · " : "Relationship tree · ") + (p.relationships.root.object.name || "custom check"));
   const r = resourceLabel(p);
   return `${lead}${p.name ?? `${r.name}${r.group}${p.spec.namespace ? ` · ${p.spec.namespace}` : ""}`}`;
 };

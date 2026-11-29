@@ -64,7 +64,7 @@ export function Pane({ id }: { id: string }) {
   });
   const filterField = useUI((s) => (isFocused && s.focus === "filter" ? s.filterField ?? "grep" : undefined));
   const tableFocused = useUI((s) => isFocused && s.focus === "table" && !s.overlay);
-  const relationshipsFocused = useUI((s) => isFocused && (s.focus === "relationships" || s.focus === "rbac") && !s.overlay);
+  const relationshipsFocused = useUI((s) => isFocused && (s.focus === "relationships" || s.focus === "rbac" || s.focus === "access") && !s.overlay);
   // the object view's viewer or editor has the keys (no dialog over it)
   const objectFocused = useUI((s) => isFocused && !s.overlay && (s.focus === "detail" || s.focus === "edit" || s.focus === "editpreview") && S.activeTab(s).id === tabOf(s, id));
   // ⌘⇧⏎: the other panes of the tab are hidden behind this one

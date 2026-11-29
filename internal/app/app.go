@@ -372,3 +372,11 @@ func (a *App) CancelRelationship(request string) { a.svc.CancelRelationship(requ
 func (a *App) RBAC(pane string, ref bridge.RelationshipIdentity, namespace, request string) (bridge.RBACReport, error) {
 	return a.svc.RBAC(pane, ref, namespace, request)
 }
+
+func (a *App) AccessTarget(pane, key string) (bridge.AccessTarget, error) {
+	return a.svc.AccessTarget(pane, key)
+}
+
+func (a *App) CheckAccess(pane string, check bridge.AccessCheck, request string) (bridge.AccessResult, error) {
+	return a.svc.CheckAccess(pane, check, request)
+}

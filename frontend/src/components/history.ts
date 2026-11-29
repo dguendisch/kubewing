@@ -18,5 +18,5 @@ export function describeHistory(entry: HistoryEntry, context?: string): { label:
   const description = describeView(entry.spec, context);
   if (!entry.relationships) return description;
   const r = entry.relationships.root.object;
-  return { label: (entry.relationships.mode === "rbac" ? "RBAC · " : "Relationship tree · ") + r.kind.toLowerCase() + " " + r.name, detail: r.namespace ?? "cluster-scoped" };
+  return { label: (entry.relationships.mode === "access" ? "Access · " : entry.relationships.mode === "rbac" ? "RBAC · " : "Relationship tree · ") + (r.name ? r.kind.toLowerCase() + " " + r.name : "custom check"), detail: r.namespace ?? "cluster-scoped" };
 }

@@ -1,4 +1,5 @@
 import { newTree, relationshipControls } from "./relationships/model";
+import { newAccess } from "./access/model";
 import type { RelationshipNode } from "./transport/types";
 import type { NodeExporterColumn } from "./transport/types";
 import type { CommandId } from "./keys/keymap";
@@ -171,7 +172,12 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       return void openRelationships(pane.id, selectedKey(pane), cmd.endsWith("Split") ? "pane" : "here");
     case "object.rbac":
     case "object.rbacSplit":
-      return void openRelationships(pane.id, selectedKey(pane), cmd.endsWith("Split") ? "pane" : "here", true);
+      return void openRelationships(pane.id, selectedKey(pane), cmd.endsWith("Split") ? "pane" : "here", "rbac");
+    case "object.access":
+    case "object.accessSplit":
+      return void openRelationships(pane.id, selectedKey(pane), cmd.endsWith("Split") ? "pane" : "here", "access");
+    case "view.checkAccess":
+      return void openRelationships(pane.id, undefined, "here", "access");
     case "relationships.expand":
     case "relationships.collapse":
     case "relationships.root":
@@ -1496,7 +1502,6 @@ export async function runJump(index: number, where: S.ClusterTarget) {
   const pane = useUI.getState().panes[o.pane];
   if (!pane) return;
   if (item.relationships) return void openRelationships(pane.id, o.key, where);
-  if (item.rbac) return void openRelationships(pane.id, o.key, where, true);
   if (item.managers && o.key) return openManagerJump(pane.id, o.key, item.managers, o.at);
   if (item.cluster) return void jumpToCluster(pane.id, item.id, item.cluster, where);
   if (!item.target) return;
@@ -1977,23 +1982,25 @@ export function openUpdate(paneId: string, check: boolean) {
 }
 
 
-/** Enter the relationship tree or RBAC view from either object menu; its source table remains in history. */
-export async function openRelationships(paneId: string, key: string | undefined, where: S.ClusterTarget = "here", rbac = false) {
+/** Enter a relationship, RBAC or access view; its source table remains in history. */
+export async function openRelationships(paneId: string, key: string | undefined, where: S.ClusterTarget = "here", mode?: "rbac" | "access") {
   const pane = useUI.getState().panes[paneId];
-  if (!pane?.serverId || !key) return;
+  if (!pane?.serverId || (!key && mode !== "access")) return;
   if (pane.object?.edit) where = "pane";
   const overlay = useUI.getState().overlay;
   try {
-    const root = await bridge().relationshipRoot(pane.serverId, key);
+    const target = mode === "access" ? await bridge().accessTarget(pane.serverId, key ?? "") : undefined;
+    const root = target?.root ?? await bridge().relationshipRoot(pane.serverId, key!);
     const current = useUI.getState().panes[paneId];
-    if (current?.serverId !== pane.serverId || selectedKey(current) !== key || (overlay && (useUI.getState().overlay?.kind !== overlay.kind || useUI.getState().overlay?.pane !== overlay.pane || useUI.getState().overlay?.key !== overlay.key))) return;
+    if (current?.serverId !== pane.serverId || (key && selectedKey(current) !== key) || (overlay && (useUI.getState().overlay?.kind !== overlay.kind || useUI.getState().overlay?.pane !== overlay.pane || useUI.getState().overlay?.key !== overlay.key))) return;
     const tree = newTree(root, key);
-    if (rbac) tree.mode = "rbac";
+    tree.mode = mode;
+    if (target) tree.access = newAccess(target);
     setUI((s) => {
       let x = S.closeOverlay(S.focusPane(s, paneId));
       let id = paneId;
       if (where === "pane") {
-        x = S.openObjectSplit(x, { key, view: "yaml" }, paneId);
+        x = S.openObjectSplit(x, { key: key ?? "", view: "yaml" }, paneId);
         id = S.focusedPane(x).id;
       } else if (where === "tab") {
         x = S.launchTab(x, pane.spec.context, pane.spec.namespace, pane.spec);

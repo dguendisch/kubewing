@@ -706,7 +706,7 @@ The tree contains fetched snapshots. `⌘R`, shown in the footer, reloads previo
 
 ### RBAC views
 
-On a service account, choose **RBAC permissions…** in `⌘J` or the row menu. The table shows the rules granted through RoleBindings and ClusterRoleBindings, with each rule's API groups, resources or URLs, verbs, name restrictions, scope, matching subject, role and binding. It includes the account's username and standard groups (`system:authenticated`, `system:serviceaccounts`, and `system:serviceaccounts:<namespace>`). The same action on a pod uses `spec.serviceAccountName` (or `default` when omitted) in the pod’s namespace and names that account above the grants. A pod has one configured account for all its containers. Token automount settings affect credential availability, not the account’s grants; applications can also use other credentials supplied explicitly.
+On a service account, choose **RBAC permissions…** in the row menu (⌘⏎). The table shows the rules granted through RoleBindings and ClusterRoleBindings, with each rule's API groups, resources or URLs, verbs, name restrictions, scope, matching subject, role and binding. It includes the account's username and standard groups (`system:authenticated`, `system:serviceaccounts`, and `system:serviceaccounts:<namespace>`). The same action on a pod uses `spec.serviceAccountName` (or `default` when omitted) in the pod’s namespace and names that account above the grants. A pod has one configured account for all its containers. Token automount settings affect credential availability, not the account’s grants; applications can also use other credentials supplied explicitly.
 
 On a Role or ClusterRole, **RBAC granted to…** shows its rules and the users, groups and service accounts named by its bindings. A service-account link opens that account's permissions. User and group names are shown as bound; group membership is not expanded. Aggregated ClusterRoles show the rules currently stored by the aggregation controller. Wildcards, subresources and `resourceNames` restrictions stay literal.
 
@@ -717,6 +717,17 @@ On a Role or ClusterRole, **RBAC granted to…** shows its rules and the users, 
 - These are snapshots: `⌘R`, hinted in the footer, rereads the grants. Missing or unreadable roles and failed or limited lists remain visible as **Incomplete results**, alongside any readable grants. Narrow the namespace when an all-namespace list is forbidden. A deleted or replaced root cannot silently resolve to another object.
 
 The view explains RBAC grants, not the outcome of an authorization or admission check. Other authorizers can affect access, and admission may reject an authorized request.
+
+### Access checks
+
+Choose **check access…** in a row’s menu (⌘⏎) to ask Kubernetes whether the **current connection** may read, patch or delete that object. Pods also offer reading logs and opening an exec session; deployments, stateful sets, replica sets and replication controllers offer scaling. Checks run on opening the pane. No operation is performed. The identity is the connection’s configured credentials, including any kubeconfig impersonation; selecting a pod does not switch to its service account.
+
+- Results distinguish **Allowed**, **Not allowed** and **Couldn’t check**. A failed review request or an incomplete evaluation without a decision is not a denial. Select a row with ↑↓ / j/k; the exact verb, resource/subresource, namespace, name, API group/version and the server’s explanation when supplied are always shown below the table. Evaluation errors remain visible alongside any decision.
+- **Custom check…** offers resource and namespace completion, verb/subresource suggestions and an optional object name. Use a plural resource name, optionally qualified by its API group, such as `deployments.apps`. Explicit resource names work even with unavailable discovery. Known cluster-scoped types disable namespace; an empty namespace for a namespaced type means all namespaces. Create, list, watch and delete-collection checks have no object-name restriction; creating a subresource such as `pods/exec` retains its parent’s name. A new custom check replaces the previous custom result.
+- **Pane → check access…** opens the custom form without needing a selected row, including when a list is empty or forbidden.
+- ⇧⏎ / Shift-click on the row menu entry opens a split. Esc or back restores the previous view and selection; back/forward keeps the results and custom form. Esc from a form field returns focus to the results. **Recheck** repeats the selected request; ⌘R repeats all displayed checks. Closing or leaving the view cancels pending checks.
+
+The pane checks Kubernetes authorization through SelfSubjectAccessReview using the source pane’s connection. It does not need to read the target, roles or bindings. It also works in a Kubewing read-only context, whose local restriction stays visible. An allowed request can still fail validation or admission. Checks opened from a recorded or deleted row use current authorization for that resource name.
 
 ### Jumping from a field in the YAML
 

@@ -789,7 +789,6 @@ export interface BlameResult {
 
 /** Mirrors bridge.Relations: the jump menu of one row. */
 export interface Relations {
-  rbac?: boolean;
   kind: string;
   name: string;
   namespace?: string;
@@ -1204,6 +1203,8 @@ export interface Transport {
   relations(pane: string, key: string): Promise<Relations>;
   relationshipRoot(pane: string, key: string): Promise<RelationshipNode>;
   rbac(pane: string, root: RelationshipIdentity, namespace: string, request: string): Promise<RBACReport>;
+  accessTarget(pane: string, key: string): Promise<AccessTarget>;
+  checkAccess(pane: string, check: AccessCheck, request: string): Promise<AccessResult>;
   relationshipRefresh(pane: string, ref: RelationshipIdentity, request: string): Promise<RelationshipNode>;
   relationshipBranch(pane: string, group: RelationshipGroup, cursor: string, request: string): Promise<RelationshipPage>;
   cancelRelationship(request: string): Promise<void>;
@@ -1378,6 +1379,28 @@ export interface RelationshipPage {
 }
 
 /** Rules retain wildcards, subresources and name restrictions verbatim. */
+export interface AccessTarget {
+  root: RelationshipNode;
+  namespaced: boolean;
+}
+export interface AccessCheck {
+  group: string;
+  version: string;
+  resource: string;
+  subresource: string;
+  namespace: string;
+  name: string;
+  verb: string;
+}
+export interface AccessResult {
+  check: AccessCheck;
+  allowed: boolean;
+  denied: boolean;
+  reason?: string;
+  evaluationError?: string;
+  checkedAt: string;
+}
+
 export interface RBACRule {
   verbs: string[];
   apiGroups?: string[];

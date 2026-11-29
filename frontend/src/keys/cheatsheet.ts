@@ -141,6 +141,8 @@ const sections: { title: string; rows: Row[] }[] = [
       row("jump to cluster / namespace / owner / owned", "object.jump"),
       row("relationship tree… / in split", "object.relationships", "object.relationshipsSplit"),
       row("RBAC permissions / granted to… / in split", "object.rbac", "object.rbacSplit"),
+      row("check current connection’s access / in split", "object.access", "object.accessSplit"),
+      row("custom access check (also without a selected row)", "view.checkAccess"),
       row("RBAC: open the selected binding in a new tab (also ⌘-click a link)", "rbac.openTab"),
       row("RBAC: root YAML / in split / in new tab", "rbac.root", "rbac.rootSplit", "rbac.rootTab"),
       row("RBAC: relationship tree", "rbac.tree"),

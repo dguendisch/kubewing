@@ -6833,6 +6833,7 @@ test.describe("context menu (⌘⏎, right-click)", () => {
         - separator
         - menuitem "relationship tree…"
         - menuitem "RBAC permissions…"
+        - menuitem "check access…"
         - menuitem "jump to… ⌘J"
         - separator
         - menuitem "exec shell x"
@@ -6929,7 +6930,7 @@ test.describe("context menu (⌘⏎, right-click)", () => {
   test("⌘⏎ flips the menu above the row when there's no room below", async ({ page }) => {
     await openSettled(page);
     // stack a split below so the table's last row sits low in the window, with room above it (for the whole menu)
-    await page.setViewportSize({ width: 1400, height: 840 });
+    await page.setViewportSize({ width: 1400, height: 1000 });
     await page.keyboard.press("ControlOrMeta+D"); // split: the new (bottom) pane is focused
     // the split's fresh relist has no tombstone for the recreated pod, so it may have one row less
     await expect.poll(async () => (await focused(page)).status?.synced).toBe(true);
@@ -6970,6 +6971,9 @@ test.describe("context menu (⌘⏎, right-click)", () => {
     await expect(menu(page).getByRole("menuitem", { name: /delete/ })).toContainText("read-only context");
     await expect(menu(page).getByRole("menuitem", { name: /exec shell/ })).toContainText("read-only context");
     await expect(menu(page).getByRole("menuitem", { name: /port-forward/ })).not.toHaveAttribute("aria-disabled");
+    await menu(page).getByRole("menuitem", { name: "check access…", exact: true }).click();
+    await expect(page.getByText("Kubewing context is read-only; mutations remain disabled.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Kubernetes authorization", exact: true }).getByRole("row", { name: "Read object ✓ Allowed", exact: true })).toBeVisible();
   });
 
   test("menu actions go through the same paths: exec opens a terminal, delete still confirms", async ({ page }) => {
@@ -7116,7 +7120,6 @@ test.describe("jump to (⌘J)", () => {
         - menuitem "events 2"
         - separator "explore"
         - menuitem "Relationship tree…"
-        - menuitem "RBAC permissions…"
     `);
     // each entry's resource type stands out from its name (like the resource in a pane's header)
     await expect(jump(page).locator('[data-part="type"]')).toHaveText(["rel-pods", "namespace", "everything", "replicaset", "deployment", "node", "events"]);
@@ -7132,11 +7135,7 @@ test.describe("jump to (⌘J)", () => {
     await page.keyboard.press("ArrowDown");
     await expect(jump(page).locator("[data-active]")).toContainText("Relationship tree…");
     await page.keyboard.press("ArrowDown");
-    await expect(jump(page).locator("[data-active]")).toContainText("RBAC permissions…");
-    await page.keyboard.press("ArrowDown");
     await expect(jump(page).locator("[data-active]")).toContainText("rel-pods in shop");
-    await page.keyboard.press("ArrowUp");
-    await expect(jump(page).locator("[data-active]")).toContainText("RBAC permissions…");
     await page.keyboard.press("ArrowUp");
     await expect(jump(page).locator("[data-active]")).toContainText("Relationship tree…");
     await page.keyboard.press("ArrowUp");
@@ -9916,10 +9915,125 @@ test("relationship tree keeps missing references inspectable and opens their ref
   await expect(tree).toBeVisible();
 });
 
+test.describe("Access checks", () => {
+  test("common checks show authorization and details, preserve history and recheck on request", async ({ page }, testInfo) => {
+    let reviews = 0;
+    await page.routeWebSocket(/[/]kw-ws$/, (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((m) => { if (JSON.parse(String(m)).method === "CheckAccess") reviews++; server.send(m); });
+      server.onMessage((m) => ws.send(m));
+    });
+    await openTape(page, "rel-pods", 6);
+    const before = await focused(page);
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.getByRole("menuitem", { name: "check access…", exact: true }).click();
+    const table = page.getByRole("table", { name: "Kubernetes authorization", exact: true });
+    await expect(table.getByRole("row")).toHaveCount(6);
+    await expect(table.getByRole("row", { name: "Read object ✓ Allowed", exact: true })).toBeVisible();
+    await expect(table.getByRole("row", { name: "Read logs ✓ Allowed", exact: true })).toBeVisible();
+    await expect(table.getByRole("row", { name: "Open exec session ✕ Not allowed", exact: true })).toBeVisible();
+    await expect(table.getByRole("row", { name: "Delete object ✕ Not allowed", exact: true })).toBeVisible();
+    await expect.poll(() => reviews).toBe(5);
+    await page.keyboard.press("j");
+    await page.keyboard.press("j");
+    await expect(page.getByRole("region", { name: "Selected access check" })).toContainText("create rel-pods/exec");
+    await expect(page.getByRole("region", { name: "Selected access check" })).toContainText("tape authorization: read access only");
+    await page.screenshot({ path: testInfo.outputPath("access-checks.png") });
+    await page.keyboard.press("Escape");
+    await expect(table).toHaveCount(0);
+    expect((await focused(page)).selected).toBe(before.selected);
+    await page.keyboard.press("ControlOrMeta+ArrowRight");
+    await expect(table).toBeVisible();
+    await expect(table.locator('[aria-selected="true"]')).toContainText("Open exec session");
+    expect(reviews).toBe(5);
+    await page.keyboard.press("ControlOrMeta+r");
+    await expect.poll(() => reviews).toBe(10);
+    await expect(table.getByRole("row", { name: "Read object ✓ Allowed", exact: true })).toBeVisible();
+  });
+
+  test("custom checks work without visible rows and use collection or named subresource scope", async ({ page }) => {
+    const checks: { resource: string; group: string; namespace: string; name: string; verb: string; subresource: string }[] = [];
+    await page.routeWebSocket(/[/]kw-ws$/, (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((m) => { const msg = JSON.parse(String(m)); if (msg.method === "CheckAccess") checks.push(msg.args[1]); server.send(m); });
+      server.onMessage((m) => ws.send(m));
+    });
+    await openTape(page, "rel-pods", 6);
+    await page.keyboard.press("/");
+    await page.getByRole("textbox", { name: "filter", exact: true }).fill("no-such-pod");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await focused(page)).total).toBe(0);
+    await page.evaluate(() => (window as unknown as { __kw: { dispatch(c: string): void } }).__kw.dispatch("view.checkAccess"));
+    const form = page.getByRole("form", { name: "Custom access check" });
+    await expect(form).toBeVisible();
+    const resource = form.getByRole("combobox", { name: "access resource" });
+    await resource.fill("po");
+    await page.keyboard.press("Tab");
+    await expect(resource).toHaveValue("pods");
+    const verb = form.getByRole("combobox", { name: "access verb" });
+    await verb.fill("create");
+    await expect(form.getByRole("textbox", { name: "access name" })).toBeDisabled();
+    await form.getByRole("button", { name: "Check access", exact: true }).click();
+    await expect.poll(() => checks.length).toBe(1);
+    expect(checks[0]).toMatchObject({ resource: "pods", verb: "create", name: "", subresource: "" });
+    await form.getByRole("combobox", { name: "access subresource" }).fill("exec");
+    await form.getByRole("textbox", { name: "access name" }).fill("absent-pod");
+    await form.getByRole("combobox", { name: "access namespace" }).fill("payments");
+    await form.getByRole("button", { name: "Check access", exact: true }).click();
+    await expect.poll(() => checks.length).toBe(2);
+    expect(checks[1]).toMatchObject({ resource: "pods", verb: "create", name: "absent-pod", namespace: "payments", subresource: "exec" });
+    await resource.fill("nodes");
+    await expect(form.getByRole("combobox", { name: "access namespace" })).toBeDisabled();
+    await form.getByRole("combobox", { name: "access subresource" }).fill("");
+    await verb.fill("get");
+    await form.getByRole("button", { name: "Check access", exact: true }).click();
+    await expect.poll(() => checks.length).toBe(3);
+    expect(checks[2]).toMatchObject({ resource: "nodes", verb: "get", namespace: "" });
+    await resource.fill("widgets.example.org");
+    await form.getByRole("combobox", { name: "access namespace" }).fill("payments");
+    await form.getByRole("button", { name: "Check access", exact: true }).click();
+    await expect.poll(() => checks.length).toBe(4);
+    expect(checks[3]).toMatchObject({ resource: "widgets", group: "example.org", namespace: "payments" });
+  });
+
+  test("failed reviews and incomplete evaluations have their own state and can recover", async ({ page }) => {
+    await openTape(page, "rel-pods", 6);
+    await page.evaluate(() => (window as unknown as { __kw: { dispatch(c: string): void } }).__kw.dispatch("view.checkAccess"));
+    const form = page.getByRole("form", { name: "Custom access check" });
+    const resource = form.getByRole("combobox", { name: "access resource" });
+    const table = page.getByRole("table", { name: "Kubernetes authorization", exact: true });
+    await resource.fill("unavailable");
+    await form.getByRole("button", { name: "Check access", exact: true }).click();
+    await expect(table).toContainText("Couldn’t check");
+    await expect(page.getByRole("region", { name: "Selected access check" })).toContainText("access review endpoint is unavailable");
+    await resource.fill("incomplete");
+    await form.getByRole("button", { name: "Check access", exact: true }).click();
+    await expect(table).toContainText("Couldn’t check");
+    await expect(page.getByRole("region", { name: "Selected access check" })).toContainText("authorization webhook timed out");
+    await resource.fill("pods");
+    await form.getByRole("button", { name: "Check access", exact: true }).click();
+    await expect(table).toContainText("Allowed");
+    await expect(table).not.toContainText("Couldn’t check");
+    await expect(page.getByRole("region", { name: "Selected access check" })).not.toContainText("timed out");
+  });
+
+  test("row menu opens an independent split", async ({ page }) => {
+    await openTape(page, "rel-pods", 6);
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.getByRole("menuitem", { name: "check access…", exact: true }).click({ modifiers: ["Shift"] });
+    const table = page.getByRole("table", { name: "Kubernetes authorization", exact: true });
+    await expect(table).toBeVisible();
+    expect(Object.keys((await inspect(page)).panes)).toHaveLength(2);
+    await page.keyboard.press("Escape");
+    await expect(table).toHaveCount(0);
+    expect(Object.keys((await inspect(page)).panes)).toHaveLength(1);
+  });
+});
+
 test.describe("RBAC views", () => {
   test("namespace completion scopes grants and grep highlights phrases and links", async ({ page }) => {
     await openTape(page, "rel-serviceaccounts", 1);
-    await page.keyboard.press("ControlOrMeta+j");
+    await page.keyboard.press("ControlOrMeta+Enter");
     await page.getByRole("menuitem", { name: "RBAC permissions…", exact: true }).click();
     const table = page.getByRole("table", { name: "RBAC grants", exact: true });
     await expect(table.getByRole("row")).toHaveCount(5);
@@ -9961,7 +10075,7 @@ test.describe("RBAC views", () => {
 
   test("h and the checkbox hide cluster-wide grants and preserve the filter through navigation", async ({ page }, testInfo) => {
     await openTape(page, "rel-serviceaccounts", 1);
-    await page.keyboard.press("ControlOrMeta+j");
+    await page.keyboard.press("ControlOrMeta+Enter");
     await page.getByRole("menuitem", { name: "RBAC permissions…", exact: true }).click();
     const region = page.getByRole("region", { name: "RBAC permissions", exact: true });
     const table = page.getByRole("table", { name: "RBAC grants", exact: true });
@@ -10039,7 +10153,7 @@ test.describe("RBAC views", () => {
 
   test("service-account grants show provenance, filter and open YAML with history and splits", async ({ page }, testInfo) => {
     await openTape(page, "rel-serviceaccounts", 1);
-    await page.keyboard.press("ControlOrMeta+j");
+    await page.keyboard.press("ControlOrMeta+Enter");
     await page.getByRole("menuitem", { name: "RBAC permissions…", exact: true }).click();
     const region = page.getByRole("region", { name: "RBAC permissions", exact: true });
     const table = page.getByRole("table", { name: "RBAC grants", exact: true });
@@ -10069,7 +10183,7 @@ test.describe("RBAC views", () => {
 
   test("relationship tree navigation restores RBAC filters and selection with back and forward", async ({ page }) => {
     await openTape(page, "rel-serviceaccounts", 1);
-    await page.keyboard.press("ControlOrMeta+j");
+    await page.keyboard.press("ControlOrMeta+Enter");
     await page.getByRole("menuitem", { name: "RBAC permissions…", exact: true }).click();
     const region = page.getByRole("region", { name: "RBAC permissions", exact: true });
     const table = page.getByRole("table", { name: "RBAC grants", exact: true });
@@ -10108,7 +10222,7 @@ test.describe("RBAC views", () => {
 
   test("YAML shortcuts and modifier clicks open new tabs and preserve the RBAC view", async ({ page }) => {
     await openTape(page, "rel-serviceaccounts", 1);
-    await page.keyboard.press("ControlOrMeta+j");
+    await page.keyboard.press("ControlOrMeta+Enter");
     await page.getByRole("menuitem", { name: "RBAC permissions…", exact: true }).click();
     const region = page.getByRole("region", { name: "RBAC permissions", exact: true });
     const table = page.getByRole("table", { name: "RBAC grants", exact: true });
@@ -10190,7 +10304,7 @@ test.describe("RBAC views", () => {
 
   test("aggregated role rules preserve URL restrictions and namespace filtering keeps cluster grants", async ({ page }) => {
     await openTape(page, "rbac-clusterroles", 1);
-    await page.keyboard.press("ControlOrMeta+j");
+    await page.keyboard.press("ControlOrMeta+Enter");
     await page.getByRole("menuitem", { name: "RBAC granted to…", exact: true }).click();
     const subjects = page.getByRole("table", { name: "RBAC subjects", exact: true });
     await expect(subjects.getByRole("row")).toHaveCount(4);
@@ -10232,7 +10346,7 @@ test.describe("RBAC views", () => {
       });
     });
     await openTape(page, "rel-serviceaccounts", 1);
-    await page.keyboard.press("ControlOrMeta+j");
+    await page.keyboard.press("ControlOrMeta+Enter");
     await page.getByRole("menuitem", { name: "RBAC permissions…", exact: true }).click();
     await expect(page.getByText("Incomplete results · 1 issue", { exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "RBAC permissions", exact: true })).toContainText("No grants found in the available data; results are incomplete.");
