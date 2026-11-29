@@ -9916,6 +9916,135 @@ test("relationship tree keeps missing references inspectable and opens their ref
 });
 
 test.describe("Access checks", () => {
+  test("service account identity has scoped completion, standard groups and manual entry fallback", async ({ page }, testInfo) => {
+    const checks: { check: { namespace: string }; identity: { kind: string; namespace?: string; name?: string } }[] = [];
+    await page.routeWebSocket(/[/]kw-ws$/, (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((m) => {
+        const msg = JSON.parse(String(m));
+        if (msg.method === "CheckAccess") checks.push({ check: msg.args[1], identity: msg.args[2] });
+        if (msg.method === "AccessServiceAccounts" && msg.args[1] === "private") { ws.send(JSON.stringify({ id: msg.id, error: "serviceaccounts is forbidden" })); return; }
+        server.send(m);
+      });
+      server.onMessage((m) => ws.send(m));
+    });
+    await openTape(page, "rel-pods", 6);
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.getByRole("menuitem", { name: "check access…", exact: true }).click();
+    const table = page.getByRole("table", { name: "Kubernetes authorization", exact: true });
+    await expect(table).toContainText("Allowed");
+    await expect.poll(() => checks.length).toBe(5);
+    const targetNamespace = checks[0]!.check.namespace;
+    const form = page.getByRole("form", { name: "Access identity" });
+    await form.getByRole("combobox", { name: "Check as", exact: true }).selectOption("serviceAccount");
+    await expect(table).not.toContainText("Allowed");
+    await expect(table).toContainText("Not checked");
+    const namespace = form.getByRole("combobox", { name: "identity namespace" });
+    await namespace.fill("pr");
+    await expect(page.getByRole("listbox", { name: "identity namespace suggestions" }).getByRole("option").first()).toHaveText("prod");
+    await page.keyboard.press("Enter");
+    await expect(namespace).toHaveValue("prod");
+    await expect(form.getByRole("alert")).toHaveCount(0);
+    await namespace.fill("shop"); // the service-account tape's namespace is absent from the discovery fixture
+    const account = form.getByRole("combobox", { name: "identity service account" });
+    await account.fill("giz");
+    await expect(page.getByRole("listbox", { name: "identity service account suggestions" }).getByRole("option").first()).toHaveText("gizmo");
+    await page.keyboard.press("Tab");
+    await expect(account).toHaveValue("gizmo");
+    expect(checks).toHaveLength(5);
+    await form.getByRole("button", { name: "Check", exact: true }).click();
+    const details = page.getByRole("region", { name: "Selected access check" });
+    await expect(details).toContainText("system:serviceaccount:shop:gizmo");
+    await expect(details).toContainText("system:authenticated, system:serviceaccounts, system:serviceaccounts:shop");
+    await expect.poll(() => checks.length).toBe(10);
+    expect(checks[5]).toMatchObject({ check: { namespace: targetNamespace }, identity: { kind: "serviceAccount", namespace: "shop", name: "gizmo" } });
+    await page.screenshot({ path: testInfo.outputPath("access-service-account.png") });
+    await namespace.fill("private");
+    await expect(account).toHaveValue("");
+    await expect(form).toContainText("Completion unavailable; type a name.");
+    await account.fill("manual-account");
+    await form.getByRole("button", { name: "Check", exact: true }).click();
+    await expect(details).toContainText("system:serviceaccount:private:manual-account");
+    await expect.poll(() => checks.length).toBe(15);
+    await account.fill("unfinished-draft");
+    await page.keyboard.press("Escape"); // return from the form to the results
+    await page.keyboard.press("Escape"); // back to the resource table
+    await expect(table).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+ArrowRight");
+    await expect(account).toHaveValue("unfinished-draft");
+    await expect(table).toContainText("Not checked");
+    await expect(table).not.toContainText("Allowed");
+    expect(checks).toHaveLength(15);
+  });
+
+  test("user identity edits clear results, discard late replies and persist through history", async ({ page }, testInfo) => {
+    const identities: { kind: string; user?: string; groups?: string[] }[] = [];
+    const delayed = new Set<number>();
+    const replies: (() => void)[] = [];
+    await page.routeWebSocket(/[/]kw-ws$/, (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((m) => {
+        const msg = JSON.parse(String(m));
+        if (msg.method === "CheckAccess") { identities.push(msg.args[2]); if (msg.args[2].user === "alice") delayed.add(msg.id); }
+        server.send(m);
+      });
+      server.onMessage((m) => { if (delayed.has(JSON.parse(String(m)).id)) replies.push(() => ws.send(m)); else ws.send(m); });
+    });
+    await openTape(page, "rel-pods", 6);
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.getByRole("menuitem", { name: "check access…", exact: true }).click();
+    const table = page.getByRole("table", { name: "Kubernetes authorization", exact: true });
+    await expect(table).toContainText("Allowed");
+    const form = page.getByRole("form", { name: "Access identity" });
+    await form.getByRole("combobox", { name: "Check as", exact: true }).selectOption("user");
+    await form.getByRole("textbox", { name: "identity username" }).fill("alice");
+    await form.getByRole("textbox", { name: "identity groups" }).fill("team:readers, system:authenticated");
+    await form.getByRole("button", { name: "Check", exact: true }).click();
+    await expect.poll(() => replies.length).toBe(5);
+    await expect(table).toContainText("Checking…");
+    expect(identities[5]).toEqual({ kind: "user", user: "alice", groups: ["team:readers", "system:authenticated"] });
+    await form.getByRole("textbox", { name: "identity username" }).fill("bob");
+    await form.getByRole("textbox", { name: "identity groups" }).fill("");
+    await expect(table).toContainText("Not checked");
+    await expect(table).not.toContainText("Checking…");
+    await expect(page.getByRole("button", { name: "Recheck", exact: true })).toBeDisabled();
+    await form.getByRole("button", { name: "Check", exact: true }).click();
+    const details = page.getByRole("region", { name: "Selected access check" });
+    await expect(details).toContainText("read access only for bob");
+    await expect(details).toContainText("Groups: none");
+    expect(identities[10]).toEqual({ kind: "user", user: "bob", groups: [] });
+    for (const reply of replies) reply();
+    // A round trip through history flushes the old replies and keeps the new snapshot.
+    await page.keyboard.press("Escape");
+    await expect(table).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+ArrowRight");
+    await expect(details).toContainText("read access only for bob");
+    await expect(details).not.toContainText("alice");
+    await expect(form.getByRole("textbox", { name: "identity username" })).toHaveValue("bob");
+    expect(identities).toHaveLength(15);
+    await page.setViewportSize({ width: 700, height: 800 });
+    await page.screenshot({ path: testInfo.outputPath("access-user-narrow.png") });
+  });
+
+  test("forbidden subject reviews explain the caller permission and allow returning to self", async ({ page }) => {
+    await openTape(page, "rel-pods", 6);
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.getByRole("menuitem", { name: "check access…", exact: true }).click();
+    const form = page.getByRole("form", { name: "Access identity" });
+    const who = form.getByRole("combobox", { name: "Check as", exact: true });
+    await who.selectOption("user");
+    await form.getByRole("textbox", { name: "identity username" }).fill("review-forbidden");
+    await form.getByRole("button", { name: "Check", exact: true }).click();
+    const table = page.getByRole("table", { name: "Kubernetes authorization", exact: true });
+    await expect(table).toContainText("Couldn’t check");
+    await expect(table).not.toContainText("Not allowed");
+    await expect(page.getByRole("region", { name: "Selected access check" })).toContainText("current connection cannot check other identities: permission to create subjectaccessreviews.authorization.k8s.io is required");
+    await who.selectOption("self");
+    await expect(table).toContainText("Allowed");
+    await expect(table).not.toContainText("Couldn’t check");
+    await expect(page.getByRole("status", { name: "Access identity status" })).toHaveText("Checks for: Current connection");
+  });
+
   test("common checks show authorization and details, preserve history and recheck on request", async ({ page }, testInfo) => {
     let reviews = 0;
     await page.routeWebSocket(/[/]kw-ws$/, (ws) => {

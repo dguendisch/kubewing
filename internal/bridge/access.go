@@ -8,6 +8,8 @@ import (
 
 	"github.com/dguendisch/kubewing/internal/source"
 	authorizationv1 "k8s.io/api/authorization/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 type AccessTarget struct {
@@ -82,23 +84,78 @@ type AccessCheck struct {
 }
 
 type AccessResult struct {
-	Check           AccessCheck `json:"check"`
-	Allowed         bool        `json:"allowed"`
-	Denied          bool        `json:"denied"`
-	Reason          string      `json:"reason,omitempty"`
-	EvaluationError string      `json:"evaluationError,omitempty"`
-	CheckedAt       string      `json:"checkedAt"`
+	Check           AccessCheck    `json:"check"`
+	Identity        AccessIdentity `json:"identity"`
+	Allowed         bool           `json:"allowed"`
+	Denied          bool           `json:"denied"`
+	Reason          string         `json:"reason,omitempty"`
+	EvaluationError string         `json:"evaluationError,omitempty"`
+	CheckedAt       string         `json:"checkedAt"`
+}
+
+type AccessIdentity struct {
+	Kind      string   `json:"kind"`
+	Namespace string   `json:"namespace,omitempty"`
+	Name      string   `json:"name,omitempty"`
+	User      string   `json:"user,omitempty"`
+	Groups    []string `json:"groups,omitempty"`
+}
+
+// Validate before selecting an endpoint: an incomplete/unknown identity must
+// never silently become a review of the current connection.
+func (i *AccessIdentity) subject() (*source.AccessSubject, error) {
+	i.Namespace, i.Name, i.User = strings.TrimSpace(i.Namespace), strings.TrimSpace(i.Name), strings.TrimSpace(i.User)
+	switch i.Kind {
+	case "self":
+		if i.Namespace != "" || i.Name != "" || i.User != "" || len(i.Groups) != 0 {
+			return nil, errors.New("current connection identity cannot include another subject")
+		}
+		return nil, nil
+	case "serviceAccount":
+		if len(validation.IsDNS1123Label(i.Namespace)) != 0 || len(validation.IsDNS1123Subdomain(i.Name)) != 0 {
+			return nil, errors.New("enter a valid service account namespace and name")
+		}
+		if i.User != "" || len(i.Groups) != 0 {
+			return nil, errors.New("service account user and groups are derived from its namespace and name")
+		}
+		return &source.AccessSubject{User: "system:serviceaccount:" + i.Namespace + ":" + i.Name, Groups: []string{"system:authenticated", "system:serviceaccounts", "system:serviceaccounts:" + i.Namespace}}, nil
+	case "user":
+		if i.User == "" || i.Namespace != "" || i.Name != "" {
+			return nil, errors.New("enter a username without service account fields")
+		}
+		groups := make([]string, 0, len(i.Groups))
+		seen := map[string]bool{}
+		for _, group := range i.Groups {
+			group = strings.TrimSpace(group)
+			if group == "" {
+				return nil, errors.New("group names must not be empty")
+			}
+			if !seen[group] {
+				groups = append(groups, group)
+				seen[group] = true
+			}
+		}
+		i.Groups = groups
+		return &source.AccessSubject{User: i.User, Groups: groups}, nil
+	default:
+		return nil, errors.New("choose current connection, service account or user")
+	}
 }
 
 // CheckAccess is diagnostic, including on locally read-only contexts. Neither
 // listing RBAC objects nor reading the target is required. The pane fixes the
-// connection; callers cannot select a different user or impersonation here.
-func (s *Service) CheckAccess(paneID string, check AccessCheck, request string) (AccessResult, error) {
+// connection; other subjects are evaluated by SubjectAccessReview with those
+// same credentials, without impersonating the subject.
+func (s *Service) CheckAccess(paneID string, check AccessCheck, identity AccessIdentity, request string) (AccessResult, error) {
 	ctx, cluster, done, err := s.relationshipContext(paneID, request)
 	if err != nil {
 		return AccessResult{}, err
 	}
 	defer done()
+	subject, err := identity.subject()
+	if err != nil {
+		return AccessResult{}, err
+	}
 	for _, field := range []*string{&check.Group, &check.Version, &check.Resource, &check.Subresource, &check.Namespace, &check.Name, &check.Verb} {
 		*field = strings.TrimSpace(*field)
 	}
@@ -121,9 +178,31 @@ func (s *Service) CheckAccess(paneID string, check AccessCheck, request string) 
 	if !ok {
 		return AccessResult{}, errors.New("access reviews are unavailable")
 	}
-	status, err := reviewer.ReviewAccess(ctx, cluster, authorizationv1.ResourceAttributes{Group: check.Group, Version: check.Version, Resource: check.Resource, Subresource: check.Subresource, Namespace: check.Namespace, Name: check.Name, Verb: check.Verb})
+	status, err := reviewer.ReviewAccess(ctx, cluster, authorizationv1.ResourceAttributes{Group: check.Group, Version: check.Version, Resource: check.Resource, Subresource: check.Subresource, Namespace: check.Namespace, Name: check.Name, Verb: check.Verb}, subject)
 	if err != nil {
+		if subject != nil && apierrors.IsForbidden(err) {
+			return AccessResult{}, fmt.Errorf("the current connection cannot check other identities: permission to create subjectaccessreviews.authorization.k8s.io is required: %w", err)
+		}
 		return AccessResult{}, err
 	}
-	return AccessResult{Check: check, Allowed: status.Allowed, Denied: status.Denied, Reason: status.Reason, EvaluationError: status.EvaluationError, CheckedAt: time.Now().UTC().Format(time.RFC3339)}, nil
+	return AccessResult{Check: check, Identity: identity, Allowed: status.Allowed, Denied: status.Denied, Reason: status.Reason, EvaluationError: status.EvaluationError, CheckedAt: time.Now().UTC().Format(time.RFC3339)}, nil
+}
+
+// Completion is optional and scoped to one explicit namespace. It does not
+// establish whether a service account exists or is usable for authentication.
+func (s *Service) AccessServiceAccounts(paneID, namespace, request string) (source.AccessServiceAccounts, error) {
+	ctx, cluster, done, err := s.relationshipContext(paneID, request)
+	if err != nil {
+		return source.AccessServiceAccounts{}, err
+	}
+	defer done()
+	namespace = strings.TrimSpace(namespace)
+	if len(validation.IsDNS1123Label(namespace)) != 0 {
+		return source.AccessServiceAccounts{}, errors.New("enter a service account namespace")
+	}
+	lister, ok := s.opts.Actor.(source.AccessIdentityLister)
+	if !ok {
+		return source.AccessServiceAccounts{}, errors.New("service account completion is unavailable")
+	}
+	return lister.ListAccessServiceAccounts(ctx, cluster, namespace)
 }

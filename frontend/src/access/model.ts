@@ -1,5 +1,5 @@
 import { findResource } from "../complete/complete";
-import type { AccessCheck, AccessResult, AccessTarget, ResourceType } from "../transport/types";
+import type { AccessCheck, AccessIdentity, AccessResult, AccessTarget, ResourceType } from "../transport/types";
 
 export interface AccessEntry {
   id: string;
@@ -9,7 +9,10 @@ export interface AccessEntry {
   error?: string;
 }
 export interface AccessForm { resource: string; namespace: string; name: string; verb: string; subresource: string }
+export interface IdentityForm { kind: AccessIdentity["kind"]; namespace: string; name: string; user: string; groups: string }
 export interface AccessState {
+  identity?: AccessIdentity;
+  identityForm: IdentityForm;
   namespaced: boolean;
   entries: AccessEntry[];
   selected: number;
@@ -37,8 +40,24 @@ export function newAccess(target: AccessTarget): AccessState {
     add("patch", "Patch object", "patch");
     add("delete", "Delete object", "delete");
   }
-  return { namespaced: target.namespaced, entries, selected: 0, customOpen: !root.name, form: { resource: root.resource, namespace: base.namespace, name: base.name, verb: base.name ? "get" : "list", subresource: "" } };
+  return { identity: { kind: "self" }, identityForm: { kind: "self", namespace: base.namespace, name: "", user: "", groups: "" }, namespaced: target.namespaced, entries, selected: 0, customOpen: !root.name, form: { resource: root.resource, namespace: base.namespace, name: base.name, verb: base.name ? "get" : "list", subresource: "" } };
 }
+
+export function accessIdentity(form: IdentityForm): AccessIdentity | string {
+  if (form.kind === "self") return { kind: "self" };
+  if (form.kind === "serviceAccount") {
+    const namespace = form.namespace.trim(), name = form.name.trim();
+    const label = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
+    if (!label.test(namespace) || namespace.length > 63 || name.length > 253 || !name.split(".").every((s) => label.test(s))) return "Enter a valid service account namespace and name.";
+    return { kind: "serviceAccount", namespace, name };
+  }
+  const user = form.user.trim();
+  if (!user) return "Enter a username.";
+  return { kind: "user", user, groups: [...new Set(form.groups.split(",").map((s) => s.trim()).filter(Boolean))] };
+}
+
+export const identityDescription = (i: AccessIdentity) => i.kind === "self" ? "Current connection" : i.kind === "serviceAccount" ? `Service account ${i.namespace}/${i.name}` : `User ${i.user}`;
+export const identityGroups = (i: AccessIdentity): string[] => i.kind === "serviceAccount" ? ["system:authenticated", "system:serviceaccounts", `system:serviceaccounts:${i.namespace}`] : i.kind === "user" ? i.groups ?? [] : [];
 
 /** Completion is optional: qualified plural names work with partial or absent discovery. */
 export function customCheck(form: AccessForm, resources: ResourceType[], fallback?: { resource: string; version: string; namespaced: boolean }): AccessCheck | string {

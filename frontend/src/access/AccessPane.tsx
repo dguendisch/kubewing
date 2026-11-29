@@ -11,8 +11,9 @@ import type { CommandId } from "../keys/keymap";
 import { relationshipControls } from "../relationships/model";
 import { bridge, setUI } from "../store/store";
 import * as S from "../store/state";
-import type { SafetyRule } from "../transport/types";
-import { accessOutcome, checkDescription, collectionCheck, customCheck, type AccessEntry, type AccessForm, type AccessState } from "./model";
+import type { AccessIdentity, SafetyRule } from "../transport/types";
+import { IdentityForm } from "./IdentityForm";
+import { accessOutcome, checkDescription, collectionCheck, customCheck, identityDescription, identityGroups, type AccessEntry, type AccessForm, type AccessState, type IdentityForm as IdentityDraft } from "./model";
 
 const button = "rounded px-2 py-0.5 text-accent hover:bg-bg-hover disabled:opacity-40";
 const input = "w-full rounded border border-border bg-bg px-2 py-1 text-fg outline-none focus:border-accent disabled:text-fg-muted";
@@ -21,7 +22,7 @@ const verbs = ["get", "list", "watch", "create", "update", "patch", "delete", "d
 
 export function AccessPane({ pane, rule, focused }: { pane: S.PaneState; rule?: SafetyRule; focused: boolean }) {
   const view = pane.relationships!, state = view.access!, root = view.root.object;
-  const catalog = useCatalog(pane.spec.context, state.customOpen);
+  const catalog = useCatalog(pane.spec.context, state.customOpen || state.identityForm.kind === "serviceAccount");
   const body = useRef<HTMLDivElement>(null);
   const requests = useRef(new Map<string, string>());
   const [formError, setFormError] = useState("");
@@ -31,15 +32,25 @@ export function AccessPane({ pane, rule, focused }: { pane: S.PaneState; rule?: 
   const toForm = () => setUI((s) => ({ ...S.focusPane(s, pane.id), focus: "accessform" }));
   const selected = Math.min(state.selected, Math.max(0, state.entries.length - 1));
   const current = state.entries[selected];
-  const loading = state.entries.some((e) => !e.result && !e.error);
+  const loading = !!state.identity && state.entries.some((e) => !e.result && !e.error);
 
-  function run(entry: AccessEntry) {
+  function cancel() {
+    for (const request of requests.current.values()) void bridge().cancelRelationship(request).catch(() => {});
+    requests.current.clear();
+  }
+  function chooseIdentity(identityForm: IdentityDraft, identity?: AccessIdentity) {
+    cancel();
+    update((a) => ({ ...a, identityForm, identity, entries: a.entries.map((e) => ({ ...e, result: undefined, error: undefined })) }));
+    if (identity) for (const entry of state.entries) run(entry, identity);
+  }
+  function run(entry: AccessEntry, identity = state.identity) {
+    if (!identity) return;
     const old = requests.current.get(entry.id);
     if (old) void bridge().cancelRelationship(old).catch(() => {});
     const request = crypto.randomUUID();
     requests.current.set(entry.id, request);
     update((a) => ({ ...a, entries: a.entries.map((e) => e.id === entry.id ? { ...entry, result: undefined, error: undefined } : e) }));
-    void bridge().checkAccess(pane.serverId!, entry.check, request).then((result) => {
+    void bridge().checkAccess(pane.serverId!, entry.check, identity, request).then((result) => {
       if (requests.current.get(entry.id) !== request) return;
       update((a) => ({ ...a, entries: a.entries.map((e) => e.id === entry.id ? { ...e, check: result.check, result } : e) }));
     }, (error) => {
@@ -54,8 +65,7 @@ export function AccessPane({ pane, rule, focused }: { pane: S.PaneState; rule?: 
     queueMicrotask(() => { if (active) for (const entry of state.entries) if (!entry.result && !entry.error) run(entry); });
     return () => {
       active = false;
-      for (const request of requests.current.values()) void bridge().cancelRelationship(request).catch(() => {});
-      requests.current.clear();
+      cancel();
     };
   }, [view.id]);
   useEffect(() => {
@@ -93,6 +103,7 @@ export function AccessPane({ pane, rule, focused }: { pane: S.PaneState; rule?: 
   const collection = collectionCheck(form.verb.trim(), form.subresource.trim());
   const change = (key: keyof AccessForm, value: string) => { setFormError(""); update((a) => ({ ...a, form: { ...a.form, [key]: value } })); };
   function submit(form: AccessForm) {
+    if (!state.identity) return;
     const version = root.apiVersion.split("/").at(-1) || "*";
     const check = customCheck(form, catalog.resources, { resource: root.resource, namespaced: state.namespaced, version });
     if (typeof check === "string") { setFormError(check); return; }
@@ -115,17 +126,19 @@ export function AccessPane({ pane, rule, focused }: { pane: S.PaneState; rule?: 
       <span className="font-semibold text-accent">Access</span>
       <span className="min-w-0 truncate">{root.name || "custom check"}</span>
     </header>
-    <div className="shrink-0 border-b border-border px-3 py-1 text-small">
-      Check as: <span className="text-accent">Current connection</span>
-      {rule?.readOnly ? <span className="ml-3 text-warn">Kubewing context is read-only; mutations remain disabled.</span> : null}
-    </div>
     {view.root.recorded ? <div role="note" className="px-3 py-1 text-warn">Opened from recorded state; checks use current authorization for this resource name.</div> : null}
     <div ref={body} role="region" aria-label="Access checks" aria-busy={loading || undefined} tabIndex={0}
       className="min-h-0 flex-1 overflow-auto outline-none" onFocus={(e) => { if (e.target === e.currentTarget && !focused) toBody(); }}>
+      <div className="border-b border-border px-3 py-2 text-small">
+        <IdentityForm pane={pane.serverId!} form={state.identityForm} catalog={catalog} onFocus={toForm}
+          onChange={(form) => chooseIdentity(form)} onCheck={(form, identity) => { chooseIdentity(form, identity); toBody(); }} />
+        {rule?.readOnly ? <div className="mt-2 text-warn">Kubewing context is read-only; mutations remain disabled.</div> : null}
+        <div role="status" aria-label="Access identity status" className="mt-2 text-fg-muted break-words">{state.identity ? `Checks for: ${identityDescription(state.identity)}` : "Identity changed. Press Check to run checks for this identity."}</div>
+      </div>
       {state.entries.length ? <table aria-label="Kubernetes authorization" className="w-full border-collapse">
         <thead><tr><th className={cell}>Operation</th><th className={cell}>Kubernetes authorization</th></tr></thead>
         <tbody>{state.entries.map((entry, i) => {
-          const outcome = accessOutcome(entry);
+          const outcome = state.identity ? accessOutcome(entry) : "Not checked";
           return <tr key={entry.id} aria-selected={i === selected} className={i === selected ? "bg-bg-hover" : ""}
             onClick={() => { save({ selected: i }); toBody(); }}>
             <td className={cell}>{entry.label}{entry.id === "custom" ? <div className="text-small text-fg-muted">{checkDescription(entry.check)}</div> : null}</td>
@@ -137,11 +150,12 @@ export function AccessPane({ pane, rule, focused }: { pane: S.PaneState; rule?: 
       </table> : null}
       {current ? <section aria-label="Selected access check" className="border-b border-border px-3 py-2 text-small select-text" onFocus={toForm}>
         <div className="flex flex-wrap items-center gap-2"><span className="min-w-0 flex-1 break-words">{checkDescription(current.check)}</span>
-          <button className={button} onClick={() => run(current)}>Recheck</button>
+          <button className={button} disabled={!state.identity} onClick={() => run(current)}>Recheck</button>
         </div>
         <div className="mt-2 space-y-1 break-words">
+          {state.identity && state.identity.kind !== "self" ? <div>Groups: {identityGroups(current.result?.identity ?? state.identity).join(", ") || "none"}</div> : null}
           <div>API group: {current.check.group || "core"} · version: {current.check.version}</div>
-          <div>{current.error || current.result?.reason || (current.result ? "The server supplied no reason." : "Waiting for the server…")}</div>
+          <div>{!state.identity ? "Choose an identity above to check access." : current.error || current.result?.reason || (current.result ? "The server supplied no reason." : "Waiting for the server…")}</div>
           {current.result?.evaluationError ? <div className="text-warn">Evaluation error: {current.result.evaluationError}</div> : null}
           {current.result?.allowed && current.result.denied ? <div className="text-warn">The server returned conflicting authorization decisions.</div> : null}
           {current.result ? <div className="text-fg-muted">Checked {new Date(current.result.checkedAt).toLocaleTimeString()}</div> : null}
@@ -172,7 +186,7 @@ export function AccessPane({ pane, rule, focused }: { pane: S.PaneState; rule?: 
           </div>
           <div className="text-small text-fg-muted">Use a plural resource name, optionally followed by its API group. Completion accepts short names too.</div>
           {formError ? <div role="alert" className="text-warn">{formError}</div> : null}
-          <button type="submit" className={button}>Check access</button>
+          <button type="submit" className={button} disabled={!state.identity}>Check access</button>
         </form> : null}
       </section>
     </div>

@@ -1204,7 +1204,8 @@ export interface Transport {
   relationshipRoot(pane: string, key: string): Promise<RelationshipNode>;
   rbac(pane: string, root: RelationshipIdentity, namespace: string, request: string): Promise<RBACReport>;
   accessTarget(pane: string, key: string): Promise<AccessTarget>;
-  checkAccess(pane: string, check: AccessCheck, request: string): Promise<AccessResult>;
+  checkAccess(pane: string, check: AccessCheck, identity: AccessIdentity, request: string): Promise<AccessResult>;
+  accessServiceAccounts(pane: string, namespace: string, request: string): Promise<{ names: string[]; more?: boolean }>;
   relationshipRefresh(pane: string, ref: RelationshipIdentity, request: string): Promise<RelationshipNode>;
   relationshipBranch(pane: string, group: RelationshipGroup, cursor: string, request: string): Promise<RelationshipPage>;
   cancelRelationship(request: string): Promise<void>;
@@ -1392,8 +1393,10 @@ export interface AccessCheck {
   name: string;
   verb: string;
 }
+export type AccessIdentity = { kind: "self" } | { kind: "serviceAccount"; namespace: string; name: string } | { kind: "user"; user: string; groups?: string[] };
 export interface AccessResult {
   check: AccessCheck;
+  identity: AccessIdentity;
   allowed: boolean;
   denied: boolean;
   reason?: string;

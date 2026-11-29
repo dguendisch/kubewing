@@ -377,6 +377,10 @@ func (a *App) AccessTarget(pane, key string) (bridge.AccessTarget, error) {
 	return a.svc.AccessTarget(pane, key)
 }
 
-func (a *App) CheckAccess(pane string, check bridge.AccessCheck, request string) (bridge.AccessResult, error) {
-	return a.svc.CheckAccess(pane, check, request)
+func (a *App) CheckAccess(pane string, check bridge.AccessCheck, identity bridge.AccessIdentity, request string) (bridge.AccessResult, error) {
+	return a.svc.CheckAccess(pane, check, identity, request)
+}
+
+func (a *App) AccessServiceAccounts(pane, namespace, request string) (source.AccessServiceAccounts, error) {
+	return a.svc.AccessServiceAccounts(pane, namespace, request)
 }
