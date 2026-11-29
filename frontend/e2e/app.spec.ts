@@ -1053,8 +1053,8 @@ test.describe("columns (per resource type)", () => {
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("140%");
     await page.mouse.click(x, box.y + 24 + 3 * 22 + 11);
 
-    // Default on, explicitly off/on, then omitted again. Changing the preference doesn't change data or order.
-    for (const gauges of [undefined, false, true, undefined]) {
+    // All styles apply live, with segments as the default. None changes the data or order.
+    for (const gauges of [undefined, "text", "dial", "segments", undefined] as const) {
       await hover(4); // leave the clicked cell before starting a fresh hover
       await hover(3);
       await page.evaluate((gauges) => {
@@ -1062,13 +1062,18 @@ test.describe("columns (per resource type)", () => {
         const c = kw.config.getState().config;
         kw.applyConfig({ ...c, config: { ...c.config, metrics: { gauges } } });
       }, gauges);
-      if (gauges === false) {
+      if (gauges === "text") {
         await expect(tip).toHaveCount(0);
         await expect.poll(() => tonePixels(page, 3, "gauge-low")).toBe(0);
       } else {
         await expect(tip).toHaveText("%CPU/R: 140%");
         await expect.poll(() => tonePixels(page, 3, "gauge-low")).toBeGreaterThan(5);
+        expect(await tonePixels(page, 3, "warn")).toBeGreaterThan(5);
+        expect(await tonePixels(page, 3, "bad")).toBeGreaterThan(5);
+        expect(await tonePixels(page, 0, "gauge-low")).toBe(0);
+        expect(await tonePixels(page, 4, "gauge-low")).toBe(0);
       }
+      if (gauges === "dial") await page.screenshot({ path: test.info().outputPath("metric-dials.png") });
       await expect.poll(values).toEqual(ascending);
       await page.mouse.click(x, box.y + 12);
       await expect.poll(async () => (await focused(page)).spec.sort).toBe("%CPU/R");

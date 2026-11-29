@@ -111,7 +111,7 @@ const saveWidthsAfter = 300;
  */
 export function Table({ serverId, grep, selected, focused, type, onSelect, onMark, onContextMenu, onHeaderMenu, onColumnMoved, sort, onSort }: Props) {
   const ref = useRef<DataEditorRef>(null);
-  const gauges = useConfig((s) => s.config?.config.metrics?.gauges !== false);
+  const gauges = useConfig((s) => s.config?.config.metrics?.gauges ?? "segments");
   const data = useRef<PaneData>(paneData.get(serverId));
   const refreshTooltip = useRef<(show?: boolean) => void>(() => {});
   const [, force] = useReducer((x: number) => x + 1, 0);

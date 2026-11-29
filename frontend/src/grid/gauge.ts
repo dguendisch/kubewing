@@ -1,19 +1,20 @@
 import type { Rectangle } from "@glideapps/glide-data-grid";
-import type { ColumnInfo } from "../transport/types";
+import type { ColumnInfo, MetricGaugeStyle } from "../transport/types";
 import { percentBad, percentWarn } from "./tones";
 
 export interface Gauge {
+  style: Exclude<MetricGaugeStyle, "text">;
   /** null is unavailable, distinct from an empty (0%) bar. Never clamp the underlying value. */
   percent: number | null;
 }
 
 /** Same percentage columns as the metric tones. Column identity survives header renames. */
-export function metricGauge(text: string, column: ColumnInfo | undefined, enabled: boolean): Gauge | undefined {
-  if (!enabled || column?.type !== "number" || !column.name.startsWith("%")) return;
-  if (!text) return { percent: null };
+export function metricGauge(text: string, column: ColumnInfo | undefined, style: MetricGaugeStyle): Gauge | undefined {
+  if (style === "text" || column?.type !== "number" || !column.name.startsWith("%")) return;
+  if (!text) return { percent: null, style };
   if (!/^\d+%$/.test(text)) return;
   const percent = Number(text.slice(0, -1));
-  if (Number.isFinite(percent)) return { percent };
+  if (Number.isFinite(percent)) return { percent, style };
 }
 
 const bands = [
@@ -51,18 +52,32 @@ export function drawGauge(ctx: CanvasRenderingContext2D, rect: Rectangle, gauge:
   }
   // Reserve the overflow sign's space even below 100%, so equal columns have equal scales.
   const extra = ctx.measureText("+").width + 2;
-  const width = Math.min(120, Math.max(1, rect.width - 2 * pad - extra));
+  const available = Math.max(1, rect.width - 2 * pad - extra);
+  const width = Math.min(gauge.style === "dial" ? Math.min(20, rect.height - 6) : 120, available);
   const x = right - extra - width;
-  const height = Math.min(8, rect.height - 6);
+  ctx.save();
+  if (strike) ctx.globalAlpha = 0.5;
+  if (gauge.style === "dial") drawDial(ctx, x, y, width, gauge.percent, colors);
+  else drawSegments(ctx, x, y, width, Math.min(8, rect.height - 6), gauge.percent, colors);
+  ctx.restore();
+  if (gauge.percent > 100) {
+    ctx.fillStyle = colors["bad"]!;
+    ctx.fillText("+", right - extra + 2, y);
+  }
+  if (strike) {
+    ctx.fillStyle = colors["deleted"]!;
+    ctx.fillRect(x, y, right - x, 1);
+  }
+}
+
+function drawSegments(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, percent: number, colors: Record<string, string>) {
   const count = width >= 100 ? 20 : width >= 30 ? 10 : 5;
   const gap = Math.min(1, width / (count * 3));
   const segmentWidth = (width - (count - 1) * gap) / count;
   const top = Math.round(y - height / 2);
   const pixel = 1 / window.devicePixelRatio;
   const snap = (n: number) => Math.round(n / pixel) * pixel;
-  ctx.save();
-  if (strike) ctx.globalAlpha = 0.5;
-  for (const [i, segment] of gaugeSegments(gauge.percent, count).entries()) {
+  for (const [i, segment] of gaugeSegments(percent, count).entries()) {
     const start = x + i * (segmentWidth + gap);
     const left = snap(start);
     const width = snap(start + segmentWidth) - left;
@@ -85,14 +100,38 @@ export function drawGauge(ctx: CanvasRenderingContext2D, rect: Rectangle, gauge:
       ctx.restore();
     }
   }
-  ctx.restore();
-  if (gauge.percent > 100) {
-    ctx.fillStyle = colors["bad"]!;
-    ctx.fillText("+", right - extra + 2, y);
+}
+
+/** A clockwise 270° arc, from the lower left to the lower right, with rounded end caps. */
+function drawDial(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, percent: number, colors: Record<string, string>) {
+  const cx = x + size / 2;
+  const stroke = Math.min(3, size / 5);
+  const radius = (size - stroke) / 2;
+  const angle = (value: number) => Math.PI * (0.75 + value / 100 * 1.5);
+  const arc = (from: number, to: number, color: string) => {
+    ctx.beginPath();
+    ctx.arc(cx, y, radius, angle(from), angle(to));
+    ctx.strokeStyle = colors[color]!;
+    ctx.stroke();
+  };
+  ctx.lineWidth = stroke;
+  ctx.lineCap = "round";
+  arc(0, 100, "border");
+  const filled = Math.max(0, Math.min(100, percent));
+  if (filled === 0) return;
+  // Flat joins keep the color boundaries at exactly 70% and 90%. Only the whole fill's ends round.
+  ctx.lineCap = "butt";
+  let lastColor = "gauge-low";
+  for (const band of bands) {
+    if (filled <= band.start) break;
+    arc(band.start, Math.min(filled, band.end), band.color);
+    lastColor = band.color;
   }
-  if (strike) {
-    ctx.fillStyle = colors["deleted"]!;
-    ctx.fillRect(x, y, right - x, 1);
+  for (const [value, color] of [[0, "gauge-low"], [filled, lastColor]] as const) {
+    ctx.beginPath();
+    ctx.arc(cx + radius * Math.cos(angle(value)), y + radius * Math.sin(angle(value)), stroke / 2, 0, 2 * Math.PI);
+    ctx.fillStyle = colors[color]!;
+    ctx.fill();
   }
 }
 

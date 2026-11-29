@@ -2,24 +2,24 @@ import { describe, expect, it } from "vitest";
 import { gaugeSegments, metricGauge } from "./gauge";
 
 describe("metric gauges", () => {
-  it("distinguishes missing data, zero and overflow without changing the percentage", () => {
+  it.each(["segments", "dial"] as const)("%s distinguishes missing data, zero and overflow without changing the percentage", (style) => {
     const column = { name: "%CPU/R", type: "number" } as const;
-    expect(metricGauge("", column, true)).toEqual({ percent: null });
-    expect(metricGauge("0%", column, true)).toEqual({ percent: 0 });
-    expect(metricGauge("240%", column, true)).toEqual({ percent: 240 });
-    expect(metricGauge("80%", column, false)).toBeUndefined();
+    expect(metricGauge("", column, style)).toEqual({ percent: null, style });
+    expect(metricGauge("0%", column, style)).toEqual({ percent: 0, style });
+    expect(metricGauge("240%", column, style)).toEqual({ percent: 240, style });
+    expect(metricGauge("80%", column, "text")).toBeUndefined();
     for (const value of ["80", "-1%", "NaN%", "0/1"]) {
-      expect(metricGauge(value, column, true)).toBeUndefined();
+      expect(metricGauge(value, column, style)).toBeUndefined();
     }
   });
 
-  it("renders numeric percentage columns, leaving quantities and ordinary text alone", () => {
+  it.each(["segments", "dial"] as const)("%s renders numeric percentage columns, leaving quantities and ordinary text alone", (style) => {
     for (const name of ["%CPU", "%MEM/L", "%CPU REQ", "%PODS", "%nvidia.com/gpu REQ"]) {
-      expect(metricGauge("50%", { name, type: "number" }, true)).toEqual({ percent: 50 });
+      expect(metricGauge("50%", { name, type: "number" }, style)).toEqual({ percent: 50, style });
     }
-    expect(metricGauge("250m", { name: "CPU", type: "number" }, true)).toBeUndefined();
-    expect(metricGauge("50%", { name: "%DONE" }, true)).toBeUndefined();
-    expect(metricGauge("50%", undefined, true)).toBeUndefined();
+    expect(metricGauge("250m", { name: "CPU", type: "number" }, style)).toBeUndefined();
+    expect(metricGauge("50%", { name: "%DONE" }, style)).toBeUndefined();
+    expect(metricGauge("50%", undefined, style)).toBeUndefined();
   });
 
   it.each([5, 10, 20])("keeps fixed color bands with %i segments, including partial fills and capped overflow", (count) => {

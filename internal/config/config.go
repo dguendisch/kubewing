@@ -70,8 +70,8 @@ type Config struct {
 
 // Metrics configures how metric columns are displayed.
 type Metrics struct {
-	// Gauges draws percentage cells as segmented bars; nil = true.
-	Gauges *bool `json:"gauges,omitempty"`
+	// Gauges displays percentages as segments (default), text, or a circular dial.
+	Gauges string `json:"gauges,omitempty"`
 }
 
 // Font configures the app's default font. Terminal.Font can override it
@@ -562,7 +562,12 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 		e.Config.Resource = c.Resource
 		e.Config.Plane = c.Plane
 		e.Config.Landscape = c.Landscape
-		e.Config.Metrics = c.Metrics
+		switch c.Metrics.Gauges {
+		case "", "segments", "text", "dial":
+			e.Config.Metrics = c.Metrics
+		default:
+			errf(File, "metrics.gauges: unknown %q (known: segments, text, dial)", c.Metrics.Gauges)
+		}
 		e.Config.Theme = c.Theme
 		for _, f := range []struct {
 			name        string

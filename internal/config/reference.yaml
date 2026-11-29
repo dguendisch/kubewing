@@ -81,7 +81,7 @@ logs:
   buffer: 50000             # retained lines per log pane, 1000 … 5000000; grows to twice this, then trims back
 
 metrics:
-  gauges: true              # segmented percentage bars with hover values; false: show percentage text
+  gauges: segments          # segments (default), text (percentages), dial (circular gauge); gauges show hover values
 
 history:
   budget: 512Mi             # memory for recorded changes per source, 1Mi … 64Gi; the oldest go first

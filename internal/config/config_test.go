@@ -70,7 +70,7 @@ landscape: {chip: false}
 debug: {image: nicolaka/netshoot, profile: netadmin}
 opsPod: {image: ops-toolbelt:latest, namespace: kube-system, chroot: true, hostNetwork: false}
 terminal: {scrollback: 50000}
-metrics: {gauges: false}
+metrics: {gauges: text}
 `,
 		"keybindings.yaml": `
 - {key: "Meta+K", command: row.up, when: [table]}
@@ -98,7 +98,7 @@ accent: "rgb(203, 75, 22)"
 			Debug:     Debug{Image: "nicolaka/netshoot", Profile: "netadmin"},
 			OpsPod:    OpsPod{Image: "ops-toolbelt:latest", Namespace: "kube-system", Chroot: &yes, HostNetwork: &no},
 			Terminal:  Terminal{Scrollback: 50000},
-			Metrics:   Metrics{Gauges: &no},
+			Metrics:   Metrics{Gauges: "text"},
 			Logs:      Logs{Tail: DefaultLogTail, MaxStreams: DefaultLogStreams, Buffer: DefaultLogBuffer},
 		},
 		Keybindings: []Binding{
@@ -220,6 +220,33 @@ func TestTerminalCursorConfig(t *testing.T) {
 			want := Terminal{Scrollback: DefaultScrollback, CursorStyle: c.style, CursorBlink: c.blink}
 			if diff := cmp.Diff(want, e.Config.Terminal); diff != "" {
 				t.Error(diff)
+			}
+			if c.problem == "" {
+				if len(e.Errors) != 0 {
+					t.Errorf("unexpected errors: %v", e.Errors)
+				}
+			} else if len(e.Errors) != 1 || !strings.Contains(e.Errors[0], c.problem) {
+				t.Errorf("errors: %v, want %q", e.Errors, c.problem)
+			}
+		})
+	}
+}
+
+func TestMetricsGaugeStyles(t *testing.T) {
+	for _, c := range []struct {
+		name, yaml, style, problem string
+	}{
+		{name: "omitted"},
+		{name: "segments", yaml: "gauges: segments", style: "segments"},
+		{name: "text", yaml: "gauges: text", style: "text"},
+		{name: "dial", yaml: "gauges: dial", style: "dial"},
+		{name: "invalid", yaml: "gauges: pie", problem: `metrics.gauges: unknown "pie" (known: segments, text, dial)`},
+		{name: "old boolean", yaml: "gauges: false", problem: `metrics.gauges: unknown "false" (known: segments, text, dial)`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := Load(write(t, map[string]string{File: "metrics: {" + c.yaml + "}\n"}))
+			if e.Config.Metrics.Gauges != c.style {
+				t.Errorf("gauges = %q, want %q", e.Config.Metrics.Gauges, c.style)
 			}
 			if c.problem == "" {
 				if len(e.Errors) != 0 {
