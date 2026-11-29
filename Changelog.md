@@ -1,5 +1,7 @@
 # Changelog
 ## [Unreleased]
+
+## [1.0.0] - 2026-11-29
 ### Added
 
 - configurable recent cluster list size with `clusters.recentLimit` (default 100)
