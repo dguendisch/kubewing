@@ -56,6 +56,8 @@ The E2E launcher (`frontend/e2e/backend.sh`) stages `testdata/garden/`'s config 
 | E2E | Playwright drives Chromium against the headless backend; asserts via `window.__kw.inspect()` and ARIA snapshots, never pixels. A detached window is a popup (`window.open`, its own connection with `?window=`); since a browser can't drag outside its window, tests drop into another window through `__kw.sendPane` / `__kw.sendTab` and outside every window through `__kw.detachPane` / `__kw.detachTab`, the drop's own code paths. The backend gets an empty `KUBECONFIG`: a tape pane counts as the current context, so your own kubeconfig's (e.g. a gardenctl target) would leak into the tests. | `make e2e` |
 | Lint | `gofmt`, and no raw colors outside theme tokens (`frontend/scripts/lint-tokens.mjs`). | `make lint` |
 
+E2E specs import `test` and `expect` from `./fixtures`. The shared context fixture completes the backend WebSocket close handshakes in all remaining pages and popups before Playwright disposes the browser context. This prevents Vite's `EPIPE`/`ECONNRESET` noise from cutting off replies during teardown; a close that fails or takes more than five seconds fails the test, and proxy errors remain visible.
+
 Inside a sandbox, Go needs a writable build cache: `GOCACHE=$TMPDIR/gocache go test ./internal/...`. The local-terminal PTY tests (`TestRunPTY*` in `internal/source`) skip where `/dev/ptmx` can't be opened (the macOS sandbox); run them outside it.
 
 ## Dependencies

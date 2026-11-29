@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import type { Emulator } from "../src/term/Emulator";
 import type { useConfig, applyConfig } from "../src/store/config";
 import type { inspect } from "../src/inspect";

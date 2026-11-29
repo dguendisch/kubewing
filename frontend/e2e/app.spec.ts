@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./fixtures";
 import type { Config, Detail, FramePayload, Transport } from "../src/transport/types";
 
 type Inspect = {

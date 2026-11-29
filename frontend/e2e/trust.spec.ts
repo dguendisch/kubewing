@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 
 // Exercise the actual RPC wrapper and modal against the tape backend. The
 // source tests cover real exec/file access; here the wire injects its review.
