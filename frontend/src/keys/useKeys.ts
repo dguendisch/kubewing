@@ -23,6 +23,9 @@ export function useKeys() {
     const onKey = (e: KeyboardEvent) => {
       if (useKubeconfigTrust.getState().requests.length) return;
       const c = chord(e);
+      // A focused status entry uses the button's native activation, not the
+      // table's Enter (open object) or Space (mark row).
+      if ((c === "Enter" || c === "Space") && e.target instanceof Element && e.target.closest("button[data-error-anchor]")) return;
       const tip = tooltipKeys.current;
       if (tip) {
         if (c === "Escape" || ((c === "Meta+C" || c === "Ctrl+C") && tip.interacting())) {

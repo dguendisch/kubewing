@@ -22,6 +22,7 @@
 - closing the last pane in the last window now opens the cluster dialog with an empty pane
 
 ### Fixed
+- metric and allocation errors in the status line open full, scrollable, copyable details; ordinary status messages can be expanded too, and long errors no longer squeeze the object count
 - resource and namespace completion starts immediately when opening a kubeconfig file, recent kubeconfig context or clipboard import, without first listing a resource
 - `⌥⌘O` after jumping into a managed seed opens its own shoot's control plane
 - connection failures while switching contexts show the first discovery error in the pane, status line and connection details, with a disconnected state and a reconnect action

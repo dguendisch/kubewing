@@ -1153,7 +1153,7 @@ func (v *View) Frame(now time.Time) (f Frame, ok bool) {
 	}
 	if v.ShowsNodeExporter() && v.at.IsZero() && v.metrics.ExporterErr != "" {
 		if status.MetricsError != "" {
-			status.MetricsError += "; "
+			status.MetricsError += "\n\n"
 		}
 		status.MetricsError += v.metrics.ExporterErr
 	}

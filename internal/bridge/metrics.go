@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 	"sync"
 	"time"
 
@@ -386,7 +385,7 @@ func (s *Service) sumAllocations(ctx context.Context, f *feed) {
 				// before the first list (forbidden …): the columns can't fill; after it the
 				// watch retries and the sums stay as they were
 				if !synced {
-					s.publish(f, nil, "requests/limits: "+firstLine(ev.Err), nil)
+					s.publish(f, nil, "requests/limits: "+ev.Err, nil)
 				}
 				continue
 			default:
@@ -399,10 +398,4 @@ func (s *Service) sumAllocations(ctx context.Context, f *feed) {
 			}
 		}
 	}
-}
-
-// firstLine is an error's first line (errText adds the server's answer below).
-func firstLine(s string) string {
-	line, _, _ := strings.Cut(s, "\n")
-	return line
 }

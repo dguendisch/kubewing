@@ -116,7 +116,7 @@ func (s *Service) pollExporter(ctx context.Context, f *feed) {
 			var err error
 			data.Exporter, err = m.NodeMetrics(ctx, f.k.key.Cluster, f.exporter, nodes, cols)
 			if err != nil {
-				data.ExporterErr = "node-exporter: " + firstLine(err.Error())
+				data.ExporterErr = "node-exporter: " + err.Error()
 			}
 		} else {
 			data.ExporterErr = "node-exporter: metrics unavailable"

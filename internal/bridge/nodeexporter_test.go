@@ -66,7 +66,7 @@ func (o *exporterOpener) NodeMetrics(ctx context.Context, cluster string, _ node
 			values[n][strings.ToUpper(c.Name)] = x
 		}
 	}
-	return values, fmt.Errorf("an unrelated metric is unavailable")
+	return values, fmt.Errorf("an unrelated metric is unavailable\nHTTP 403 Forbidden\nCheck access to pods/proxy")
 }
 
 func (o *exporterOpener) snapshot() []exporterRequest {
@@ -171,6 +171,16 @@ func TestNodeExporterSharedFeed(t *testing.T) {
 	if r := o.snapshot()[0]; !slices.Equal(r.nodes, []string{"n1"}) || len(r.cols) != 1 || r.cols[0].Name != "LOAD1" {
 		t.Fatalf("request = %+v", r)
 	}
+	// The status popover needs the server's complete explanation, not just its first line.
+	waitFor(t, func() bool {
+		frames, _ := rec.snapshot()
+		for _, f := range frames {
+			if f.Pane == a.Pane && f.Frame.Status != nil && f.Frame.Status.MetricsError == "node-exporter: an unrelated metric is unavailable\nHTTP 403 Forbidden\nCheck access to pods/proxy" {
+				return true
+			}
+		}
+		return false
+	})
 	b, err := svc.Open("source: {resource: nodes, fieldSelector: metadata.name=n2}")
 	if err != nil {
 		t.Fatal(err)

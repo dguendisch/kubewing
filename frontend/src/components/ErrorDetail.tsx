@@ -2,22 +2,26 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { bridge, setUI, useUI } from "../store/store";
 import * as S from "../store/state";
 
+const labels = { source: "pane error", filter: "filter errors", flash: "message", skipped: "skipped types", metrics: "metrics hint", allocation: "requests/limits hint", message: "message" };
+const titles = { source: "error", filter: "filter error", flash: "error", skipped: "not listed", metrics: "metrics error", allocation: "requests/limits error", message: "message" };
+
 /**
- * An error in the status line: its first line (up to two lines of it, wrapped),
- * clickable. The rest (what the server actually answered, see source.errText)
- * is in the popover above it.
+ * A status entry: a short summary, or its first line (up to two lines, wrapped).
+ * The full message stays selectable and copyable in the popover above it.
  */
 export function StatusError({
   paneId,
   which,
   text,
   prefix = "",
+  summary,
   className = "",
 }: {
   paneId: string;
   which: NonNullable<S.Overlay["view"]>;
   text: string;
   prefix?: string;
+  summary?: string;
   className?: string;
 }) {
   const first = text.split("\n", 1)[0];
@@ -25,12 +29,12 @@ export function StatusError({
   return (
     <button
       type="button"
-      aria-label={which === "source" ? "pane error" : which === "filter" ? "filter errors" : which === "flash" ? "message" : "skipped types"}
+      aria-label={labels[which]}
       aria-haspopup="dialog"
       aria-expanded={open}
       data-error-anchor={`${paneId}:${which}`}
       title="click for the full message"
-      className={`min-w-0 cursor-pointer text-left text-deleted underline decoration-dotted underline-offset-2 ${className}`}
+      className={`min-w-0 cursor-pointer text-left ${which === "message" ? "text-fg" : "text-deleted"} underline decoration-dotted underline-offset-2 ${summary ? "shrink-0 whitespace-nowrap" : ""} ${className}`}
       // the table keeps the keyboard focus until the popover takes it
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => {
@@ -41,7 +45,7 @@ export function StatusError({
     >
       <span className="line-clamp-2 break-words">
         {prefix}
-        {first}
+        {summary ?? first}
       </span>
     </button>
   );
@@ -49,7 +53,7 @@ export function StatusError({
 
 /**
  * The pane's message (an action's result, see flash) in a status line: up to
- * two lines; an error is a StatusError, a click shows all of it.
+ * two lines; a click shows all of it, including ordinary action messages.
  */
 export function StatusMessage({ pane, className = "" }: { pane: S.PaneState; className?: string }) {
   const switching = pane.planeSwitch;
@@ -77,32 +81,36 @@ export function StatusMessage({ pane, className = "" }: { pane: S.PaneState; cla
   }
   const f = pane.flash;
   if (!f) return null;
-  if (f.error) return <StatusError paneId={pane.id} which="flash" text={f.text} className={className} />;
-  return (
-    <span aria-label="message" title={f.text} className={`line-clamp-2 min-w-0 break-words text-fg ${className}`}>
-      {f.text}
-    </span>
-  );
+  return <StatusError paneId={pane.id} which={f.error ? "flash" : "message"} text={f.text} className={className} />;
 }
 
 /**
- * The full error, above its status line entry: selectable (⌘C copies the
+ * The full message, above its status line entry: selectable (⌘C copies the
  * selection, as in a text field), "copy" takes all of it. Esc, a click
  * elsewhere or on the entry again closes it.
  */
 export function ErrorDetail() {
   const o = useUI((s) => s.overlay);
   const el = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; bottom: number }>();
+  const [pos, setPos] = useState<{ left: number; bottom: number; maxHeight: number }>();
   const [copied, setCopied] = useState(false);
   const open = o?.kind === "error";
 
   useLayoutEffect(() => {
-    const m = el.current;
-    if (!m || !open || !o.at) return setPos(undefined);
-    // above the entry (the status line is at the bottom), kept inside the window
-    setPos({ left: Math.max(4, Math.min(o.at.x, window.innerWidth - m.offsetWidth - 4)), bottom: window.innerHeight - o.at.y + 2 });
-  }, [open, o?.at?.x, o?.at?.y, o?.text]);
+    if (!open || !o.at) return setPos(undefined);
+    const place = () => {
+      const m = el.current;
+      if (!m) return;
+      // Follow the entry when a window resize wraps the footer.
+      const anchor = Array.from(document.querySelectorAll<HTMLElement>("[data-error-anchor]")).find((a) => a.dataset.errorAnchor === `${o.pane}:${o.view}`)?.getBoundingClientRect();
+      const x = anchor?.left ?? o.at!.x, y = anchor?.top ?? o.at!.y;
+      const bottom = Math.max(4, Math.min(window.innerHeight - 4, window.innerHeight - y + 2));
+      setPos({ left: Math.max(4, Math.min(x, window.innerWidth - m.offsetWidth - 4)), bottom, maxHeight: Math.max(0, Math.min(window.innerHeight * 0.6, window.innerHeight - bottom - 4)) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open, o?.at?.x, o?.at?.y, o?.pane, o?.view, o?.text]);
 
   // once placed: a hidden element doesn't take the focus
   const placed = !!pos;
@@ -124,24 +132,26 @@ export function ErrorDetail() {
 
   if (!open || !o.text) return null;
   const text = o.text;
+  const message = o.view === "message";
+  const label = message ? "message" : "error";
   return (
     <div
       ref={el}
       role="dialog"
-      aria-label="error detail"
+      aria-label={`${label} detail`}
       tabIndex={-1}
-      className="absolute z-40 flex max-h-[60vh] w-[36rem] max-w-[calc(100vw-8px)] flex-col border border-deleted bg-bg-elev shadow-menu outline-none"
-      style={pos ? { left: pos.left, bottom: pos.bottom } : { visibility: "hidden" }}
+      className={`fixed z-40 flex w-[42rem] max-w-[calc(100vw-8px)] flex-col border ${message ? "border-border" : "border-deleted"} bg-bg-elev shadow-menu outline-none`}
+      style={pos ?? { visibility: "hidden" }}
       onMouseDown={(e) => e.stopPropagation()} // a press here is a selection, not a pane focus
       onKeyDown={(e) => {
         if (e.key === "Escape") setUI(S.closeOverlay);
       }}
     >
-      <div className="flex items-center border-b border-border px-2 py-0.5 text-fg-muted">
-        <span>{o.view === "filter" ? "filter error" : o.view === "skipped" ? "not listed" : "error"} · select and ⌘C, or</span>
+      <div className="flex shrink-0 items-center gap-2 border-b border-border px-2 py-1 text-fg-muted">
+        <span>{titles[o.view ?? "source"]}</span>
         <button
           type="button"
-          className="ml-1 text-accent hover:underline"
+          className="ml-auto text-accent hover:underline"
           onClick={() =>
             void bridge()
               .copyText(text)
@@ -150,9 +160,11 @@ export function ErrorDetail() {
         >
           {copied ? "copied" : "copy all"}
         </button>
-        <span className="ml-auto">esc</span>
+        <button type="button" aria-label={`close ${label} detail`} title="close (Esc)" className="px-1 hover:text-fg" onClick={() => setUI(S.closeOverlay)}>×</button>
       </div>
-      <pre aria-label="error text" className="overflow-auto px-2 py-1 whitespace-pre-wrap break-words text-fg select-text">
+      {o.view === "metrics" ? <p className="shrink-0 px-2 py-1 text-fg-muted">Some metric values are unavailable. Reads retry automatically while metric columns are shown.</p> : null}
+      {o.view === "allocation" ? <p className="shrink-0 px-2 py-1 text-fg-muted">Requests and limits could not be read. The pod watch retries automatically.</p> : null}
+      <pre aria-label={`${label} text`} className="min-h-0 overflow-auto overscroll-contain px-2 py-1 whitespace-pre-wrap break-words text-fg select-text">
         {text}
       </pre>
     </div>

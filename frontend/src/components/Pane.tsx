@@ -642,8 +642,8 @@ function EmptyPane({ pane, rule }: { pane: S.PaneState; rule?: SafetyRule }) {
         </button>
       </div>
       {/* nothing is watched: no sync state or counts, only messages (⌥⌘O's) */}
-      <footer role="status" className="flex gap-3 border-t border-border bg-bg-elev px-2 py-0.5 text-fg-muted" aria-label="pane status">
-        <span>nothing listed</span>
+      <footer role="status" className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-border bg-bg-elev px-2 py-0.5 text-fg-muted" aria-label="pane status">
+        <span className="shrink-0 whitespace-nowrap">nothing listed</span>
         <StatusMessage pane={pane} className="ml-auto" />
       </footer>
     </>
@@ -987,13 +987,13 @@ function StatusLine({ pane }: { pane: S.PaneState }) {
   const st = d?.status;
   const error = pane.error || st?.error;
   return (
-    <footer role="status" className="flex gap-3 border-t border-border bg-bg-elev px-2 py-0.5 text-fg-muted" aria-label="pane status">
+    <footer role="status" className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-border bg-bg-elev px-2 py-0.5 text-fg-muted" aria-label="pane status">
       {st?.snapshot ? <Listed paneId={pane.id} st={st} /> : <ConnectionStatus pane={pane} st={st} />}
-      <span>
+      <span className="shrink-0 whitespace-nowrap">
         {d?.total ?? 0} shown / {st?.objects ?? 0} objects
       </span>
       {st?.marked ? (
-        <span aria-label="marked rows" className="text-marked" title="actions on many rows act on these (esc clears)">
+        <span aria-label="marked rows" className="shrink-0 whitespace-nowrap text-marked" title="actions on many rows act on these (esc clears)">
           {st.marked} marked
         </span>
       ) : null}
@@ -1001,17 +1001,9 @@ function StatusLine({ pane }: { pane: S.PaneState }) {
       {st?.snapshot ? <AutoRefresh pane={pane} /> : null}
       {error ? <StatusError paneId={pane.id} which="source" text={error} /> : null}
       {st?.filterErrors ? <StatusError paneId={pane.id} which="filter" text={st.filterError ?? ""} prefix={`filter failed on ${st.filterErrors}: `} /> : null}
-      {st?.metricsError ? (
-        <span aria-label="metrics hint" className="truncate" title={st.metricsError}>
-          {st.metricsError}
-        </span>
-      ) : null}
-      {st?.allocLoading ? <span aria-label="requests/limits loading"><Spinner /> loading requests/limits…</span> : null}
-      {st?.allocError ? (
-        <span aria-label="requests/limits hint" className="truncate text-deleted" title={st.allocError}>
-          {st.allocError}
-        </span>
-      ) : null}
+      {st?.metricsError ? <StatusError paneId={pane.id} which="metrics" text={st.metricsError} summary="metrics issue · details" /> : null}
+      {st?.allocLoading ? <span aria-label="requests/limits loading" className="shrink-0 whitespace-nowrap"><Spinner /> loading requests/limits…</span> : null}
+      {st?.allocError ? <StatusError paneId={pane.id} which="allocation" text={st.allocError} summary="requests/limits issue · details" /> : null}
       <StatusMessage pane={pane} className="ml-auto" />
       <RecordButton paneId={pane.id} on={!!st?.recording} pushRight={!pane.flash && !pane.planeSwitch} />
       {pane.type ? <ColumnsButton paneId={pane.id} pushRight={false} /> : null}

@@ -227,7 +227,7 @@ export interface Overlay {
    *  jump: where the pane can go from a row (namespace, owners, owned);
    *  history: a pane's back or forward history (holding its ← / → button);
    *  connection: API traffic and reconnect for the pane’s context;
-   *  error: the full text of an error in the status line (a click on it);
+   *  error: the full text of a status message (a click on it);
    *  columns: the pane's columns (its resource type's), -o wide and custom ones;
    *  cells: which of the selected row's cells to copy;
    *  field: a field's values over time (⇧H in an object view);
@@ -238,8 +238,8 @@ export interface Overlay {
   kind: "open" | "clusters" | "confirm" | "portforward" | "forwards" | "menu" | "help" | "closeTab" | "closePane" | "container" | "debug" | "meta" | "opspod" | "jump" | "history" | "connection" | "error" | "columns" | "cells" | "field" | "renameTab" | "renamePane" | "logs" | "update" | "config";
   /** history: which one. */
   dir?: "back" | "forward";
-  /** error: which error (the source's, the CEL filter's, the pane's message). */
-  view?: "source" | "filter" | "skipped" | "flash";
+  /** error: which status message. */
+  view?: "source" | "filter" | "skipped" | "flash" | "metrics" | "allocation" | "message";
   /** error: its full text. */
   text?: string;
   /** forwards, menu, container, jump, history, cells: highlighted entry. */

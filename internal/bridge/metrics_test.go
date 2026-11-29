@@ -267,7 +267,10 @@ func TestAllocationFeed(t *testing.T) {
 	waitFor(t, func() bool { l, _ := status(a.Pane); return l })
 	// an error before the first list ends the loading with it
 	o.pods <- source.Event{Type: source.Error, Err: "pods is forbidden\nHTTP 403 Forbidden"}
-	waitFor(t, func() bool { l, e := status(a.Pane); return !l && e == "requests/limits: pods is forbidden" })
+	waitFor(t, func() bool {
+		l, e := status(a.Pane)
+		return !l && e == "requests/limits: pods is forbidden\nHTTP 403 Forbidden"
+	})
 	o.pods <- source.Event{Type: source.Relist, Items: []source.Item{allocPod("p1", "n1", "500m"), allocPod("p2", "n1", "500m"), allocPod("pending", "", "1")}}
 	cell := func(id, key string) string {
 		c := paneCells(t, svc, rec, id)[key]

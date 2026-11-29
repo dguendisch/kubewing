@@ -1243,12 +1243,16 @@ test.describe("columns (per resource type)", () => {
     // m: usage plus node-exporter, with no metrics-server on this tape.
     await page.keyboard.press("m");
     await expect.poll(async () => (await focused(page)).columns).toEqual(["NAMESPACE", "NAME", ...metrics, "STATUS"]);
-    await expect(status.getByLabel("metrics hint")).toContainText("metrics unavailable");
+    await expect(status.getByLabel("metrics hint")).toHaveText("metrics issue · details");
     expect((await focused(page)).rows.map((r) => r.cells.slice(2, 6).join(""))).toEqual(["", "", ""]);
     await expect.poll(async () => (await focused(page)).rows.map((r) => r.cells.slice(6, 9))).toEqual([
       ["7.97", "8.92", "9.37"], ["0", "0.12", "0.25"], ["", "", ""],
     ]);
-    await expect(status.getByLabel("metrics hint")).toContainText("node-exporter");
+    await status.getByLabel("metrics hint").click();
+    const metricError = page.getByRole("dialog", { name: "error detail" });
+    await expect(metricError.getByLabel("error text")).toContainText("metrics unavailable");
+    await expect(metricError.getByLabel("error text")).toContainText("node-exporter");
+    await page.keyboard.press("Escape");
     // Definitions remain available after hiding, reopening and showing again.
     await page.keyboard.press("m");
     await expect(status.getByLabel("metrics hint")).toHaveCount(0);
@@ -1823,6 +1827,74 @@ test("an error in the status line: its first line, a click shows all of it above
   await expect(pop).toHaveCount(0);
   await entry.click();
   await page.locator("section[data-pane] header").getByLabel("filter").click();
+  await expect(pop).toHaveCount(0);
+});
+
+test("metric errors in the status line: compact entries open complete, scrollable and copyable details", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const metrics = "metrics unavailable: metrics-server is not installed\n\nnode-exporter: discover pods in kube-system (component=node-exporter,origin=gardener): Get https://api.example.test/" + "long-path/".repeat(40) + "\nHTTP 403 Forbidden\n" + Array.from({ length: 50 }, (_, i) => `detail line ${i}`).join("\n") + "\nGrant list on pods and get on pods/proxy.";
+  const allocation = "requests/limits: pods is forbidden\nUser cannot list pods at cluster scope\nHTTP 403 Forbidden";
+  await page.routeWebSocket(/\/kw-ws$/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((m) => {
+      const msg = JSON.parse(String(m));
+      if (msg.event === "kw:frame" && msg.data.frame.status) {
+        msg.data.frame.status.metricsError = metrics;
+        msg.data.frame.status.allocError = allocation;
+      }
+      ws.send(JSON.stringify(msg));
+    });
+  });
+  await openTape(page);
+  const status = page.getByRole("status", { name: "pane status" });
+  const entry = status.getByRole("button", { name: "metrics hint" });
+  const pop = page.getByRole("dialog", { name: "error detail" });
+  await expect(entry).toHaveText("metrics issue · details");
+  await expect(status).not.toContainText("long-path");
+  await expect(status.getByText("3 shown / 3 objects", { exact: true })).toBeVisible();
+  await entry.focus();
+  await entry.press("Enter");
+  await expect(pop.getByLabel("error text")).toHaveText(metrics);
+  await expect(pop).toContainText("Reads retry automatically");
+  await expect(entry).toHaveAttribute("aria-expanded", "true");
+  const text = pop.getByLabel("error text");
+  await expect.poll(() => text.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
+  await text.hover();
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => text.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  await pop.getByRole("button", { name: "copy all" }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(metrics);
+  // Resizing keeps the details inside the window and counts on one line.
+  await page.setViewportSize({ width: 800, height: 500 });
+  await expect.poll(async () => { const b = (await pop.boundingBox())!; return b.y >= 0 && b.x >= 0 && b.x + b.width <= 800 && b.y + b.height <= 500; }).toBe(true);
+  const count = status.getByText("3 shown / 3 objects", { exact: true });
+  expect(await count.evaluate((e) => e.getBoundingClientRect().height <= parseFloat(getComputedStyle(e).lineHeight) + 1)).toBe(true);
+  await pop.getByRole("button", { name: "close error detail" }).click();
+  await expect(pop).toHaveCount(0);
+  await expect(entry).toHaveAttribute("aria-expanded", "false");
+  await status.getByRole("button", { name: "requests/limits hint" }).click();
+  await expect(pop.getByLabel("error text")).toHaveText(allocation);
+  await page.keyboard.press("Escape");
+  await expect(pop).toHaveCount(0);
+  expect((await inspect(page)).focus).toBe("table");
+});
+
+test("ordinary status messages can be expanded and copied after the hint expires", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await openTape(page);
+  await page.clock.install();
+  await page.keyboard.press("ControlOrMeta+C");
+  const entry = page.getByRole("status", { name: "pane status" }).getByRole("button", { name: "message", exact: true });
+  const message = await entry.innerText();
+  await entry.click();
+  const pop = page.getByRole("dialog", { name: "message detail" });
+  await expect(pop.getByLabel("message text")).toHaveText(message);
+  await pop.getByRole("button", { name: "copy all" }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(message);
+  await page.clock.fastForward(6000);
+  await expect(entry).toHaveCount(0);
+  await expect(pop.getByLabel("message text")).toHaveText(message);
+  await page.keyboard.press("Escape");
   await expect(pop).toHaveCount(0);
 });
 
