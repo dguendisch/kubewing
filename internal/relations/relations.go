@@ -14,6 +14,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -260,12 +261,29 @@ func Children(obj *unstructured.Unstructured) []Child {
 		p := pods
 		p.FieldSelector = "spec.nodeName=" + obj.GetName()
 		return []Child{p}
+	case "/Service":
+		if c, ok := ServicePods(obj); ok {
+			return []Child{c}
+		}
 	case "/Namespace":
 		p := pods
 		p.Namespace = obj.GetName()
 		return []Child{p}
 	}
 	return nil
+}
+
+// ServicePods matches the Service's plain selector map in its own namespace.
+// Selectorless and ExternalName services do not select pods.
+func ServicePods(obj *unstructured.Unstructured) (Child, bool) {
+	typ, _, _ := unstructured.NestedString(obj.Object, "spec", "type")
+	sel, _, err := unstructured.NestedStringMap(obj.Object, "spec", "selector")
+	if typ == "ExternalName" || err != nil || len(sel) == 0 || obj.GetNamespace() == "" {
+		return Child{}, false
+	}
+	c := pods
+	c.Namespace, c.LabelSelector = obj.GetNamespace(), labels.SelectorFromSet(sel).String()
+	return c, true
 }
 
 // Ref is what an object refers to other than by ownerReferences: one

@@ -1,4 +1,4 @@
-import { clusterLabel, type PaneSpec } from "../store/state";
+import { clusterLabel, type HistoryEntry, type PaneSpec } from "../store/state";
 
 /**
  * A history entry in a line: what it shows (the context only when it's not
@@ -11,4 +11,12 @@ export function describeView(spec: PaneSpec, context?: string): { label: string;
     .filter(Boolean)
     .join(" · ");
   return { label, detail };
+}
+
+/** Tree roots identify history entries even when several share the source table. */
+export function describeHistory(entry: HistoryEntry, context?: string): { label: string; detail: string } {
+  const description = describeView(entry.spec, context);
+  if (!entry.relationships) return description;
+  const r = entry.relationships.root.object;
+  return { label: "Relationships · " + r.kind.toLowerCase() + " " + r.name, detail: r.namespace ?? "cluster-scoped" };
 }

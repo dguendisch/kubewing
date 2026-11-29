@@ -213,6 +213,16 @@ Which fields name another object (`secretName`, `roleRef`, a shoot's `seedName`)
 - **Direct only; derived references stay in Go.** A pod's claims → their bound volumes → attachments, a stateful set's claims by the controller's naming pattern, an ephemeral volume's claim `<pod>-<volume>` aren't one field each. `relations.References` keeps them; the rules add what it doesn't list, and on a duplicate the derived entry wins (it knows more: a checked UID, "deleted" vs. "missing"). Planned on top: reverse references (the rules read backwards, e.g. the pods using a secret) and configurable chains of rule ids (see Plan).
 - **Every target is looked up** (metadata only, so secrets aren't read): not there is **missing** (a field may name what was never created, unlike an owner, which is "deleted"); a failed lookup (forbidden) keeps the jump with "not checked".
 
+## Relationship tree
+
+`internal/bridge/relationshiptree.go` exposes the displayed root and lazy direct-relationship pages independently of row positions. The owning server pane fixes the cluster. Identities carry resource, API version, kind, namespace, name and UID; owner and claim references retain expected UIDs. The root comes from the displayed object version, with an explicit recorded/deleted flag. Further reads use current objects, and a UID mismatch is a terminal recreated target.
+
+Group descriptors contain named references, a normal pipeline target, or an explicit owned scan. Field references reuse the configured rules; child queries reuse the existing workload selectors with owner UID filters for direct ownership. Services interpret the plain selector map in their namespace, excluding empty selectors and ExternalName. The flat jump menu keeps its transitive shortcuts. The tree keeps intermediate edges and labels selection independently of ownership.
+
+`source.RelationPager` returns a single API page of at most 50 candidates; CEL/UID filtering happens afterward, so even an empty result can retain a continuation. Direct reference lookups have bounded concurrency. The response includes per-target errors, status, provenance and fetch time; it contains no object payloads. Scan results reuse the existing owned scan and report skipped types. Requests have deadlines and cancellation IDs; the pane and frontend cancel outstanding reads when closed or left. The tree starts no watches.
+
+`frontend/src/relationships/` renders a DOM tree with a flat projection of visible paths. Cached branch pages are separate from occurrence paths: shared objects have independent expansion/selection, and an identity already on the ancestor path becomes a cycle link. Pane history retains the root, pages, expansion, selection, grep query and scroll. Tables and trees share `GrepField` and grep highlighting; the frontend matcher follows the table pipeline's syntax. The tree searches cached objects and retains their ancestor paths. Refresh rebuilds loaded branches using fresh descriptors, including changed selectors/references, without discovering previously unopened branches. YAML and object actions use normal pane sources and existing identity/safety checks. Table navigation opens the complete branch query, including unloaded pages.
+
 ## Blame
 
 Who set each line of an object's YAML (`b`, `⌘B` in the editor), as kubectl-blame does, from `metadata.managedFields`.

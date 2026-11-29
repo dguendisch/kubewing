@@ -1,3 +1,5 @@
+import { newTree, relationshipControls } from "./relationships/model";
+import type { RelationshipNode } from "./transport/types";
 import type { NodeExporterColumn } from "./transport/types";
 import type { CommandId } from "./keys/keymap";
 import { bridge, paneData, setUI, useColumns, usePortForwards, useUI } from "./store/store";
@@ -29,6 +31,11 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
   const pane = S.focusedPane(s);
   // a decoded value is in the object view's place: these act on the object (or on the table)
   if (pane.object?.decode && !s.overlay && decodeBlocked.has(cmd)) return;
+  if (pane.relationships && !pane.object && (!s.overlay || s.overlay.kind === "relationshipMenu")) {
+    if (relationshipControls.get(pane.id)?.(cmd)) return;
+    // Table-only commands must never operate on the hidden source row.
+    if (/^(object|detail|row|mark|relationships|filter|travel|menu)\./.test(cmd)) return;
+  }
   const total = pane.serverId ? paneData.get(pane.serverId).total : 0;
   const page = 20;
   switch (cmd) {
@@ -159,6 +166,14 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       const at = belowHeader(pane);
       return setUI((x) => S.openOverlay(S.closeOverlay(x), { kind: "menu", pane: pane.id, key, index: 0, rowIndex: at ? undefined : pane.selected, at }));
     }
+    case "object.relationships":
+    case "object.relationshipsSplit":
+      return void openRelationships(pane.id, selectedKey(pane), cmd.endsWith("Split") ? "pane" : "here");
+    case "relationships.expand":
+    case "relationships.collapse":
+    case "relationships.root":
+    case "relationships.table":
+      return;
     case "object.jump":
       return openJump();
     case "object.events":
@@ -318,6 +333,7 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       if (s.overlay) return setUI(S.closeOverlay);
       // an object view: a decoded level up; at the top, back to the table (in place) or the split closes
       if (pane.object?.decode) return setUI((x) => S.decodeUp(x, pane.id));
+      if (pane.object && pane.back?.at(-1)?.relationships && !opts.repeat) return void moveHistory("back", pane.id);
       if (pane.object) return setUI((x) => S.leaveObject(x, pane.id, opts.repeat));
       return;
     case "detail.decode":
@@ -342,7 +358,7 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       // re-run describe: the last run becomes the baseline of the diff
       return setUI((x) => S.setObject(x, pane.id, (o) => (o.view === "describe" ? { ...o, describeGen: (o.describeGen ?? 0) + 1 } : o)));
     case "source.open":
-      return setUI((x) => S.openOverlay(x, { kind: "open", pane: pane.id }));
+      return setUI((x) => S.openOverlay(S.closeOverlay(x), { kind: "open", pane: pane.id }));
     case "cluster.open":
       return setUI((x) => (x.overlay?.kind === "clusters" ? S.closeOverlay(x) : S.openOverlay(S.closeOverlay(x), { kind: "clusters", pane: pane.id })));
     case "cluster.otherPlane":
@@ -1470,6 +1486,7 @@ export async function runJump(index: number, where: S.ClusterTarget) {
   if (item.scan) return void useJump.getState().scan?.();
   const pane = useUI.getState().panes[o.pane];
   if (!pane) return;
+  if (item.relationships) return void openRelationships(pane.id, o.key, where);
   if (item.managers && o.key) return openManagerJump(pane.id, o.key, item.managers, o.at);
   if (item.cluster) return void jumpToCluster(pane.id, item.id, item.cluster, where);
   if (!item.target) return;
@@ -1525,7 +1542,7 @@ export async function jumpTo(paneId: string, target: JumpTarget, inSplit: boolea
     // the new pane opens itself on mount (Pane's effect), like any split
     return setUI((x) => S.splitWith(S.focusPane(x, paneId), spec, editing ? "row" : dir));
   }
-  setUI((x) => S.updatePane(S.pushHistory(x, paneId, fromKey), paneId, ({ object: _, ...p }) => p));
+  setUI((x) => S.updatePane(S.pushHistory(x, paneId, fromKey), paneId, ({ object: _, relationships: __, ...p }) => p));
   await applySpec(paneId, spec);
 }
 
@@ -1537,9 +1554,9 @@ export async function jumpTo(paneId: string, target: JumpTarget, inSplit: boolea
 export async function openSource(paneId: string, spec: S.PaneSpec) {
   const pane = useUI.getState().panes[paneId];
   if (!pane) return;
-  if (pane.object && !pane.object.split) setUI((x) => S.pushHistory(x, paneId, pane.object!.key));
+  if (pane.relationships || (pane.object && !pane.object.split)) setUI((x) => S.pushHistory(x, paneId, selectedKey(pane)));
   else setUI((x) => S.openHistory(x, paneId, spec, selectedKey(pane)));
-  setUI((x) => S.updatePane(x, paneId, ({ object: _, ...p }) => p));
+  setUI((x) => S.updatePane(x, paneId, ({ object: _, relationships: __, ...p }) => p));
   await applySpec(paneId, spec);
 }
 
@@ -1629,8 +1646,9 @@ export async function moveHistory(dir: "back" | "forward", paneId = S.focusedPan
   const { state, entry } = S.moveHistory(useUI.getState(), pane.id, dir, selectedKey(pane), steps);
   if (!entry) return flash(pane.id, dir === "back" ? "nothing to go back to" : "nothing to go forward to");
   setUI(() => state);
+  if (entry.relationships && entry.table) return;
   // into or out of an object view over the same table: that table is already there, as it was (row, scroll)
-  if (state.panes[pane.id]?.serverId === pane.serverId && S.sameSource(pane.spec, entry.spec) && JSON.stringify(pane.spec) === JSON.stringify(entry.spec) && (pane.object || entry.object)) {
+  if (state.panes[pane.id]?.serverId === pane.serverId && S.sameSource(pane.spec, entry.spec) && JSON.stringify(pane.spec) === JSON.stringify(entry.spec) && (pane.object || entry.object || pane.relationships || entry.relationships)) {
     return setUI((x) => S.updatePane(x, pane.id, (p) => ({ ...p, reselect: undefined })));
   }
   await applySpec(pane.id, entry.spec, true);
@@ -1946,4 +1964,72 @@ export function openUpdate(paneId: string, check: boolean) {
   void bridge()
     .checkUpdate()
     .then((st) => useUpdate.setState({ status: st }), () => {}); // the failure arrives as the status' error (kw:update)
+}
+
+
+/** Enter Relationships from either object menu; its source table remains in history. */
+export async function openRelationships(paneId: string, key: string | undefined, where: S.ClusterTarget = "here") {
+  const pane = useUI.getState().panes[paneId];
+  if (!pane?.serverId || !key) return;
+  if (pane.object?.edit) where = "pane";
+  const overlay = useUI.getState().overlay;
+  try {
+    const root = await bridge().relationshipRoot(pane.serverId, key);
+    const current = useUI.getState().panes[paneId];
+    if (current?.serverId !== pane.serverId || selectedKey(current) !== key || (overlay && (useUI.getState().overlay?.kind !== overlay.kind || useUI.getState().overlay?.pane !== overlay.pane || useUI.getState().overlay?.key !== overlay.key))) return;
+    const tree = newTree(root, key);
+    setUI((s) => {
+      let x = S.closeOverlay(S.focusPane(s, paneId));
+      let id = paneId;
+      if (where === "pane") {
+        x = S.openObjectSplit(x, { key, view: "yaml" }, paneId);
+        id = S.focusedPane(x).id;
+      } else if (where === "tab") {
+        x = S.launchTab(x, pane.spec.context, pane.spec.namespace, pane.spec);
+        id = S.focusedPane(x).id;
+        x = S.updatePane(x, id, (p) => ({ ...p, serverId: pane.serverId, leased: true, context: pane.context, kind: pane.kind, type: pane.type }));
+      } else x = S.pushHistory(x, id, key);
+      return S.updatePane(x, id, (p) => ({ ...p, object: undefined, relationships: tree }));
+    });
+  } catch (e) { flash(paneId, errorText(e), true); }
+}
+
+/** Materialize an object through its normal source: YAML, actions and safety checks stay shared. */
+export async function openRelationshipObject(paneId: string, node: RelationshipNode, split = false, after?: CommandId, line?: number) {
+  const pane = useUI.getState().panes[paneId];
+  if (!pane?.relationships || node.error) return;
+  const ref = node.object;
+  const key = ref.uid || [ref.namespace, ref.name].filter(Boolean).join("/");
+  const tree = pane.relationships;
+  const isRoot = tree.sourceKey && node === tree.root;
+  if (isRoot) {
+    setUI((s) => split ? S.openObjectSplit(s, { key: tree.sourceKey!, view: "yaml", initialLine: line }, paneId) : S.openObject(s, paneId, { key: tree.sourceKey!, view: "yaml", initialLine: line }));
+    if (split) paneId = S.focusedPane(useUI.getState()).id;
+  } else {
+    const target: JumpTarget = { resource: ref.resource, namespace: ref.namespace, fieldSelector: "metadata.name=" + ref.name, filter: ref.uid ? "o.metadata.uid == " + JSON.stringify(ref.uid) : undefined };
+    const spec = S.jumpSpec(pane.spec, target);
+    let id = paneId;
+    setUI((s) => {
+      let x = S.focusPane(s, paneId);
+      if (split) { x = S.splitWith(x, spec, "row"); id = S.focusedPane(x).id; }
+      else x = S.pushHistory(x, id, tree.sourceKey);
+      return S.updatePane(x, id, (p) => ({ ...p, relationships: undefined, object: { key, view: "yaml", title: ref.kind.toLowerCase() + "/" + ref.name, split, initialLine: line } }));
+    });
+    await applySpec(id, spec);
+    const now = useUI.getState().panes[id];
+    if (!now?.serverId || !S.sameSource(now.spec, spec) || now.relationships || now.object?.key !== key) return;
+    paneId = id;
+  }
+  const shown = useUI.getState().panes[paneId];
+  if (!after || !shown?.serverId) return;
+  const serverId = shown.serverId;
+  const run = () => {
+    const current = useUI.getState().panes[paneId];
+    if (current?.serverId === serverId && current.object?.key === shown.object?.key && S.focusedPane(useUI.getState()).id === paneId) dispatch(after);
+  };
+  if (paneData.get(serverId).status?.synced) run();
+  else {
+    const stop = paneData.subscribe(serverId, (d) => { if (d.status?.synced) { stop(); clearTimeout(timer); run(); } });
+    const timer = setTimeout(stop, 10000);
+  }
 }

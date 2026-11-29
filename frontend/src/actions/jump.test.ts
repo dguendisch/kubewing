@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ClusterEntry, Relations } from "../transport/types";
-import { firstJumpable, jumpItems } from "./jump";
+import { firstJumpable, jumpItems as allJumpItems } from "./jump";
+const jumpItems: typeof allJumpItems = (...args) => allJumpItems(...args).filter((i) => !i.relationships);
+
 
 const pod: Relations = {
   kind: "Pod",
@@ -178,4 +180,10 @@ describe("jump menu clusters", () => {
     const field = [{ id: "f", section: "field" as const, label: "seed soil", target: { resource: "seeds" } }];
     expect(jumpItems(shoot, { field }).map((i) => i.section).slice(0, 2)).toEqual(["field", "clusters"]);
   });
+});
+
+it("offers the relationship pane independently of target and scan entries", () => {
+  const item = allJumpItems({ kind: "Pod", name: "p", items: [] }).at(-1)!;
+  expect(item).toMatchObject({ id: "relationships", label: "Relationships…", section: "relationships", relationships: true });
+  expect(item.disabled).toBeUndefined();
 });

@@ -3,6 +3,7 @@ package source
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -182,4 +183,42 @@ func (c *Cluster) listPaged(ctx context.Context, res Resolved, namespace, labelS
 			return out, nil
 		}
 	}
+}
+
+// RelationPager reads one bounded page of full objects for relationship branches.
+// Filtering by owner UID happens after the API's label/field selectors.
+type RelationPager interface {
+	ListRelationPage(context.Context, string, string, string, string, string, string, int) ([]*unstructured.Unstructured, string, error)
+}
+
+func (o *ClusterOpener) ListRelationPage(ctx context.Context, cluster, resource, namespace, labelSel, fieldSel, cursor string, limit int) ([]*unstructured.Unstructured, string, error) {
+	c, err := o.cluster(cluster)
+	if err != nil {
+		return nil, "", err
+	}
+	res, err := c.Resolve(resource)
+	if err != nil {
+		return nil, "", err
+	}
+	rc, err := c.restClient(res.GVR.GroupVersion())
+	if err != nil {
+		return nil, "", err
+	}
+	req := c.request(rc, res, namespace, labelSel, fieldSel).Param("limit", strconv.Itoa(limit))
+	if cursor != "" {
+		req = req.Param("continue", cursor)
+	}
+	body, err := req.DoRaw(ctx)
+	if err != nil {
+		return nil, "", statusError(body, err)
+	}
+	table, err := decodeTableOrList(body)
+	if err != nil {
+		return nil, "", err
+	}
+	out := make([]*unstructured.Unstructured, 0, len(table.items))
+	for _, it := range table.items {
+		out = append(out, it.Object)
+	}
+	return out, table.cont, nil
 }

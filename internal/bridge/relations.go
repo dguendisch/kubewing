@@ -195,6 +195,11 @@ func (s *Service) owned(ctx context.Context, rel source.Relator, cluster string,
 			resource = c.Resource
 		}
 		out[i] = relations.OwnedRelation(c, resource)
+		if obj.GetKind() == "Service" && relations.GroupOf(obj.GetAPIVersion()) == "" {
+			out[i].Section = relations.SectionReference
+			out[i].Label = "pods matching service selector"
+			out[i].Note = c.LabelSelector
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -385,14 +390,19 @@ func (s *Service) OwnedScan(paneID, key string) (OwnedScanResult, error) {
 	pn.mu.Lock()
 	cluster := pn.p.Source.Cluster
 	pn.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), scanWait)
+	defer cancel()
+	return s.scanOwned(ctx, rel, cluster, obj)
+}
+
+func (s *Service) scanOwned(ctx context.Context, rel source.Relator, cluster string, obj *unstructured.Unstructured) (OwnedScanResult, error) {
+	uid := string(obj.GetUID())
 	ns := obj.GetNamespace()
 	types := s.scanTypes(cluster)
 	if len(types) == 0 {
 		return OwnedScanResult{}, errors.New("the context's resource types aren't loaded yet")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), scanWait)
-	defer cancel()
 	type hit struct {
 		rt    source.ResourceType
 		count int
@@ -409,7 +419,11 @@ func (s *Service) OwnedScan(paneID, key string) (OwnedScanResult, error) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			sem <- struct{}{}
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				return
+			}
 			defer func() { <-sem }()
 			lns := ns
 			if !rt.Namespaced {

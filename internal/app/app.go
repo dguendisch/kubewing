@@ -357,3 +357,14 @@ func (a *App) SetMenu(menus []Menu) {
 		a.MenuFn(menus)
 	}
 }
+
+func (a *App) RelationshipRoot(pane, key string) (bridge.RelationshipNode, error) {
+	return a.svc.RelationshipRoot(pane, key)
+}
+func (a *App) RelationshipRefresh(pane string, ref bridge.RelationshipIdentity, request string) (bridge.RelationshipNode, error) {
+	return a.svc.RelationshipRefresh(pane, ref, request)
+}
+func (a *App) RelationshipBranch(pane string, group bridge.RelationshipGroup, cursor, request string) (bridge.RelationshipPage, error) {
+	return a.svc.RelationshipBranch(pane, group, cursor, request)
+}
+func (a *App) CancelRelationship(request string) { a.svc.CancelRelationship(request) }

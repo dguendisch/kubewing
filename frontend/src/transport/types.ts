@@ -1200,6 +1200,10 @@ export interface Transport {
   rowIndex(pane: string, key: string): Promise<number>;
   /** The jump menu of a row: namespace, owner chain, known owned kinds (read-only, metadata only). */
   relations(pane: string, key: string): Promise<Relations>;
+  relationshipRoot(pane: string, key: string): Promise<RelationshipNode>;
+  relationshipRefresh(pane: string, ref: RelationshipIdentity, request: string): Promise<RelationshipNode>;
+  relationshipBranch(pane: string, group: RelationshipGroup, cursor: string, request: string): Promise<RelationshipPage>;
+  cancelRelationship(request: string): Promise<void>;
   /** The reference values in an object's YAML (as shown), to mark and ⌘-click. */
   fieldRefs(pane: string, text: string): Promise<FieldMark[]>;
   /** Which field manager owns the fields on each line of text (the row's YAML as shown or typed); text that doesn't parse is an error. */
@@ -1323,4 +1327,49 @@ export interface ConnectionStats {
   receivedUncompressedBytes: number;
   sentBytes: number;
   lastReceivedAt?: string;
+}
+
+/** Direct relationships, fetched on expansion; never a recursive watch. */
+export interface RelationshipIdentity {
+  resource: string;
+  apiVersion: string;
+  kind: string;
+  namespace?: string;
+  name: string;
+  uid?: string;
+}
+export interface RelationshipReference {
+  object: RelationshipIdentity;
+  reasons: string[];
+  line?: number;
+}
+export interface RelationshipGroup {
+  id: string;
+  label: string;
+  reason: string;
+  references?: RelationshipReference[];
+  target?: JumpTarget;
+  kind?: string;
+  apiVersion?: string;
+  scan?: RelationshipIdentity;
+}
+export interface RelationshipNode {
+  object: RelationshipIdentity;
+  groups: RelationshipGroup[];
+  status?: string;
+  tone?: string;
+  error?: string;
+  reasons?: string[];
+  line?: number;
+  recorded?: boolean;
+  fetchedAt: string;
+}
+export interface RelationshipPage {
+  /** Frontend cache: API pages already fetched, to bound refresh work. */
+  loadedPages?: number;
+  items: RelationshipNode[];
+  groups?: RelationshipGroup[];
+  next?: string;
+  note?: string;
+  fetchedAt: string;
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -315,4 +316,40 @@ func (o *Opener) tapeName(resource string) string {
 	}
 	plural, _, _ := strings.Cut(resource, ".")
 	return plural
+}
+
+// ListRelationPage mirrors an API page without starting a watch.
+func (o *Opener) ListRelationPage(ctx context.Context, cluster, resource, namespace, labelSel, fieldSel, cursor string, limit int) ([]*unstructured.Unstructured, string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, "", err
+	}
+	if _, ok := o.Tapes[resource]; !ok {
+		return nil, "", fmt.Errorf("unknown resource %q", resource)
+	}
+	m, err := newMatcher(namespace, labelSel, fieldSel)
+	if err != nil {
+		return nil, "", err
+	}
+	var all []*unstructured.Unstructured
+	for _, it := range o.state(resource) {
+		if m.match(it) {
+			all = append(all, it.DeepCopy())
+		}
+	}
+	sort.Slice(all, func(i, j int) bool {
+		return all[i].GetNamespace()+"/"+all[i].GetName() < all[j].GetNamespace()+"/"+all[j].GetName()
+	})
+	offset := 0
+	if cursor != "" {
+		offset, err = strconv.Atoi(cursor)
+	}
+	if err != nil || offset < 0 || offset > len(all) {
+		return nil, "", fmt.Errorf("invalid page cursor")
+	}
+	end := min(offset+limit, len(all))
+	next := ""
+	if end < len(all) {
+		next = strconv.Itoa(end)
+	}
+	return all[offset:end], next, nil
 }

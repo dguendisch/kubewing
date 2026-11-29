@@ -669,8 +669,9 @@ Binary values and JWTs (whose signature an edit would break) can't be edited dec
 | **namespace** | "pods in shop" (the same resource narrowed to the row's namespace, filters kept; from an all-namespaces pane), "namespace object shop", "everything in shop" (every type, see [`all`](#everything-in-a-namespace-all)); a namespace row has "everything in" it too |
 | **owners** | the `ownerReferences` chain up (pod → replica set → deployment, and on through Gardener and other CRD owners); each checked by UID, so a deleted or recreated owner is listed disabled with why |
 | **owned** | what the row runs, counted: deployments → replica sets and pods; replica sets, stateful sets, daemon sets, jobs → pods; cron jobs → jobs; nodes → their pods; namespaces → their pods; a custom resource with a scale subresource → the pods its selector selects. **scan for owned…** finds anything else (e.g. a CRD owning config maps) by listing every resource type's metadata in the namespace; it runs only on request |
-| **references** | pod → the claims its volumes use, each followed by its bound volume, and their volume attachments; stateful set → its claims (every ordinal, so claims left by a scale-down count too), their volumes and attachments; claim → volume ("not bound" while pending) → attachments; volume → claim and attachments; volume attachment → volume and node. Then every other object the row names in a field (see [Jumping from a field](#jumping-from-a-field-in-the-yaml)): a pod's node, service account, secrets and config maps, a binding's role, a shoot's seed … Each is looked up: one that doesn't exist is listed as **missing**; the same object named in several fields is listed once, with how often (`secret db 2×`) |
+| **references** | service → pods matching its selector in its namespace (selectorless and ExternalName services have no pod matches); pod → the claims its volumes use, each followed by its bound volume, and their volume attachments; stateful set → its claims (every ordinal, so claims left by a scale-down count too), their volumes and attachments; claim → volume ("not bound" while pending) → attachments; volume → claim and attachments; volume attachment → volume and node. Then every other object the row names in a field (see [Jumping from a field](#jumping-from-a-field-in-the-yaml)): a pod's node, service account, secrets and config maps, a binding's role, a shoot's seed … Each is looked up: one that doesn't exist is listed as **missing**; the same object named in several fields is listed once, with how often (`secret db 2×`) |
 | **events** | the row's events (see below) |
+| **explore** | **Relationships…**, an expandable tree rooted at this object |
 
 Each entry starts with its resource type (**replicaset** web-7d4, **pods** in shop, **seed** soil), set apart from the name in the same color as the resource in a pane's header.
 
@@ -683,6 +684,23 @@ Each entry starts with its resource type (**replicaset** web-7d4, **pods** in sh
 - Picking an entry resolves the destination in the garden, which may ask you to log in; the entry says **resolving…** meanwhile. An error (no access, a seed without a login secret) shows on the entry, and the menu stays open.
 - The garden is one of gardenctl's (see [Gardener targets](#opening-a-cluster-o)): opened with `⌘⇧O`, or from any kubeconfig whose context points at the same API server.
 - `⌥⌘O` switches a shoot or control plane opened this way, as one opened with `⌘⇧O`. Opened clusters are remembered in `⌘⇧O`'s list.
+
+### Relationships
+
+Choose **Relationships…** in `⌘J` or the row menu. It opens an expandable tree rooted at the selected object; `⇧⏎` opens a split. **Owned by**, **Owns**, **References**, **Selects pods** and **Runs on / Runs pods** explain each connection. Ownership follows direct edges: Deployment → ReplicaSet → Pod. A selector match is labeled separately; it does not prove ownership, readiness or traffic flow.
+
+- `↑↓` / `jk` move; `→` expands or enters a branch; `←` collapses or goes to its parent. Click the disclosure arrow to expand with the mouse.
+- `⏎` on an object opens YAML; `Esc` returns to the tree with its selection, scroll and expansions. `⇧⏎` opens YAML beside the tree.
+- **Open as table** opens the related set in a split with its selector/filter, including objects beyond the loaded tree page. The actions menu offers a choice of resource type and namespace for mixed references.
+- **Make root** starts another tree at the selected object. `⌘←` / `⌘→` restore previous roots and views. `Esc` goes back, or closes a tree opened in its own split.
+- The header’s **grep** field works like the table’s: `/` or `⌘F` focuses it and selects its text, `⏎` keeps the filter and returns to the tree, and `Esc` restores the value from before editing. It uses the same terms, exclusions, alternatives and match highlighting. It searches loaded objects by kind, name, namespace and status, retaining their ancestor paths; it does not fetch new branches.
+- Right-click or `⌘⏎` opens a context menu beside the row, as in tables. `↑↓` / `jk` choose an action, `⏎` runs it, and `⇧⏎` on **view YAML** opens a split. `Esc` or a click outside dismisses the menu. **Object actions…** opens the selected object's YAML and its ordinary action menu. `⌘J` and `v` also work on the selected object through that object view; back returns to the tree.
+
+Branches load when expanded. Large sets offer **Load more**. Counts describe loaded matches; a **+** means further pages remain. **Scan for owned…** explicitly searches other kinds by owner UID; for a cluster-scoped root it asks before listing every type in all namespaces. Scan results report skipped kinds. A failed branch has its own retry, and missing, forbidden and recreated targets stay visible with an explanation.
+
+The footer explains the selected relationship, shows when it was fetched, and offers **Show referring field** for field references. Shared objects can occur under several branches; **↩ already above** focuses an ancestor instead of expanding a cycle. Status describes each object independently.
+
+The tree contains fetched snapshots. `⌘R`, shown in the footer, reloads previously loaded branches and preserves surviving paths; progress appears in the footer while it refreshes. A root opened from a recorded or deleted row is labeled: its relatives are looked up in the current cluster, not in a historical cluster snapshot. Traversal stays in the source cluster.
 
 ### Jumping from a field in the YAML
 

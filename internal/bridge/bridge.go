@@ -87,10 +87,11 @@ type Service struct {
 	win  *Windows
 	opts Options
 
-	mu    sync.Mutex
-	panes map[string]*pane
-	next  int
-	cfg   config.Effective
+	mu                   sync.Mutex
+	panes                map[string]*pane
+	relationshipRequests map[string]*relationshipRequest
+	next                 int
+	cfg                  config.Effective
 	// norm applies the config's diff ignore rules to new views.
 	norm     *normalize.Normalizer
 	guard    *safety.Guard
@@ -746,6 +747,12 @@ func (s *Service) Close(paneID string) error {
 	s.mu.Lock()
 	pn, ok := s.panes[paneID]
 	delete(s.panes, paneID)
+	for id, r := range s.relationshipRequests {
+		if r.pane == paneID {
+			r.cancel()
+			delete(s.relationshipRequests, id)
+		}
+	}
 	s.mu.Unlock()
 	if !ok {
 		return nil

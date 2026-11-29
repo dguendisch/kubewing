@@ -398,7 +398,7 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
           // one diff editor and its models across versions and followed rows
           <Viewer key="diff" label="diff" original={data.prevNorm} value={data.curNorm} contextActions={actions} refs={refs} {...viewer} />
         ) : (
-          <Viewer key="yaml" label="yaml" value={data.yaml} viewState={viewState} contextActions={actions} refs={refs} blame={serverId ? { serverId, key: data.key, jump: (m, at) => openManagerJump(pane.id, data.key, m, at) } : undefined} onBlame={setBlamed} {...viewer} />
+          <Viewer key="yaml" initialLine={o.initialLine} label="yaml" value={data.yaml} viewState={viewState} contextActions={actions} refs={refs} blame={serverId ? { serverId, key: data.key, jump: (m, at) => openManagerJump(pane.id, data.key, m, at) } : undefined} onBlame={setBlamed} {...viewer} />
         )}
       </div>
     </div>

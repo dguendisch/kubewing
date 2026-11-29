@@ -5,7 +5,7 @@ import { useConfig } from "../store/config";
 import { prettyKey } from "../keys/keymap";
 import { setUI, useUI } from "../store/store";
 import * as S from "../store/state";
-import { describeView } from "./history";
+import { describeHistory } from "./history";
 
 /** How long a press on ← / → takes to open the history list instead of going one step. */
 const holdMs = 400;
@@ -43,7 +43,7 @@ function HistoryButton({ pane, dir }: { pane: S.PaneState; dir: Dir }) {
     if (b) openHistoryList(pane.id, dir, { x: b.left, y: b.bottom });
   };
   const title = next
-    ? `${dir} to ${describeView(next.spec, pane.spec.context).label}${key ? ` (${prettyKey(key)})` : ""} · hold for the list (${list!.length})`
+    ? `${dir} to ${describeHistory(next, pane.spec.context).label}${key ? ` (${prettyKey(key)})` : ""} · hold for the list (${list!.length})`
     : dir === "back" ? "nothing to go back to" : "nothing to go forward to";
   return (
     <button
@@ -134,7 +134,7 @@ export function HistoryList() {
       }}
     >
       {entries.map((h, i) => {
-        const { label, detail } = describeView(h.spec, pane.spec.context);
+        const { label, detail } = describeHistory(h, pane.spec.context);
         return (
           <button
             key={i}

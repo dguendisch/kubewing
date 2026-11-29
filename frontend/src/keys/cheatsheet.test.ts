@@ -17,7 +17,7 @@ describe("cheat sheet", () => {
     const e = flat();
     expect(e["split down"]!.keys).toEqual(["⌘D"]);
     expect(e["next / previous pane"]!.keys).toEqual(["⌘]", "⌘["]);
-    expect(e["first / last row"]!.keys).toEqual(["g", "⌥↑", "⇧G", "⌥↓"]);
+    expect(e["first / last row"]!.keys).toEqual(["Home", "End", "g", "⌥↑", "⇧G", "⌥↓"]);
     expect(e["this cheat sheet"]!.keys).toEqual(["?"]);
     expect(e["delete…"]!.keys).toEqual(["⌘⌫", "⌦"]);
   });
@@ -58,7 +58,7 @@ describe("cheat sheet", () => {
     const e = flat();
     expect(e["split down"]!.when).toEqual([]);
     expect(e["toggle diff"]!.when).toEqual(["detail"]);
-    expect(e["next / previous row"]!.when).toEqual(["table", "menu", "forwards"]);
+    expect(e["next / previous row"]!.when).toEqual(["relationships", "table", "menu", "forwards"]);
   });
 
   it("deduplicates a chord bound to the same command in several contexts", () => {

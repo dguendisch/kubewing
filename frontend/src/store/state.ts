@@ -1,3 +1,4 @@
+import type { RelationshipView } from "../relationships/model";
 import type { CommandId, FocusContext } from "../keys/keymap";
 import type { Batch, ColumnChoices, ConfigFile, ContextList, DebugOptions, DecodeLevel, EditDecoded, EditPreview, FieldHistory, JumpTarget, LogsScope, MetaChanges, OpsPodDefaults, OpsPodOptions, Pending } from "../transport/types";
 import type { ContainerChoice } from "../components/containers";
@@ -73,6 +74,8 @@ export interface PaneState {
   name?: string;
   /** Shows one object (YAML, diff, describe) instead of its table: over it (⏎) or as a pane of its own (⇧⏎). */
   object?: ObjectView;
+  /** Relationship snapshots and occurrence paths survive navigation. */
+  relationships?: RelationshipView;
   /**
    * serverId is another pane's (the table a split object view came from):
    * it holds it open, but never changes it (a new spec opens one of its own).
@@ -90,6 +93,8 @@ export interface PaneState {
  * and editing happen in it.
  */
 export interface ObjectView {
+  /** Initial referring field, 0-based; a restored viewer state takes precedence. */
+  initialLine?: number;
   key: string;
   view: "yaml" | "describe";
   diff?: boolean;
@@ -121,8 +126,10 @@ export interface HistoryEntry {
   /** Row key (the row index moves with the data). */
   key?: string;
   object?: ObjectView;
-  /** The table's watch and cached rows survive navigation. Borrowed split views don't own one. */
-  table?: Pick<PaneState, "context" | "kind" | "type" | "ambiguous"> & { serverId: string };
+  /** Relationship snapshots and occurrence paths survive navigation. */
+  relationships?: RelationshipView;
+  /** The table's watch and cached rows survive navigation. A tree in a split can retain a borrowed table; its leased flag prevents updates. */
+  table?: Pick<PaneState, "context" | "kind" | "type" | "ambiguous" | "leased"> & { serverId: string };
 }
 
 /** History depth per pane and direction. */
@@ -226,6 +233,7 @@ export interface Overlay {
    *  opspod: node, image and host access of an ops pod (prepared on submit);
    *  jump: where the pane can go from a row (namespace, owners, owned);
    *  history: a pane's back or forward history (holding its ← / → button);
+   *  relationshipMenu: actions for a tree row (key is its path);
    *  connection: API traffic and reconnect for the pane’s context;
    *  error: the full text of a status message (a click on it);
    *  columns: the pane's columns (its resource type's), -o wide and custom ones;
@@ -235,7 +243,7 @@ export interface Overlay {
    *  logs: containers, history and follow of a log tail, before it starts;
    *  update: the release notes of a new version;
    *  config: config.yaml in an editor (⌘,), the reference beside it. */
-  kind: "open" | "clusters" | "confirm" | "portforward" | "forwards" | "menu" | "help" | "closeTab" | "closePane" | "container" | "debug" | "meta" | "opspod" | "jump" | "history" | "connection" | "error" | "columns" | "cells" | "field" | "renameTab" | "renamePane" | "logs" | "update" | "config";
+  kind: "open" | "clusters" | "confirm" | "portforward" | "forwards" | "menu" | "relationshipMenu" | "help" | "closeTab" | "closePane" | "container" | "debug" | "meta" | "opspod" | "jump" | "history" | "connection" | "error" | "columns" | "cells" | "field" | "renameTab" | "renamePane" | "logs" | "update" | "config";
   /** history: which one. */
   dir?: "back" | "forward";
   /** error: which status message. */
@@ -420,13 +428,17 @@ export function initialState(context = "", namespace = ""): UIState {
  * Applied after every state update, like touchTab.
  */
 export function paneFocus(s: UIState): UIState {
+  if (s.overlay?.kind === "relationshipMenu") {
+    const p = focusedPane(s);
+    if (p?.id !== s.overlay.pane || !p.relationships || p.object) s = closeOverlay(s);
+  }
   // the find field belongs to the focused terminal/log pane's open bar; otherwise it's the pane's own context
   if (s.focus === "termfind" && focusedPane(s)?.term?.find?.open) return s;
   if (s.focus === "logsfind" && focusedPane(s)?.logs?.find?.open) return s;
-  const paneContexts: FocusContext[] = ["table", "terminal", "ended", "termfind", "logs", "logsfind", "detail", "edit", "editpreview"];
+  const paneContexts: FocusContext[] = ["table", "terminal", "ended", "termfind", "logs", "logsfind", "detail", "edit", "editpreview", "relationships"];
   if (!paneContexts.includes(s.focus)) return s;
   const p = focusedPane(s);
-  const want: FocusContext = p?.logs ? "logs" : p?.term ? (p.term.exited === undefined ? "terminal" : "ended") : p?.object ? objectFocus(p.object) : "table";
+  const want: FocusContext = p?.logs ? "logs" : p?.term ? (p.term.exited === undefined ? "terminal" : "ended") : p?.object ? objectFocus(p.object) : p?.relationships ? "relationships" : "table";
   return s.focus === want ? s : { ...s, focus: want };
 }
 
@@ -488,7 +500,7 @@ export function openObject(s: UIState, paneId: string, object: ObjectView): UISt
   const p = s.panes[paneId];
   if (!p) return s;
   s = pushHistory(s, paneId, object.key);
-  s = updatePane(s, paneId, (q) => ({ ...q, object: { ...object, split: false, from: undefined, follow: undefined, followOff: undefined } }));
+  s = updatePane(s, paneId, (q) => ({ ...q, relationships: undefined, object: { ...object, split: false, from: undefined, follow: undefined, followOff: undefined } }));
   return { ...focusPane(s, paneId), focus: "table", overlay: undefined };
 }
 
@@ -1197,7 +1209,7 @@ export function focusPane(s: UIState, id: string): UIState {
 }
 
 /** Focus contexts that are a pane itself, not a field, dialog or menu in front of it. */
-const hoverable: FocusContext[] = ["table", "terminal", "ended", "logs", "detail", "edit", "editpreview"];
+const hoverable: FocusContext[] = ["table", "terminal", "ended", "logs", "detail", "edit", "editpreview", "relationships"];
 
 /**
  * Focus follows mouse (config focusFollowsMouse): the pointer moved over a
@@ -1236,6 +1248,7 @@ const overlayFocus: Record<Overlay["kind"], FocusContext> = {
   opspod: "dialog",
   forwards: "forwards",
   menu: "menu",
+  relationshipMenu: "menu",
   // a menu too: the same keys (j/k, ⏎, Esc)
   container: "menu",
   help: "help",
@@ -1467,8 +1480,8 @@ const orNone = <T>(l: T[]) => (l.length ? l : undefined);
 function historyEntry(p: PaneState, key: string | undefined): HistoryEntry {
   const { serverId, context, kind, type, ambiguous } = p;
   return {
-    spec: p.spec, key: p.object?.key ?? key, object: kept(p.object),
-    ...(serverId && !p.leased ? { table: { serverId, context, kind, type, ambiguous } } : {}),
+    spec: p.spec, key: p.object?.key ?? key, object: kept(p.object), relationships: p.relationships,
+    ...(serverId && (!p.leased || p.relationships) ? { table: { serverId, context, kind, type, ambiguous, leased: p.leased } } : {}),
   };
 }
 
@@ -1531,11 +1544,11 @@ export function moveHistory(s: UIState, paneId: string, dir: "back" | "forward",
   // the entry's object view comes back with it (decoded levels and all); its row is selected under it, for Esc
   return {
     state: updatePane(s, paneId, (x) => ({
-      ...x, back: orNone(back), forward: orNone(forward), reselect: entry.key, object: entry.object,
+      ...x, back: orNone(back), forward: orNone(forward), reselect: entry.key, object: entry.object, relationships: entry.relationships,
       ...(p.spec.context !== entry.spec.context || p.spec.namespace !== entry.spec.namespace ? { planeSwitch: undefined } : {}),
       // Restore the spec and its table together: no old rows under a new source,
       // and applySpec can restore stages without opening/listing a new watch.
-      ...(entry.table ? { ...entry.table, spec: entry.spec, leased: undefined, opening: false, error: undefined } : {}),
+      ...(entry.table ? { ...entry.table, spec: entry.spec, leased: entry.table.leased, opening: false, error: undefined } : {}),
     })),
     entry,
   };

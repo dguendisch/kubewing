@@ -1,3 +1,4 @@
+import { RelationshipPane } from "../relationships/RelationshipPane";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { applySpec, logFollowControls, markExtend, markToggle, moveColumn, openColumns, refresh } from "../commands";
 import { RecordButton, TravelBadge, TravelBar, useKey, usePaneStatus } from "./Travel";
@@ -23,7 +24,7 @@ import { Grip } from "./PaneDrag";
 import { StatusError, StatusMessage } from "./ErrorDetail";
 import { ConnectionStatus } from "./ConnectionDetail";
 import { Spinner } from "./Spinner";
-import { liveGrep } from "./grep";
+import { GrepField } from "./GrepField";
 import { ruleColor } from "./safetyStyle";
 import { PaneName } from "./NameField";
 import { ObjectPane } from "./ObjectPane";
@@ -63,6 +64,7 @@ export function Pane({ id }: { id: string }) {
   });
   const filterField = useUI((s) => (isFocused && s.focus === "filter" ? s.filterField ?? "grep" : undefined));
   const tableFocused = useUI((s) => isFocused && s.focus === "table" && !s.overlay);
+  const relationshipsFocused = useUI((s) => isFocused && s.focus === "relationships" && !s.overlay);
   // the object view's viewer or editor has the keys (no dialog over it)
   const objectFocused = useUI((s) => isFocused && !s.overlay && (s.focus === "detail" || s.focus === "edit" || s.focus === "editpreview") && S.activeTab(s).id === tabOf(s, id));
   // ⌘⇧⏎: the other panes of the tab are hidden behind this one
@@ -159,6 +161,8 @@ export function Pane({ id }: { id: string }) {
             />
           </div>
         </>
+      ) : pane.relationships && !pane.object ? (
+        <RelationshipPane key={pane.relationships.id} pane={pane} rule={rule} focused={relationshipsFocused} filterField={filterField} />
       ) : pane.object?.split ? (
         <ObjectPane pane={pane} rule={rule} focused={objectFocused} />
       ) : (
@@ -705,9 +709,6 @@ function Header({ pane, rule, filterField }: { pane: S.PaneState; rule?: SafetyR
   const input = useRef<HTMLInputElement>(null);
   const labelInput = useRef<HTMLInputElement>(null);
   const celInput = useRef<HTMLInputElement>(null);
-  const [grep, setGrep] = useState(pane.spec.grep);
-  // the grep the field had when it got the focus: Esc puts it back (it applies as you type)
-  const grepBefore = useRef(pane.spec.grep);
   const fields = [input, labelInput, celInput];
 
   // "filter" focus covers all fields: `/` lands in grep, `l` in labels, `c` in CEL; a click sets the field it lands in.
@@ -729,27 +730,6 @@ function Header({ pane, rule, filterField }: { pane: S.PaneState; rule?: SafetyR
   };
   const focus = (f: S.FilterField) => () => setUI((s) => ({ ...S.focusPane(s, pane.id), focus: "filter", filterField: f }));
 
-  // grep applies live (debounced), except a negated term still being typed:
-  // that one waits for a space, ⏎ or leaving the field (see liveGrep)
-  const [complete, setComplete] = useState(false);
-  const live = liveGrep(grep);
-  const held = live.pendingFrom >= 0 && !complete ? grep.slice(live.pendingFrom) : "";
-  const grepNow = held ? live.apply : grep;
-  // ⏎ or leaving the field: the whole grep, at once (not after the debounce)
-  const commit = () => {
-    setComplete(true);
-    if (grep !== useUI.getState().panes[pane.id]?.spec.grep) apply({ grep });
-  };
-  useEffect(() => {
-    if (grepNow === pane.spec.grep) return;
-    const t = setTimeout(() => apply({ grep: grepNow }), 150);
-    return () => clearTimeout(t);
-  }, [grepNow]);
-  // a jump or going back replaces the spec: the field follows; not when the
-  // spec is what the field applied (all of it, or without a held-back term)
-  useEffect(() => {
-    if (pane.spec.grep !== grep && pane.spec.grep !== grepNow) setGrep(pane.spec.grep);
-  }, [pane.spec.grep]);
   // the latest spec, for applies that land after other edits
   const apply = (patch: Partial<S.PaneSpec>) => {
     const cur = useUI.getState().panes[pane.id];
@@ -773,53 +753,8 @@ function Header({ pane, rule, filterField }: { pane: S.PaneState; rule?: SafetyR
       </div>
       {/* Let the filters narrow from 31rem to 14rem before moving them together to a second row below 48rem. */}
       <div className="order-last flex w-full min-w-0 gap-2 @3xl/pane:order-none @3xl/pane:w-[clamp(14rem,calc(100cqw-40rem),31rem)] @3xl/pane:shrink-0">
-        <div className="relative min-w-0 flex-4">
-          <input
-            ref={input}
-            aria-label="filter"
-            placeholder="/ grep"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            title={'terms must all match · !x excludes · ^x starts, x$ ends a cell · a | b either · "a b" is one term'}
-            value={grep}
-            onChange={(e) => {
-              setGrep(e.target.value);
-              setComplete(false);
-            }}
-            onKeyDown={(e) => {
-              // ⏎ applies and goes back to the list; Esc too, after putting the grep it had back
-              if (e.key === "Enter") {
-                commit();
-                toTable();
-              } else if (e.key === "Escape") {
-                e.preventDefault();
-                setGrep(grepBefore.current);
-                setComplete(true);
-                apply({ grep: grepBefore.current });
-                toTable();
-              }
-            }}
-            data-revert
-            onFocus={(e) => {
-              // moving here from the other filter fields keeps what the grep was before
-              if (!fields.some((f) => f.current === e.relatedTarget)) grepBefore.current = pane.spec.grep;
-              focus("grep")();
-            }}
-            onBlur={(e) => {
-              commit();
-              onBlur(e);
-            }}
-            className={`w-full ${field} ${held ? "border-dashed" : ""}`}
-          />
-          {/* same drop-down hint as the label and CEL drafts */}
-          {held && filterField === "grep" ? (
-            <div role="status" aria-label="grep draft" className="absolute top-full right-0 z-30 mt-px whitespace-nowrap border border-border bg-bg-elev px-1 text-fg-muted shadow-menu">
-              {held} · ⏎ apply
-            </div>
-          ) : null}
-        </div>
+        <GrepField ref={input} applied={pane.spec.grep} focused={filterField === "grep"} onApply={(grep) => apply({ grep })}
+          onDone={toTable} onFocus={focus("grep")} onBlur={onBlur} withinFilter={(target) => fields.some((f) => f.current === target)} box="min-w-0 flex-4" />
         <DraftField
           ref={labelInput}
           field="labels"

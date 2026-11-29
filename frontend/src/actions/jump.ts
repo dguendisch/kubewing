@@ -8,7 +8,7 @@ import type { ClusterEntry, OwnedScan, Relation, Relations } from "../transport/
  * A cluster entry (a Gardener shoot's, control plane's, seed's) carries a ⌘⇧O entry instead,
  * opened as a pick there: here, in a split or (⌘⏎) in a new tab.
  */
-export type JumpSection = Relation["section"] | "clusters" | "manager";
+export type JumpSection = Relation["section"] | "clusters" | "manager" | "relationships";
 
 export interface JumpItem {
   id: string;
@@ -25,6 +25,7 @@ export interface JumpItem {
   target?: Relation["target"];
   /** The "scan for owned…" entry: ⏎ runs the owned scan instead of jumping. */
   scan?: boolean;
+  relationships?: boolean;
   /** An owner further up the chain (indented). */
   indent?: number;
   /** A cluster to open (resolved only when chosen: the garden may ask to log in). */
@@ -33,7 +34,7 @@ export interface JumpItem {
   managers?: string[];
 }
 
-export const sectionTitle: Record<JumpSection, string> = { field: "at the cursor", clusters: "clusters", namespace: "namespace", owner: "owners", owned: "owned", reference: "references", events: "events", candidate: "possible controllers / pods", manager: "field managers" };
+export const sectionTitle: Record<JumpSection, string> = { field: "at the cursor", clusters: "clusters", namespace: "namespace", owner: "owners", owned: "owned", reference: "references", events: "events", candidate: "possible controllers / pods", manager: "field managers", relationships: "explore" };
 
 /** State of the open jump menu (read by the dispatcher for ⏎ / j / k). */
 export interface JumpState {
@@ -142,7 +143,7 @@ export function jumpItems(rel: Relations, scan: Pick<JumpState, "scanning" | "sc
   }
   // after the owned scan's entries
   const managers: JumpItem[] = (scan.managers ?? []).map((m) => ({ id: `manager:${m}`, section: "manager", label: `find controller / pods for ${m}…`, managers: [m] }));
-  return [...field, ...managers, ...clusters, ...out, ...refs, ...events];
+  return [...field, ...managers, ...clusters, ...out, ...refs, ...events, ...(!rel.candidates ? [{ id: "relationships", section: "relationships" as const, label: "Relationships…", relationships: true }] : [])];
 }
 
 /** The first entry that can be run (the highlight's start: the field section's, a cluster, else past the namespace), or 0. */

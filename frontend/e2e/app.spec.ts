@@ -6926,7 +6926,7 @@ test.describe("context menu (⌘⏎, right-click)", () => {
   test("⌘⏎ flips the menu above the row when there's no room below", async ({ page }) => {
     await openSettled(page);
     // stack a split below so the table's last row sits low in the window, with room above it (for the whole menu)
-    await page.setViewportSize({ width: 1400, height: 760 });
+    await page.setViewportSize({ width: 1400, height: 840 });
     await page.keyboard.press("ControlOrMeta+D"); // split: the new (bottom) pane is focused
     // the split's fresh relist has no tombstone for the recreated pod, so it may have one row less
     await expect.poll(async () => (await focused(page)).status?.synced).toBe(true);
@@ -7124,7 +7124,11 @@ test.describe("jump to (⌘J)", () => {
     for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
     await expect(jump(page).locator("[data-active]")).toContainText("events");
     await page.keyboard.press("ArrowDown");
+    await expect(jump(page).locator("[data-active]")).toContainText("Relationships…");
+    await page.keyboard.press("ArrowDown");
     await expect(jump(page).locator("[data-active]")).toContainText("rel-pods in shop");
+    await page.keyboard.press("ArrowUp");
+    await expect(jump(page).locator("[data-active]")).toContainText("Relationships…");
     await page.keyboard.press("ArrowUp");
     await expect(jump(page).locator("[data-active]")).toContainText("events");
     for (let i = 0; i < 3; i++) await page.keyboard.press("k");
@@ -9597,4 +9601,307 @@ test.describe("updates", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "update available" })).toHaveCount(0);
   });
+});
+
+test.describe("relationship tree", () => {
+  async function start(page: Page) {
+    await openTape(page, "rel-services", 4);
+    const index = (await focused(page)).rows.findIndex((r) => r.key === "rs-web");
+    await page.keyboard.press("g");
+    for (let i = 0; i < index; i++) await page.keyboard.press("j");
+    await page.keyboard.press("ControlOrMeta+j");
+    await page.getByRole("menuitem", { name: "Relationships…", exact: true }).click();
+    const tree = page.getByRole("tree", { name: "relationships", exact: true });
+    await expect(tree).toBeVisible();
+    await expect(tree.getByRole("treeitem")).toHaveCount(3); // root, selects, explicit scan
+    await tree.getByRole("button", { name: "expand Selects pods", exact: true }).click();
+    await expect(tree.getByRole("treeitem").filter({ hasText: "pod web-7d9f-a" })).toBeVisible();
+    return tree;
+  }
+
+  test("context menu floats beside the row and keeps tree selection while navigating and opening YAML", async ({ page }, testInfo) => {
+    const tree = await start(page);
+    const pod = tree.getByRole("treeitem").filter({ hasText: "pod web-7d9f-a" });
+    await pod.click();
+    await page.keyboard.press("ArrowRight");
+    const before = await tree.boundingBox();
+    const row = (await pod.boundingBox())!;
+    await page.keyboard.press("ControlOrMeta+Enter");
+    const menu = page.getByRole("menu", { name: "actions for web-7d9f-a", exact: true });
+    await expect(menu).toBeVisible();
+    await expect(menu).toBeFocused();
+    expect((await inspect(page)).focus).toBe("menu");
+    expect(await tree.boundingBox()).toEqual(before);
+    const box = (await menu.boundingBox())!;
+    expect(box.y).toBeCloseTo(row.y + row.height, 0);
+    expect(box.x).toBeCloseTo(Math.max(4, row.x), 0); // the shared menu placement keeps a window margin
+    await page.screenshot({ path: testInfo.outputPath("relationship-context-menu.png") });
+    const active = menu.locator('[data-active="true"]');
+    await expect(active).toContainText("view YAML");
+    await page.keyboard.press("ArrowUp");
+    await expect(active).toContainText("open as table");
+    await page.keyboard.press("k");
+    await expect(active).toContainText("make root");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("j");
+    await expect(active).toContainText("view YAML");
+    await expect(pod).toHaveAttribute("aria-selected", "true");
+    await expect(pod).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Shift+Enter");
+    await expect(menu).toHaveCount(0);
+    await expect.poll(async () => Object.keys((await inspect(page)).panes).length).toBe(2);
+    await expect(page.getByRole("region", { name: "object detail" }).locator(".view-lines")).toContainText("web-7d9f-a");
+    await page.keyboard.press("Escape");
+    await expect(tree).toBeFocused();
+    await expect(pod).toHaveAttribute("aria-selected", "true");
+    await expect(pod).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => viewing(page)).toBe(true);
+    await expect(page.getByRole("region", { name: "object detail" }).locator(".view-lines")).toContainText("web-7d9f-a");
+    await page.keyboard.press("Escape");
+    await expect(tree).toBeFocused();
+  });
+
+  test("right-click menu selects the clicked descendant and its object actions and make root use that object", async ({ page }) => {
+    const tree = await start(page);
+    await tree.getByRole("treeitem").first().click();
+    const pod = tree.getByRole("treeitem").filter({ hasText: "pod web-7d9f-b" });
+    const row = (await pod.boundingBox())!;
+    const point = { x: row.x + row.width - 10, y: row.y + row.height / 2 };
+    await page.mouse.click(point.x, point.y, { button: "right" });
+    const menu = page.getByRole("menu", { name: "actions for web-7d9f-b", exact: true });
+    await expect(menu).toBeVisible();
+    await expect(pod).toHaveAttribute("aria-selected", "true");
+    const box = (await menu.boundingBox())!;
+    expect(box.x + box.width).toBeCloseTo(point.x, 0); // flips left at the window edge
+    expect(box.y).toBeCloseTo(point.y, 0);
+    await menu.getByRole("menuitem", { name: "object actions…", exact: true }).click();
+    await expect.poll(async () => (await inspect(page)).overlays).toEqual(["menu"]);
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: /^edit YAML/ })).toBeVisible();
+    await expect(page.getByRole("region", { name: "object detail" }).locator(".view-lines")).toContainText("web-7d9f-b");
+    expect((await focused(page)).spec.resource).toBe("rel-pods");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(tree).toBeVisible();
+    await expect(pod).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await menu.getByRole("menuitem", { name: "make root", exact: true }).click();
+    await expect(menu).toHaveCount(0);
+    await expect(tree.getByRole("treeitem").first()).toContainText("pod web-7d9f-b");
+    await page.keyboard.press("ControlOrMeta+ArrowLeft");
+    await expect(tree.getByRole("treeitem").first()).toContainText("service web");
+  });
+
+  test("context menu dismisses on Escape, outside click, another overlay, pane or tab", async ({ page }) => {
+    const tree = await start(page);
+    const pod = tree.getByRole("treeitem").filter({ hasText: "pod web-7d9f-a" });
+    await pod.click();
+    const menu = page.getByRole("menu", { name: "actions for web-7d9f-a", exact: true });
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(tree).toBeFocused();
+    await expect(pod).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.locator("header").getByText("Relationships", { exact: true }).click();
+    await expect(menu).toHaveCount(0);
+    await expect(tree).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.keyboard.press("ControlOrMeta+o");
+    await expect(menu).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "open source" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(tree).toBeFocused();
+
+    // A group's menu opens the same selector-backed table as its footer button.
+    const group = tree.getByRole("treeitem").filter({ hasText: "Selects pods" });
+    await group.click({ button: "right" });
+    const groupMenu = page.getByRole("menu", { name: "actions for Selects pods", exact: true });
+    await expect(groupMenu.getByRole("menuitem")).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    await expect(groupMenu).toHaveCount(0);
+    await expect.poll(async () => (await focused(page)).total).toBe(3);
+    expect((await focused(page)).spec.labelSelector).toBe("app=web");
+    await pod.click();
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.keyboard.press("ControlOrMeta+]");
+    await expect(menu).toHaveCount(0);
+    expect((await inspect(page)).focus).toBe("table");
+    await page.keyboard.press("ControlOrMeta+t");
+    await page.keyboard.press("Escape");
+    await page.getByRole("tab").first().click();
+    await pod.click();
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+2");
+    await expect(menu).toHaveCount(0);
+    await page.getByRole("tab").first().click();
+    await expect(menu).toHaveCount(0);
+    await expect(pod).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("lazy branches, YAML return, splits, grep and related tables", async ({ page }) => {
+    const tree = await start(page);
+    const pod = tree.getByRole("treeitem").filter({ hasText: "pod web-7d9f-a" });
+    await expect(tree.getByRole("treeitem").filter({ hasText: "pod web-7d9f-b" })).toBeVisible();
+    await expect(tree.getByRole("treeitem").filter({ hasText: "pod web-stray" })).toBeVisible();
+    await expect(tree.getByRole("treeitem").filter({ hasText: "pod web-other" })).toHaveCount(0);
+    await pod.click();
+    await page.keyboard.press("ArrowRight");
+    await expect(tree.getByRole("button", { name: "expand Owned by", exact: true })).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => viewing(page)).toBe(true);
+    await expect(page.getByRole("region", { name: "object detail" }).locator(".view-lines")).toContainText("web-7d9f-a");
+    await page.keyboard.press("Escape");
+    await expect(tree).toBeVisible();
+    await expect(pod).toHaveAttribute("aria-selected", "true");
+    await expect(pod).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Shift+Enter");
+    await expect.poll(async () => Object.keys((await inspect(page)).panes).length).toBe(2);
+    await expect(tree).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect.poll(async () => Object.keys((await inspect(page)).panes).length).toBe(1);
+    await tree.click();
+    await page.keyboard.press("ControlOrMeta+f");
+    await page.getByRole("textbox", { name: "filter", exact: true }).fill("web-stray");
+    await expect(tree.getByRole("treeitem").filter({ hasText: "pod web-stray" })).toBeVisible();
+    await expect(pod).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(pod).toBeVisible();
+    await tree.getByRole("treeitem").filter({ hasText: "Selects pods" }).click();
+    await page.getByRole("button", { name: "Open as table", exact: true }).click();
+    await expect.poll(async () => (await focused(page)).spec.resource).toBe("rel-pods");
+    await expect.poll(async () => (await focused(page)).total).toBe(3);
+    expect((await focused(page)).spec.labelSelector).toBe("app=web");
+  });
+
+  test("grep uses the table field, shortcuts, commit/revert, syntax and highlighting on loaded branches", async ({ page }, testInfo) => {
+    const tree = await start(page);
+    const grep = page.getByRole("textbox", { name: "filter", exact: true });
+    await expect(page.locator("header").getByRole("textbox", { name: "filter", exact: true })).toBeVisible();
+    await expect(grep).toHaveAttribute("placeholder", "/ grep");
+    await expect(page.getByRole("button", { name: "Find", exact: true })).toHaveCount(0);
+    const a = tree.getByRole("treeitem").filter({ hasText: "pod web-7d9f-a" });
+    const b = tree.getByRole("treeitem").filter({ hasText: "pod web-7d9f-b" });
+    await tree.getByRole("button", { name: "collapse Selects pods", exact: true }).click();
+    await expect(a).toHaveCount(0);
+    await page.keyboard.press("/");
+    await expect(grep).toBeFocused();
+    expect((await inspect(page)).focus).toBe("filter");
+    await page.keyboard.type("^pod$ web-7d9f-a");
+    await expect(a).toBeVisible(); // cached objects in collapsed branches, with their ancestors
+    await expect(b).toHaveCount(0);
+    await expect(a.locator("mark")).toHaveText(["pod", "web-7d9f-a"]);
+    await page.keyboard.press("Enter");
+    await expect(tree).toBeFocused();
+    await expect(grep).toHaveValue("^pod$ web-7d9f-a");
+    await page.screenshot({ path: testInfo.outputPath("relationship-grep.png") });
+    await page.keyboard.press("ControlOrMeta+f");
+    expect(await grep.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, 16]);
+    await page.keyboard.type("web-stray");
+    await expect(a).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(tree).toBeFocused();
+    await expect(grep).toHaveValue("^pod$ web-7d9f-a");
+    await expect(a).toBeVisible();
+    await grep.click();
+    expect(await grep.evaluate((el: HTMLInputElement) => el.selectionStart === el.selectionEnd)).toBe(true);
+    await grep.fill("web-7d9f-a | web-7d9f-b");
+    await expect(page.getByRole("status", { name: "grep draft" })).toContainText("| web-7d9f-b · ⏎ apply");
+    await expect(b).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(a).toBeVisible();
+    await expect(b).toBeVisible();
+    await page.keyboard.press("/");
+    await grep.fill("web !web-7d9f-b");
+    await expect(page.getByRole("status", { name: "grep draft" })).toContainText("!web-7d9f-b · ⏎ apply");
+    await expect(b).toBeVisible();
+    await a.click(); // leaving the field commits its unfinished exclusion
+    await expect(b).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => viewing(page)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(tree).toBeFocused();
+    await expect(grep).toHaveValue("web !web-7d9f-b");
+    await expect(b).toHaveCount(0);
+    await page.keyboard.press("/");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Enter");
+    await expect(grep).toHaveValue("");
+    await expect(a).toHaveCount(0); // clearing restores the collapsed view
+    await expect(tree.getByRole("button", { name: "expand Selects pods", exact: true })).toBeVisible();
+  });
+
+  test("direct owners, cycle links, make root and history restoration", async ({ page }, testInfo) => {
+    const tree = await start(page);
+    await tree.getByRole("button", { name: "expand pod web-7d9f-a", exact: true }).click();
+    await tree.getByRole("button", { name: "expand Owned by", exact: true }).click();
+    const rs = tree.getByRole("treeitem").filter({ hasText: "replicaset web-7d9f" });
+    await expect(rs).toBeVisible();
+    await expect(tree.getByRole("treeitem").filter({ hasText: "deployment web" })).toHaveCount(0);
+    await rs.getByRole("button", { name: /^expand/ }).click();
+    await tree.getByRole("button", { name: "expand Owns", exact: true }).click();
+    const cycle = tree.getByRole("treeitem").filter({ hasText: "pod web-7d9f-a · already above" });
+    await expect(cycle).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("relationships.png") });
+    await cycle.click();
+    await page.keyboard.press("Enter");
+    const selected = tree.locator('[aria-selected="true"]');
+    await expect(selected).toContainText("pod web-7d9f-a");
+    await expect(selected).not.toContainText("already above");
+    await rs.click();
+    await page.getByRole("button", { name: "Make root", exact: true }).click();
+    await expect(tree.getByRole("treeitem").first()).toContainText("replicaset web-7d9f");
+    await page.keyboard.press("ControlOrMeta+ArrowLeft");
+    await expect(tree.getByRole("treeitem").first()).toContainText("service web");
+    await expect(cycle).toBeVisible();
+    await expect(page.getByRole("button", { name: "Refresh", exact: true })).toHaveCount(0);
+    await expect(page.locator("footer")).toContainText("⌘R refresh");
+    await page.keyboard.press("ControlOrMeta+r");
+    await expect(tree).not.toHaveAttribute("aria-busy", "true");
+    await expect(cycle).toBeVisible();
+  });
+
+  test("row menu entry opens in a split and cluster-scoped scans ask explicitly", async ({ page }) => {
+    await openTape(page, "rel-nodes", 2);
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.getByRole("menuitem", { name: /^relationships…/ }).click({ modifiers: ["Shift"] });
+    const tree = page.getByRole("tree", { name: "relationships", exact: true });
+    await expect(tree).toBeVisible();
+    await tree.getByRole("button", { name: "expand Scan for owned…", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Scan all namespaces and cluster types" })).toBeVisible();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Scan all namespaces and cluster types" })).toHaveCount(0);
+  });
+});
+
+
+test("relationship tree keeps missing references inspectable and opens their referring field", async ({ page }) => {
+  await openTape(page, "rel-pods", 6);
+  const index = (await focused(page)).rows.findIndex((r) => r.key === "rp-gizmo-0");
+  await page.keyboard.press("g");
+  for (let i = 0; i < index; i++) await page.keyboard.press("j");
+  await page.keyboard.press("ControlOrMeta+j");
+  await page.getByRole("menuitem", { name: "Relationships…", exact: true }).click();
+  const tree = page.getByRole("tree", { name: "relationships", exact: true });
+  await tree.getByRole("button", { name: "expand References", exact: true }).click();
+  const missing = tree.getByRole("treeitem").filter({ hasText: "secret gizmo-token" });
+  await expect(missing).toContainText("Missing");
+  await missing.click();
+  await expect(page.locator("footer")).toContainText("not found");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  const menu = page.getByRole("menu", { name: "actions for gizmo-token", exact: true });
+  await expect(menu.getByRole("menuitem", { name: /^view YAML/ })).toHaveAttribute("aria-disabled", "true");
+  await expect(menu.locator('[data-active="true"]')).toContainText("open as table");
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.locator('[data-active="true"]')).toContainText("open as table");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Show referring field", exact: true }).click();
+  await expect.poll(() => viewing(page)).toBe(true);
+  await expect.poll(async () => (await inspect(page)).cursor).toBeGreaterThan(0);
+  await expect(page.getByRole("region", { name: "object detail" }).locator(".view-lines")).toContainText("gizmo-token");
+  await expect(tree).toBeVisible();
 });

@@ -182,6 +182,7 @@ interface Props {
    * decode's level, back from a deeper one).
    */
   viewState?: ViewState;
+  initialLine?: number;
   /** An object's YAML (the diff: its right side): its references are marked, ⌘-click jumps to one (see useFieldRefs). */
   refs?: FieldRefs;
   /** The object's YAML (single viewer only): while blame is on (b), each line's field manager in the gutter. */
@@ -256,7 +257,7 @@ export function addActions(ed: Monaco.editor.IStandaloneCodeEditor, actions: Con
  * view. Updates edit the existing models so Monaco keeps the find widget,
  * cursor, scroll and folds (a newer version, a followed row of the same shape).
  */
-export function Viewer({ value, original, language = "yaml", label, slot, autoFocus, contextActions, onFocus, viewState, refs, blame, onBlame }: Props) {
+export function Viewer({ value, original, language = "yaml", label, slot, autoFocus, contextActions, onFocus, viewState, initialLine, refs, blame, onBlame }: Props) {
   const host = useRef<HTMLDivElement>(null);
   // Recreating Monaco for changed menu actions isn't a fresh opening of the viewer.
   const opened = useRef(false);
@@ -293,6 +294,7 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
         editor.current = ed;
         single.current = ed;
         if (viewState?.state) ed.restoreViewState(viewState.state as Monaco.editor.ICodeEditorViewState);
+        else if (initialLine !== undefined) { ed.setPosition({ lineNumber: initialLine + 1, column: 1 }); ed.revealLineInCenter(initialLine + 1); }
         else if (!opened.current) foldLastAppliedConfiguration(ed);
         opened.current = true;
         if (autoFocus) ed.focus();

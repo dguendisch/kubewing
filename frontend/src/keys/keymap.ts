@@ -4,7 +4,7 @@
  * Every key path (JS keydown, native menu accelerator) resolves through
  * resolve() into the single command dispatcher (src/commands.ts).
  */
-export const focusContexts = ["table", "filter", "detail", "palette", "dialog", "switcher", "confirm", "terminal", "ended", "termfind", "logs", "logsfilter", "logsfind", "forwards", "menu", "help", "helpfind", "edit", "editpreview", "travel"] as const;
+export const focusContexts = ["table", "relationships", "filter", "detail", "palette", "dialog", "switcher", "confirm", "terminal", "ended", "termfind", "logs", "logsfilter", "logsfind", "forwards", "menu", "help", "helpfind", "edit", "editpreview", "travel"] as const;
 export type FocusContext = (typeof focusContexts)[number];
 
 export type CommandId =
@@ -86,6 +86,12 @@ export type CommandId =
   | "object.copyCell"
   | "object.menu"
   | "object.jump"
+  | "object.relationships"
+  | "object.relationshipsSplit"
+  | "relationships.expand"
+  | "relationships.collapse"
+  | "relationships.root"
+  | "relationships.table"
   | "object.events"
   | "object.eventsSplit"
   | "menu.run"
@@ -169,7 +175,7 @@ export const commandIds: readonly CommandId[] = [
   "mark.toggle", "mark.down", "mark.up", "mark.pageDown", "mark.pageUp", "mark.first", "mark.last", "mark.all",
   "detail.open", "detail.openSplit", "detail.close", "detail.toggleDiff", "detail.showYaml", "detail.refresh", "detail.toggleWrap", "detail.toggleFreeze", "detail.toggleBlame", "detail.decode", "diff.next", "diff.prev", "diff.older", "diff.newer",
   "source.open", "cluster.open", "cluster.otherPlane", "config.reload", "config.edit", "config.editKeys", "source.reconnect", "source.connection", "source.refresh",
-  "object.delete", "object.diff", "object.copyName", "table.copy", "table.clearSelection", "object.copyCell", "object.menu", "object.jump", "object.events", "object.eventsSplit", "menu.run", "menu.runSplit", "menu.runTab", "history.back", "history.forward", "object.describe", "object.describeSplit", "object.exec", "object.edit", "object.editSplit", "object.debug", "object.opsPod", "terminal.splitDown", "terminal.splitRight", "object.portForward", "object.label", "object.annotate", "object.scale", "object.restart", "object.logs", "view.logs",
+  "object.delete", "object.diff", "object.copyName", "table.copy", "table.clearSelection", "object.copyCell", "object.menu", "object.jump", "object.relationships", "object.relationshipsSplit", "relationships.expand", "relationships.collapse", "relationships.root", "relationships.table", "object.events", "object.eventsSplit", "menu.run", "menu.runSplit", "menu.runTab", "history.back", "history.forward", "object.describe", "object.describeSplit", "object.exec", "object.edit", "object.editSplit", "object.debug", "object.opsPod", "terminal.splitDown", "terminal.splitRight", "object.portForward", "object.label", "object.annotate", "object.scale", "object.restart", "object.logs", "view.logs",
   "logs.focusFilter", "logs.blurFilter", "logs.toggleTimestamps", "logs.toggleFollow", "logs.clear", "logs.find", "logs.findNext", "logs.findPrev", "logs.findClose",
   "logs.lineDown", "logs.lineUp", "logs.pageDown", "logs.pageUp", "logs.top", "logs.bottom",
   "portforward.list", "portforward.stop", "confirm.accept", "confirm.cancel", "help.toggle", "help.find", "help.findNext", "help.findPrev", "help.findClose", "update.check", "edit.submit", "edit.back", "edit.decode",
@@ -186,6 +192,24 @@ export interface Binding {
 }
 
 export const defaultBindings: Binding[] = [
+  { key: "ArrowRight", command: "relationships.expand", when: ["relationships"] },
+  { key: "ArrowLeft", command: "relationships.collapse", when: ["relationships"] },
+  { key: "Enter", command: "detail.open", when: ["relationships"] },
+  { key: "Shift+Enter", command: "detail.openSplit", when: ["relationships"] },
+  { key: "ArrowDown", command: "row.down", when: ["relationships"] },
+  { key: "J", command: "row.down", when: ["relationships"] },
+  { key: "ArrowUp", command: "row.up", when: ["relationships"] },
+  { key: "K", command: "row.up", when: ["relationships"] },
+  { key: "Home", command: "row.first", when: ["relationships"] },
+  { key: "End", command: "row.last", when: ["relationships"] },
+  { key: "Escape", command: "detail.close", when: ["relationships"] },
+  { key: "Meta+J", command: "object.jump", when: ["relationships"] },
+  { key: "Meta+Enter", command: "object.menu", when: ["relationships"] },
+  { key: "V", command: "object.events", when: ["relationships"] },
+  { key: "Meta+ArrowLeft", command: "history.back", when: ["relationships"] },
+  { key: "Meta+ArrowRight", command: "history.forward", when: ["relationships"] },
+  { key: "Meta+R", command: "source.refresh", when: ["relationships"] },
+
   // deliberately swapped vs. iTerm: ⌘D stacks, ⌘⇧D goes side by side
   { key: "Meta+D", command: "pane.splitDown" },
   { key: "Meta+Shift+D", command: "pane.splitRight" },
@@ -250,7 +274,7 @@ export const defaultBindings: Binding[] = [
   // a listing (everything in a namespace) lists again: it isn't watched; what changed since is marked
   { key: "Meta+R", command: "source.refresh", when: ["table", "detail"] },
   // the label selector and CEL fields are a ⇥ further (filter.focusLabels / filter.focusCel: unbound, in the menu bar)
-  { key: "/", command: "filter.focus", when: ["table"] },
+  { key: "/", command: "filter.focus", when: ["table", "relationships"] },
   { key: "H", command: "filter.toggleHealthy", when: ["table"] },
   // as in kubectl get -o wide
   { key: "O", command: "view.columns", when: ["table"] },
@@ -272,7 +296,7 @@ export const defaultBindings: Binding[] = [
   // in the YAML: the history of the field under the cursor
   { key: "Shift+H", command: "travel.field", when: ["detail"] },
   // in the detail view ⌘F is Monaco's find
-  { key: "Meta+F", command: "filter.focus", when: ["table", "filter"] },
+  { key: "Meta+F", command: "filter.focus", when: ["table", "relationships", "filter"] },
   { key: "Escape", command: "filter.blur", when: ["filter"] },
   // in an object view: a decoded level up; at the top, back to the table (or a split closes)
   { key: "Escape", command: "detail.close", when: ["detail"] },
