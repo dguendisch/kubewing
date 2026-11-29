@@ -125,7 +125,10 @@ func (s *Service) setFeed(pn *pane, kind feedKind, on bool) {
 	var exporter nodeexporter.Config
 	if kind == exporterFeed {
 		exporter = s.Config().Config.Metrics.NodeExporter.Defaults()
-		b, _ := json.Marshal(exporter)
+		b, _ := json.Marshal(struct {
+			Source nodeexporter.Config
+			Custom []nodeexporter.Column
+		}{exporter, s.opts.Columns.Get(pn.typ).NodeExporter})
 		k.settings = string(b)
 	}
 	if kind == usageFeed {

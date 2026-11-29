@@ -1,5 +1,6 @@
+import { metricDraftColumn, metricDraftError, type MetricDraft } from "./nodeExporterForm";
 import type { Candidate } from "../complete/complete";
-import type { ColumnOption, ColumnSpec, ColumnType, ConditionGroup, FieldKeys, MetricsPlace } from "../transport/types";
+import type { ColumnOption, ColumnSpec, ColumnType, ConditionGroup, FieldKeys, MetricsPlace, NodeExporterColumn } from "../transport/types";
 
 /** A row of the column dialog: a server column (wide if priority > 0) or a custom one. */
 export interface ColumnRow {
@@ -13,15 +14,16 @@ export interface ColumnRow {
   /** A metric column's group (see MetricGroup). */
   metric?: MetricGroup;
   conditionGroup?: ConditionGroup;
+  nodeExporter?: NodeExporterColumn;
 }
 
-export const isCustom = (r: ColumnRow) => !!(r.path || r.expr);
+export const isCustom = (r: ColumnRow) => !!(r.path || r.expr || r.nodeExporter);
 export const isWide = (r: ColumnRow) => (r.priority ?? 0) > 0;
 export const isMetric = (r: ColumnRow) => !!r.metric;
 
 /** The dialog's rows: Go lists the shown columns in order, then the other server columns. */
 export function initialColumns(options: ColumnOption[]): ColumnRow[] {
-  return options.map((o) => ({ name: o.name, shown: o.shown, type: o.type || undefined, priority: o.priority, path: o.path, expr: o.expr, missing: o.missing, metric: o.metric, conditionGroup: o.conditionGroup }));
+  return options.map((o) => ({ name: o.name, shown: o.shown, type: o.type || undefined, priority: o.priority, path: o.path, expr: o.expr, missing: o.missing, metric: o.metric, conditionGroup: o.conditionGroup, nodeExporter: o.nodeExporter }));
 }
 
 /** The server's defaults again: those shown in order, the other server columns hidden, custom ones dropped. */
@@ -148,7 +150,8 @@ export function remove(rows: ColumnRow[], i: number): ColumnRow[] {
 
 export interface NewColumn {
   name: string;
-  mode: "path" | "expr";
+  mode: "path" | "expr" | "nodeExporter";
+  nodeExporter?: MetricDraft;
   value: string;
   type: ColumnType;
 }
@@ -156,7 +159,7 @@ export interface NewColumn {
 export const emptyColumn: NewColumn = { name: "", mode: "path", value: "", type: "" };
 
 /** Validate a custom definition before it can be added or replace an existing one. */
-export function columnDefinitionError(mode: NewColumn["mode"], value: string): string | undefined {
+export function columnDefinitionError(mode: "path" | "expr", value: string): string | undefined {
   if (!value.trim()) return mode === "path" ? "a field path is required, e.g. spec.nodeName" : "a CEL expression is required, e.g. o.spec.nodeName";
   if (mode === "path" && /\s/.test(value.trim())) return "a field path has no spaces; use CEL for keys with dots, e.g. o.metadata.labels[\"app.kubernetes.io/name\"]";
 }
@@ -166,6 +169,17 @@ export function columnDefinitionError(mode: NewColumn["mode"], value: string): s
  * the path's last segment, upper-cased. Go compiles it on save.
  */
 export function addColumn(rows: ColumnRow[], c: NewColumn): { rows: ColumnRow[] } | { error: string } {
+  if (c.mode === "nodeExporter") {
+    const draft = c.nodeExporter;
+    const error = draft ? metricDraftError(draft) : "a metric is required";
+    if (error || !draft) return { error: error! };
+    const name = (c.name.trim() || draft.metric.trim()).toUpperCase();
+    if (rows.some((r) => r.name.toUpperCase() === name)) return { error: `there is a column ${name} already` };
+    const nodeExporter = metricDraftColumn(name, draft);
+    const row: ColumnRow = { name, shown: true, type: nodeExporter.type, metric: "usage", nodeExporter };
+    const at = rows.findLastIndex((r) => r.shown) + 1;
+    return { rows: [...rows.slice(0, at), row, ...rows.slice(at)] };
+  }
   const value = c.value.trim();
   const error = columnDefinitionError(c.mode, value);
   if (error) return { error };
@@ -189,7 +203,7 @@ function defaultName(value: string): string {
 export function toConfig(rows: ColumnRow[], defaults: string[]): ColumnSpec[] | null {
   const shown = rows.filter((r) => r.shown);
   if (shown.every((r) => !isCustom(r)) && shown.map((r) => r.name).join("\0") === defaults.join("\0")) return null;
-  return shown.map((r) => (isCustom(r) ? { name: r.name, ...(r.path ? { path: r.path } : { expr: r.expr }), ...(r.type ? { type: r.type } : {}) } : { name: r.name }));
+  return shown.map((r) => (!r.nodeExporter && isCustom(r) ? { name: r.name, ...(r.path ? { path: r.path } : { expr: r.expr }), ...(r.type ? { type: r.type } : {}) } : { name: r.name }));
 }
 
 /**
@@ -214,4 +228,9 @@ export function pathCandidates(value: string, keys: FieldKeys | undefined): Cand
     .filter((k) => !k.key.includes("."))
     // shown as the key; matched as the whole path, which is what's typed (Combobox ranks the whole value)
     .map((k) => ({ value: head + k.key + (k.type === "map" ? "." : k.type === "list" ? "[0]." : ""), label: k.key, aliases: [head + k.key], detail: `${k.type} · ${k.count}/${keys!.objects}` }));
+}
+
+/** Exporter definitions remain saved while their columns are hidden. */
+export function toNodeExporter(rows: ColumnRow[]): NodeExporterColumn[] {
+  return rows.flatMap((r) => r.nodeExporter ? [r.nodeExporter] : []);
 }

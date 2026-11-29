@@ -124,3 +124,49 @@ func TestNodeExporterConcurrencyAndCancellation(t *testing.T) {
 		t.Fatalf("peak concurrency = %d", peak.Load())
 	}
 }
+
+func TestNodeMetricCatalogScopeAndPartialFailure(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/namespaces/kube-system/pods" {
+			if r.URL.Query().Get("labelSelector") != "component=node-exporter,origin=gardener" {
+				t.Errorf("selector = %s", r.URL.RawQuery)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(corev1.PodList{Items: []corev1.Pod{exporterPod("p0", "outside"), exporterPod("p1", "n1"), exporterPod("p2", "n2"), exporterPod("p3", "n3"), exporterPod("p4", "n4")}})
+			return
+		}
+		paths = append(paths, r.URL.Path)
+		if r.URL.RawQuery != "" {
+			t.Errorf("completion scrape was filtered: %s", r.URL)
+		}
+		if strings.Contains(r.URL.Path, "http:p1:") {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		fmt.Fprint(w, "# HELP node_memory_bytes Memory.\n# TYPE node_memory_bytes gauge\nnode_memory_bytes 123\n")
+	}))
+	defer srv.Close()
+	c := &Cluster{Config: &rest.Config{Host: srv.URL}, http: srv.Client()}
+	got, err := c.NodeMetricCatalog(context.Background(), nodeexporter.Config{}, []string{"n4", "n3", "n2", "n1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Available != 4 || got.Sampled != 2 || len(got.Metrics) != 1 || !strings.Contains(got.Warning, "n1:") {
+		t.Fatalf("catalog = %+v", got)
+	}
+	want := []string{
+		"/api/v1/namespaces/kube-system/pods/http:p1:16909/proxy/metrics",
+		"/api/v1/namespaces/kube-system/pods/http:p2:16909/proxy/metrics",
+		"/api/v1/namespaces/kube-system/pods/http:p3:16909/proxy/metrics",
+	}
+	if !reflect.DeepEqual(paths, want) {
+		t.Fatalf("scraped = %v", paths)
+	}
+	if _, err := c.NodeMetricCatalog(context.Background(), nodeexporter.Config{}, []string{"n1"}); err == nil {
+		t.Fatal("all scrapes failed without an error")
+	}
+	if _, err := c.NodeMetricCatalog(context.Background(), nodeexporter.Config{}, []string{"absent"}); err == nil {
+		t.Fatal("no exporters without an error")
+	}
+}

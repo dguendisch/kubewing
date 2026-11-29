@@ -4,9 +4,12 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/dguendisch/kubewing/internal/nodeexporter"
 
 	"github.com/dguendisch/kubewing/internal/pipeline"
 )
@@ -57,6 +60,45 @@ func TestColumns(t *testing.T) {
 	// config.Load doesn't trip over the file
 	if errs := Load(dir).Errors; len(errs) != 0 {
 		t.Errorf("Load errors: %v", errs)
+	}
+}
+
+func TestColumnEditPersistsHiddenDefinitionsAndRollsBackFailedWrite(t *testing.T) {
+	dir := t.TempDir()
+	s := OpenColumns(dir)
+	edit := ColumnEdit{
+		NodeExporter: []nodeexporter.Column{{Name: "ROOT", Metric: "node_filesystem_avail_bytes", Labels: map[string]string{"mountpoint": "/"}}},
+		Titles:       map[string]string{"ROOT": "Root space"},
+		Places:       map[string]*MetricsPlace{GroupUsage: {After: "NAME", Order: []string{"ROOT"}}},
+	}
+	if err := s.SetWidths("nodes", map[string]int{"ROOT": 90}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetEdit("nodes", edit); err != nil {
+		t.Fatal(err)
+	}
+	want := s.Get("nodes")
+	if got := OpenColumns(dir).Get("nodes"); !reflect.DeepEqual(got, want) || len(got.Columns) != 0 {
+		t.Fatalf("reloaded = %+v", got)
+	}
+	edit.NodeExporter[0].Labels["mountpoint"] = "/changed"
+	s.Get("nodes").NodeExporter[0].Labels["mountpoint"] = "/changed"
+	s.All()["nodes"].NodeExporter[0].Labels["mountpoint"] = "/changed"
+	if got := s.Get("nodes"); !reflect.DeepEqual(got, want) {
+		t.Fatal("shared label map")
+	}
+	// Force a rename failure without depending on permissions (tests can run as root).
+	if err := os.Rename(filepath.Join(dir, ColumnsFile), filepath.Join(dir, "previous")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, ColumnsFile), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetEdit("nodes", ColumnEdit{}); err == nil {
+		t.Fatal("write should fail")
+	}
+	if got := s.Get("nodes"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("failed write changed state: %+v", got)
 	}
 }
 

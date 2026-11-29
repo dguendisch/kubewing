@@ -90,11 +90,12 @@ metrics:
     interval: 30s           # 1s … 5m; one shared scrape per node, for all its metric columns
     timeout: 5s            # 1s … 5m, per request
     concurrency: 4         # 1 … 32 concurrent scrapes
-    columns:               # available definitions, independent of shown columns; [] disables them
+    columns:               # base definitions; [] removes these (dialog-created metrics stay available)
       - {name: LOAD1, metric: node_load1, collector: loadavg, type: number, labels: {}}
       - {name: LOAD5, metric: node_load5, collector: loadavg, type: number}
       - {name: LOAD15, metric: node_load15, collector: loadavg, type: number}
       # Additional scalar metrics: type number or bytes; labels must select exactly one sample.
+      # Or add custom metrics with completion in the node column dialog (o → node-exporter).
       # - {name: AVAILABLE, metric: node_memory_MemAvailable_bytes, collector: meminfo, type: bytes}
       # - {name: ROOT FREE, metric: node_filesystem_avail_bytes, collector: filesystem, labels: {mountpoint: /}, type: bytes}
 

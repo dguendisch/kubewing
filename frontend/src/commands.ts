@@ -1,3 +1,4 @@
+import type { NodeExporterColumn } from "./transport/types";
 import type { CommandId } from "./keys/keymap";
 import { bridge, paneData, setUI, useColumns, usePortForwards, useUI } from "./store/store";
 import type { ActionKind, Batch, ClusterEntry, ColumnSpec, EditableFile, EditDecoded, MarkOp, MetricsPlace, DebugOptions, JumpTarget, Launch, LogsOptions, LogsScope, OpsPodOptions, Pending, PodRef } from "./transport/types";
@@ -1087,13 +1088,9 @@ export async function toggleMetricColumns(paneId: string, group: MetricGroup) {
  * shown in the dialog. places: the metric switches used, with where their
  * columns were when turned off (null: turned on, used up).
  */
-export async function submitColumns(type: string, columns: ColumnSpec[] | null, places: Partial<Record<MetricGroup, MetricsPlace | null>> = {}, titles?: Record<string, string>): Promise<string | undefined> {
+export async function submitColumns(type: string, columns: ColumnSpec[] | null, places: Partial<Record<MetricGroup, MetricsPlace | null>> = {}, titles?: Record<string, string>, nodeExporter: NodeExporterColumn[] = []): Promise<string | undefined> {
   try {
-    const groups = Object.keys(places) as MetricGroup[];
-    if (groups.length === 0) await bridge().setTypeColumns(type, columns);
-    // one group's place per call; the columns are the same each time
-    for (const g of groups) await bridge().setTypeMetrics(type, g, columns, places[g]!);
-    if (titles !== undefined) await bridge().setColumnTitles(type, titles);
+    await bridge().saveColumns(type, { columns, nodeExporter, titles: titles ?? useColumns.getState().types[type]?.titles ?? {}, places });
   } catch (e) {
     return String((e as Error).message ?? e);
   }

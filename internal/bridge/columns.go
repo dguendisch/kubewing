@@ -2,8 +2,10 @@ package bridge
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/dguendisch/kubewing/internal/config"
+	"github.com/dguendisch/kubewing/internal/nodeexporter"
 	"github.com/dguendisch/kubewing/internal/pipeline"
 	"github.com/dguendisch/kubewing/internal/view"
 )
@@ -27,6 +29,86 @@ func (s *Service) ColumnChoices(paneID string) (view.ColumnChoices, error) {
 
 // ColumnConfigs returns every resource type's column settings.
 func (s *Service) ColumnConfigs() map[string]config.TypeView { return s.opts.Columns.All() }
+
+// SaveColumns commits one complete dialog draft. Definitions are kept even
+// when hidden, and validation/disk failures leave open panes unchanged.
+func (s *Service) SaveColumns(typ string, edit config.ColumnEdit) error {
+	r := pipeline.Render{Columns: edit.Columns}
+	p := pipeline.Pipeline{Source: pipeline.Source{Resource: typ}, Render: r}
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	if err := nodeexporter.ValidateColumns(edit.NodeExporter); err != nil {
+		return err
+	}
+	for group := range edit.Places {
+		if group != config.GroupUsage && group != config.GroupAlloc {
+			return fmt.Errorf("unknown metric group %q", group)
+		}
+	}
+	s.mu.Lock()
+	var panes []*pane
+	for _, pn := range s.panes {
+		if pn.typ == typ {
+			panes = append(panes, pn)
+		}
+	}
+	s.mu.Unlock()
+	if len(edit.NodeExporter) > 0 {
+		allowed := typ == "nodes"
+		for _, pn := range panes {
+			allowed = pn.res.Kind == "Node" && pn.res.GVR.Group == ""
+			if !allowed {
+				break
+			}
+		}
+		if !allowed {
+			return fmt.Errorf("node-exporter columns are for nodes")
+		}
+	}
+	// A scratch view checks expressions even when the type has no open pane.
+	opts := view.Options{NodeExporter: s.Config().Config.Metrics.NodeExporter.Defaults().Columns}
+	if typ == "nodes" {
+		opts.Kind = "Node"
+	}
+	check, err := view.New(pipeline.Pipeline{Source: p.Source}, opts)
+	if err != nil {
+		return err
+	}
+	if err = check.CheckColumnEdit(r, edit.NodeExporter); err != nil {
+		return err
+	}
+	for _, pn := range panes {
+		pn.mu.Lock()
+		err = pn.view.CheckColumnEdit(r, edit.NodeExporter)
+		pn.mu.Unlock()
+		if err != nil {
+			return err
+		}
+	}
+	changed := !reflect.DeepEqual(s.opts.Columns.Get(typ).NodeExporter, edit.NodeExporter)
+	if err := s.opts.Columns.SetEdit(typ, edit); err != nil {
+		return fmt.Errorf("save %s: %w", config.ColumnsFile, err)
+	}
+	for _, pn := range panes {
+		if changed {
+			s.setFeed(pn, exporterFeed, false)
+		}
+		pn.mu.Lock()
+		if changed {
+			pn.view.SetCustomNodeExporter(edit.NodeExporter)
+		}
+		if !pn.explicit {
+			_ = pn.view.SetRender(r)
+			pn.p.Render = r
+		}
+		pn.mu.Unlock()
+		s.syncMetrics(pn)
+		pn.poke()
+	}
+	s.emit.Emit(ColumnsEvent, s.opts.Columns.All())
+	return nil
+}
 
 // SetTypeColumns sets a resource type's shown columns (nil = the server's
 // defaults): saved, and applied to its open panes (except those opened

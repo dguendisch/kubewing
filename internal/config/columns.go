@@ -10,6 +10,7 @@ import (
 
 	"sigs.k8s.io/yaml"
 
+	"github.com/dguendisch/kubewing/internal/nodeexporter"
 	"github.com/dguendisch/kubewing/internal/pipeline"
 )
 
@@ -40,6 +41,8 @@ type TypeView struct {
 	// they go back there.
 	Metrics    *MetricsPlace `json:"metrics,omitempty"`
 	Allocation *MetricsPlace `json:"allocation,omitempty"`
+	// NodeExporter are custom metric definitions, including hidden columns.
+	NodeExporter []nodeexporter.Column `json:"nodeExporter,omitempty"`
 }
 
 // MetricsPlace is where the metric columns were shown.
@@ -51,7 +54,7 @@ type MetricsPlace struct {
 }
 
 func (t TypeView) clone() TypeView {
-	return TypeView{Columns: slices.Clone(t.Columns), Widths: maps.Clone(t.Widths), Titles: maps.Clone(t.Titles), Metrics: t.Metrics.clone(), Allocation: t.Allocation.clone()}
+	return TypeView{Columns: slices.Clone(t.Columns), Widths: maps.Clone(t.Widths), Titles: maps.Clone(t.Titles), Metrics: t.Metrics.clone(), Allocation: t.Allocation.clone(), NodeExporter: nodeexporter.CloneColumns(t.NodeExporter)}
 }
 
 func (m *MetricsPlace) clone() *MetricsPlace {
@@ -62,7 +65,7 @@ func (m *MetricsPlace) clone() *MetricsPlace {
 }
 
 func (t TypeView) empty() bool {
-	return len(t.Columns) == 0 && len(t.Widths) == 0 && len(t.Titles) == 0 && t.Metrics == nil && t.Allocation == nil
+	return len(t.Columns) == 0 && len(t.Widths) == 0 && len(t.Titles) == 0 && t.Metrics == nil && t.Allocation == nil && len(t.NodeExporter) == 0
 }
 
 // ColumnStore reads and writes dir/columns.yaml. dir "" keeps the settings
@@ -91,6 +94,9 @@ func OpenColumns(dir string) *ColumnStore {
 	}
 	for typ, tv := range c.Types {
 		tv.Titles = columnTitles(tv.Titles)
+		if nodeexporter.ValidateColumns(tv.NodeExporter) != nil {
+			tv.NodeExporter = nil
+		}
 		p := pipeline.Pipeline{Source: pipeline.Source{Resource: typ}, Render: pipeline.Render{Columns: tv.Columns}}
 		if p.Validate() != nil {
 			tv.Columns = nil
@@ -124,6 +130,25 @@ func (s *ColumnStore) Get(typ string) TypeView {
 // The caller validates them.
 func (s *ColumnStore) SetColumns(typ string, cols []pipeline.Column) error {
 	return s.update(typ, func(t *TypeView) { t.Columns = slices.Clone(cols) })
+}
+
+// ColumnEdit is one column-dialog draft. Widths are independent and untouched.
+type ColumnEdit struct {
+	Columns      []pipeline.Column        `json:"columns"`
+	NodeExporter []nodeexporter.Column    `json:"nodeExporter"`
+	Titles       map[string]string        `json:"titles"`
+	Places       map[string]*MetricsPlace `json:"places"`
+}
+
+func (s *ColumnStore) SetEdit(typ string, edit ColumnEdit) error {
+	return s.update(typ, func(t *TypeView) {
+		t.Columns = slices.Clone(edit.Columns)
+		t.NodeExporter = nodeexporter.CloneColumns(edit.NodeExporter)
+		t.Titles = columnTitles(edit.Titles)
+		for group, place := range edit.Places {
+			*t.place(group) = place.clone()
+		}
+	})
 }
 
 // Metric column groups (view.ColumnOption.Metric).
@@ -175,15 +200,20 @@ func columnTitles(titles map[string]string) map[string]string {
 func (s *ColumnStore) update(typ string, f func(*TypeView)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t := s.c.Types[typ]
+	t := s.c.Types[typ].clone()
 	f(&t)
 	if len(t.Widths) == 0 {
 		t.Widths = nil
 	}
+	next := Columns{Types: maps.Clone(s.c.Types)}
 	if t.empty() {
-		delete(s.c.Types, typ)
+		delete(next.Types, typ)
 	} else {
-		s.c.Types[typ] = t
+		next.Types[typ] = t
 	}
-	return writeAtomic(s.dir, ColumnsFile, "# Written by kubewing (columns and their widths per resource type, set in the column dialog).\n", s.c)
+	if err := writeAtomic(s.dir, ColumnsFile, "# Written by kubewing (columns and their widths per resource type, set in the column dialog).\n", next); err != nil {
+		return err
+	}
+	s.c = next
+	return nil
 }

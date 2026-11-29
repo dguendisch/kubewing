@@ -64,3 +64,24 @@ func (o *Opener) NodeMetrics(_ context.Context, _ string, _ nodeexporter.Config,
 	}
 	return out, first
 }
+
+func (o *Opener) NodeMetricCatalog(_ context.Context, _ string, _ nodeexporter.Config, nodes []string) (nodeexporter.Catalog, error) {
+	out := nodeexporter.Catalog{Metrics: []nodeexporter.MetricInfo{}, Collectors: []string{}}
+	for _, node := range nodes {
+		for _, tape := range o.Tapes {
+			if body, ok := tape.NodeExporter[node]; ok {
+				out.Available++
+				if out.Sampled < nodeexporter.CatalogSampleLimit {
+					if err := out.Add(strings.NewReader(body)); err != nil {
+						out.Warning = err.Error()
+					}
+				}
+				break
+			}
+		}
+	}
+	if out.Available == 0 {
+		return out, fmt.Errorf("no ready node-exporter pods")
+	}
+	return out, nil
+}

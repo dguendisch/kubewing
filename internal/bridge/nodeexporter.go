@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -12,6 +13,33 @@ import (
 	"github.com/dguendisch/kubewing/internal/source"
 	"github.com/dguendisch/kubewing/internal/view"
 )
+
+// NodeExporterCatalog samples exporter metadata only when the editor asks.
+// The request is bounded independently of the background metric feeds.
+func (s *Service) NodeExporterCatalog(ctx context.Context, paneID string) (nodeexporter.Catalog, error) {
+	pn, err := s.pane(paneID)
+	if err != nil {
+		return nodeexporter.Catalog{}, err
+	}
+	pn.mu.Lock()
+	allowed := pn.res.Kind == "Node" && pn.res.GVR.Group == "" && !pn.closed
+	nodes := pn.view.NodeNames()
+	cluster := pn.p.Source.Cluster
+	pn.mu.Unlock()
+	if !allowed {
+		return nodeexporter.Catalog{}, fmt.Errorf("node-exporter metrics are for nodes")
+	}
+	if len(nodes) == 0 {
+		return nodeexporter.Catalog{}, fmt.Errorf("no nodes loaded for metric completion")
+	}
+	m, ok := s.opts.Actor.(source.NodeMetricCatalog)
+	if !ok {
+		return nodeexporter.Catalog{}, fmt.Errorf("node-exporter metric completion unavailable")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	return m.NodeMetricCatalog(ctx, cluster, s.Config().Config.Metrics.NodeExporter, nodes)
+}
 
 // wakeExporter runs after source events and column changes. Only a changed
 // node/column set triggers an early scrape; ordinary object churn does not.

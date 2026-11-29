@@ -61,7 +61,8 @@ type Options struct {
 	// picks the health rule the status names (Status.Healthy).
 	Group string
 	// NodeExporter are the available exporter columns; nil uses load averages.
-	NodeExporter []nodeexporter.Column
+	NodeExporter       []nodeexporter.Column
+	CustomNodeExporter []nodeexporter.Column
 }
 
 // Versions reads an object's recorded versions (source.History).
@@ -109,8 +110,9 @@ type colSpec struct {
 	// fromCell: the server cell (cellIndex) completed from the object
 	fromCell func(obj *unstructured.Unstructured, cell any) string
 	// metric: the cell is from data outside the object (see SetMetrics)
-	metric     func(obj map[string]any, d metricData) string
-	metricFrom metricSource
+	metric         func(obj map[string]any, d metricData) string
+	metricFrom     metricSource
+	customExporter *nodeexporter.Column
 	// condition: a status condition or constraint, looked up by type.
 	condition *conditionColumn
 	// tooltip reads details from the same raw object version as the row.
@@ -413,6 +415,11 @@ func (v *View) availableColumns(defs []metav1.TableColumnDefinition) []colSpec {
 		for _, col := range cols {
 			out = append(out, exporterColumn(col))
 		}
+		for _, col := range v.opts.CustomNodeExporter {
+			c := exporterColumn(col)
+			c.customExporter = &col
+			out = append(out, c)
+		}
 	}
 	out = append(out, v.extendedColumns()...)
 	return append(out, v.conditionColumns()...)
@@ -435,7 +442,8 @@ type ColumnOption struct {
 	Missing bool `json:"missing,omitempty"`
 	// Metric: a metric column's group, "usage" (kubectl top, polled while
 	// shown) or "alloc" (a node's requests and limits, summed from its pods)
-	Metric string `json:"metric,omitempty"`
+	Metric       string               `json:"metric,omitempty"`
+	NodeExporter *nodeexporter.Column `json:"nodeExporter,omitempty"`
 	// ConditionGroup: a status array, conditions or constraints.
 	ConditionGroup string `json:"conditionGroup,omitempty"`
 }
@@ -449,6 +457,8 @@ type ColumnChoices struct {
 	Defaults []string `json:"defaults"`
 	// ConditionGroups are the groups present in discovered or saved columns.
 	ConditionGroups []string `json:"conditionGroups,omitempty"`
+	// NodeExporter permits adding exporter columns even when none are shown.
+	NodeExporter bool `json:"nodeExporter,omitempty"`
 }
 
 // ColumnChoices lists the pane's columns for the column configurator.
@@ -463,7 +473,7 @@ func (v *View) ColumnChoices() ColumnChoices {
 	if opts == nil {
 		opts = []ColumnOption{}
 	}
-	choices := ColumnChoices{Options: opts, Defaults: defaults}
+	choices := ColumnChoices{Options: opts, Defaults: defaults, NodeExporter: v.opts.Kind == "Node" && v.opts.Group == ""}
 	for _, group := range conditionGroups {
 		if slices.ContainsFunc(opts, func(c ColumnOption) bool { return c.ConditionGroup == group }) {
 			choices.ConditionGroups = append(choices.ConditionGroups, group)
@@ -478,7 +488,7 @@ func (v *View) columnOptions() []ColumnOption {
 	shown := map[string]bool{}
 	if len(v.shown) == 0 {
 		for _, c := range v.cols {
-			out = append(out, ColumnOption{Name: c.info.Name, Type: c.info.Type, Priority: c.priority, Shown: true, Metric: c.metricGroup(), ConditionGroup: c.conditionGroup()})
+			out = append(out, ColumnOption{Name: c.info.Name, Type: c.info.Type, Priority: c.priority, Shown: true, Metric: c.metricGroup(), NodeExporter: c.customExporter, ConditionGroup: c.conditionGroup()})
 			shown[strings.ToUpper(c.info.Name)] = true
 		}
 	}
@@ -495,7 +505,7 @@ func (v *View) columnOptions() []ColumnOption {
 		}
 		if i := slices.IndexFunc(available, func(a colSpec) bool { return strings.EqualFold(a.info.Name, c.Name) }); i >= 0 {
 			a := available[i]
-			o = ColumnOption{Name: a.info.Name, Type: a.info.Type, Priority: a.priority, Shown: true, Metric: a.metricGroup(), ConditionGroup: a.conditionGroup()}
+			o = ColumnOption{Name: a.info.Name, Type: a.info.Type, Priority: a.priority, Shown: true, Metric: a.metricGroup(), NodeExporter: a.customExporter, ConditionGroup: a.conditionGroup()}
 		} else if a, ok := namedConditionColumn(c.Name); ok {
 			o = ColumnOption{Name: a.info.Name, Shown: true, ConditionGroup: a.conditionGroup()}
 		}
@@ -503,7 +513,7 @@ func (v *View) columnOptions() []ColumnOption {
 	}
 	for _, c := range available {
 		if !shown[strings.ToUpper(c.info.Name)] {
-			out = append(out, ColumnOption{Name: c.info.Name, Type: c.info.Type, Priority: c.priority, Metric: c.metricGroup(), ConditionGroup: c.conditionGroup()})
+			out = append(out, ColumnOption{Name: c.info.Name, Type: c.info.Type, Priority: c.priority, Metric: c.metricGroup(), NodeExporter: c.customExporter, ConditionGroup: c.conditionGroup()})
 		}
 	}
 	return out

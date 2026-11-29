@@ -44,56 +44,13 @@ func (c *Cluster) NodeMetrics(ctx context.Context, cfg nodeexporter.Config, node
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	rc, err := c.restClient(schema.GroupVersion{Version: "v1"})
+	pods, err := c.exporterPods(ctx, cfg, nodes)
 	if err != nil {
 		return nil, err
 	}
-	timeout, _ := time.ParseDuration(cfg.Timeout)
 	wanted := map[string]bool{}
 	for _, node := range nodes {
 		wanted[node] = true
-	}
-	pods := map[string]corev1.Pod{}
-	cont := ""
-	for {
-		lctx, cancel := context.WithTimeout(ctx, timeout)
-		body, err := rc.Get().Namespace(cfg.Namespace).Resource("pods").
-			Param("labelSelector", cfg.LabelSelector).Param("limit", "500").Param("continue", cont).
-			SetHeader("Accept", "application/json").DoRaw(lctx)
-		cancel()
-		if err != nil {
-			return nil, fmt.Errorf("discover pods in %s (%s): %w", cfg.Namespace, cfg.LabelSelector, statusError(body, err))
-		}
-		var list corev1.PodList
-		if err := json.Unmarshal(body, &list); err != nil {
-			return nil, fmt.Errorf("decode exporter pods: %w", err)
-		}
-		for _, pod := range list.Items {
-			node := pod.Spec.NodeName
-			if !wanted[node] || pod.DeletionTimestamp != nil || pod.Status.Phase != corev1.PodRunning {
-				continue
-			}
-			ready := false
-			for _, condition := range pod.Status.Conditions {
-				if condition.Type == corev1.PodReady && condition.Status == corev1.ConditionTrue {
-					ready = true
-					break
-				}
-			}
-			if !ready {
-				continue
-			}
-			// A rolling DaemonSet may briefly have two ready pods: choose the
-			// newest deterministically; both represent this same node.
-			old, exists := pods[node]
-			if !exists || old.CreationTimestamp.Before(&pod.CreationTimestamp) || (old.CreationTimestamp.Equal(&pod.CreationTimestamp) && pod.Name < old.Name) {
-				pods[node] = pod
-			}
-		}
-		cont = list.Continue
-		if cont == "" {
-			break
-		}
 	}
 	collectors := nodeexporter.Collectors(cols)
 	var mu sync.Mutex
@@ -108,24 +65,9 @@ func (c *Cluster) NodeMetrics(ctx context.Context, cfg nodeexporter.Config, node
 					if !ok {
 						return nil, fmt.Errorf("no ready exporter pod (%s in %s)", cfg.LabelSelector, cfg.Namespace)
 					}
-					sctx, cancel := context.WithTimeout(ctx, timeout)
-					defer cancel()
-					req := rc.Get().Namespace(cfg.Namespace).Resource("pods").Name("http:"+pod.Name+":"+strconv.Itoa(cfg.Port)).SubResource("proxy").Suffix(strings.TrimPrefix(cfg.Path, "/")).SetHeader("Accept", "text/plain; version=0.0.4")
-					for _, collector := range collectors {
-						req = req.Param("collect[]", collector)
-					}
-					stream, err := req.Stream(sctx)
+					body, err := c.exporterBody(ctx, cfg, pod.Name, collectors)
 					if err != nil {
 						return nil, err
-					}
-					defer stream.Close()
-					const limit = 8 << 20
-					body, err := io.ReadAll(io.LimitReader(stream, limit+1))
-					if err != nil {
-						return nil, err
-					}
-					if len(body) > limit {
-						return nil, fmt.Errorf("metrics response exceeds 8 MiB")
 					}
 					return nodeexporter.Decode(bytes.NewReader(body), cols)
 				}()
@@ -167,4 +109,87 @@ func (c *Cluster) NodeMetrics(ctx context.Context, cfg nodeexporter.Config, node
 		return out, fmt.Errorf("%s", msg)
 	}
 	return out, nil
+}
+
+func (c *Cluster) exporterPods(ctx context.Context, cfg nodeexporter.Config, nodes []string) (map[string]corev1.Pod, error) {
+	rc, err := c.restClient(schema.GroupVersion{Version: "v1"})
+	if err != nil {
+		return nil, err
+	}
+	timeout, _ := time.ParseDuration(cfg.Timeout)
+	wanted := map[string]bool{}
+	for _, node := range nodes {
+		wanted[node] = true
+	}
+	pods := map[string]corev1.Pod{}
+	cont := ""
+	for {
+		lctx, cancel := context.WithTimeout(ctx, timeout)
+		body, err := rc.Get().Namespace(cfg.Namespace).Resource("pods").
+			Param("labelSelector", cfg.LabelSelector).Param("limit", "500").Param("continue", cont).
+			SetHeader("Accept", "application/json").DoRaw(lctx)
+		cancel()
+		if err != nil {
+			return nil, fmt.Errorf("discover pods in %s (%s): %w", cfg.Namespace, cfg.LabelSelector, statusError(body, err))
+		}
+		var list corev1.PodList
+		if err := json.Unmarshal(body, &list); err != nil {
+			return nil, fmt.Errorf("decode exporter pods: %w", err)
+		}
+		for _, pod := range list.Items {
+			node := pod.Spec.NodeName
+			if (nodes != nil && !wanted[node]) || pod.DeletionTimestamp != nil || pod.Status.Phase != corev1.PodRunning {
+				continue
+			}
+			ready := false
+			for _, condition := range pod.Status.Conditions {
+				if condition.Type == corev1.PodReady && condition.Status == corev1.ConditionTrue {
+					ready = true
+					break
+				}
+			}
+			if !ready {
+				continue
+			}
+			// A rolling DaemonSet may briefly have two ready pods: choose the
+			// newest deterministically; both represent this same node.
+			old, exists := pods[node]
+			if !exists || old.CreationTimestamp.Before(&pod.CreationTimestamp) || (old.CreationTimestamp.Equal(&pod.CreationTimestamp) && pod.Name < old.Name) {
+				pods[node] = pod
+			}
+		}
+		cont = list.Continue
+		if cont == "" {
+			break
+		}
+	}
+	return pods, nil
+}
+
+func (c *Cluster) exporterBody(ctx context.Context, cfg nodeexporter.Config, pod string, collectors []string) ([]byte, error) {
+	rc, err := c.restClient(schema.GroupVersion{Version: "v1"})
+	if err != nil {
+		return nil, err
+	}
+	timeout, _ := time.ParseDuration(cfg.Timeout)
+	sctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	req := rc.Get().Namespace(cfg.Namespace).Resource("pods").Name("http:"+pod+":"+strconv.Itoa(cfg.Port)).SubResource("proxy").Suffix(strings.TrimPrefix(cfg.Path, "/")).SetHeader("Accept", "text/plain; version=0.0.4")
+	for _, collector := range collectors {
+		req = req.Param("collect[]", collector)
+	}
+	stream, err := req.Stream(sctx)
+	if err != nil {
+		return nil, err
+	}
+	defer stream.Close()
+	const limit = 8 << 20
+	body, err := io.ReadAll(io.LimitReader(stream, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > limit {
+		return nil, fmt.Errorf("metrics response exceeds 8 MiB")
+	}
+	return body, nil
 }

@@ -9,15 +9,32 @@ columns:
   - {name: Status, type: string, priority: 0}
 nodeExporter:
   ip-10-0-1-11.ec2.internal: |
+    # HELP node_load1 1m load average.
+    # TYPE node_load1 gauge
     node_load1 7.97
     node_load5 8.92
     node_load15 9.37
     node_memory_MemAvailable_bytes 1073741824
+    # HELP node_filesystem_avail_bytes Filesystem space available to non-root users in bytes.
+    # TYPE node_filesystem_avail_bytes gauge
+    node_filesystem_avail_bytes{mountpoint="/",device="/dev/sda1",fstype="ext4"} 1073741824
+    node_filesystem_avail_bytes{mountpoint="/tmp",device="tmpfs",fstype="tmpfs"} 536870912
+    node_scrape_collector_success{collector="filesystem"} 1
+    node_scrape_collector_success{collector="loadavg"} 1
+    node_scrape_collector_success{collector="meminfo"} 1
   ip-10-0-2-22.ec2.internal: |
+    # HELP node_load1 1m load average.
+    # TYPE node_load1 gauge
     node_load1 0
     node_load5 0.12
     node_load15 0.25
     node_memory_MemAvailable_bytes 2147483648
+    # HELP node_filesystem_avail_bytes Filesystem space available to non-root users in bytes.
+    # TYPE node_filesystem_avail_bytes gauge
+    node_filesystem_avail_bytes{mountpoint="/",device="/dev/sdb1",fstype="ext4"} 2147483648
+    node_filesystem_avail_bytes{mountpoint="/tmp",device="tmpfs",fstype="tmpfs"} 268435456
+    node_scrape_collector_success{collector="filesystem"} 1
+    node_scrape_collector_success{collector="loadavg"} 1
   # The third node has no exporter: its values stay unavailable.
 initial:
   - object: {apiVersion: v1, kind: Node, metadata: {name: ip-10-0-1-11.ec2.internal, uid: n-1, creationTimestamp: "2026-01-01T10:00:00Z", labels: {worker.gardener.cloud/pool: worker-a, topology.kubernetes.io/zone: eu-1a}}, status: {allocatable: {cpu: "2", memory: 8Gi, ephemeral-storage: 50Gi, pods: "10", nvidia.com/gpu: "2"}, conditions: [{type: Ready, status: "True"}]}}

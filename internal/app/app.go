@@ -11,6 +11,7 @@ import (
 	"github.com/dguendisch/kubewing/internal/bridge"
 	"github.com/dguendisch/kubewing/internal/catalog"
 	"github.com/dguendisch/kubewing/internal/config"
+	"github.com/dguendisch/kubewing/internal/nodeexporter"
 	"github.com/dguendisch/kubewing/internal/pipeline"
 	"github.com/dguendisch/kubewing/internal/relations"
 	"github.com/dguendisch/kubewing/internal/safety"
@@ -61,6 +62,12 @@ func (a *App) ColumnChoices(pane string) (view.ColumnChoices, error) {
 	return a.svc.ColumnChoices(pane)
 }
 func (a *App) ColumnConfigs() map[string]config.TypeView { return a.svc.ColumnConfigs() }
+func (a *App) SaveColumns(typ string, edit config.ColumnEdit) error {
+	return a.svc.SaveColumns(typ, edit)
+}
+func (a *App) NodeExporterCatalog(ctx context.Context, pane string) (nodeexporter.Catalog, error) {
+	return a.svc.NodeExporterCatalog(ctx, pane)
+}
 func (a *App) SetTypeColumns(typ string, cols []pipeline.Column) error {
 	return a.svc.SetTypeColumns(typ, cols)
 }

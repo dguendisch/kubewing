@@ -75,6 +75,8 @@ export function wsTransport(url: string): Transport {
     labels: (p, key, others) => call("Labels", p, key, others),
     columnChoices: (p) => call("ColumnChoices", p),
     columnConfigs: () => call("ColumnConfigs"),
+    saveColumns: (t, e) => call("SaveColumns", t, e),
+    nodeExporterCatalog: (p) => call("NodeExporterCatalog", p),
     setTypeColumns: (t, c) => call("SetTypeColumns", t, c),
     setTypeMetrics: (t, g, c, a) => call("SetTypeMetrics", t, g, c, a),
     setColumnWidths: (t, w) => call("SetColumnWidths", t, w),

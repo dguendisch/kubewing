@@ -6,6 +6,7 @@ package nodeexporter
 import (
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"path"
 	"regexp"
@@ -112,8 +113,21 @@ func (c Config) Validate() error {
 	if c.Concurrency < 1 || c.Concurrency > 32 {
 		return fmt.Errorf("concurrency must be 1 … 32")
 	}
+	return ValidateColumns(c.Columns)
+}
+
+// CloneColumns protects the label maps stored in configuration and views.
+func CloneColumns(cols []Column) []Column {
+	out := slices.Clone(cols)
+	for i := range out {
+		out[i].Labels = maps.Clone(out[i].Labels)
+	}
+	return out
+}
+
+func ValidateColumns(cols []Column) error {
 	seen := map[string]bool{}
-	for _, col := range c.Columns {
+	for _, col := range cols {
 		name := strings.ToUpper(col.Name)
 		if strings.TrimSpace(name) != name || name == "" || seen[name] {
 			return fmt.Errorf("columns: empty or duplicate name %q", col.Name)

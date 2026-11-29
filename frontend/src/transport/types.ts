@@ -214,6 +214,7 @@ export interface ColumnSpec {
 /** Mirrors config.TypeView: a resource type's columns (none = server defaults) and dragged widths. */
 export interface TypeView {
   columns?: ColumnSpec[];
+  nodeExporter?: NodeExporterColumn[];
   widths?: Record<string, number>;
   /** Display names keyed by upper-cased column identity, also kept while hidden. */
   titles?: Record<string, string>;
@@ -243,6 +244,7 @@ export interface ColumnOption {
   missing?: boolean;
   /** A metric column: "usage" (kubectl top, polled while shown) or "alloc" (a node's requests/limits, summed from its pods). */
   metric?: "usage" | "alloc";
+  nodeExporter?: NodeExporterColumn;
   /** A condition or constraint column from status, looked up by type. */
   conditionGroup?: ConditionGroup;
 }
@@ -254,6 +256,7 @@ export interface ColumnChoices {
   defaults: string[];
   /** Bulk switches for groups present in discovered or saved columns. */
   conditionGroups?: ConditionGroup[];
+  nodeExporter?: boolean;
 }
 
 export interface Detail {
@@ -510,6 +513,30 @@ export interface ContextRule {
 /** How percentage metrics are drawn; omitted settings use segments. */
 export type MetricGaugeStyle = "segments" | "text" | "dial";
 
+export interface NodeExporterColumn {
+  name: string;
+  metric: string;
+  labels?: Record<string, string>;
+  collector?: string;
+  type?: "number" | "bytes";
+}
+
+export interface NodeExporterCatalog {
+  metrics: { name: string; help?: string; type: string; labels?: Record<string, string[]> }[];
+  collectors: string[];
+  sampled: number;
+  available: number;
+  truncated?: boolean;
+  warning?: string;
+}
+
+export interface ColumnEdit {
+  columns: ColumnSpec[] | null;
+  nodeExporter: NodeExporterColumn[];
+  titles: Record<string, string>;
+  places: Partial<Record<"usage" | "alloc", MetricsPlace | null>>;
+}
+
 /** Node-exporter connection and persistent available column definitions. */
 export interface NodeExporterConfig {
   namespace: string;
@@ -519,7 +546,7 @@ export interface NodeExporterConfig {
   interval: string;
   timeout: string;
   concurrency: number;
-  columns: { name: string; metric: string; labels?: Record<string, string>; collector?: string; type?: "number" | "bytes" }[];
+  columns: NodeExporterColumn[];
 }
 
 /** Mirrors config.Effective: the user's ~/.kubewing/ files, as loaded. */
@@ -1088,6 +1115,8 @@ export interface Transport {
   /** Every resource type's column settings, by type. */
   columnConfigs(): Promise<Record<string, TypeView>>;
   /** Saves a type's shown columns (null = defaults) and applies them to its panes; rejects an invalid column. */
+  saveColumns(type: string, edit: ColumnEdit): Promise<void>;
+  nodeExporterCatalog(pane: string): Promise<NodeExporterCatalog>;
   setTypeColumns(type: string, columns: ColumnSpec[] | null): Promise<void>;
   /** setTypeColumns for the metrics switch, saving where the metric columns were too (null = right after NAME). */
   setTypeMetrics(type: string, group: "usage" | "alloc", columns: ColumnSpec[] | null, place: MetricsPlace | null): Promise<void>;

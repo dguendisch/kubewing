@@ -437,6 +437,7 @@ func (s *Service) openPipeline(window string, p pipeline.Pipeline) (OpenResult, 
 	}
 	pn := &pane{p: p, res: sub.Resolved, typ: typ, explicit: explicit, sub: sub, kick: make(chan struct{}, 1)}
 	vo := s.viewOptions(sub, sub.Resolved.Namespaced && p.Source.AllNamespaces())
+	vo.CustomNodeExporter = s.opts.Columns.Get(typ).NodeExporter
 	if pn.snapshot() {
 		vo.Full = pn.full.get
 	}

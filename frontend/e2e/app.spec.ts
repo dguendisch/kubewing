@@ -221,13 +221,11 @@ test.describe("columns (per resource type)", () => {
   // One backend serves the whole run, and columns.yaml with it: reset the tested types.
   test.afterEach(async ({ page }) => {
     await page.evaluate(async () => {
-      const b = (window as unknown as { __kw: { bridge(): { setTypeMetrics(t: string, g: string, c: null, p: null): Promise<void>; setColumnWidths(t: string, w: null): Promise<void>; setColumnTitles(t: string, n: null): Promise<void> } } }).__kw.bridge();
+      const b = (window as unknown as { __kw: { bridge(): Transport } }).__kw.bridge();
       // the columns and both metric groups' saved places
       for (const t of ["e2e-wide", "nodes", "e2e-shoot-conditions", "e2e-seed-conditions", "e2e-operation-details", "managedseeds", "managedresources"]) {
-        await b.setTypeMetrics(t, "usage", null, null);
-        await b.setTypeMetrics(t, "alloc", null, null);
+        await b.saveColumns(t, { columns: null, nodeExporter: [], titles: {}, places: { usage: null, alloc: null } });
         await b.setColumnWidths(t, null);
-        await b.setColumnTitles(t, null);
       }
     });
   });
@@ -1136,6 +1134,106 @@ test.describe("columns (per resource type)", () => {
     await page.getByLabel("metrics", { exact: true }).check();
     await dialog(page).getByRole("button", { name: "OK" }).click();
     await expect.poll(async () => (await focused(page)).columns).toEqual(moved);
+  });
+
+  test("node-exporter custom columns: completion, edit, hide, reopen and remove", async ({ page }) => {
+    let catalogs = 0;
+    await page.routeWebSocket(/\/kw-ws$/, (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((m) => {
+        if (JSON.parse(String(m)).method === "NodeExporterCatalog") catalogs++;
+        server.send(m);
+      });
+    });
+    await openTape(page, "nodes", 3);
+    await page.keyboard.press("o");
+    expect(catalogs).toBe(0);
+    await dialog(page).getByLabel("column source").selectOption("nodeExporter");
+    await expect(dialog(page).getByLabel("metric completion status")).toContainText("Sampled 2 of 2 exporters");
+    await dialog(page).getByLabel("column name", { exact: true }).fill("ROOT FREE");
+    const metric = dialog(page).getByRole("combobox", { name: "exporter metric", exact: true });
+    await metric.fill("node_filesystem_avail");
+    await expect(dialog(page).getByRole("listbox", { name: "exporter metric suggestions" })).toContainText("node_filesystem_avail_bytes");
+    await metric.press("Tab");
+    await expect(metric).toHaveValue("node_filesystem_avail_bytes");
+    await expect(dialog(page)).toContainText("Filesystem space available");
+    await dialog(page).getByLabel("metric column type").selectOption("bytes");
+    await dialog(page).getByRole("button", { name: "add label filter" }).click();
+    const label = dialog(page).getByRole("combobox", { name: "metric label 1", exact: true });
+    await label.fill("mount");
+    await label.press("Tab");
+    await expect(label).toHaveValue("mountpoint");
+    const value = dialog(page).getByRole("combobox", { name: "metric label value 1", exact: true });
+    await value.fill("/");
+    await expect(dialog(page).getByRole("listbox", { name: "metric label value 1 suggestions" })).toContainText("/tmp");
+    await value.press("Tab");
+    await expect(value).toHaveValue("/");
+    const collector = dialog(page).getByRole("combobox", { name: "metric collector", exact: true });
+    await collector.fill("file");
+    await collector.press("Tab");
+    await expect(collector).toHaveValue("filesystem");
+    expect(catalogs).toBe(1); // typing and completion never make another request
+    await dialog(page).getByRole("button", { name: "add metric column" }).click();
+    await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+    const values = async () => { const p = await focused(page); return p.rows.map((r) => r.cells[p.columns.indexOf("ROOT FREE")]); };
+    await expect.poll(values).toEqual(["1.0Gi", "2.0Gi", ""]);
+
+    await page.keyboard.press("o");
+    await dialog(page).getByRole("button", { name: "edit metric ROOT FREE", exact: true }).click();
+    await expect(metric).toHaveValue("node_filesystem_avail_bytes");
+    await expect(value).toHaveValue("/");
+    await value.fill("/tmp");
+    await dialog(page).getByRole("button", { name: "cancel metric edit" }).click();
+    await dialog(page).getByRole("button", { name: "edit metric ROOT FREE", exact: true }).click();
+    await expect(value).toHaveValue("/");
+    await value.fill("/tmp");
+    // OK includes a pending edit, without a separate apply step.
+    await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+    await expect.poll(values).toEqual(["512.0Mi", "256.0Mi", ""]);
+
+    await page.keyboard.press("m"); // show the rest of the group
+    await expect.poll(async () => (await focused(page)).columns).toContain("LOAD1");
+    await page.keyboard.press("m"); // hide all, retaining definitions
+    await expect.poll(async () => (await focused(page)).columns).not.toContain("ROOT FREE");
+    await page.keyboard.press("o");
+    await expect(dialog(page).getByRole("checkbox", { name: "ROOT FREE", exact: true })).not.toBeChecked();
+    await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+    await expect(dialog(page)).toBeHidden();
+    await page.keyboard.press("m");
+    await expect.poll(values).toEqual(["512.0Mi", "256.0Mi", ""]);
+    await page.keyboard.press("o");
+    await dialog(page).getByRole("button", { name: "remove ROOT FREE", exact: true }).click();
+    await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+    await expect.poll(async () => (await focused(page)).columns).not.toContain("ROOT FREE");
+    await page.keyboard.press("o");
+    await expect(dialog(page).getByRole("button", { name: "edit metric ROOT FREE", exact: true })).toHaveCount(0);
+  });
+
+  test("node-exporter completion failure permits manual entry and refresh; unavailable on pods", async ({ page }) => {
+    let catalogs = 0;
+    await page.routeWebSocket(/\/kw-ws$/, (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((m) => {
+        const request = JSON.parse(String(m));
+        if (request.method === "NodeExporterCatalog" && ++catalogs === 1) {
+          ws.send(JSON.stringify({ id: request.id, error: "pods/proxy forbidden" }));
+        } else server.send(m);
+      });
+    });
+    await openTape(page, "nodes", 3);
+    await page.keyboard.press("o");
+    await dialog(page).getByLabel("column source").selectOption("nodeExporter");
+    await expect(dialog(page).getByLabel("metric completion status")).toContainText("You can enter a metric manually");
+    await dialog(page).getByLabel("column name", { exact: true }).fill("MANUAL");
+    await dialog(page).getByRole("combobox", { name: "exporter metric", exact: true }).fill("node_load1");
+    await dialog(page).getByRole("button", { name: "add metric column" }).click();
+    await dialog(page).getByRole("button", { name: "refresh metrics" }).click();
+    await expect(dialog(page).getByLabel("metric completion status")).toContainText("Sampled 2");
+    await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+    await expect.poll(async () => (await focused(page)).rows[0]?.cells.at(-1)).toBe("7.97");
+    await openTape(page, "e2e-wide", 2);
+    await page.keyboard.press("o");
+    await expect(dialog(page).getByLabel("column source").locator("option")).toHaveText(["path", "CEL"]);
   });
 
   test("node-exporter works without metrics-server; partial failures, toggling and allocation remain independent", async ({ page }) => {

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { NodeExporterFields, useNodeExporterCatalog } from "./NodeExporterFields";
+import { emptyMetric, metricDraft, metricDraftColumn, metricDraftError, metricSummary, type MetricDraft } from "./nodeExporterForm";
 import { submitColumns } from "../commands";
 import { Combobox } from "../complete/Combobox";
 import { Suggestions, useFieldCompletion } from "../complete/useFieldCompletion";
@@ -6,7 +8,7 @@ import { columnTitle, renameColumn } from "../grid/columns";
 import { bridge, setUI, useColumns, useUI } from "../store/store";
 import * as S from "../store/state";
 import type { ColumnChoices, ColumnType, FieldKeys, MetricsPlace } from "../transport/types";
-import { addColumn, columnDefinitionError, conditionsOn, emptyColumn, initialColumns, isCustom, isWide, metricsOn, move, moveTo, pathCandidates, pathContext, remove, resetColumns, toConfig, toggle, toggleConditions, toggleMetrics, toggleWide, wideOn, type ColumnRow, type MetricGroup, type NewColumn } from "./columnsForm";
+import { addColumn, columnDefinitionError, conditionsOn, emptyColumn, initialColumns, isCustom, isWide, metricsOn, move, moveTo, pathCandidates, pathContext, remove, resetColumns, toConfig, toNodeExporter, toggle, toggleConditions, toggleMetrics, toggleWide, wideOn, type ColumnRow, type MetricGroup, type NewColumn } from "./columnsForm";
 
 /**
  * o (or a right-click on the header): the pane's columns, kept per resource
@@ -15,7 +17,7 @@ import { addColumn, columnDefinitionError, conditionsOn, emptyColumn, initialCol
  * pods' and nodes' metric columns (kubectl top) as well (the metrics switch),
  * any resource's conditions and constraints (independent switches),
  * and custom ones can be added by field path or CEL (both completed from
- * the pane's live objects). In the list ↑/↓ move,
+ * the pane's live objects), or from node-exporter with a sampled catalog. In the list ↑/↓ move,
  * space shows/hides, F2 renames (Tab edits a custom definition), ⌥↑/⌥↓ (or drag & drop) reorder, ⌫ removes a custom column; ⏎ saves
  * (from anywhere but the add fields), Esc cancels.
  */
@@ -46,6 +48,8 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
   const [error, setError] = useState<string>();
   const [titles, setTitles] = useState(() => useColumns.getState().types[type]?.titles ?? {});
   const [editing, setEditing] = useState<{ name: string; field: "title" | "path" | "expr"; value: string }>();
+  const [editingMetric, setEditingMetric] = useState<{ name: string; draft: MetricDraft }>();
+  const discovery = useNodeExporterCatalog(serverId, add.mode === "nodeExporter" || !!editingMetric);
   const hasWidths = useColumns((c) => Object.keys(c.types[type]?.widths ?? {}).length > 0);
   // per metric group: where its columns go when switched on, where they were when switched off (saved with OK)
   const [places, setPlaces] = useState<Partial<Record<MetricGroup, MetricsPlace | undefined>>>(() => ({ usage: useColumns.getState().types[type]?.metrics, alloc: useColumns.getState().types[type]?.allocation }));
@@ -77,6 +81,7 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
   const update = (next: ColumnRow[], focus = at) => {
     setRows(next);
     if (editing && !next.some((r) => r.name === editing.name)) setEditing(undefined);
+    if (editingMetric && !next.some((r) => r.name === editingMetric.name)) setEditingMetric(undefined);
     setError(undefined);
     setAt(Math.max(0, Math.min(focus, next.length - 1)));
   };
@@ -86,26 +91,49 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
   const refocus = useRef(false);
   useEffect(() => {
     // the list follows the focused row (keyboard)
-    if (editing) return;
+    if (editing || editingMetric) return;
     if (refocus.current || list.current?.contains(document.activeElement)) list.current?.querySelectorAll("li")[at]?.focus();
     refocus.current = false;
-  }, [at, rows, editing]);
+  }, [at, rows, editing, editingMetric]);
 
   const editedValues = () => {
-    if (!editing) return { rows, titles };
-    if (editing.field === "title") return { rows, titles: renameColumn(titles, editing.name, editing.value) };
-    const error = columnDefinitionError(editing.field, editing.value);
-    if (error) {
-      setError(error);
-      return;
+    let nextRows = rows;
+    if (editingMetric) {
+      const error = metricDraftError(editingMetric.draft);
+      if (error) { setError(error); return; }
+      const definition = metricDraftColumn(editingMetric.name, editingMetric.draft);
+      nextRows = rows.map((r) => r.name === editingMetric.name ? { ...r, type: definition.type, nodeExporter: definition } : r);
     }
-    return { rows: rows.map((r) => r.name === editing.name ? { ...r, [editing.field]: editing.value.trim() } : r), titles };
+    if (!editing) return { rows: nextRows, titles };
+    if (editing.field === "title") return { rows: nextRows, titles: renameColumn(titles, editing.name, editing.value) };
+    const error = columnDefinitionError(editing.field, editing.value);
+    if (error) { setError(error); return; }
+    return { rows: nextRows.map((r) => r.name === editing.name ? { ...r, [editing.field]: editing.value.trim() } : r), titles };
+  };
+  const startMetricEdit = (r: ColumnRow) => {
+    if (!r.nodeExporter) return;
+    setEditing(undefined);
+    setEditingMetric({ name: r.name, draft: metricDraft(r.nodeExporter) });
+    setError(undefined);
+  };
+  const finishMetricEdit = (commit: boolean) => {
+    if (commit) {
+      const next = editedValues();
+      if (!next) return;
+      setRows(next.rows);
+    }
+    setEditingMetric(undefined);
+    setError(undefined);
+    refocus.current = true;
   };
   const save = () => {
     const next = editedValues();
-    if (next) void submitColumns(type, toConfig(next.rows, choices.defaults), Object.fromEntries(switched.map((g) => [g, places[g] ?? null])), next.titles).then((err) => err && setError(err));
+    if (next) void submitColumns(type, toConfig(next.rows, choices.defaults), Object.fromEntries(switched.map((g) => [g, places[g] ?? null])), next.titles, toNodeExporter(next.rows)).then((err) => err && setError(err));
   };
-  const startEdit = (r: ColumnRow, field: "title" | "path" | "expr" = "title") => setEditing({ name: r.name, field, value: field === "title" ? columnTitle(r.name, titles) : r[field] ?? "" });
+  const startEdit = (r: ColumnRow, field: "title" | "path" | "expr" = "title") => {
+    setEditingMetric(undefined);
+    setEditing({ name: r.name, field, value: field === "title" ? columnTitle(r.name, titles) : r[field] ?? "" });
+  };
   const finishEdit = (commit: boolean, focus = true) => {
     if (commit) {
       const next = editedValues();
@@ -121,6 +149,7 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
   const removeRow = (i: number) => {
     const row = rows[i];
     if (!row || !isCustom(row)) return;
+    if (editingMetric?.name === row.name) setEditingMetric(undefined);
     setTitles((t) => renameColumn(t, row.name, ""));
     refocus.current = true;
     update(remove(rows, i), i);
@@ -136,7 +165,7 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
     const r = addColumn(rows, { ...add, value });
     if ("error" in r) return setError(r.error);
     update(r.rows, r.rows.findIndex((x) => x.name === (add.name.trim() || r.rows.find((y) => !rows.includes(y))?.name)));
-    setAdd({ ...emptyColumn, mode: add.mode });
+    setAdd({ ...emptyColumn, mode: add.mode, nodeExporter: add.mode === "nodeExporter" ? emptyMetric : undefined });
   };
 
   const onListKey = (e: React.KeyboardEvent) => {
@@ -179,7 +208,10 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
         e.stopPropagation();
         if (e.key === "Tab" && !e.altKey && !e.ctrlKey && !e.metaKey && isCustom(r) && (editing.field === "title" ? !e.shiftKey : e.shiftKey)) {
           e.preventDefault();
-          if (finishEdit(true)) startEdit(r, editing.field === "title" ? (r.path ? "path" : "expr") : "title");
+          if (finishEdit(true)) {
+            if (editing.field === "title" && r.nodeExporter) startMetricEdit(r);
+            else startEdit(r, editing.field === "title" ? (r.path ? "path" : "expr") : "title");
+          }
         } else if (e.key === "Enter" || e.key === "Escape") {
           e.preventDefault();
           finishEdit(e.key === "Enter");
@@ -276,18 +308,19 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
             {editing?.name === r.name && editing.field === "title" ? (
               editor(r)
             ) : (
-              <span className={r.shown ? "text-fg" : "text-fg-muted"} title={r.path ?? r.expr ?? r.name} onDoubleClick={() => startEdit(r)}>{columnTitle(r.name, titles)}</span>
+              <span className={r.shown ? "text-fg" : "text-fg-muted"} title={r.nodeExporter ? metricSummary(r.nodeExporter) : r.path ?? r.expr ?? r.name} onDoubleClick={() => startEdit(r)}>{columnTitle(r.name, titles)}</span>
             )}
             {isWide(r) ? <span className="rounded bg-bg px-1 text-tiny text-fg-muted">wide</span> : null}
             {r.metric ? <span className="rounded bg-bg px-1 text-tiny text-fg-muted">{r.metric === "usage" ? "metrics" : "requests/limits"}</span> : null}
             {r.missing ? <span className="rounded bg-bg px-1 text-tiny text-deleted" title="this resource has no such server column">missing</span> : null}
             {isCustom(r) ? (
               editing?.name === r.name && editing.field !== "title" ? editor(r) : (
-                <span className="truncate text-small text-fg-muted" onDoubleClick={() => startEdit(r, r.path ? "path" : "expr")}>{r.path ?? r.expr}</span>
+                <span className="truncate text-small text-fg-muted" onDoubleClick={() => r.nodeExporter ? startMetricEdit(r) : startEdit(r, r.path ? "path" : "expr")}>{r.nodeExporter ? metricSummary(r.nodeExporter) : r.path ?? r.expr}</span>
               )
             ) : null}
             <span className="flex-1" />
             <button type="button" tabIndex={-1} aria-label={"rename " + r.name} title="rename (F2)" className="text-fg-muted hover:text-fg" onClick={() => startEdit(r)}>✎</button>
+            {r.nodeExporter ? <button type="button" tabIndex={-1} aria-label={`edit metric ${r.name}`} className="text-fg-muted hover:text-fg" onClick={() => startMetricEdit(r)}>edit</button> : null}
             {isCustom(r) ? (
               <button
                 type="button"
@@ -302,13 +335,25 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
           </li>
         ))}
       </ul>
-      <fieldset
+      {editingMetric ? (
+        <fieldset aria-label={`edit metric ${editingMetric.name}`} className="flex flex-col gap-2 border border-border p-2 text-fg-muted" onKeyDown={(e) => {
+          if (e.defaultPrevented) return;
+          if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finishMetricEdit(e.key === "Enter"); }
+        }}>
+          <legend className="px-1">edit metric {editingMetric.name}</legend>
+          <NodeExporterFields autoFocus value={editingMetric.draft} onChange={(draft) => setEditingMetric({ ...editingMetric, draft })} discovery={discovery} />
+          <div className="flex gap-2">
+            <button type="button" className={button} onClick={() => finishMetricEdit(true)}>apply metric</button>
+            <button type="button" className={button} onClick={() => finishMetricEdit(false)}>cancel metric edit</button>
+          </div>
+        </fieldset>
+      ) : <fieldset
         className="flex flex-col gap-1 border border-border p-2 text-fg-muted"
         // ⏎ in the add fields adds the column instead of saving; with nothing typed (e.g. right after adding one) it saves
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.defaultPrevented) {
             e.preventDefault();
-            if (add.value.trim()) submitAdd();
+            if (add.mode === "nodeExporter" ? add.nodeExporter?.metric.trim() : add.value.trim()) submitAdd();
             else save();
           }
         }}
@@ -316,12 +361,13 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
         <legend className="px-1">add a column</legend>
         <div className="flex gap-2">
           <input aria-label="column name" className={`w-24 ${field}`} placeholder="name" value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} />
-          <select aria-label="column source" className={field} value={add.mode} onChange={(e) => setAdd({ ...add, mode: e.target.value as NewColumn["mode"] })}>
+          <select aria-label="column source" className={field} value={add.mode} onChange={(e) => setAdd({ ...add, mode: e.target.value as NewColumn["mode"], nodeExporter: add.nodeExporter ?? emptyMetric })}>
             <option value="path">path</option>
             <option value="expr">CEL</option>
+            {choices.nodeExporter ? <option value="nodeExporter">node-exporter</option> : null}
           </select>
           {/* both fields take the row's free width: Combobox puts className on its input, so the box is the flex item */}
-          {add.mode === "path" ? (
+          {add.mode === "nodeExporter" ? null : add.mode === "path" ? (
             <div className="min-w-0 flex-1">
               <Combobox
                 label="column path"
@@ -362,16 +408,19 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
               {cel.list ? <Suggestions list={cel.list} accept={cel.accept} label="cel suggestions" /> : null}
             </div>
           )}
-          <select aria-label="column type" className={field} value={add.type} onChange={(e) => setAdd({ ...add, type: e.target.value as ColumnType })}>
+          {add.mode !== "nodeExporter" ? <select aria-label="column type" className={field} value={add.type} onChange={(e) => setAdd({ ...add, type: e.target.value as ColumnType })}>
             {types.map((t) => (
               <option key={t.value} value={t.value}>
                 {t.label}
               </option>
             ))}
-          </select>
+          </select> : null}
         </div>
-        <div className="text-small">{add.mode === "path" ? "keys with dots (labels, annotations) need CEL" : "CEL over o, the object · ⇥ completes"}</div>
-      </fieldset>
+        {add.mode === "nodeExporter" ? <>
+          <NodeExporterFields value={add.nodeExporter ?? emptyMetric} onChange={(nodeExporter) => setAdd({ ...add, nodeExporter })} discovery={discovery} />
+          <button type="button" className={button} onClick={() => submitAdd()}>add metric column</button>
+        </> : <div className="text-small">{add.mode === "path" ? "keys with dots (labels, annotations) need CEL" : "CEL over o, the object · ⇥ completes"}</div>}
+      </fieldset>}
       {error ? (
         <div role="alert" className="text-deleted">
           {error}

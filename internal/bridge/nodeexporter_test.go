@@ -5,15 +5,19 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/dguendisch/kubewing/internal/config"
+
 	"github.com/dguendisch/kubewing/internal/nodeexporter"
 	"github.com/dguendisch/kubewing/internal/pipeline"
 	"github.com/dguendisch/kubewing/internal/source"
+	"github.com/dguendisch/kubewing/internal/view"
 )
 
 type exporterRequest struct {
@@ -69,6 +73,82 @@ func (o *exporterOpener) snapshot() []exporterRequest {
 	o.requestMu.Lock()
 	defer o.requestMu.Unlock()
 	return slices.Clone(o.requests)
+}
+
+func TestCustomNodeExporterColumns(t *testing.T) {
+	dir := t.TempDir()
+	o, rec := &exporterOpener{}, &recorder{}
+	svc := New(source.NewRegistry(o), rec, Options{Actor: o, Columns: config.OpenColumns(dir)})
+	t.Cleanup(svc.Shutdown)
+	a, err := svc.Open("source: {resource: nodes}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, err := svc.Open("source: {resource: nodes}\nrender: {columns: [{name: NAME}]}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := config.ColumnEdit{Columns: []pipeline.Column{{Name: "NAME"}, {Name: "CUSTOM"}}, NodeExporter: []nodeexporter.Column{{Name: "CUSTOM", Metric: "node_load1"}}}
+	if err := svc.SaveColumns("nodes", edit); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { c := paneCells(t, svc, rec, a.Pane)["n1"]; return len(c) == 2 && c[1] == "7.97" })
+	if got := paneColumns(t, svc, own.Pane); !slices.Equal(got, []string{"NAME"}) {
+		t.Fatalf("explicit columns changed: %v", got)
+	}
+	choices, _ := svc.ColumnChoices(own.Pane)
+	if !choices.NodeExporter || !slices.ContainsFunc(choices.Options, func(c view.ColumnOption) bool { return c.NodeExporter != nil && c.Name == "CUSTOM" && !c.Shown }) {
+		t.Fatalf("explicit pane catalog: %+v", choices)
+	}
+	// Editing the same identity must discard old samples and use a fresh feed.
+	edit.NodeExporter[0].Metric = "node_load5"
+	if err := svc.SaveColumns("nodes", edit); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { c := paneCells(t, svc, rec, a.Pane)["n1"]; return len(c) == 2 && c[1] == "8.92" })
+	saved := svc.ColumnConfigs()["nodes"]
+	for _, bad := range []config.ColumnEdit{
+		{NodeExporter: []nodeexporter.Column{{Name: "LOAD1", Metric: "node_load1"}}},
+		{NodeExporter: []nodeexporter.Column{{Name: "CUSTOM", Metric: "bad{}"}}},
+		{Columns: []pipeline.Column{{Name: "X", Expr: "o."}}, NodeExporter: edit.NodeExporter},
+		{Columns: []pipeline.Column{{Name: "CUSTOM", Path: "spec.x"}}, NodeExporter: edit.NodeExporter},
+	} {
+		if err := svc.SaveColumns("nodes", bad); err == nil {
+			t.Fatalf("accepted %+v", bad)
+		}
+		if !reflect.DeepEqual(saved, svc.ColumnConfigs()["nodes"]) {
+			t.Fatal("invalid draft changed persistence")
+		}
+		if got := paneColumns(t, svc, a.Pane); !slices.Equal(got, []string{"NAME", "CUSTOM"}) {
+			t.Fatalf("invalid draft changed pane: %v", got)
+		}
+	}
+	if err := svc.SaveColumns("pods", edit); err == nil {
+		t.Fatal("allowed exporter on pods")
+	}
+	// Hide via the ordinary toggle path; definitions survive a restart.
+	if err := svc.SetTypeMetrics("nodes", "usage", []pipeline.Column{{Name: "NAME"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	restarted := New(source.NewRegistry(o), &recorder{}, Options{Actor: o, Columns: config.OpenColumns(dir)})
+	t.Cleanup(restarted.Shutdown)
+	b, err := restarted.Open("source: {resource: nodes}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	choices, _ = restarted.ColumnChoices(b.Pane)
+	if !slices.ContainsFunc(choices.Options, func(c view.ColumnOption) bool {
+		return c.NodeExporter != nil && c.NodeExporter.Metric == "node_load5" && !c.Shown
+	}) {
+		t.Fatalf("restart lost definition: %+v", choices)
+	}
+	if err := svc.SaveColumns("nodes", config.ColumnEdit{}); err != nil {
+		t.Fatal(err)
+	}
+	choices, _ = svc.ColumnChoices(a.Pane)
+	if slices.ContainsFunc(choices.Options, func(c view.ColumnOption) bool { return c.Name == "CUSTOM" }) {
+		t.Fatal("deleted definition remains available")
+	}
 }
 
 func TestNodeExporterSharedFeed(t *testing.T) {

@@ -1,6 +1,7 @@
 package view
 
 import (
+	"fmt"
 	"maps"
 	"math"
 	"slices"
@@ -182,13 +183,36 @@ func (v *View) SetNodeExporter(cols []nodeexporter.Column) {
 	v.setColumns(resolved)
 }
 
-// NodeExporterRequest reports all live nodes in the source and shown exporter
-// columns. It deliberately precedes grep/sort: a filter on metric values must
-// still get new samples for rows it currently hides.
-func (v *View) NodeExporterRequest() ([]string, []nodeexporter.Column) {
-	if !v.ShowsNodeExporter() {
-		return nil, nil
+// CheckColumnEdit validates without changing rendering, feeds or saved state.
+func (v *View) CheckColumnEdit(r pipeline.Render, custom []nodeexporter.Column) error {
+	copy := *v
+	copy.opts.CustomNodeExporter = nil
+	for _, col := range custom {
+		for _, existing := range copy.availableColumns(v.serverDefs) {
+			if strings.EqualFold(col.Name, existing.info.Name) {
+				return fmt.Errorf("column %q already exists", col.Name)
+			}
+		}
+		for _, c := range r.Columns {
+			if !c.Server() && strings.EqualFold(c.Name, col.Name) {
+				return fmt.Errorf("column %q has two definitions", col.Name)
+			}
+		}
 	}
+	copy.opts.CustomNodeExporter = custom
+	_, err := copy.resolveColumns(r.Columns, v.serverDefs)
+	return err
+}
+
+func (v *View) SetCustomNodeExporter(cols []nodeexporter.Column) {
+	v.opts.CustomNodeExporter = nodeexporter.CloneColumns(cols)
+	v.metrics.Exporter = nil
+	resolved, _ := v.resolveColumns(v.shown, v.serverDefs)
+	v.setColumns(resolved)
+}
+
+// NodeNames includes rows before local metric-dependent filters are applied.
+func (v *View) NodeNames() []string {
 	var nodes []string
 	for _, e := range v.entries {
 		if e.deletedAt.IsZero() {
@@ -196,10 +220,22 @@ func (v *View) NodeExporterRequest() ([]string, []nodeexporter.Column) {
 		}
 	}
 	slices.Sort(nodes)
+	return nodes
+}
+
+// NodeExporterRequest reports all live nodes in the source and shown exporter
+// columns. It deliberately precedes grep/sort: a filter on metric values must
+// still get new samples for rows it currently hides.
+func (v *View) NodeExporterRequest() ([]string, []nodeexporter.Column) {
+	if !v.ShowsNodeExporter() {
+		return nil, nil
+	}
+	nodes := v.NodeNames()
 	defs := v.opts.NodeExporter
 	if defs == nil {
 		defs = nodeexporter.DefaultColumns()
 	}
+	defs = append(slices.Clone(defs), v.opts.CustomNodeExporter...)
 	var cols []nodeexporter.Column
 	for _, col := range defs {
 		if slices.ContainsFunc(v.cols, func(c colSpec) bool {
