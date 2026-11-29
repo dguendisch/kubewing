@@ -6830,6 +6830,9 @@ test.describe("context menu (⌘⏎, right-click)", () => {
         - menuitem "diff last change · no change seen yet" [disabled]
         - menuitem "copy name"
         - menuitem "copy cell(s)… ⌘⇧C"
+        - separator
+        - menuitem "relationship tree…"
+        - menuitem "RBAC permissions…"
         - menuitem "jump to… ⌘J"
         - separator
         - menuitem "exec shell x"
@@ -7111,6 +7114,9 @@ test.describe("jump to (⌘J)", () => {
         - menuitem "node node-2"
         - separator "events"
         - menuitem "events 2"
+        - separator "explore"
+        - menuitem "Relationship tree…"
+        - menuitem "RBAC permissions…"
     `);
     // each entry's resource type stands out from its name (like the resource in a pane's header)
     await expect(jump(page).locator('[data-part="type"]')).toHaveText(["rel-pods", "namespace", "everything", "replicaset", "deployment", "node", "events"]);
@@ -7124,11 +7130,15 @@ test.describe("jump to (⌘J)", () => {
     for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
     await expect(jump(page).locator("[data-active]")).toContainText("events");
     await page.keyboard.press("ArrowDown");
-    await expect(jump(page).locator("[data-active]")).toContainText("Relationships…");
+    await expect(jump(page).locator("[data-active]")).toContainText("Relationship tree…");
+    await page.keyboard.press("ArrowDown");
+    await expect(jump(page).locator("[data-active]")).toContainText("RBAC permissions…");
     await page.keyboard.press("ArrowDown");
     await expect(jump(page).locator("[data-active]")).toContainText("rel-pods in shop");
     await page.keyboard.press("ArrowUp");
-    await expect(jump(page).locator("[data-active]")).toContainText("Relationships…");
+    await expect(jump(page).locator("[data-active]")).toContainText("RBAC permissions…");
+    await page.keyboard.press("ArrowUp");
+    await expect(jump(page).locator("[data-active]")).toContainText("Relationship tree…");
     await page.keyboard.press("ArrowUp");
     await expect(jump(page).locator("[data-active]")).toContainText("events");
     for (let i = 0; i < 3; i++) await page.keyboard.press("k");
@@ -9610,8 +9620,8 @@ test.describe("relationship tree", () => {
     await page.keyboard.press("g");
     for (let i = 0; i < index; i++) await page.keyboard.press("j");
     await page.keyboard.press("ControlOrMeta+j");
-    await page.getByRole("menuitem", { name: "Relationships…", exact: true }).click();
-    const tree = page.getByRole("tree", { name: "relationships", exact: true });
+    await page.getByRole("menuitem", { name: "Relationship tree…", exact: true }).click();
+    const tree = page.getByRole("tree", { name: "relationship tree", exact: true });
     await expect(tree).toBeVisible();
     await expect(tree.getByRole("treeitem")).toHaveCount(3); // root, selects, explicit scan
     await tree.getByRole("button", { name: "expand Selects pods", exact: true }).click();
@@ -9706,7 +9716,7 @@ test.describe("relationship tree", () => {
     await expect(tree).toBeFocused();
     await expect(pod).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("ControlOrMeta+Enter");
-    await page.locator("header").getByText("Relationships", { exact: true }).click();
+    await page.locator("header").getByText("Relationship tree", { exact: true }).click();
     await expect(menu).toHaveCount(0);
     await expect(tree).toBeFocused();
     await page.keyboard.press("ControlOrMeta+Enter");
@@ -9868,8 +9878,8 @@ test.describe("relationship tree", () => {
   test("row menu entry opens in a split and cluster-scoped scans ask explicitly", async ({ page }) => {
     await openTape(page, "rel-nodes", 2);
     await page.keyboard.press("ControlOrMeta+Enter");
-    await page.getByRole("menuitem", { name: /^relationships…/ }).click({ modifiers: ["Shift"] });
-    const tree = page.getByRole("tree", { name: "relationships", exact: true });
+    await page.getByRole("menuitem", { name: /^relationship tree…/ }).click({ modifiers: ["Shift"] });
+    const tree = page.getByRole("tree", { name: "relationship tree", exact: true });
     await expect(tree).toBeVisible();
     await tree.getByRole("button", { name: "expand Scan for owned…", exact: true }).click();
     await expect(page.getByRole("button", { name: "Scan all namespaces and cluster types" })).toBeVisible();
@@ -9885,8 +9895,8 @@ test("relationship tree keeps missing references inspectable and opens their ref
   await page.keyboard.press("g");
   for (let i = 0; i < index; i++) await page.keyboard.press("j");
   await page.keyboard.press("ControlOrMeta+j");
-  await page.getByRole("menuitem", { name: "Relationships…", exact: true }).click();
-  const tree = page.getByRole("tree", { name: "relationships", exact: true });
+  await page.getByRole("menuitem", { name: "Relationship tree…", exact: true }).click();
+  const tree = page.getByRole("tree", { name: "relationship tree", exact: true });
   await tree.getByRole("button", { name: "expand References", exact: true }).click();
   const missing = tree.getByRole("treeitem").filter({ hasText: "secret gizmo-token" });
   await expect(missing).toContainText("Missing");
@@ -9904,4 +9914,331 @@ test("relationship tree keeps missing references inspectable and opens their ref
   await expect.poll(async () => (await inspect(page)).cursor).toBeGreaterThan(0);
   await expect(page.getByRole("region", { name: "object detail" }).locator(".view-lines")).toContainText("gizmo-token");
   await expect(tree).toBeVisible();
+});
+
+test.describe("RBAC views", () => {
+  test("namespace completion scopes grants and grep highlights phrases and links", async ({ page }) => {
+    await openTape(page, "rel-serviceaccounts", 1);
+    await page.keyboard.press("ControlOrMeta+j");
+    await page.getByRole("menuitem", { name: "RBAC permissions…", exact: true }).click();
+    const table = page.getByRole("table", { name: "RBAC grants", exact: true });
+    await expect(table.getByRole("row")).toHaveCount(5);
+    const scope = page.getByRole("combobox", { name: "binding namespace", exact: true });
+    await scope.fill("pr");
+    await expect(page.getByRole("listbox", { name: "binding namespace suggestions" }).getByRole("option").first()).toHaveText("prod");
+    await page.keyboard.press("Tab");
+    await expect(scope).toHaveValue("prod");
+    await expect(scope).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(table.getByRole("row")).toHaveCount(4); // cluster grants remain, shop's binding is excluded
+    await scope.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("listbox", { name: "binding namespace suggestions" }).getByRole("option").first()).toContainText("all namespaces");
+    await page.keyboard.press("Enter");
+    await expect(scope).toHaveValue("");
+    await expect(table.getByRole("row")).toHaveCount(5);
+    await page.keyboard.press("/");
+    const grep = page.getByRole("textbox", { name: "filter", exact: true });
+    await grep.fill('^core "configmaps get" !public-config');
+    await page.keyboard.press("Enter");
+    await expect(table.getByRole("row")).toHaveCount(2);
+    await expect(table.locator("mark")).toHaveText(["core", "configmaps", "get"]);
+    await grep.fill("pods/log audit-reader");
+    await page.keyboard.press("Enter");
+    await expect(table.getByRole("row")).toHaveCount(2);
+    await expect(table.locator("mark")).toHaveText(["pods/log", "audit-reader", "audit-reader"]);
+    await grep.fill("!public-config");
+    await page.keyboard.press("Enter");
+    await expect(table.getByRole("row")).toHaveCount(4);
+    await expect(table.locator("mark")).toHaveCount(0);
+    // Tab between adjacent filters keeps keyboard focus in the fields.
+    await grep.focus();
+    await page.keyboard.press("Tab");
+    await expect(scope).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(grep).toBeFocused();
+  });
+
+  test("h and the checkbox hide cluster-wide grants and preserve the filter through navigation", async ({ page }, testInfo) => {
+    await openTape(page, "rel-serviceaccounts", 1);
+    await page.keyboard.press("ControlOrMeta+j");
+    await page.getByRole("menuitem", { name: "RBAC permissions…", exact: true }).click();
+    const region = page.getByRole("region", { name: "RBAC permissions", exact: true });
+    const table = page.getByRole("table", { name: "RBAC grants", exact: true });
+    const hide = page.getByRole("checkbox", { name: "hide cluster-wide", exact: true });
+    const namespace = page.getByRole("combobox", { name: "binding namespace", exact: true });
+    await expect(table.getByRole("row")).toHaveCount(5);
+    await expect(namespace).toHaveAttribute("placeholder", "⇥ namespace");
+    await expect(hide).not.toBeChecked();
+    await page.keyboard.press("h");
+    await expect(hide).toBeChecked();
+    await expect(table.getByRole("row")).toHaveCount(2);
+    await expect(table).toContainText("RoleBinding shop/gizmo-reader");
+    await expect(table).not.toContainText("ClusterRoleBinding");
+    await page.screenshot({ path: testInfo.outputPath("rbac-filters.png") });
+    await page.setViewportSize({ width: 700, height: 800 });
+    await page.screenshot({ path: testInfo.outputPath("rbac-filters-narrow.png") });
+    await page.setViewportSize({ width: 1400, height: 800 });
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("region", { name: "object detail" }).locator(".view-lines")).toContainText("gizmo-reader");
+    await page.keyboard.press("Escape");
+    await expect(hide).toBeChecked();
+    await expect(table.getByRole("row")).toHaveCount(2);
+    await page.keyboard.press("t");
+    await expect(page.getByRole("tree", { name: "relationship tree", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(hide).toBeChecked();
+    await expect(table.getByRole("row")).toHaveCount(2);
+    await namespace.fill("prod");
+    await page.keyboard.press("Enter");
+    await expect(table.getByRole("row")).toHaveCount(1);
+    await expect(region).toContainText("No matching grants");
+    await hide.uncheck();
+    await expect(region).toBeFocused();
+    await expect(table.getByRole("row")).toHaveCount(4); // only cluster grants in this namespace
+    await hide.check();
+    await expect(region).toBeFocused();
+    await expect(table.getByRole("row")).toHaveCount(1);
+    await page.keyboard.press("h");
+    await expect(hide).not.toBeChecked();
+    await expect(table.getByRole("row")).toHaveCount(4);
+  });
+
+  test("pod navigation actions are grouped and RBAC follows its single service account", async ({ page }, testInfo) => {
+    await openTape(page, "rel-pods", 6);
+    const index = (await focused(page)).rows.findIndex((r) => r.key === "rp-gizmo-0");
+    await page.keyboard.press("g");
+    for (let i = 0; i < index; i++) await page.keyboard.press("j");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    const menu = page.getByRole("menu", { name: "actions for gizmo-0", exact: true });
+    await expect(menu.getByRole("separator")).toHaveCount(4);
+    await expect(menu.getByRole("menuitem", { name: /^relationship tree…/ })).toBeVisible();
+    await menu.getByRole("menuitem", { name: /^RBAC permissions…/ }).click();
+    const grants = page.getByRole("table", { name: "RBAC grants", exact: true });
+    await expect(grants.getByRole("row")).toHaveCount(5);
+    const podDetails = page.getByText("Pod gizmo-0 · Grants for", { exact: false });
+    await expect(podDetails).toContainText("ServiceAccount shop/gizmo");
+    await expect(page.getByText("· the pod’s account, shared by all containers.", { exact: false })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("pod-rbac.png") });
+    await expect(page.getByRole("button", { name: "Root YAML", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Relationship tree", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Shift+y");
+    const yaml = page.getByRole("region", { name: "object detail" }).locator(".view-lines");
+    await expect(yaml).toContainText("kind: Pod");
+    await expect(yaml).toContainText("serviceAccountName: gizmo");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("t");
+    const tree = page.getByRole("tree", { name: "relationship tree", exact: true });
+    await expect(tree.getByRole("treeitem").first()).toContainText("pod gizmo-0");
+    await page.keyboard.press("Escape");
+    await expect(podDetails).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(grants).toHaveCount(0);
+    expect((await focused(page)).rows[(await focused(page)).selected]!.key).toBe("rp-gizmo-0");
+  });
+
+  test("service-account grants show provenance, filter and open YAML with history and splits", async ({ page }, testInfo) => {
+    await openTape(page, "rel-serviceaccounts", 1);
+    await page.keyboard.press("ControlOrMeta+j");
+    await page.getByRole("menuitem", { name: "RBAC permissions…", exact: true }).click();
+    const region = page.getByRole("region", { name: "RBAC permissions", exact: true });
+    const table = page.getByRole("table", { name: "RBAC grants", exact: true });
+    await expect(table.getByRole("row")).toHaveCount(5);
+    await expect(table).toContainText("pods/log");
+    await expect(table).toContainText("public-config");
+    await expect(table).toContainText("system:serviceaccounts:shop");
+    await expect(table).toContainText("shop (namespaced requests only)");
+    await page.screenshot({ path: testInfo.outputPath("rbac-permissions.png") });
+    await page.keyboard.press("/");
+    await page.getByRole("textbox", { name: "filter", exact: true }).fill("pods/log");
+    await page.keyboard.press("Enter");
+    await expect(table.getByRole("row")).toHaveCount(2);
+    await table.getByRole("button", { name: "ClusterRole audit-reader", exact: true }).click({ modifiers: ["Shift"] });
+    await expect(page.getByRole("region", { name: "object detail" }).locator(".view-lines")).toContainText("audit-reader");
+    await expect(table).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(region).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("region", { name: "object detail" }).locator(".view-lines")).toContainText("audit-readers");
+    await page.keyboard.press("Escape");
+    await expect(table.getByRole("row")).toHaveCount(2);
+    await page.keyboard.press("ControlOrMeta+r");
+    await expect(region).not.toHaveAttribute("aria-busy", "true");
+    await expect(table.getByRole("row")).toHaveCount(2);
+  });
+
+  test("relationship tree navigation restores RBAC filters and selection with back and forward", async ({ page }) => {
+    await openTape(page, "rel-serviceaccounts", 1);
+    await page.keyboard.press("ControlOrMeta+j");
+    await page.getByRole("menuitem", { name: "RBAC permissions…", exact: true }).click();
+    const region = page.getByRole("region", { name: "RBAC permissions", exact: true });
+    const table = page.getByRole("table", { name: "RBAC grants", exact: true });
+    const tree = page.getByRole("tree", { name: "relationship tree", exact: true });
+    const namespace = page.getByRole("combobox", { name: "binding namespace", exact: true });
+    const grep = page.getByRole("textbox", { name: "filter", exact: true });
+    await expect(table.getByRole("row")).toHaveCount(5);
+    await namespace.fill("prod");
+    await page.keyboard.press("Enter");
+    await expect(table.getByRole("row")).toHaveCount(4);
+    await page.keyboard.press("/");
+    await grep.fill("core");
+    await page.keyboard.press("Enter");
+    await expect(table.getByRole("row")).toHaveCount(3);
+    await page.keyboard.press("ArrowDown");
+    await expect(table.getByRole("row").nth(2)).toHaveAttribute("data-selected", "true");
+    const selected = await table.locator('[data-selected="true"]').innerText();
+    for (const back of ["Escape", "ControlOrMeta+ArrowLeft"]) {
+      await page.keyboard.press("t");
+      await expect(tree).toBeVisible();
+      await page.keyboard.press(back);
+      await expect(region).toBeFocused();
+      await expect(namespace).toHaveValue("prod");
+      await expect(grep).toHaveValue("core");
+      await expect(table.getByRole("row")).toHaveCount(3);
+      await expect(table.locator('[data-selected="true"]')).toHaveText(selected, { useInnerText: true });
+      await page.keyboard.press("ControlOrMeta+ArrowRight");
+      await expect(tree).toBeVisible();
+      await page.keyboard.press(back);
+      await expect(region).toBeFocused();
+    }
+    await page.keyboard.press("Escape");
+    await expect(region).toHaveCount(0);
+    expect((await focused(page)).rows[0]!.key).toBe("rsa-gizmo");
+  });
+
+  test("YAML shortcuts and modifier clicks open new tabs and preserve the RBAC view", async ({ page }) => {
+    await openTape(page, "rel-serviceaccounts", 1);
+    await page.keyboard.press("ControlOrMeta+j");
+    await page.getByRole("menuitem", { name: "RBAC permissions…", exact: true }).click();
+    const region = page.getByRole("region", { name: "RBAC permissions", exact: true });
+    const table = page.getByRole("table", { name: "RBAC grants", exact: true });
+    const grep = page.getByRole("textbox", { name: "filter", exact: true });
+    const yaml = page.getByRole("region", { name: "object detail" }).locator(".view-lines");
+    await expect(table.getByRole("row")).toHaveCount(5);
+    await page.keyboard.press("/");
+    await grep.fill("pods/log");
+    await page.keyboard.press("Enter");
+    await expect(table.getByRole("row")).toHaveCount(2);
+    const selected = await table.locator('[data-selected="true"]').innerText();
+    const targets = [
+      { open: () => page.keyboard.press("ControlOrMeta+Enter"), kind: "ClusterRoleBinding", name: "audit-readers" },
+      { open: () => table.getByRole("button", { name: "ClusterRole audit-reader", exact: true }).click({ modifiers: ["ControlOrMeta"] }), kind: "ClusterRole", name: "audit-reader" },
+      { open: () => table.getByRole("button", { name: "ClusterRoleBinding audit-readers", exact: true }).click({ modifiers: ["ControlOrMeta"] }), kind: "ClusterRoleBinding", name: "audit-readers" },
+      { open: () => table.getByRole("cell", { name: "pods/log", exact: true }).click({ modifiers: ["ControlOrMeta"] }), kind: "ClusterRoleBinding", name: "audit-readers" },
+      { open: () => page.keyboard.press("ControlOrMeta+y"), kind: "ServiceAccount", name: "gizmo" },
+    ];
+    for (const target of targets) {
+      await target.open();
+      await expect.poll(async () => (await inspect(page)).tabs.length).toBe(2);
+      await expect(yaml).toContainText("kind: " + target.kind);
+      await expect(yaml).toContainText("name: " + target.name);
+      await page.keyboard.press("ControlOrMeta+w");
+      await expect(region).toBeFocused();
+      await expect(grep).toHaveValue("pods/log");
+      await expect(table.getByRole("row")).toHaveCount(2);
+      await expect(table.locator('[data-selected="true"]')).toHaveText(selected, { useInnerText: true });
+    }
+    // Root actions stay available even when grep leaves no selected grant.
+    await page.keyboard.press("/");
+    await grep.fill("no-such-grant");
+    await page.keyboard.press("Enter");
+    await expect(table.getByRole("row")).toHaveCount(1);
+    await page.keyboard.press("y");
+    await expect(yaml).toContainText("kind: ServiceAccount");
+    await page.keyboard.press("Escape");
+    await expect(table.getByRole("row")).toHaveCount(1);
+    await page.keyboard.press("t");
+    await expect(page.getByRole("tree", { name: "relationship tree", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "RBAC permissions…", exact: true }).click();
+    await expect(grep).toHaveValue("no-such-grant");
+  });
+
+  test("granted-to opens in a split, follows service accounts and returns to the relationship tree", async ({ page }) => {
+    await openTape(page, "rel-roles", 1);
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.getByRole("menuitem", { name: /^RBAC granted to…/ }).click({ modifiers: ["Shift"] });
+    const subjects = page.getByRole("table", { name: "RBAC subjects", exact: true });
+    await expect(subjects.getByRole("row")).toHaveCount(4);
+    await expect(subjects).toContainText("User alice");
+    await expect(subjects).toContainText("ServiceAccount tools/ci");
+    await expect(page.getByRole("table", { name: "role rules", exact: true })).toContainText("configmaps");
+    await expect.poll(async () => Object.keys((await inspect(page)).panes).length).toBe(2);
+    await page.keyboard.press("/");
+    await page.locator(`section[data-pane="${(await inspect(page)).focusedPane}"]`).getByRole("textbox", { name: "filter", exact: true }).fill("^ServiceAccount");
+    await page.keyboard.press("Enter");
+    await expect(subjects.getByRole("row")).toHaveCount(3);
+    await expect(subjects.locator("mark")).toHaveText(["ServiceAccount", "ServiceAccount"]);
+    await subjects.getByRole("button", { name: "ServiceAccount shop/gizmo", exact: true }).click({ modifiers: ["ControlOrMeta"] });
+    await expect.poll(async () => (await inspect(page)).tabs.length).toBe(2);
+    await expect(page.getByRole("table", { name: "RBAC grants", exact: true }).getByRole("row")).toHaveCount(5);
+    await page.keyboard.press("ControlOrMeta+w");
+    await expect(subjects.getByRole("row")).toHaveCount(3);
+    await subjects.getByRole("button", { name: "ServiceAccount shop/gizmo", exact: true }).click();
+    await expect(page.getByRole("table", { name: "RBAC grants", exact: true }).getByRole("row")).toHaveCount(5);
+    await page.keyboard.press("Escape");
+    await expect(subjects).toBeVisible();
+    await page.keyboard.press("t");
+    const tree = page.getByRole("tree", { name: "relationship tree", exact: true });
+    await expect(tree).toBeVisible();
+    await page.getByRole("button", { name: "RBAC granted to…", exact: true }).click();
+    await expect(subjects).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(tree).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+ArrowLeft");
+    await expect(subjects.getByRole("row")).toHaveCount(3);
+  });
+
+  test("aggregated role rules preserve URL restrictions and namespace filtering keeps cluster grants", async ({ page }) => {
+    await openTape(page, "rbac-clusterroles", 1);
+    await page.keyboard.press("ControlOrMeta+j");
+    await page.getByRole("menuitem", { name: "RBAC granted to…", exact: true }).click();
+    const subjects = page.getByRole("table", { name: "RBAC subjects", exact: true });
+    await expect(subjects.getByRole("row")).toHaveCount(4);
+    await expect(page.getByRole("table", { name: "role rules", exact: true })).toContainText("URL: /healthz, /healthz/*");
+    await expect(page.getByRole("region", { name: "RBAC granted to", exact: true })).toContainText("aggregated");
+    const scope = page.getByRole("combobox", { name: "binding namespace", exact: true });
+    await scope.focus();
+    await scope.pressSequentially("jobs"); // j must type, not move the hidden table cursor
+    await expect(scope).toHaveValue("jobs");
+    await page.keyboard.press("Enter");
+    await expect(subjects.getByRole("row")).toHaveCount(4);
+    await expect(subjects).toContainText("Cluster + all namespaces");
+    await page.keyboard.press("h");
+    await expect(page.getByRole("checkbox", { name: "hide cluster-wide", exact: true })).toBeChecked();
+    await expect(subjects.getByRole("row")).toHaveCount(1);
+    await expect(page.getByRole("table", { name: "role rules", exact: true })).toContainText("URL: /healthz, /healthz/*");
+    await page.keyboard.press("h");
+    await expect(subjects.getByRole("row")).toHaveCount(4);
+  });
+
+  test("incomplete results never claim no access and a refresh can recover", async ({ page }) => {
+    let incomplete = true;
+    await page.routeWebSocket(/\/kw-ws$/, (ws) => {
+      const server = ws.connectToServer();
+      const requests = new Set<number>();
+      ws.onMessage((m) => {
+        const msg = JSON.parse(String(m));
+        if (msg.method === "RBAC") requests.add(msg.id);
+        server.send(m);
+      });
+      server.onMessage((m) => {
+        const msg = JSON.parse(String(m));
+        if (requests.delete(msg.id) && incomplete && msg.result) {
+          msg.result.grants = [];
+          msg.result.issues = ["RoleBindings: forbidden in all namespaces"];
+          return ws.send(JSON.stringify(msg));
+        }
+        ws.send(m);
+      });
+    });
+    await openTape(page, "rel-serviceaccounts", 1);
+    await page.keyboard.press("ControlOrMeta+j");
+    await page.getByRole("menuitem", { name: "RBAC permissions…", exact: true }).click();
+    await expect(page.getByText("Incomplete results · 1 issue", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "RBAC permissions", exact: true })).toContainText("No grants found in the available data; results are incomplete.");
+    incomplete = false;
+    await page.keyboard.press("ControlOrMeta+r");
+    await expect(page.getByRole("table", { name: "RBAC grants", exact: true }).getByRole("row")).toHaveCount(5);
+    await expect(page.getByText("Incomplete results · 1 issue", { exact: true })).toHaveCount(0);
+  });
 });

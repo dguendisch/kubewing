@@ -435,10 +435,10 @@ export function paneFocus(s: UIState): UIState {
   // the find field belongs to the focused terminal/log pane's open bar; otherwise it's the pane's own context
   if (s.focus === "termfind" && focusedPane(s)?.term?.find?.open) return s;
   if (s.focus === "logsfind" && focusedPane(s)?.logs?.find?.open) return s;
-  const paneContexts: FocusContext[] = ["table", "terminal", "ended", "termfind", "logs", "logsfind", "detail", "edit", "editpreview", "relationships"];
+  const paneContexts: FocusContext[] = ["table", "terminal", "ended", "termfind", "logs", "logsfind", "detail", "edit", "editpreview", "relationships", "rbac"];
   if (!paneContexts.includes(s.focus)) return s;
   const p = focusedPane(s);
-  const want: FocusContext = p?.logs ? "logs" : p?.term ? (p.term.exited === undefined ? "terminal" : "ended") : p?.object ? objectFocus(p.object) : p?.relationships ? "relationships" : "table";
+  const want: FocusContext = p?.logs ? "logs" : p?.term ? (p.term.exited === undefined ? "terminal" : "ended") : p?.object ? objectFocus(p.object) : p?.relationships ? (p.relationships.mode === "rbac" ? "rbac" : "relationships") : "table";
   return s.focus === want ? s : { ...s, focus: want };
 }
 
@@ -1209,7 +1209,7 @@ export function focusPane(s: UIState, id: string): UIState {
 }
 
 /** Focus contexts that are a pane itself, not a field, dialog or menu in front of it. */
-const hoverable: FocusContext[] = ["table", "terminal", "ended", "logs", "detail", "edit", "editpreview", "relationships"];
+const hoverable: FocusContext[] = ["table", "terminal", "ended", "logs", "detail", "edit", "editpreview", "relationships", "rbac"];
 
 /**
  * Focus follows mouse (config focusFollowsMouse): the pointer moved over a

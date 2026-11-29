@@ -53,6 +53,21 @@ describe("chord", () => {
 });
 
 describe("resolve", () => {
+  it("scopes RBAC navigation without changing tree menus or typing in filters", () => {
+    expect(resolve("Meta+Enter", "rbac")).toBe("rbac.openTab");
+    expect(resolve("Meta+Enter", "relationships")).toBe("object.menu");
+    expect(resolve("Meta+Enter", "table")).toBe("object.menu");
+    expect(resolve("T", "rbac")).toBe("rbac.tree");
+    expect(resolve("Y", "rbac")).toBe("rbac.root");
+    expect(resolve("Shift+Y", "rbac")).toBe("rbac.rootSplit");
+    expect(resolve("Meta+Y", "rbac")).toBe("rbac.rootTab");
+    expect(resolve("H", "rbac")).toBe("rbac.toggleClusterWide");
+    expect(resolve("H", "table")).toBe("filter.toggleHealthy");
+    for (const ctx of ["filter", "rbacnamespace"] as const) {
+      for (const key of ["T", "Y", "J", "H", "Meta+Enter"]) expect(resolve(key, ctx)).toBeUndefined();
+    }
+  });
+
   it("global bindings work from every context", () => {
     for (const ctx of ["table", "filter", "detail"] as const) {
       // swapped vs. iTerm on purpose: ⌘D stacks, ⌘⇧D side by side

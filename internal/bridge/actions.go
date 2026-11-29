@@ -110,6 +110,7 @@ type RowInfo struct {
 	Name      string `json:"name"`
 	Namespace string `json:"namespace,omitempty"`
 	Deleted   bool   `json:"deleted,omitempty"`
+	RBAC      bool   `json:"rbac,omitempty"`
 	// HasPrev: a previous version exists, so the diff view has something to show.
 	HasPrev bool `json:"hasPrev,omitempty"`
 	// Changes: with history recorded, how many changes of the row are kept
@@ -185,6 +186,7 @@ func (s *Service) RowInfo(paneID, key string) (RowInfo, error) {
 	}
 	info := RowInfo{Key: key, Kind: r.kind(), Name: r.name(), Namespace: r.namespace(), Deleted: deleted, HasPrev: hasPrev, Changes: changes, Pod: r.isPod(), Service: r.isService()}
 	info.Logs = info.Pod || podChild(r.item.Object) != nil
+	info.RBAC = rbacKind(r.item.Object.GetAPIVersion(), info.Kind)
 	info.Replicas = replicas(r.item.Object)
 	info.Restart = restartable(r)
 	if info.Pod {

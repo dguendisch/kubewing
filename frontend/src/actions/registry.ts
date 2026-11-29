@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { defaultBindings, prettyKey, type Binding, type CommandId } from "../keys/keymap";
 import type { MarkedRow, RowInfo, SafetyRule } from "../transport/types";
+import { rbacLabel } from "../relationships/rbac";
 
 /**
  * Every operation on a table row, in menu order. The context menu (⌘⏎,
@@ -17,7 +18,7 @@ export interface RowAction {
   command: CommandId;
   /** Or per row (the diff says how many changes it steps through). */
   label: string | ((row: RowInfo) => string);
-  group: "view" | "connect" | "modify" | "danger";
+  group: "view" | "navigate" | "connect" | "modify" | "danger";
   /** true, or why the action is unavailable for this row. */
   available: (row: RowInfo, rule: SafetyRule | undefined) => true | string;
   /** Mutations: refused on read-only contexts. */
@@ -53,8 +54,9 @@ export const rowActions: RowAction[] = [
   { command: "object.copyName", label: "copy name", group: "view", available: () => true, multi: true, multiLabel: (n) => `copy ${n} names` },
   { command: "object.copyCell", label: "copy cell(s)…", group: "view", available: () => true, multi: true, multiLabel: (n) => `copy cells of ${n}…` },
   // read-only and metadata only: also on tombstones (the last state still has its owners)
-  { command: "object.relationships", label: "relationships…", group: "view", available: () => true, split: "object.relationshipsSplit" },
-  { command: "object.jump", label: "jump to…", group: "view", available: () => true },
+  { command: "object.relationships", label: "relationship tree…", group: "navigate", available: () => true, split: "object.relationshipsSplit" },
+  { command: "object.rbac", label: (r) => rbacLabel(r.kind) + "…", group: "navigate", available: (r) => r.rbac ? true : "needs a pod, service account, role or cluster role", split: "object.rbacSplit" },
+  { command: "object.jump", label: "jump to…", group: "navigate", available: () => true },
   { command: "object.exec", label: "exec shell", group: "connect", available: pod, mutates: true },
   { command: "object.debug", label: "debug container…", group: "connect", available: pod, mutates: true, multi: (r) => r.kind === "Pod", multiLabel: (n) => `debug containers in ${n} pods…` },
   { command: "object.opsPod", label: "node shell…", group: "connect", available: onNode, mutates: true },

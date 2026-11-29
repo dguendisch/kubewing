@@ -8,13 +8,15 @@ What's not done yet. What works is in the [Manual](Manual.md), how it's built in
 
 ## Follow-ups of done features
 
+- **RBAC:** current-user access checks through SelfSubjectAccessReview; checks for another identity where SubjectAccessReview is permitted; resource-first “who can do this?” searches. Shipped service-account grants and role recipients: [RBAC views](Manual.md#rbac-views).
+
 - **Terminal renderer:** programming ligatures in shell/log canvases; native WKWebView input/clipboard smoke coverage.
 - **Hide healthy:** a "why not healthy" hint (the failing check of the rule, e.g. in the row tooltip or the YAML view); more Gardener kinds once asked for (BackupBucket/BackupEntry live in `extensions.gardener.cloud` and `core.gardener.cloud`, ControllerInstallation, ManagedSeed).
 - **Pane location:** clusters from a plain kubeconfig (not opened with `⌘⇧O`/`⌘J`, no gardenlogin) recognized from inside (a shoot's `kube-system/shoot-info` config map, a seed's gardenlet in `garden`), shared with the jump menu's follow-up.
 - **Logs:** a whole-pane tail for non-pod panes (the union of their pods); saving a tail to a file; an optional timestamp column.
 - **Editing decoded values (`⌘E`):** a readable preview: `EditCheck` also returns decoded diffs of the fields edited through a level (both sides with the same chain), offered beside the object diff (today it's one encoded value against another); blame and `⌘J` inside a decoded level; `Esc` from the preview back to the level it was submitted from (today: the object's editor).
 - **Edit:** server-side apply (field manager `kubewing`, conflicts listed with their owners, force); recreate for immutable fields (delete + create, confirmed as delete); applying from files (see Scratch apply).
-- **Relationships:** **Used by** when reverse references land; inferred stateful-set and ephemeral claims alongside direct field references; cross-cluster traversal. A graphical overview is deferred unless using the tree shows a concrete need. Shipped behavior: [Relationships](Manual.md#relationships).
+- **Relationships:** **Used by** when reverse references land; inferred stateful-set and ephemeral claims alongside direct field references; cross-cluster traversal. A graphical overview is deferred unless using the tree shows a concrete need. Shipped behavior: [Relationship tree](Manual.md#relationship-tree).
 - **Jump menu clusters:** a garden recognized when not opened by `⌘⇧O` nor matching a gardenctl garden's API server (e.g. `Shoot` rows of a virtual garden reached through a port-forward); a shoot's or seed's other clusters from inside the cluster (a shoot's `kube-system/shoot-info` config map, a seed's `garden` namespace); `⌘J` on a project row → the project in the garden.
 - **Field jumps:** a `*KeyRef` landing at `data.<key>` in the target's YAML; references inside decoded YAML (a managed resource's manifests); `⌘←` after a jump from the YAML back to the YAML at the same line (today: to the object view, cursor at the top).
 - **Field-path diff:** list items matched via OpenAPI `x-kubernetes-list-map-keys` (today: by `name`/`type`/… heuristics); "what changed" on the "changed, not visible" marker; a change stream for filters ("only rows whose `spec` changed", "image changed in last 10m").
@@ -35,10 +37,7 @@ What's not done yet. What works is in the [Manual](Manual.md), how it's built in
 
 ## P3 — "Operator power" (v1.0)
 
-1. RBAC views
 1. From a node's describe output, recognize the pods listed there and allow navigating to them, with all pod operations (via the context menu)
-1. **Session recording + saving** — save a session (not every watch diff, but everything else displayed) for later forensics, when one doesn't recall what was actually done on a cluster
-1. **Persistent history** — on-disk history buffer (hours, survives restarts); requires secret encryption/exclusion first.
 1. **Stuck-resource forensics** — finalizers, `deletionTimestamp`, owner-ref orphan sweep.
 1. **Scratch apply** from files.
 1. **Cluster navigator** — a browsable garden → project → seed/shoot tree on top of `⌘⇧O` (which already resolves gardenctl targets, dashboard URLs and recent clusters); `shoots/adminkubeconfig` / `viewerkubeconfig` as an alternative to gardenlogin.
@@ -47,9 +46,7 @@ What's not done yet. What works is in the [Manual](Manual.md), how it's built in
 
 ## P4 — "Nice to have" (v2.0)
 
-1. Native tooltips into a copy-able/colored pop-over
 1. **Recipes** — guarded multi-step workflows (VPA reset, shoot force-delete).
 1. **AI chat** — e.g. via an Anthropic endpoint + API key; produces pipelines / proposed actions, never executes mutations without the safety model's confirmation.
-2. 1. **Keybinding & theme UI** — editors on top of the config files.
 1. **WKWebView smoke suite** — a few tests against the real app for what Chromium/Playwright can't reach: native menu accelerators (⌘W closes a tab, not the window; ⌘R doesn't reload; ⌘P opens no print dialog), menu clicks reaching the dispatcher, IME input in the filter fields. Needs a native harness (XCUITest or an in-app test hook sending real key events); Playwright has no WKWebView driver.
 1. Generated TS bindings check in CI; golden-guard hook on `testdata/`; invariant fuzzing (random key sequences and pipeline edits, checking focus, layout tree, bridge and frame budgets after every step).

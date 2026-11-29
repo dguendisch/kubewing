@@ -1,0 +1,17 @@
+filter: true
+pipeline:
+  source: {resource: rbac-clusterroles}
+columns:
+  - {name: Name, type: string, priority: 0}
+initial:
+  - object:
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: ClusterRole
+      metadata: {name: audit-reader, uid: rbac-audit-reader, creationTimestamp: "2026-01-01T10:00:00Z"}
+      aggregationRule:
+        clusterRoleSelectors: [{matchLabels: {rbac.example/audit: "true"}}]
+      rules:
+        - {apiGroups: [""], resources: [pods/log], verbs: [get]}
+        - {apiGroups: [""], resources: [configmaps], resourceNames: [public-config], verbs: [get, watch]}
+        - {nonResourceURLs: [/healthz, /healthz/*], verbs: [get]}
+    cells: [audit-reader]

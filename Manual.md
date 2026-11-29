@@ -673,7 +673,7 @@ Binary values and JWTs (whose signature an edit would break) can't be edited dec
 | **owned** | what the row runs, counted: deployments → replica sets and pods; replica sets, stateful sets, daemon sets, jobs → pods; cron jobs → jobs; nodes → their pods; namespaces → their pods; a custom resource with a scale subresource → the pods its selector selects. **scan for owned…** finds anything else (e.g. a CRD owning config maps) by listing every resource type's metadata in the namespace; it runs only on request |
 | **references** | service → pods matching its selector in its namespace (selectorless and ExternalName services have no pod matches); pod → the claims its volumes use, each followed by its bound volume, and their volume attachments; stateful set → its claims (every ordinal, so claims left by a scale-down count too), their volumes and attachments; claim → volume ("not bound" while pending) → attachments; volume → claim and attachments; volume attachment → volume and node. Then every other object the row names in a field (see [Jumping from a field](#jumping-from-a-field-in-the-yaml)): a pod's node, service account, secrets and config maps, a binding's role, a shoot's seed … Each is looked up: one that doesn't exist is listed as **missing**; the same object named in several fields is listed once, with how often (`secret db 2×`) |
 | **events** | the row's events (see below) |
-| **explore** | **Relationships…**, an expandable tree rooted at this object |
+| **explore** | **Relationship tree…**, an expandable tree rooted at this object |
 
 Each entry starts with its resource type (**replicaset** web-7d4, **pods** in shop, **seed** soil), set apart from the name in the same color as the resource in a pane's header.
 
@@ -687,9 +687,9 @@ Each entry starts with its resource type (**replicaset** web-7d4, **pods** in sh
 - The garden is one of gardenctl's (see [Gardener targets](#opening-a-cluster-o)): opened with `⌘⇧O`, or from any kubeconfig whose context points at the same API server.
 - `⌥⌘O` switches a shoot or control plane opened this way, as one opened with `⌘⇧O`. Opened clusters are remembered in `⌘⇧O`'s list.
 
-### Relationships
+### Relationship tree
 
-Choose **Relationships…** in `⌘J` or the row menu. It opens an expandable tree rooted at the selected object; `⇧⏎` opens a split. **Owned by**, **Owns**, **References**, **Selects pods** and **Runs on / Runs pods** explain each connection. Ownership follows direct edges: Deployment → ReplicaSet → Pod. A selector match is labeled separately; it does not prove ownership, readiness or traffic flow.
+Choose **Relationship tree…** in `⌘J` or the row menu. It opens an expandable tree rooted at the selected object; `⇧⏎` opens a split. **Owned by**, **Owns**, **References**, **Selects pods** and **Runs on / Runs pods** explain each connection. Ownership follows direct edges: Deployment → ReplicaSet → Pod. A selector match is labeled separately; it does not prove ownership, readiness or traffic flow.
 
 - `↑↓` / `jk` move; `→` expands or enters a branch; `←` collapses or goes to its parent. Click the disclosure arrow to expand with the mouse.
 - `⏎` on an object opens YAML; `Esc` returns to the tree with its selection, scroll and expansions. `⇧⏎` opens YAML beside the tree.
@@ -703,6 +703,20 @@ Branches load when expanded. Large sets offer **Load more**. Counts describe loa
 The footer explains the selected relationship, shows when it was fetched, and offers **Show referring field** for field references. Shared objects can occur under several branches; **↩ already above** focuses an ancestor instead of expanding a cycle. Status describes each object independently.
 
 The tree contains fetched snapshots. `⌘R`, shown in the footer, reloads previously loaded branches and preserves surviving paths; progress appears in the footer while it refreshes. A root opened from a recorded or deleted row is labeled: its relatives are looked up in the current cluster, not in a historical cluster snapshot. Traversal stays in the source cluster.
+
+### RBAC views
+
+On a service account, choose **RBAC permissions…** in `⌘J` or the row menu. The table shows the rules granted through RoleBindings and ClusterRoleBindings, with each rule's API groups, resources or URLs, verbs, name restrictions, scope, matching subject, role and binding. It includes the account's username and standard groups (`system:authenticated`, `system:serviceaccounts`, and `system:serviceaccounts:<namespace>`). The same action on a pod uses `spec.serviceAccountName` (or `default` when omitted) in the pod’s namespace and names that account above the grants. A pod has one configured account for all its containers. Token automount settings affect credential availability, not the account’s grants; applications can also use other credentials supplied explicitly.
+
+On a Role or ClusterRole, **RBAC granted to…** shows its rules and the users, groups and service accounts named by its bindings. A service-account link opens that account's permissions. User and group names are shown as bound; group membership is not expanded. Aggregated ClusterRoles show the rules currently stored by the aggregation controller. Wildcards, subresources and `resourceNames` restrictions stay literal.
+
+- Binding scans cover all namespaces by default. The **namespace** field beside grep on the right narrows RoleBindings; ClusterRoleBindings remain included by default. It completes from the cluster's namespaces, as in `⌘O`: `↓` browses, `⇥` completes, `⏎` applies, and empty means all. A Role always uses its own namespace. A RoleBinding grants only within its namespace, including when it names a ClusterRole; non-resource URLs cannot be granted through it.
+- **Hide cluster-wide** (`h`) hides grants from ClusterRoleBindings. Namespace-scoped RoleBindings remain, including those that name a ClusterRole. The toggle combines with namespace and grep filters and is preserved in navigation history.
+- `/` or `⌘F` filters the grant rows and highlights matching text, including subjects and role/binding links, using the table's grep syntax. `↑↓` / `jk` select a row; `⏎` opens its binding's YAML, `⇧⏎` opens a split. The role and binding links also open YAML. Shift-click opens a split; `⌘`-click on a link or `⌘⏎` on a selected grant opens a new tab, keeping the original view. Service-account links support the same click modifiers. `Esc` or `⌘←` returns with the filter and fetched results. The menu entries support splits too (`⇧⏎` or Shift-click).
+- The footer hints at `t` for the root's **Relationship tree** and `y` for **Root YAML** (`⇧Y` in a split, `⌘Y` in a new tab). The tree's footer and object menu offer the RBAC view for a selected pod, service account or role.
+- These are snapshots: `⌘R`, hinted in the footer, rereads the grants. Missing or unreadable roles and failed or limited lists remain visible as **Incomplete results**, alongside any readable grants. Narrow the namespace when an all-namespace list is forbidden. A deleted or replaced root cannot silently resolve to another object.
+
+The view explains RBAC grants, not the outcome of an authorization or admission check. Other authorizers can affect access, and admission may reject an authorized request.
 
 ### Jumping from a field in the YAML
 
@@ -749,7 +763,7 @@ Each pane keeps a history, as a browser does. Jumps and `⌘O` to a new source a
 
 ### The row menu: `⌘⏎`
 
-`⌘⏎` or a right-click on a row lists every operation on it, with its shortcut from the live keymap. The entries come in groups: viewing and copying (YAML, edit, describe, events, diff, copy, jump to), then shells, port-forward and logs, then changes (label, annotate, scale, rollout restart), and delete last. Unavailable entries say why ("needs a pod", "read-only context", "no change seen yet"). `j`/`k` move (wrapping around), `⏎` runs, `Esc` closes. View YAML, edit YAML, describe and events show their split key too (`⇧⏎`, `⇧E`, `⇧D`, `⇧V`), and `⇧⏎` on the entry runs the split variant.
+`⌘⏎` or a right-click on a row lists every operation on it, with its shortcut from the live keymap. The entries come in groups: viewing and copying (YAML, edit, describe, events, diff, copy), then navigation (relationship tree, RBAC and jump to), then shells, port-forward and logs, then changes (label, annotate, scale, rollout restart), and delete last. Unavailable entries say why ("needs a pod", "read-only context", "no change seen yet"). `j`/`k` move (wrapping around), `⏎` runs, `Esc` closes. View YAML, edit YAML, describe and events show their split key too (`⇧⏎`, `⇧E`, `⇧D`, `⇧V`), and `⇧⏎` on the entry runs the split variant.
 
 | Key | Action |
 |---|---|

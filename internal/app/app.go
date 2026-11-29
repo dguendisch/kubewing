@@ -368,3 +368,7 @@ func (a *App) RelationshipBranch(pane string, group bridge.RelationshipGroup, cu
 	return a.svc.RelationshipBranch(pane, group, cursor, request)
 }
 func (a *App) CancelRelationship(request string) { a.svc.CancelRelationship(request) }
+
+func (a *App) RBAC(pane string, ref bridge.RelationshipIdentity, namespace, request string) (bridge.RBACReport, error) {
+	return a.svc.RBAC(pane, ref, namespace, request)
+}

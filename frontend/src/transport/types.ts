@@ -789,6 +789,7 @@ export interface BlameResult {
 
 /** Mirrors bridge.Relations: the jump menu of one row. */
 export interface Relations {
+  rbac?: boolean;
   kind: string;
   name: string;
   namespace?: string;
@@ -822,6 +823,7 @@ export interface OwnedScan {
 
 /** Mirrors bridge.RowInfo: identity and capabilities of one row (no object content). */
 export interface RowInfo {
+  rbac?: boolean;
   key: string;
   kind: string;
   name: string;
@@ -1201,6 +1203,7 @@ export interface Transport {
   /** The jump menu of a row: namespace, owner chain, known owned kinds (read-only, metadata only). */
   relations(pane: string, key: string): Promise<Relations>;
   relationshipRoot(pane: string, key: string): Promise<RelationshipNode>;
+  rbac(pane: string, root: RelationshipIdentity, namespace: string, request: string): Promise<RBACReport>;
   relationshipRefresh(pane: string, ref: RelationshipIdentity, request: string): Promise<RelationshipNode>;
   relationshipBranch(pane: string, group: RelationshipGroup, cursor: string, request: string): Promise<RelationshipPage>;
   cancelRelationship(request: string): Promise<void>;
@@ -1371,5 +1374,39 @@ export interface RelationshipPage {
   groups?: RelationshipGroup[];
   next?: string;
   note?: string;
+  fetchedAt: string;
+}
+
+/** Rules retain wildcards, subresources and name restrictions verbatim. */
+export interface RBACRule {
+  verbs: string[];
+  apiGroups?: string[];
+  resources?: string[];
+  resourceNames?: string[];
+  nonResourceURLs?: string[];
+}
+export interface RBACSubject {
+  kind: string;
+  apiGroup?: string;
+  name: string;
+  namespace?: string;
+}
+export interface RBACGrant {
+  binding: RelationshipIdentity;
+  role: RelationshipIdentity;
+  subjects: RBACSubject[];
+  rules: RBACRule[] | null;
+  aggregated?: boolean;
+  error?: string;
+}
+export interface RBACReport {
+  root: RelationshipIdentity;
+  /** A pod's configured account, regardless of token mounts or app credentials. */
+  serviceAccount?: RelationshipIdentity;
+  namespace?: string;
+  rules: RBACRule[];
+  aggregated?: boolean;
+  grants: RBACGrant[];
+  issues: string[];
   fetchedAt: string;
 }

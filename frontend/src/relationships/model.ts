@@ -1,6 +1,6 @@
 import type { CommandId } from "../keys/keymap";
 export const relationshipControls = new Map<string, (command: CommandId) => boolean>();
-import type { RelationshipGroup, RelationshipIdentity, RelationshipNode, RelationshipPage } from "../transport/types";
+import type { RBACReport, RelationshipGroup, RelationshipIdentity, RelationshipNode, RelationshipPage } from "../transport/types";
 import { matchGrep, parseGrep } from "../components/grep";
 
 export interface RelationshipView {
@@ -13,6 +13,9 @@ export interface RelationshipView {
   selected: string;
   scroll: number;
   query: string;
+  /** RBAC uses the same root, history and object navigation as the tree. */
+  mode?: "rbac";
+  rbac?: { namespace: string; query: string; hideClusterWide?: boolean; selected: number; scroll: number; report?: RBACReport };
 }
 
 export const identity = (r: RelationshipIdentity) => JSON.stringify([r.resource || r.apiVersion.split("/")[0], r.kind, r.namespace ?? "", r.name, r.uid ?? ""]);

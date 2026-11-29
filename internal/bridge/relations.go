@@ -33,6 +33,7 @@ type Relations struct {
 	Name      string               `json:"name"`
 	Namespace string               `json:"namespace,omitempty"`
 	Items     []relations.Relation `json:"items"`
+	RBAC      bool                 `json:"rbac,omitempty"`
 	// Candidates: inferred manager matches, not an object's relations.
 	Candidates bool `json:"candidates,omitempty"`
 	// Scan: the owned scan can look further (any kind owned by this UID).
@@ -101,6 +102,7 @@ func (s *Service) Relations(paneID, key string) (Relations, error) {
 		kind = res.Kind
 	}
 	out := Relations{Kind: kind, Name: obj.GetName(), Namespace: obj.GetNamespace(), Items: []relations.Relation{}}
+	out.RBAC = rbacKind(obj.GetAPIVersion(), kind)
 	ctx, cancel := context.WithTimeout(context.Background(), relationWait)
 	defer cancel()
 

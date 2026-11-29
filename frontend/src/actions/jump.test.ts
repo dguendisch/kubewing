@@ -184,6 +184,6 @@ describe("jump menu clusters", () => {
 
 it("offers the relationship pane independently of target and scan entries", () => {
   const item = allJumpItems({ kind: "Pod", name: "p", items: [] }).at(-1)!;
-  expect(item).toMatchObject({ id: "relationships", label: "Relationships…", section: "relationships", relationships: true });
+  expect(item).toMatchObject({ id: "relationships", label: "Relationship tree…", section: "relationships", relationships: true });
   expect(item.disabled).toBeUndefined();
 });

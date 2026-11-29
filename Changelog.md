@@ -1,9 +1,11 @@
 # Changelog
 ## [Unreleased]
 
+### Added
+- RBAC view for pods and service accounts and “granted to” views for roles, with namespace scopes, group grants, rule restrictions, ...
+
 ## [1.0.0] - 2026-11-29
 ### Added
-
 - configurable recent cluster list size with `clusters.recentLimit` (default 100)
 - Explore an object’s relationships in an expandable tree from the jump or row menu, with lazy loading, YAML/split navigation, cycle links and related tables.
 - `⌘⏎` in the jump menu opens any target in a new tab; `⌘`-click does the same

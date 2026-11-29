@@ -5,7 +5,7 @@ import { menuFor, rowActions } from "./registry";
 // the dispatcher's source, to check every menu command is handled
 import commandsSrc from "../commands.ts?raw";
 
-const pod: RowInfo = { key: "u1", kind: "Pod", name: "web-0", namespace: "shop", pod: true, logs: true, hasPrev: true, containers: ["app"], ports: [8080], restart: "pod can't be restarted" };
+const pod: RowInfo = { key: "u1", kind: "Pod", name: "web-0", namespace: "shop", pod: true, rbac: true, logs: true, hasPrev: true, containers: ["app"], ports: [8080], restart: "pod can't be restarted" };
 const cm: RowInfo = { key: "u2", kind: "ConfigMap", name: "cfg", namespace: "shop", restart: "configmap can't be restarted" };
 const ro: SafetyRule = { context: "prod", label: "PROD", readOnly: true, confirm: ["delete"] };
 

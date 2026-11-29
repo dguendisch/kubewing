@@ -123,11 +123,12 @@ function Menu({ paneId, serverId, rowKey }: { paneId: string; serverId: string; 
               it.disabled ? "text-fg-muted" : it.group === "danger" ? "text-deleted" : "text-fg"
             }`}
             onMouseMove={(e) => onPointer(e, i, it.disabled)}
-            onClick={() => {
+            onClick={(e) => {
               if (it.disabled) return;
+              const command = e.shiftKey && it.split ? it.split : it.command;
               // the jump menu and the cell picker replace this one at its anchor (they close it themselves)
-              if (!S.replacesMenu(it.command)) setUI(S.closeOverlay);
-              dispatch(it.command);
+              if (!S.replacesMenu(command)) setUI(S.closeOverlay);
+              dispatch(command);
             }}
           >
             <span>{it.label}</span>

@@ -34,7 +34,7 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
   if (pane.relationships && !pane.object && (!s.overlay || s.overlay.kind === "relationshipMenu")) {
     if (relationshipControls.get(pane.id)?.(cmd)) return;
     // Table-only commands must never operate on the hidden source row.
-    if (/^(object|detail|row|mark|relationships|filter|travel|menu)\./.test(cmd)) return;
+    if (/^(object|detail|row|mark|relationships|rbac|filter|travel|menu)\./.test(cmd)) return;
   }
   const total = pane.serverId ? paneData.get(pane.serverId).total : 0;
   const page = 20;
@@ -169,10 +169,19 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
     case "object.relationships":
     case "object.relationshipsSplit":
       return void openRelationships(pane.id, selectedKey(pane), cmd.endsWith("Split") ? "pane" : "here");
+    case "object.rbac":
+    case "object.rbacSplit":
+      return void openRelationships(pane.id, selectedKey(pane), cmd.endsWith("Split") ? "pane" : "here", true);
     case "relationships.expand":
     case "relationships.collapse":
     case "relationships.root":
     case "relationships.table":
+    case "rbac.tree":
+    case "rbac.root":
+    case "rbac.rootSplit":
+    case "rbac.rootTab":
+    case "rbac.openTab":
+    case "rbac.toggleClusterWide":
       return;
     case "object.jump":
       return openJump();
@@ -1487,6 +1496,7 @@ export async function runJump(index: number, where: S.ClusterTarget) {
   const pane = useUI.getState().panes[o.pane];
   if (!pane) return;
   if (item.relationships) return void openRelationships(pane.id, o.key, where);
+  if (item.rbac) return void openRelationships(pane.id, o.key, where, true);
   if (item.managers && o.key) return openManagerJump(pane.id, o.key, item.managers, o.at);
   if (item.cluster) return void jumpToCluster(pane.id, item.id, item.cluster, where);
   if (!item.target) return;
@@ -1967,8 +1977,8 @@ export function openUpdate(paneId: string, check: boolean) {
 }
 
 
-/** Enter Relationships from either object menu; its source table remains in history. */
-export async function openRelationships(paneId: string, key: string | undefined, where: S.ClusterTarget = "here") {
+/** Enter the relationship tree or RBAC view from either object menu; its source table remains in history. */
+export async function openRelationships(paneId: string, key: string | undefined, where: S.ClusterTarget = "here", rbac = false) {
   const pane = useUI.getState().panes[paneId];
   if (!pane?.serverId || !key) return;
   if (pane.object?.edit) where = "pane";
@@ -1978,6 +1988,7 @@ export async function openRelationships(paneId: string, key: string | undefined,
     const current = useUI.getState().panes[paneId];
     if (current?.serverId !== pane.serverId || selectedKey(current) !== key || (overlay && (useUI.getState().overlay?.kind !== overlay.kind || useUI.getState().overlay?.pane !== overlay.pane || useUI.getState().overlay?.key !== overlay.key))) return;
     const tree = newTree(root, key);
+    if (rbac) tree.mode = "rbac";
     setUI((s) => {
       let x = S.closeOverlay(S.focusPane(s, paneId));
       let id = paneId;
@@ -1995,14 +2006,15 @@ export async function openRelationships(paneId: string, key: string | undefined,
 }
 
 /** Materialize an object through its normal source: YAML, actions and safety checks stay shared. */
-export async function openRelationshipObject(paneId: string, node: RelationshipNode, split = false, after?: CommandId, line?: number) {
+export async function openRelationshipObject(paneId: string, node: RelationshipNode, where: S.ClusterTarget = "here", after?: CommandId, line?: number) {
   const pane = useUI.getState().panes[paneId];
   if (!pane?.relationships || node.error) return;
   const ref = node.object;
   const key = ref.uid || [ref.namespace, ref.name].filter(Boolean).join("/");
   const tree = pane.relationships;
+  const split = where === "pane";
   const isRoot = tree.sourceKey && node === tree.root;
-  if (isRoot) {
+  if (isRoot && where !== "tab") {
     setUI((s) => split ? S.openObjectSplit(s, { key: tree.sourceKey!, view: "yaml", initialLine: line }, paneId) : S.openObject(s, paneId, { key: tree.sourceKey!, view: "yaml", initialLine: line }));
     if (split) paneId = S.focusedPane(useUI.getState()).id;
   } else {
@@ -2012,6 +2024,7 @@ export async function openRelationshipObject(paneId: string, node: RelationshipN
     setUI((s) => {
       let x = S.focusPane(s, paneId);
       if (split) { x = S.splitWith(x, spec, "row"); id = S.focusedPane(x).id; }
+      else if (where === "tab") { x = S.launchTab(x, spec.context, spec.namespace, spec); id = S.focusedPane(x).id; }
       else x = S.pushHistory(x, id, tree.sourceKey);
       return S.updatePane(x, id, (p) => ({ ...p, relationships: undefined, object: { key, view: "yaml", title: ref.kind.toLowerCase() + "/" + ref.name, split, initialLine: line } }));
     });

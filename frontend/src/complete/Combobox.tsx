@@ -19,6 +19,7 @@ interface Props {
   hint?: string;
   placeholder?: string;
   autoFocus?: boolean;
+  disabled?: boolean;
   className?: string;
 }
 
@@ -37,7 +38,7 @@ interface Props {
  * Esc reaches the dialog). Removable entries (history) have a ✕, mouse only:
  * keys like ⌫ are typing here.
  */
-export function Combobox({ label, value, onChange, onSubmit, enterAccepts, continues, onRemove, candidates, hint, placeholder, autoFocus, className }: Props) {
+export function Combobox({ label, value, onChange, onSubmit, enterAccepts, continues, onRemove, candidates, hint, placeholder, autoFocus, disabled, className }: Props) {
   const id = useId();
   const moved = useRealPointerMove();
   const [open, setOpen] = useState(false);
@@ -88,6 +89,7 @@ export function Combobox({ label, value, onChange, onSubmit, enterAccepts, conti
         autoComplete="off"
         spellCheck={false}
         autoFocus={autoFocus}
+        disabled={disabled}
         placeholder={placeholder}
         className={className}
         value={value}

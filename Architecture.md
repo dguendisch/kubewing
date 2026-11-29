@@ -223,6 +223,14 @@ Group descriptors contain named references, a normal pipeline target, or an expl
 
 `frontend/src/relationships/` renders a DOM tree with a flat projection of visible paths. Cached branch pages are separate from occurrence paths: shared objects have independent expansion/selection, and an identity already on the ancestor path becomes a cycle link. Pane history retains the root, pages, expansion, selection, grep query and scroll. Tables and trees share `GrepField` and grep highlighting; the frontend matcher follows the table pipeline's syntax. The tree searches cached objects and retains their ancestor paths. Refresh rebuilds loaded branches using fresh descriptors, including changed selectors/references, without discovering previously unopened branches. YAML and object actions use normal pane sources and existing identity/safety checks. Table navigation opens the complete branch query, including unloaded pages.
 
+## RBAC views
+
+`bridge/rbac.go` reads a bounded snapshot for a Pod, ServiceAccount, Role or ClusterRole. A pod remains the root, but its configured service account (defaulting to `default`) becomes the grant subject; reading that account or inspecting its containers is unnecessary. It resolves and checks the root's current UID, pages through RoleBindings in the requested namespace (all by default), and includes ClusterRoleBindings except for a namespaced Role. Matching bindings retain their scope, subjects, role reference and rules; referenced roles are fetched once per request. Account matching includes direct subjects, the canonical username and the three standard service-account groups. User/group membership is never inferred. The stored `rules` are authoritative for aggregated ClusterRoles; the client does not simulate the aggregation controller. Non-resource URL rules are excluded from RoleBinding grants.
+
+Lists use `RelationPager` with 500 candidates per page, at most 10,000 bindings per kind; role lookups are capped at 500. Requests share the relationship cancellation/deadline mechanism. Earlier pages and other readable grants survive failures, with explicit issues and unresolved bindings. No permissions are mutated and no watches start.
+
+The RBAC table is another mode of `RelationshipView`, sharing roots, object materialization, splits and pane history with the tree. Its report, namespace, grep, selection and scroll survive navigation; refresh and scope changes supersede pending responses. `RBACPane` renders rules with their provenance and `rbac.ts` preserves policy-rule boundaries rather than expanding wildcards or merging independently granted rules. Native and WebSocket transports expose the same `RBAC` method.
+
 ## Blame
 
 Who set each line of an object's YAML (`b`, `⌘B` in the editor), as kubectl-blame does, from `metadata.managedFields`.

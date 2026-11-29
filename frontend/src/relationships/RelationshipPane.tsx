@@ -5,7 +5,8 @@ import { PaneWhere } from "../components/Pane";
 import { StatusMessage } from "../components/ErrorDetail";
 import { useKey } from "../components/Travel";
 import { GrepField } from "../components/GrepField";
-import { grepRanges, parseGrep, type Range } from "../components/grep";
+import { grepRanges, parseGrep } from "../components/grep";
+import { highlightGrep as highlight } from "../components/grepHighlight";
 import { claimFocus } from "../editor/focus";
 import { prettyKey, type CommandId } from "../keys/keymap";
 import { bridge, setUI, useUI } from "../store/store";
@@ -13,11 +14,18 @@ import * as S from "../store/state";
 import type { JumpTarget, RelationshipGroup, RelationshipNode, RelationshipPage, SafetyRule } from "../transport/types";
 import { branchKey, identity, mergePage, newTree, relationshipCells, relationshipControls, treeRows, visibleSelection, type RelationshipView, type TreeRow } from "./model";
 import { RelationshipMenu, type RelationshipAction } from "./RelationshipMenu";
+import { RBACPane } from "./RBACPane";
+import { rbacLabel, supportsRBAC } from "./rbac";
 
 const label = (n: RelationshipNode) => n.object.kind.toLowerCase() + " " + n.object.name;
 const button = "shrink-0 rounded px-1 hover:bg-bg-hover disabled:opacity-40";
 
-export function RelationshipPane({ pane, rule, focused, filterField }: { pane: S.PaneState; rule?: SafetyRule; focused: boolean; filterField?: S.FilterField }) {
+type Props = { pane: S.PaneState; rule?: SafetyRule; focused: boolean; filterField?: S.FilterField };
+export function RelationshipPane(props: Props) {
+  return props.pane.relationships?.mode === "rbac" ? <RBACPane key={props.pane.relationships.id} {...props} /> : <RelationshipTree {...props} />;
+}
+
+function RelationshipTree({ pane, rule, focused, filterField }: Props) {
   const view = pane.relationships!;
   const rows = treeRows(view);
   const terms = useMemo(() => parseGrep(view.query), [view.query]);
@@ -121,6 +129,14 @@ export function RelationshipPane({ pane, rule, focused, filterField }: { pane: S
     setUI((s) => S.updatePane(S.pushHistory(s, pane.id, view.sourceKey), pane.id, (p) => ({ ...p, relationships: next })));
   }
 
+  function showRBAC(node: RelationshipNode) {
+    setUI((s) => {
+      const x = S.pushHistory(S.closeOverlay(s), pane.id, view.sourceKey);
+      if (node === view.root) return S.updatePane(x, pane.id, (p) => ({ ...p, relationships: { ...view, mode: "rbac" } }));
+      return S.updatePane(x, pane.id, (p) => ({ ...p, relationships: { ...newTree(node), mode: "rbac" } }));
+    });
+  }
+
   function tables(row: TreeRow): { label: string; target: JumpTarget }[] {
     if (row.group?.target) return [{ label: row.group.kind ?? row.group.target.resource, target: row.group.target }];
     const refs = row.group?.references?.map((r) => r.object) ?? (row.node ? [row.node.object] : []);
@@ -138,8 +154,9 @@ export function RelationshipPane({ pane, rule, focused, filterField }: { pane: S
     const items: RelationshipAction[] = [];
     const node = row.node;
     if (node) {
-      items.push({ id: "yaml", label: "view YAML", group: "view", command: "detail.open", splitCommand: "detail.openSplit", disabled: node.error, run: () => void openRelationshipObject(pane.id, node), split: () => void openRelationshipObject(pane.id, node, true) });
-      items.push({ id: "actions", label: "object actions…", group: "view", disabled: node.error, run: () => void openRelationshipObject(pane.id, node, false, "object.menu") });
+      items.push({ id: "yaml", label: "view YAML", group: "view", command: "detail.open", splitCommand: "detail.openSplit", disabled: node.error, run: () => void openRelationshipObject(pane.id, node), split: () => void openRelationshipObject(pane.id, node, "pane") });
+      items.push({ id: "actions", label: "object actions…", group: "view", disabled: node.error, run: () => void openRelationshipObject(pane.id, node, "here", "object.menu") });
+      if (supportsRBAC(node.object)) items.push({ id: "rbac", label: rbacLabel(node.object.kind) + "…", group: "view", disabled: node.error, run: () => showRBAC(node) });
       if (row.path !== "root") items.push({ id: "root", label: "make root", group: "navigate", command: "relationships.root", disabled: node.error, run: () => makeRoot(row) });
     }
     const targets = tables(row);
@@ -238,13 +255,14 @@ export function RelationshipPane({ pane, rule, focused, filterField }: { pane: S
       case "detail.open":
       case "detail.openSplit":
         if (current.cycle) select(current.cycle);
-        else if (current.node) void openRelationshipObject(pane.id, current.node, cmd === "detail.openSplit");
+        else if (current.node) void openRelationshipObject(pane.id, current.node, cmd === "detail.openSplit" ? "pane" : "here");
         else expand(current, true);
         return true;
       case "object.menu": openMenu(current); return true;
+      case "object.rbac": if (current.node && !current.node.error && supportsRBAC(current.node.object)) showRBAC(current.node); return true;
       case "object.jump":
       case "object.events":
-        if (current.node) void openRelationshipObject(pane.id, current.node, false, cmd);
+        if (current.node) void openRelationshipObject(pane.id, current.node, "here", cmd);
         return true;
     }
     return false;
@@ -265,7 +283,7 @@ export function RelationshipPane({ pane, rule, focused, filterField }: { pane: S
       <div className="flex min-w-0 flex-1 items-center gap-2 self-stretch">
         <HistoryButtons pane={pane} />
         <PaneWhere pane={{ ...pane, spec: { ...pane.spec, namespace: view.root.object.namespace ?? "" }, type: view.root.object.resource, kind: view.root.object.kind }} rule={rule} />
-        <span className="font-semibold text-accent">Relationships</span>
+        <span className="font-semibold text-accent">Relationship tree</span>
         <span className="min-w-0 truncate" title={label(view.root)}>{label(view.root)}</span>
       </div>
       <GrepField ref={grep} applied={view.query} focused={filterField === "grep"} onApply={(query) => update((v) => ({ ...v, query }))}
@@ -273,7 +291,7 @@ export function RelationshipPane({ pane, rule, focused, filterField }: { pane: S
         box="order-last w-full min-w-0 @3xl/pane:order-none @3xl/pane:w-48 @3xl/pane:shrink-0" />
     </header>
     {view.root.recorded ? <div role="note" className="border-b border-border px-2 py-1 text-warn">Root from recorded/deleted state; related objects use current cluster data.</div> : null}
-    <div ref={tree} role="tree" aria-label="relationships" aria-busy={refreshing || undefined} aria-activedescendant={rows.length ? pane.id + ":" + selected : undefined} tabIndex={0} className="min-h-0 flex-1 overflow-auto py-1 outline-none" onScroll={(e) => { const scroll = e.currentTarget.scrollTop; update((v) => v.scroll === scroll ? v : { ...v, scroll }); }}>
+    <div ref={tree} role="tree" aria-label="relationship tree" aria-busy={refreshing || undefined} aria-activedescendant={rows.length ? pane.id + ":" + selected : undefined} tabIndex={0} className="min-h-0 flex-1 overflow-auto py-1 outline-none" onScroll={(e) => { const scroll = e.currentTarget.scrollTop; update((v) => v.scroll === scroll ? v : { ...v, scroll }); }}>
       {rows.map((row) => {
         const n = row.node, g = row.group;
         const ranges = n ? grepRanges(relationshipCells(n), terms) : [];
@@ -303,10 +321,11 @@ export function RelationshipPane({ pane, rule, focused, filterField }: { pane: S
     <footer className="border-t border-border bg-bg-elev px-2 py-1 text-small text-fg-muted">
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 break-all select-text">{current?.node ? label(current.node) + (explanation ? " · " : "") : ""}{explanation}</span>
-        {parentNode && current?.node?.line !== undefined ? <button className={button} onClick={() => void openRelationshipObject(pane.id, parentNode, true, undefined, current.node!.line)}>Show referring field</button> : null}
+        {parentNode && current?.node?.line !== undefined ? <button className={button} onClick={() => void openRelationshipObject(pane.id, parentNode, "pane", undefined, current.node!.line)}>Show referring field</button> : null}
         {current?.cacheKey && errors[current.cacheKey] ? <button className={button} onClick={() => void load(current)}>Retry</button> : null}
         {tableOptions.length === 1 ? <button className={button} onClick={() => openTable(tableOptions[0]!.target)}>Open as table</button> : null}
         {current?.node && !current.node.error && current.path !== "root" ? <button className={button} onClick={() => makeRoot(current)}>Make root</button> : null}
+        {current?.node && !current.node.error && supportsRBAC(current.node.object) ? <button className={button} onClick={() => showRBAC(current.node!)}>{rbacLabel(current.node.object.kind)}…</button> : null}
       </div>
       {current?.cacheKey && errors[current.cacheKey] ? <div role="alert" className="text-warn">{errors[current.cacheKey]}</div> : null}
       {selectedPage?.note ? <div>{selectedPage.note}</div> : null}
@@ -314,14 +333,4 @@ export function RelationshipPane({ pane, rule, focused, filterField }: { pane: S
       <StatusMessage pane={pane} className="block" />
     </footer>
   </>;
-}
-
-function highlight(text: string, ranges: Range[] = []) {
-  if (!ranges.length) return text;
-  let end = 0;
-  const parts = ranges.map(([from, to]) => {
-    const before = text.slice(end, from); end = to;
-    return <span key={from}>{before}<mark className="bg-match/45 text-inherit">{text.slice(from, to)}</mark></span>;
-  });
-  return <>{parts}{text.slice(end)}</>;
 }
