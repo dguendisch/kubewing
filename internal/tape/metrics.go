@@ -7,6 +7,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/api/resource"
 
+	"github.com/dguendisch/kubewing/internal/nodeexporter"
 	"github.com/dguendisch/kubewing/internal/source"
 )
 
@@ -33,4 +34,33 @@ func (o *Opener) Usage(_ context.Context, _ string, k source.Key, _ string) (map
 		out[key] = source.Usage{CPU: cpu.MilliValue(), Memory: mem.Value()}
 	}
 	return out, nil
+}
+
+// NodeMetrics serves the same text parser as a real pod proxy.
+func (o *Opener) NodeMetrics(_ context.Context, _ string, _ nodeexporter.Config, nodes []string, cols []nodeexporter.Column) (map[string]nodeexporter.Values, error) {
+	out := map[string]nodeexporter.Values{}
+	var first error
+	for _, node := range nodes {
+		text := ""
+		for _, tape := range o.Tapes {
+			if body, ok := tape.NodeExporter[node]; ok {
+				text = body
+				break
+			}
+		}
+		if text == "" {
+			if first == nil {
+				first = fmt.Errorf("%s: no ready exporter pod", node)
+			}
+			continue
+		}
+		values, err := nodeexporter.Decode(strings.NewReader(text), cols)
+		if values != nil {
+			out[node] = values
+		}
+		if err != nil && first == nil {
+			first = fmt.Errorf("%s: %w", node, err)
+		}
+	}
+	return out, first
 }

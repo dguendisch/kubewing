@@ -82,6 +82,21 @@ logs:
 
 metrics:
   gauges: segments          # segments (default), text (percentages), dial (circular gauge); gauges show hover values
+  nodeExporter:             # node metrics through the Kubernetes pod proxy; only polled while shown
+    namespace: kube-system
+    labelSelector: component=node-exporter,origin=gardener
+    port: 16909
+    path: /metrics
+    interval: 30s           # 1s … 5m; one shared scrape per node, for all its metric columns
+    timeout: 5s            # 1s … 5m, per request
+    concurrency: 4         # 1 … 32 concurrent scrapes
+    columns:               # available definitions, independent of shown columns; [] disables them
+      - {name: LOAD1, metric: node_load1, collector: loadavg, type: number, labels: {}}
+      - {name: LOAD5, metric: node_load5, collector: loadavg, type: number}
+      - {name: LOAD15, metric: node_load15, collector: loadavg, type: number}
+      # Additional scalar metrics: type number or bytes; labels must select exactly one sample.
+      # - {name: AVAILABLE, metric: node_memory_MemAvailable_bytes, collector: meminfo, type: bytes}
+      # - {name: ROOT FREE, metric: node_filesystem_avail_bytes, collector: filesystem, labels: {mountpoint: /}, type: bytes}
 
 history:
   budget: 512Mi             # memory for recorded changes per source, 1Mi … 64Gi; the oldest go first

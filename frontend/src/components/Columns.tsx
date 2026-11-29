@@ -208,7 +208,7 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
         <span className="text-fg-muted">· all panes and clusters</span>
         <span className="flex-1" />
         {has("usage") ? (
-          <label className="flex items-center gap-1 text-fg-muted" title="CPU and memory usage (kubectl top), polled while shown">
+          <label className="flex items-center gap-1 text-fg-muted" title="CPU and memory usage, plus node-exporter metrics on nodes; polled while shown">
             <input type="checkbox" aria-label="metrics" checked={metricsOn(rows, "usage")} onChange={() => switchMetrics("usage")} />
             metrics
           </label>

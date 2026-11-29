@@ -2,23 +2,27 @@ package bridge
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/dguendisch/kubewing/internal/nodeexporter"
 	"github.com/dguendisch/kubewing/internal/source"
 	"github.com/dguendisch/kubewing/internal/view"
 )
 
 // Metric columns are fed from outside their objects, by feeds shared by the
 // panes that show such a column, like watches; a feed stops when the last of
-// its panes closes or hides the columns. Two kinds:
+// its panes closes or hides the columns:
 //   - usage (kubectl top): metrics.k8s.io can't be watched, so it's polled;
 //     one feed per source (cluster, resource, namespace, selectors).
 //   - allocation (kubectl describe node's "Allocated resources"): the
 //     requests and limits of each node's unfinished pods, summed from one
 //     shared watch on them; one feed per cluster.
+//   - node-exporter: a bounded set of pod-proxy scrapes, shared per cluster
+//     and exporter configuration, only for nodes and columns in use.
 
 // defaultMetricsInterval matches metrics-server's default resolution.
 const defaultMetricsInterval = 15 * time.Second
@@ -32,13 +36,15 @@ type feedKind int
 const (
 	usageFeed feedKind = iota
 	allocFeed
+	exporterFeed
 )
 
 type feedKey struct {
 	kind feedKind
 	key  source.Key
 	// for usage: the source's kind (Pod, Node)
-	res string
+	res      string
+	settings string // exporter configuration: changed settings get a fresh feed
 }
 
 // feed is one shared source of metric data.
@@ -49,16 +55,16 @@ type feed struct {
 	mu    sync.Mutex
 	panes map[*pane]bool
 	// the latest data, handed to a pane joining; done: there is some
-	usage map[string]source.Usage
-	err   string
-	alloc map[string]source.Allocation
-	done  bool
+	data     view.Metrics
+	done     bool
+	exporter nodeexporter.Config
+	wake     chan struct{}
 }
 
 // paneMetrics are the feeds of a pane and what they last delivered.
 type paneMetrics struct {
-	usage, alloc *feed
-	data         view.Metrics
+	usage, alloc, exporter *feed
+	data                   view.Metrics
 }
 
 // syncMetrics starts or stops a pane's feeds after its columns changed.
@@ -66,7 +72,8 @@ func (s *Service) syncMetrics(pn *pane) {
 	pn.mu.Lock()
 	wantUsage := pn.view.ShowsUsage() && !pn.closed
 	wantAlloc := pn.view.ShowsAllocation() && !pn.closed
-	haveUsage, haveAlloc := pn.metrics.usage != nil, pn.metrics.alloc != nil
+	wantExporter := pn.view.ShowsNodeExporter() && !pn.closed
+	haveUsage, haveAlloc, haveExporter := pn.metrics.usage != nil, pn.metrics.alloc != nil, pn.metrics.exporter != nil
 	pn.mu.Unlock()
 	if wantUsage != haveUsage {
 		s.setFeed(pn, usageFeed, wantUsage)
@@ -74,11 +81,18 @@ func (s *Service) syncMetrics(pn *pane) {
 	if wantAlloc != haveAlloc {
 		s.setFeed(pn, allocFeed, wantAlloc)
 	}
+	if wantExporter != haveExporter {
+		s.setFeed(pn, exporterFeed, wantExporter)
+	}
+	s.wakeExporter(pn)
 }
 
 func (pm *paneMetrics) slot(kind feedKind) **feed {
 	if kind == usageFeed {
 		return &pm.usage
+	}
+	if kind == exporterFeed {
+		return &pm.exporter
 	}
 	return &pm.alloc
 }
@@ -93,6 +107,8 @@ func (s *Service) setFeed(pn *pane, kind feedKind, on bool) {
 		// shown again later: empty until the next data, not stale numbers
 		if kind == usageFeed {
 			pn.metrics.data.Usage, pn.metrics.data.UsageErr = nil, ""
+		} else if kind == exporterFeed {
+			pn.metrics.data.Exporter, pn.metrics.data.ExporterErr = nil, ""
 		} else {
 			pn.metrics.data.Alloc, pn.metrics.data.AllocErr, pn.metrics.data.AllocLoading = nil, "", false
 		}
@@ -106,6 +122,12 @@ func (s *Service) setFeed(pn *pane, kind feedKind, on bool) {
 	}
 	src := pn.p.Source
 	k := feedKey{kind: kind}
+	var exporter nodeexporter.Config
+	if kind == exporterFeed {
+		exporter = s.Config().Config.Metrics.NodeExporter.Defaults()
+		b, _ := json.Marshal(exporter)
+		k.settings = string(b)
+	}
 	if kind == usageFeed {
 		k.key = source.Key{Cluster: src.Cluster, Resource: src.Resource, Namespace: src.Namespace, LabelSelector: src.LabelSelector, FieldSelector: src.FieldSelector}
 		k.res = pn.res.Kind
@@ -116,17 +138,19 @@ func (s *Service) setFeed(pn *pane, kind feedKind, on bool) {
 	f, ok := s.feeds[k]
 	if !ok {
 		ctx, cancel := context.WithCancel(context.Background())
-		f = &feed{k: k, cancel: cancel, panes: map[*pane]bool{}}
+		f = &feed{k: k, cancel: cancel, panes: map[*pane]bool{}, exporter: exporter, wake: make(chan struct{}, 1)}
 		s.feeds[k] = f
 		if kind == usageFeed {
 			go s.poll(ctx, f)
+		} else if kind == exporterFeed {
+			go s.pollExporter(ctx, f)
 		} else {
 			go s.sumAllocations(ctx, f)
 		}
 	}
 	f.mu.Lock()
 	f.panes[pn] = true
-	usage, err, alloc, done := f.usage, f.err, f.alloc, f.done
+	data, done := f.data, f.done
 	f.mu.Unlock()
 	s.mu.Unlock()
 
@@ -146,7 +170,7 @@ func (s *Service) setFeed(pn *pane, kind feedKind, on bool) {
 	}
 	*slot = f
 	if done {
-		pn.metrics.deliver(kind, usage, err, alloc)
+		pn.metrics.deliver(kind, data)
 	} else if kind == allocFeed {
 		// listing every pod takes a while: the status line says so
 		pn.metrics.data.AllocLoading = true
@@ -156,12 +180,14 @@ func (s *Service) setFeed(pn *pane, kind feedKind, on bool) {
 	pn.poke()
 }
 
-func (pm *paneMetrics) deliver(kind feedKind, usage map[string]source.Usage, err string, alloc map[string]source.Allocation) {
+func (pm *paneMetrics) deliver(kind feedKind, data view.Metrics) {
 	if kind == usageFeed {
-		pm.data.Usage, pm.data.UsageErr = usage, err
+		pm.data.Usage, pm.data.UsageErr = data.Usage, data.UsageErr
+	} else if kind == exporterFeed {
+		pm.data.Exporter, pm.data.ExporterErr = data.Exporter, data.ExporterErr
 	} else {
 		// sums or an error: loaded either way
-		pm.data.Alloc, pm.data.AllocErr, pm.data.AllocLoading = alloc, err, false
+		pm.data.Alloc, pm.data.AllocErr, pm.data.AllocLoading = data.Alloc, data.AllocErr, false
 	}
 }
 
@@ -169,6 +195,7 @@ func (pm *paneMetrics) deliver(kind feedKind, usage map[string]source.Usage, err
 func (s *Service) leaveMetrics(pn *pane) {
 	s.setFeed(pn, usageFeed, false)
 	s.setFeed(pn, allocFeed, false)
+	s.setFeed(pn, exporterFeed, false)
 }
 
 // release drops a pane from a feed, stopping it after the last one.
@@ -184,6 +211,11 @@ func (s *Service) release(f *feed, pn *pane) {
 	s.mu.Unlock()
 	if last {
 		f.cancel()
+	} else {
+		select {
+		case f.wake <- struct{}{}:
+		default:
+		}
 	}
 }
 
@@ -200,8 +232,12 @@ func (s *Service) stopFeeds() {
 
 // publish stores a feed's new data and hands it to its panes.
 func (s *Service) publish(f *feed, usage map[string]source.Usage, err string, alloc map[string]source.Allocation) {
+	s.publishMetrics(f, view.Metrics{Usage: usage, UsageErr: err, Alloc: alloc, AllocErr: err})
+}
+
+func (s *Service) publishMetrics(f *feed, data view.Metrics) {
 	f.mu.Lock()
-	f.usage, f.err, f.alloc, f.done = usage, err, alloc, true
+	f.data, f.done = data, true
 	panes := make([]*pane, 0, len(f.panes))
 	for pn := range f.panes {
 		panes = append(panes, pn)
@@ -210,7 +246,7 @@ func (s *Service) publish(f *feed, usage map[string]source.Usage, err string, al
 	for _, pn := range panes {
 		pn.mu.Lock()
 		if *pn.metrics.slot(f.k.kind) == f {
-			pn.metrics.deliver(f.k.kind, usage, err, alloc)
+			pn.metrics.deliver(f.k.kind, data)
 			pn.view.SetMetrics(pn.metrics.data)
 		}
 		pn.mu.Unlock()

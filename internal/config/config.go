@@ -24,6 +24,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/dguendisch/kubewing/internal/health"
+	"github.com/dguendisch/kubewing/internal/nodeexporter"
 	"github.com/dguendisch/kubewing/internal/normalize"
 	"github.com/dguendisch/kubewing/internal/relations"
 )
@@ -68,10 +69,11 @@ type Config struct {
 	FocusFollowsMouse bool `json:"focusFollowsMouse,omitempty"`
 }
 
-// Metrics configures how metric columns are displayed.
+// Metrics configures metric sources and their display.
 type Metrics struct {
 	// Gauges displays percentages as segments (default), text, or a circular dial.
-	Gauges string `json:"gauges,omitempty"`
+	Gauges       string              `json:"gauges,omitempty"`
+	NodeExporter nodeexporter.Config `json:"nodeExporter"`
 }
 
 // Font configures the app's default font. Terminal.Font can override it
@@ -404,7 +406,7 @@ func (e Effective) Rules() *relations.Rules {
 func Defaults(dir string) Effective {
 	return Effective{
 		Dir:         dir,
-		Config:      Config{Font: Font{Size: DefaultFontSize}, Diff: Diff{Ignore: []normalize.Rule{}}, Contexts: []ContextRule{}, Terminal: Terminal{Scrollback: DefaultScrollback}, Logs: Logs{Tail: DefaultLogTail, MaxStreams: DefaultLogStreams, Buffer: DefaultLogBuffer}},
+		Config:      Config{Font: Font{Size: DefaultFontSize}, Diff: Diff{Ignore: []normalize.Rule{}}, Contexts: []ContextRule{}, Terminal: Terminal{Scrollback: DefaultScrollback}, Logs: Logs{Tail: DefaultLogTail, MaxStreams: DefaultLogStreams, Buffer: DefaultLogBuffer}, Metrics: Metrics{NodeExporter: (nodeexporter.Config{}).Defaults()}},
 		Keybindings: []Binding{},
 		Theme:       map[string]string{},
 		Errors:      []string{},
@@ -564,9 +566,15 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 		e.Config.Landscape = c.Landscape
 		switch c.Metrics.Gauges {
 		case "", "segments", "text", "dial":
-			e.Config.Metrics = c.Metrics
+			e.Config.Metrics.Gauges = c.Metrics.Gauges
 		default:
 			errf(File, "metrics.gauges: unknown %q (known: segments, text, dial)", c.Metrics.Gauges)
+		}
+		exporter := c.Metrics.NodeExporter.Defaults()
+		if err := exporter.Validate(); err != nil {
+			errf(File, "metrics.nodeExporter: %v", err)
+		} else {
+			e.Config.Metrics.NodeExporter = exporter
 		}
 		e.Config.Theme = c.Theme
 		for _, f := range []struct {

@@ -305,12 +305,12 @@ Columns and widths are kept in `columns.yaml` across restarts. Changing columns 
 
 ### Metrics: `m`, requests/limits: `⇧M`
 
-`m` shows the CPU and memory usage of pods and nodes as columns, like `kubectl top`, and hides them again. `⇧M` does the same for what the pods on each node request and are limited to, like `kubectl describe node`. Like **-o wide**, it applies to the resource type: every pane of pods (or nodes) shows them, in every context, and they stay across restarts. They're off by default. The first time they're turned on, they're placed right after NAME, as narrow as their numbers. Moved and resized, they keep it: turned off and on again (`m` or the switch), they come back where they were, in their order and widths (right after NAME if the column they followed is hidden by then). Each group keeps its own place. The column configurator lists them marked `metrics` or `requests/limits`, with a **metrics** and a **requests/limits** switch that show or hide a group at once; they can also be shown, hidden and moved one by one.
+`m` shows the CPU and memory usage of pods and nodes as columns, like `kubectl top`, plus node-exporter metrics on nodes, and hides them again. `⇧M` does the same for what the pods on each node request and are limited to, like `kubectl describe node`. Like **-o wide**, it applies to the resource type: every pane of pods (or nodes) shows them, in every context, and they stay across restarts. They're off by default. The first time they're turned on, they're placed right after NAME, as narrow as their numbers. Moved and resized, they keep it: turned off and on again (`m` or the switch), they come back where they were, in their order and widths (right after NAME if the column they followed is hidden by then). Each group keeps its own place. The column configurator lists them marked `metrics` or `requests/limits`, with a **metrics** and a **requests/limits** switch that show or hide a group at once; they can also be shown, hidden and moved one by one.
 
 | Kind | Columns |
 |---|---|
 | Pods | `CPU` (millicores, as `kubectl top`), `%CPU/R` and `%CPU/L` (of the pod's requests and limits), `MEM`, `%MEM/R`, `%MEM/L` |
-| Nodes | `m`: `CPU`, `%CPU` (of the node's allocatable), `MEM`, `%MEM`. `⇧M`: `%CPU REQ`, `%CPU LIM`, `%MEM REQ`, `%MEM LIM`, `%EPH REQ`, `%EPH LIM` (ephemeral storage), what the pods on it request and are limited to, of its allocatable (kubectl describe node's "Allocated resources"); `PODS` and `%PODS`, the pods on it and their share of the pods it allows (a node with room left takes no more pods once that's full); `%<resource> REQ` for extended resources and huge pages (`%nvidia.com/gpu REQ`, `%hugepages-2Mi REQ`), offered only once a node of the context has some (their limits always equal their requests) |
+| Nodes | `m`: `CPU`, `%CPU` (of the node's allocatable), `MEM`, `%MEM`, `LOAD1`, `LOAD5`, `LOAD15` (node-exporter). `⇧M`: `%CPU REQ`, `%CPU LIM`, `%MEM REQ`, `%MEM LIM`, `%EPH REQ`, `%EPH LIM` (ephemeral storage), what the pods on it request and are limited to, of its allocatable (kubectl describe node's "Allocated resources"); `PODS` and `%PODS`, the pods on it and their share of the pods it allows (a node with room left takes no more pods once that's full); `%<resource> REQ` for extended resources and huge pages (`%nvidia.com/gpu REQ`, `%hugepages-2Mi REQ`), offered only once a node of the context has some (their limits always equal their requests) |
 
 - The usage comes from the cluster's metrics-server. It is read every 15 s, and only while a pane shows a usage column; panes on the same source share the reads.
 - A pod's requests and limits are counted as the scheduler and kubectl count them: its containers summed, sidecars added, an init container as the larger of it and the rest (it runs alone), pod-level resources and the runtime's overhead included. A node's are the sum over its pods that haven't finished; a pod without a limit adds nothing to the limits, so they can be below what the node may really use (and above 100%: overcommitted).
@@ -320,6 +320,24 @@ Columns and widths are kept in `columns.yaml` across restarts. Changing columns 
 - New values don't count as a change: no marker, nothing recorded. In time travel the metric values are unavailable, since past values aren't known.
 - Without a metrics-server (or without permission to read it) usage values are unavailable and the status line says so.
 - Other resource types have no metrics: `m` says so.
+
+**Node-exporter.** The node metrics toggle includes `LOAD1`, `LOAD5` and `LOAD15`: the host's 1-, 5- and 15-minute load averages, displayed as numbers, not percentages. No Prometheus server is needed. By default, kubewing lists ready pods in `kube-system` matching **both** `component=node-exporter` and `origin=gardener`, associates each with `spec.nodeName`, and reads `/metrics` on port `16909` through that pod's Kubernetes API proxy. It uses the existing kubeconfig and needs `list` on those pods and `get` on `pods/proxy`. The API server must be able to reach the exporter.
+
+Scrapes run every 30 s while a node-exporter column is shown, with four requests at once and a 5 s timeout per request. Panes in the same cluster share discovery and scrapes; only nodes in their sources are requested. Discovery repeats each poll to follow pod replacements. Missing exporters, failed requests, and missing or ambiguous samples leave the affected values unavailable and explain why in the metrics hint; values from other nodes and sources still work.
+
+`metrics.nodeExporter` in `config.yaml` configures the namespace, label selector, port, path, interval, timeout, concurrency and available columns (see the settings editor's reference). Its `columns` replaces the default catalog; use `columns: []` to disable exporter columns. Definitions are independent of the shown columns in `columns.yaml`, so hiding them never deletes them. Changes apply to open node panes when settings are saved or reloaded. For example, keep the load averages and offer an additional memory column:
+
+```yaml
+metrics:
+  nodeExporter:
+    columns:
+      - {name: LOAD1, metric: node_load1, collector: loadavg}
+      - {name: LOAD5, metric: node_load5, collector: loadavg}
+      - {name: LOAD15, metric: node_load15, collector: loadavg}
+      - {name: MEM AVAILABLE, metric: node_memory_MemAvailable_bytes, collector: meminfo, type: bytes}
+```
+
+Choose and arrange these columns in the ordinary column dialog, or toggle them with `m`. `type` is `number` (default) or `bytes`; `labels` optionally selects a sample, e.g. `{mountpoint: /}` for a filesystem metric. Exactly one sample must match per node. `collector` is optional: when every requested column names one, the scrape requests only those collectors. These are exported scalar values, not PromQL: counters show their cumulative totals, and rates or historical queries are not calculated.
 
 **Events** get real timestamps: LAST SEEN and FIRST SEEN (`-o wide`) are taken from the event object as kubectl picks them, shown as ages that tick and sort by the exact time. An events pane starts sorted by LAST SEEN, newest first.
 

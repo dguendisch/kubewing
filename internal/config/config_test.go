@@ -98,7 +98,7 @@ accent: "rgb(203, 75, 22)"
 			Debug:     Debug{Image: "nicolaka/netshoot", Profile: "netadmin"},
 			OpsPod:    OpsPod{Image: "ops-toolbelt:latest", Namespace: "kube-system", Chroot: &yes, HostNetwork: &no},
 			Terminal:  Terminal{Scrollback: 50000},
-			Metrics:   Metrics{Gauges: "text"},
+			Metrics:   Metrics{Gauges: "text", NodeExporter: Defaults("").Config.Metrics.NodeExporter},
 			Logs:      Logs{Tail: DefaultLogTail, MaxStreams: DefaultLogStreams, Buffer: DefaultLogBuffer},
 		},
 		Keybindings: []Binding{

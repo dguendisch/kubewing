@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -160,6 +161,7 @@ func (s *Service) viewOptions(sub *source.Subscription, namespaced bool) view.Op
 	vo.Group = sub.Resolved.GVR.Group
 	vo.History = sub.History
 	vo.Health = s.Config().HealthRules()
+	vo.NodeExporter = s.Config().Config.Metrics.NodeExporter.Defaults().Columns
 	if vo.Normalizer == nil {
 		vo.Normalizer = s.normalizer()
 	}
@@ -186,10 +188,14 @@ func (s *Service) Config() config.Effective {
 // history limits and the health rules apply at once, to running
 // recordings and open panes too.
 func (s *Service) ReloadConfig() config.Effective {
+	previous := s.Config()
 	cfg := config.Load(s.opts.ConfigDir)
 	s.setConfig(cfg)
 	s.reg.SetLimits(s.historyLimits())
 	s.setHealth(cfg.HealthRules())
+	if !reflect.DeepEqual(previous.Config.Metrics.NodeExporter, cfg.Config.Metrics.NodeExporter) {
+		s.setNodeExporter(cfg.Config.Metrics.NodeExporter)
+	}
 	s.emit.Emit(ConfigEvent, cfg)
 	return cfg
 }
@@ -967,6 +973,7 @@ func (s *Service) pump(ctx context.Context, pn *pane) {
 			if resync {
 				s.syncMetrics(pn)
 			}
+			s.wakeExporter(pn)
 			dirty = true
 		case <-pn.kick:
 			dirty = true

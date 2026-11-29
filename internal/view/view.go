@@ -26,6 +26,7 @@ import (
 	"github.com/dguendisch/kubewing/internal/fieldpath"
 	"github.com/dguendisch/kubewing/internal/health"
 	"github.com/dguendisch/kubewing/internal/history"
+	"github.com/dguendisch/kubewing/internal/nodeexporter"
 	"github.com/dguendisch/kubewing/internal/normalize"
 	"github.com/dguendisch/kubewing/internal/pipeline"
 	"github.com/dguendisch/kubewing/internal/source"
@@ -59,6 +60,8 @@ type Options struct {
 	// Group is the resource's API group ("apps"; "" = core): with Kind, it
 	// picks the health rule the status names (Status.Healthy).
 	Group string
+	// NodeExporter are the available exporter columns; nil uses load averages.
+	NodeExporter []nodeexporter.Column
 }
 
 // Versions reads an object's recorded versions (source.History).
@@ -402,6 +405,15 @@ func (v *View) availableColumns(defs []metav1.TableColumnDefinition) []colSpec {
 		out = serverColumns(defs, v.opts.Namespaced, v.opts.Kind)
 	}
 	out = append(out, metricColumns[v.opts.Kind]...)
+	if v.opts.Kind == "Node" && v.opts.Group == "" {
+		cols := v.opts.NodeExporter
+		if cols == nil {
+			cols = nodeexporter.DefaultColumns()
+		}
+		for _, col := range cols {
+			out = append(out, exporterColumn(col))
+		}
+	}
 	out = append(out, v.extendedColumns()...)
 	return append(out, v.conditionColumns()...)
 }
@@ -1128,6 +1140,12 @@ func (v *View) Frame(now time.Time) (f Frame, ok bool) {
 	}
 	if v.ShowsUsage() && v.at.IsZero() {
 		status.MetricsError = v.metrics.UsageErr
+	}
+	if v.ShowsNodeExporter() && v.at.IsZero() && v.metrics.ExporterErr != "" {
+		if status.MetricsError != "" {
+			status.MetricsError += "; "
+		}
+		status.MetricsError += v.metrics.ExporterErr
 	}
 	if v.ShowsAllocation() && v.at.IsZero() {
 		status.AllocError, status.AllocLoading = v.metrics.AllocErr, v.metrics.AllocLoading

@@ -510,10 +510,22 @@ export interface ContextRule {
 /** How percentage metrics are drawn; omitted settings use segments. */
 export type MetricGaugeStyle = "segments" | "text" | "dial";
 
+/** Node-exporter connection and persistent available column definitions. */
+export interface NodeExporterConfig {
+  namespace: string;
+  labelSelector: string;
+  port: number;
+  path: string;
+  interval: string;
+  timeout: string;
+  concurrency: number;
+  columns: { name: string; metric: string; labels?: Record<string, string>; collector?: string; type?: "number" | "bytes" }[];
+}
+
 /** Mirrors config.Effective: the user's ~/.kubewing/ files, as loaded. */
 export interface Config {
   dir: string;
-  config: { metrics?: { gauges?: MetricGaugeStyle }; theme?: string; font?: FontConfig; diff: { ignore: { path: string; kinds?: string[] }[] }; contexts: ContextRule[]; kubeconfigTrust?: { execAllowlist: { command: string; argsPrefix?: string[]; domains: string[] }[] | null }; gardener?: { unmanagedSeeds?: { garden: string; seed: string; gke?: { cluster: string; region: string; project: string } }[] }; debug?: DebugConfig; opsPod?: OpsPodConfig; terminal?: { font?: TerminalFontConfig; cursorStyle?: "block" | "bar" | "underline"; cursorBlink?: boolean; scrollback: number; copyOnSelect?: boolean; pasteOnRightClick?: boolean }; logs?: { tail: number; maxStreams: number; buffer: number }; launch?: { wait?: boolean }; focusFollowsMouse?: boolean; safety?: SafetyDisplay; resource?: ResourceDisplay; plane?: PlaneDisplay; landscape?: LandscapeDisplay };
+  config: { metrics?: { gauges?: MetricGaugeStyle; nodeExporter?: NodeExporterConfig }; theme?: string; font?: FontConfig; diff: { ignore: { path: string; kinds?: string[] }[] }; contexts: ContextRule[]; kubeconfigTrust?: { execAllowlist: { command: string; argsPrefix?: string[]; domains: string[] }[] | null }; gardener?: { unmanagedSeeds?: { garden: string; seed: string; gke?: { cluster: string; region: string; project: string } }[] }; debug?: DebugConfig; opsPod?: OpsPodConfig; terminal?: { font?: TerminalFontConfig; cursorStyle?: "block" | "bar" | "underline"; cursorBlink?: boolean; scrollback: number; copyOnSelect?: boolean; pasteOnRightClick?: boolean }; logs?: { tail: number; maxStreams: number; buffer: number }; launch?: { wait?: boolean }; focusFollowsMouse?: boolean; safety?: SafetyDisplay; resource?: ResourceDisplay; plane?: PlaneDisplay; landscape?: LandscapeDisplay };
   keybindings: UserBinding[];
   /** Token name (theme.css without --color-) → color. */
   theme: Record<string, string>;

@@ -35,6 +35,8 @@ type Tape struct {
 	// namespace/name ("/name" for nodes). A tape without is a cluster
 	// without metrics-server.
 	Metrics map[string]Usage `json:"metrics,omitempty"`
+	// NodeExporter is a Prometheus text response per node, for exporter tests.
+	NodeExporter map[string]string `json:"nodeExporter,omitempty"`
 	// LookupOnly keeps the tape out of the relation kinds (the jump menu's
 	// owned scan, ResolveKind): it only serves gardener lookups (the ⌘⇧O
 	// test garden), so relation tests don't depend on it.

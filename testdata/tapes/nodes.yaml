@@ -7,6 +7,18 @@ pipeline:
 columns:
   - {name: Name, type: string, priority: 0}
   - {name: Status, type: string, priority: 0}
+nodeExporter:
+  ip-10-0-1-11.ec2.internal: |
+    node_load1 7.97
+    node_load5 8.92
+    node_load15 9.37
+    node_memory_MemAvailable_bytes 1073741824
+  ip-10-0-2-22.ec2.internal: |
+    node_load1 0
+    node_load5 0.12
+    node_load15 0.25
+    node_memory_MemAvailable_bytes 2147483648
+  # The third node has no exporter: its values stay unavailable.
 initial:
   - object: {apiVersion: v1, kind: Node, metadata: {name: ip-10-0-1-11.ec2.internal, uid: n-1, creationTimestamp: "2026-01-01T10:00:00Z", labels: {worker.gardener.cloud/pool: worker-a, topology.kubernetes.io/zone: eu-1a}}, status: {allocatable: {cpu: "2", memory: 8Gi, ephemeral-storage: 50Gi, pods: "10", nvidia.com/gpu: "2"}, conditions: [{type: Ready, status: "True"}]}}
     cells: [ip-10-0-1-11.ec2.internal, Ready]

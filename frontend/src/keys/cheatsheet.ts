@@ -99,7 +99,7 @@ const sections: { title: string; rows: Row[] }[] = [
       row("filter by CEL expression (unbound: ⇥ from /, or the menu bar)", "filter.focusCel"),
       row("hide / show healthy pods and workloads", "filter.toggleHealthy"),
       row("columns: -o wide, custom ones (also right-click the header)", "view.columns"),
-      row("metrics on / off: CPU and memory of pods and nodes (kubectl top)", "view.toggleMetrics"),
+      row("metrics on / off: CPU and memory; node-exporter load averages on nodes", "view.toggleMetrics"),
       row("requests / limits of the pods on each node on / off (kubectl describe node)", "view.toggleAllocation"),
       row("record changes on / off (diff steps through versions)", "history.toggleRecording"),
       row("leave the filter bar (the field's previous value comes back)", "filter.blur"),

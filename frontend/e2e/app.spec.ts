@@ -1138,16 +1138,26 @@ test.describe("columns (per resource type)", () => {
     await expect.poll(async () => (await focused(page)).columns).toEqual(moved);
   });
 
-  test("metrics without metrics-server: empty usage cells and a hint; the nodes' requests and limits still; not offered for other kinds", async ({ page }) => {
+  test("node-exporter works without metrics-server; partial failures, toggling and allocation remain independent", async ({ page }) => {
     await openTape(page, "nodes", 3);
     const status = page.getByRole("status", { name: "pane status" });
-    // m: only the usage columns
+    const metrics = ["CPU", "%CPU", "MEM", "%MEM", "LOAD1", "LOAD5", "LOAD15"];
+    // m: usage plus node-exporter, with no metrics-server on this tape.
     await page.keyboard.press("m");
-    await expect.poll(async () => (await focused(page)).columns).toEqual(["NAMESPACE", "NAME", "CPU", "%CPU", "MEM", "%MEM", "STATUS"]);
+    await expect.poll(async () => (await focused(page)).columns).toEqual(["NAMESPACE", "NAME", ...metrics, "STATUS"]);
     await expect(status.getByLabel("metrics hint")).toContainText("metrics unavailable");
     expect((await focused(page)).rows.map((r) => r.cells.slice(2, 6).join(""))).toEqual(["", "", ""]);
+    await expect.poll(async () => (await focused(page)).rows.map((r) => r.cells.slice(6, 9))).toEqual([
+      ["7.97", "8.92", "9.37"], ["0", "0.12", "0.25"], ["", "", ""],
+    ]);
+    await expect(status.getByLabel("metrics hint")).toContainText("node-exporter");
+    // Definitions remain available after hiding, reopening and showing again.
     await page.keyboard.press("m");
     await expect(status.getByLabel("metrics hint")).toHaveCount(0);
+    await page.keyboard.press("o");
+    await expect(dialog(page).getByRole("checkbox", { name: "LOAD1", exact: true })).toBeVisible();
+    await expect(dialog(page).getByRole("checkbox", { name: "LOAD1", exact: true })).not.toBeChecked();
+    await page.keyboard.press("Escape");
 
     // ⇧M: the requests and limits of the nodes' pods (unfinished-pods.yaml), no metrics-server needed, as kubectl describe node;
     // listing the pods takes a while (the tape's 1s): the status line says so meanwhile
@@ -1165,14 +1175,14 @@ test.describe("columns (per resource type)", () => {
     await expect(status.getByLabel("requests/limits loading")).toHaveCount(0);
     // m and ⇧M are independent: with both on, requests/limits stay where they are
     await page.keyboard.press("m");
-    await expect.poll(async () => (await focused(page)).columns).toEqual(["NAMESPACE", "NAME", "CPU", "%CPU", "MEM", "%MEM", ...alloc, "STATUS"]);
+    await expect.poll(async () => (await focused(page)).columns).toEqual(["NAMESPACE", "NAME", ...metrics, ...alloc, "STATUS"]);
     await page.keyboard.press("Shift+M");
-    await expect.poll(async () => (await focused(page)).columns).toEqual(["NAMESPACE", "NAME", "CPU", "%CPU", "MEM", "%MEM", "STATUS"]);
+    await expect.poll(async () => (await focused(page)).columns).toEqual(["NAMESPACE", "NAME", ...metrics, "STATUS"]);
     await page.keyboard.press("m");
 
     await openTape(page, "e2e-deploys");
     await page.keyboard.press("m");
-    await expect(page.getByLabel("message")).toContainText("metrics (kubectl top) are for pods and nodes");
+    await expect(page.getByLabel("message")).toContainText("metrics are for pods and nodes");
     await page.keyboard.press("Shift+M");
     await expect(page.getByLabel("message")).toContainText("requests/limits of their pods are for nodes");
   });

@@ -1054,7 +1054,7 @@ export async function moveColumn(paneId: string, from: number, to: number) {
 export const placeKey = { usage: "metrics", alloc: "allocation" } as const;
 
 const groupText = {
-  usage: { name: "metrics", on: "metrics on: polled every 15s", none: "metrics (kubectl top) are for pods and nodes" },
+  usage: { name: "metrics", on: "metrics on: polled while shown", none: "metrics are for pods and nodes" },
   alloc: { name: "requests/limits", on: "requests/limits on: summed from the pods on each node", none: "requests/limits of their pods are for nodes" },
 };
 

@@ -9,6 +9,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/api/resource"
 
+	"github.com/dguendisch/kubewing/internal/nodeexporter"
 	"github.com/dguendisch/kubewing/internal/pipeline"
 	"github.com/dguendisch/kubewing/internal/source"
 )
@@ -24,8 +25,9 @@ import (
 type metricSource int
 
 const (
-	fromUsage metricSource = iota + 1 // metrics.k8s.io (needs metrics-server)
-	fromAlloc                         // the requests and limits of the node's pods
+	fromUsage        metricSource = iota + 1 // metrics.k8s.io (needs metrics-server)
+	fromAlloc                                // the requests and limits of the node's pods
+	fromNodeExporter                         // scalar samples through the pod proxy
 )
 
 // metricGroup names a metric column's group for the column configurator
@@ -34,7 +36,7 @@ func (c colSpec) metricGroup() string { return c.metricFrom.group() }
 
 func (s metricSource) group() string {
 	switch s {
-	case fromUsage:
+	case fromUsage, fromNodeExporter:
 		return "usage"
 	case fromAlloc:
 		return "alloc"
@@ -48,6 +50,7 @@ type metricData struct {
 	hasUsage bool
 	alloc    source.Allocation
 	hasAlloc bool
+	exporter nodeexporter.Values
 }
 
 // metricColumns are the metric columns per kind, in their order; nodes
@@ -157,6 +160,57 @@ func metricCol(name string, typ pipeline.ColumnType, src metricSource, f func(ob
 	return colSpec{info: ColumnInfo{Name: name, Type: string(typ)}, numeric: true, timeDerived: true, cellIndex: -1, metric: f, metricFrom: src}
 }
 
+func exporterColumn(col nodeexporter.Column) colSpec {
+	typ := col.Type
+	if typ == "" {
+		typ = pipeline.TypeNumber
+	}
+	name := strings.ToUpper(col.Name)
+	return metricCol(name, typ, fromNodeExporter, func(_ map[string]any, d metricData) string {
+		value, ok := d.exporter[name]
+		if !ok {
+			return ""
+		}
+		return strconv.FormatFloat(value, 'f', -1, 64)
+	})
+}
+
+// SetNodeExporter replaces the available definitions on config reload.
+func (v *View) SetNodeExporter(cols []nodeexporter.Column) {
+	v.opts.NodeExporter = cols
+	resolved, _ := v.resolveColumns(v.shown, v.serverDefs)
+	v.setColumns(resolved)
+}
+
+// NodeExporterRequest reports all live nodes in the source and shown exporter
+// columns. It deliberately precedes grep/sort: a filter on metric values must
+// still get new samples for rows it currently hides.
+func (v *View) NodeExporterRequest() ([]string, []nodeexporter.Column) {
+	if !v.ShowsNodeExporter() {
+		return nil, nil
+	}
+	var nodes []string
+	for _, e := range v.entries {
+		if e.deletedAt.IsZero() {
+			nodes = append(nodes, e.item.Object.GetName())
+		}
+	}
+	slices.Sort(nodes)
+	defs := v.opts.NodeExporter
+	if defs == nil {
+		defs = nodeexporter.DefaultColumns()
+	}
+	var cols []nodeexporter.Column
+	for _, col := range defs {
+		if slices.ContainsFunc(v.cols, func(c colSpec) bool {
+			return c.metricFrom == fromNodeExporter && strings.EqualFold(c.info.Name, col.Name)
+		}) {
+			cols = append(cols, col)
+		}
+	}
+	return nodes, cols
+}
+
 // cpuCell is millicores as kubectl top shows them ("250m").
 func cpuCell(_ map[string]any, d metricData) string {
 	if !d.hasUsage {
@@ -262,6 +316,8 @@ func (v *View) ShowsUsage() bool { return v.shows(fromUsage) }
 // ShowsAllocation: a column from the node's pods is shown (pods to sum).
 func (v *View) ShowsAllocation() bool { return v.shows(fromAlloc) }
 
+func (v *View) ShowsNodeExporter() bool { return v.shows(fromNodeExporter) }
+
 func (v *View) shows(src metricSource) bool {
 	for _, c := range v.cols {
 		if c.metric != nil && (src == 0 || c.metricFrom == src) {
@@ -281,6 +337,8 @@ type Metrics struct {
 	Alloc        map[string]source.Allocation
 	AllocErr     string
 	AllocLoading bool
+	Exporter     map[string]nodeexporter.Values
+	ExporterErr  string
 }
 
 // SetMetrics sets the metric data and re-renders the metric cells of the
@@ -306,6 +364,7 @@ func (v *View) metricData(e *entry) metricData {
 	ns, name := e.item.Object.GetNamespace(), e.item.Object.GetName()
 	d.usage, d.hasUsage = v.metrics.Usage[ns+"/"+name]
 	if ns == "" {
+		d.exporter = v.metrics.Exporter[name]
 		d.alloc, d.hasAlloc = v.metrics.Alloc[name]
 		// a node without a pod running: nothing allocated, not unknown
 		if !d.hasAlloc && v.metrics.Alloc != nil {
