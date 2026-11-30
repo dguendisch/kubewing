@@ -97,6 +97,46 @@ func TestDecodePlainList(t *testing.T) {
 	}
 }
 
+func TestWatchDateColumns(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("watch") != "true" {
+			fmt.Fprintf(w, `{"kind":"Table","apiVersion":"meta.k8s.io/v1","metadata":{"resourceVersion":"1"},"columnDefinitions":[{"name":"Name","type":"string"},{"name":"Started","type":"date"}],"rows":[%s]}`, tableRow("test", "test", "1", "40s"))
+			return
+		}
+		// Watch events may omit the definitions received in the list.
+		fmt.Fprintf(w, `{"type":"MODIFIED","object":{"kind":"Table","apiVersion":"meta.k8s.io/v1","rows":[%s]}}`+"\n", tableRow("test", "test", "2", "50s"))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	c := &Cluster{Config: &rest.Config{Host: srv.URL}, http: srv.Client()}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out := make(chan Event, 10)
+	go c.Watch(ctx, Resolved{GVR: schema.GroupVersionResource{Group: "test.example", Version: "v1", Resource: "testruns"}}, "", "", "", out)
+	for _, typ := range []EventType{Loading, Relist, Modified} {
+		select {
+		case ev := <-out:
+			if ev.Type != typ {
+				t.Fatalf("got %s (%s), want %s", ev.Type, ev.Err, typ)
+			}
+			if typ == Loading {
+				continue
+			}
+			it, age := ev.Item, 50*time.Second
+			if typ == Relist {
+				it, age = ev.Items[0], 40*time.Second
+			}
+			stamp, err := time.Parse(time.RFC3339, it.Cells[1].(string))
+			if err != nil || time.Since(stamp) < age || time.Since(stamp) > age+5*time.Second {
+				t.Fatalf("%s date = %v, want a timestamp about %s ago (%v)", typ, it.Cells[1], age, err)
+			}
+		case <-ctx.Done():
+			t.Fatalf("timeout waiting for %s", typ)
+		}
+	}
+}
+
 // Whole numbers stay int64 as in tapes (YAML) and client-go; plain
 // encoding/json would make them float64, which int-typed readers (container
 // ports) silently skip.

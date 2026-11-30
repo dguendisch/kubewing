@@ -7,6 +7,9 @@
 - **check access…** in the row menu shows the current connection’s Kubernetes authorization for an object, including pod logs/exec and workload scaling and custom checks with resource and namespace completion
 - RBAC view for pods and service accounts and “granted to” views for roles, with namespace scopes, group grants, rule restrictions, ...
 
+### Fixed
+- relative times in all date columns, including custom resources’ start times, keep updating while the table is open
+
 ## [1.0.0] - 2026-11-29
 ### Added
 - configurable recent cluster list size with `clusters.recentLimit` (default 100)

@@ -205,7 +205,8 @@ func (c *Cluster) Watch(ctx context.Context, res Resolved, namespace, labelSel, 
 	}
 	backoff := time.Second
 	for ctx.Err() == nil {
-		rv, err := c.list(ctx, rc, res, namespace, labelSel, fieldSel, out)
+		tables := &tableDecoder{}
+		rv, err := c.list(ctx, rc, res, namespace, labelSel, fieldSel, out, tables)
 		if err != nil {
 			send(ctx, out, Event{Type: Error, Err: errText(err)})
 			sleep(ctx, backoff)
@@ -214,7 +215,7 @@ func (c *Cluster) Watch(ctx context.Context, res Resolved, namespace, labelSel, 
 		}
 		backoff = time.Second
 		for ctx.Err() == nil {
-			next, expired, err := c.watch(ctx, rc, res, namespace, labelSel, fieldSel, rv, out)
+			next, expired, err := c.watch(ctx, rc, res, namespace, labelSel, fieldSel, rv, out, tables)
 			if err != nil || expired {
 				if err != nil && ctx.Err() == nil {
 					send(ctx, out, Event{Type: Error, Err: errText(err)})
@@ -291,7 +292,7 @@ func (c *Cluster) request(rc *rest.RESTClient, res Resolved, namespace, labelSel
 	return req
 }
 
-func (c *Cluster) list(ctx context.Context, rc *rest.RESTClient, res Resolved, ns, ls, fs string, out chan<- Event) (string, error) {
+func (c *Cluster) list(ctx context.Context, rc *rest.RESTClient, res Resolved, ns, ls, fs string, out chan<- Event, tables *tableDecoder) (string, error) {
 	if !send(ctx, out, Event{Type: Loading}) {
 		return "", ctx.Err()
 	}
@@ -309,7 +310,7 @@ func (c *Cluster) list(ctx context.Context, rc *rest.RESTClient, res Resolved, n
 		if err != nil {
 			return "", err
 		}
-		t, err := decodeTableOrList(body)
+		t, err := tables.decode(body, time.Now())
 		if err != nil {
 			return "", err
 		}
@@ -366,7 +367,7 @@ func (c *Cluster) count(ctx context.Context, rc *rest.RESTClient, res Resolved, 
 	return len(t.items) + int(*t.remaining), true
 }
 
-func (c *Cluster) watch(ctx context.Context, rc *rest.RESTClient, res Resolved, ns, ls, fs, rv string, out chan<- Event) (string, bool, error) {
+func (c *Cluster) watch(ctx context.Context, rc *rest.RESTClient, res Resolved, ns, ls, fs, rv string, out chan<- Event, tables *tableDecoder) (string, bool, error) {
 	req := c.request(rc, res, ns, ls, fs).Param("watch", "true").Param("resourceVersion", rv).
 		Param("allowWatchBookmarks", "true").Param("timeoutSeconds", "300")
 	stream, err := req.Stream(ctx)
@@ -400,7 +401,7 @@ func (c *Cluster) watch(ctx context.Context, rc *rest.RESTClient, res Resolved, 
 			}
 			continue
 		}
-		t, err := decodeTableOrList(we.Object)
+		t, err := tables.decode(we.Object, time.Now())
 		if err != nil {
 			return rv, false, err
 		}

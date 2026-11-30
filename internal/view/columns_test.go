@@ -9,6 +9,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	k8stypes "k8s.io/apimachinery/pkg/types"
 
+	"github.com/dguendisch/kubewing/internal/history"
 	"github.com/dguendisch/kubewing/internal/pipeline"
 	"github.com/dguendisch/kubewing/internal/source"
 )
@@ -152,6 +153,83 @@ func TestSortAgeReadsAsShown(t *testing.T) {
 	}
 }
 
+func TestServerDateColumnsUseTheClock(t *testing.T) {
+	r := &recorder{Store: history.New(history.Limits{}), on: true}
+	v, err := New(pipeline.Pipeline{Source: pipeline.Source{Resource: "testruns"}}, Options{Kind: "TestRun", History: r})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defs := []metav1.TableColumnDefinition{
+		{Name: "Name", Type: "string"},
+		{Name: "Started", Type: "date"},
+		{Name: "Finished", Type: "string", Format: "date-time"},
+		{Name: "Duration", Type: "string"},
+	}
+	item := func(name, start string) source.Item {
+		it := stagePod(name, name, "Running", "x", 0)
+		it.Object.SetKind("TestRun")
+		it.Object.Object["status"].(map[string]any)["startTime"] = start
+		it.Cells = []any{name, start, nil, "40s"}
+		return it
+	}
+	// These are the timestamps the source decoded from arbitrary date
+	// columns, unrelated to creationTimestamp or a built-in kind.
+	start := "2026-01-01T11:59:20Z"
+	v.Apply(source.Event{Type: source.Relist, Columns: defs, Items: []source.Item{
+		r.item(item("old", start), t0),
+		r.item(item("young", "2026-01-01T12:59:20.5+01:00"), t0),
+		r.item(item("unknown", "<unknown>"), t0),
+	}}, t0)
+	f, _ := v.Frame(t0)
+	for _, i := range []int{1, 2} {
+		if f.Columns[i].Type != "age" {
+			t.Fatalf("%s must use the frontend clock: %+v", f.Columns[i].Name, f.Columns[i])
+		}
+	}
+	if f.Columns[3].Type != "" || v.Cells("old")[3] != "40s" {
+		t.Fatal("a fixed duration became a ticking age")
+	}
+	if _, sent := v.Frame(t0.Add(time.Minute)); sent {
+		t.Fatal("clock ticks must not resend unchanged rows")
+	}
+	for sort, want := range map[string][]string{
+		"STARTED":  {"young", "old", "unknown"},
+		"-STARTED": {"old", "young", "unknown"},
+	} {
+		if err := v.SetStages([]pipeline.Stage{{Sort: []string{sort}}}); err != nil {
+			t.Fatal(err)
+		}
+		if got := names(v); !slices.Equal(got, want) {
+			t.Errorf("sort %s = %v, want %v", sort, got, want)
+		}
+	}
+	// Column changes must not re-anchor an already received date.
+	if err := v.SetRender(pipeline.Render{Columns: []pipeline.Column{{Name: "STARTED"}, {Name: "DURATION"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := v.Cells("old")[0]; got != start {
+		t.Fatalf("reconfigured date = %q", got)
+	}
+	updated := item("old", "2026-01-01T12:00:00Z")
+	v.Apply(source.Event{Type: source.Modified, Item: r.item(updated, t0.Add(time.Minute))}, t0.Add(time.Minute))
+	if !v.entries["old"].changedAt[0].IsZero() {
+		t.Fatal("date column marked changed")
+	}
+	if err := v.SetTime(t0.Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	f = frameAt(t, v)
+	if f.Status.At != rfc(t0.Add(10*time.Second)) || v.Cells("old")[0] != start {
+		t.Fatalf("historical date: %v, %+v", v.Cells("old"), f.Status)
+	}
+	if err := v.SetTime(time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := v.Cells("old")[0]; got != updated.Cells[1] {
+		t.Fatalf("live date = %q", got)
+	}
+}
+
 // as a real apiserver sends it: Age and Last Seen are strings, already formatted ("5m", "3d")
 var serverAgeDefs = []metav1.TableColumnDefinition{
 	{Name: "Name", Type: "string"},
@@ -290,20 +368,6 @@ func TestSeenColumnsOnlyForEvents(t *testing.T) {
 	v.Apply(source.Event{Type: source.Relist, Columns: eventDefs, Items: []source.Item{event("a", "w", 1, nil)}}, t0)
 	if c := v.cols[0]; c.info.Type != "" || c.stamp != nil || v.entries["a"].cells[0] != "5m" {
 		t.Fatalf("LAST SEEN: type %q, cell %q", c.info.Type, v.entries["a"].cells[0])
-	}
-}
-
-func TestHumanDuration(t *testing.T) {
-	for in, want := range map[string]float64{"10s": 10, "5m": 300, "2d3h": 2*86400 + 3*3600, "3y45d": 3*365*86400 + 45*86400, "0s": 0} {
-		if got, ok := humanDuration(in); !ok || got != want {
-			t.Errorf("humanDuration(%q) = %v, %v; want %v", in, got, ok, want)
-		}
-	}
-	// not durations: text columns stay text
-	for _, in := range []string{"", "<unknown>", "5", "m5", "5x", "Running", "1/1", "10.0.0.1", "5m3", "-5m", "5 m"} {
-		if _, ok := humanDuration(in); ok {
-			t.Errorf("humanDuration(%q) parsed", in)
-		}
 	}
 }
 

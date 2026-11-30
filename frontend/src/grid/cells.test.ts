@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cellChoices, formatAge, initialCell, layout, syncProgress, toHex, withAlpha } from "./cells";
+import { cellChoices, clockRendered, formatAge, initialCell, layout, syncProgress, toHex, withAlpha } from "./cells";
+import { emptyPane, nowOf } from "./rowcache";
 
 const now = Date.parse("2026-01-01T12:00:00Z");
 
@@ -19,6 +20,20 @@ describe("layout", () => {
   it("plain cells", () => {
     expect(layout(row, 1, cols[1], now)).toMatchObject({ text: "3", color: "fg", align: "right" });
     expect(layout(row, 2, cols[2], now)).toMatchObject({ text: "1h", color: "fgMuted" });
+  });
+  it("any date column ticks with the display clock and stays fixed in the past", () => {
+    const column = { name: "STARTED", type: "age" as const };
+    const run = { key: "run", cells: ["2026-01-01T11:59:20Z"] };
+    expect(clockRendered(column)).toBe(true);
+    expect(layout(run, 0, column, now).text).toBe("40s");
+    expect(layout(run, 0, column, now + 1000).text).toBe("41s");
+    expect(layout(run, 0, column, now + 30_000).text).toBe("1m10s");
+    const past = { ...emptyPane(), status: { synced: true, objects: 1, at: "2026-01-01T12:00:10Z" } };
+    expect(layout(run, 0, column, nowOf(past)).text).toBe("50s");
+    expect(layout({ key: "pending", cells: ["<unknown>"] }, 0, column, now).text).toBe("<unknown>");
+    const duration = { name: "DURATION" };
+    expect(clockRendered(duration)).toBe(false);
+    expect(layout({ key: "done", cells: ["40s"] }, 0, duration, now + 30_000).text).toBe("40s");
   });
   it("diff markers", () => {
     expect(layout({ ...row, changed: [1] }, 1, cols[1], now)).toMatchObject({ tint: "changed", color: "changed" });

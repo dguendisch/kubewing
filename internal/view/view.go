@@ -26,6 +26,7 @@ import (
 	"github.com/dguendisch/kubewing/internal/fieldpath"
 	"github.com/dguendisch/kubewing/internal/health"
 	"github.com/dguendisch/kubewing/internal/history"
+	"github.com/dguendisch/kubewing/internal/humantime"
 	"github.com/dguendisch/kubewing/internal/nodeexporter"
 	"github.com/dguendisch/kubewing/internal/normalize"
 	"github.com/dguendisch/kubewing/internal/pipeline"
@@ -520,9 +521,9 @@ func (v *View) columnOptions() []ColumnOption {
 }
 
 // serverColumns maps all server-side table columns, -o wide ones (priority >
-// 0) too. Date columns are time-derived; "Age" is re-derived from
-// creationTimestamp, and a kind's stampColumns from their timestamps, so the
-// frontend can render them against its own clock.
+// 0) too. All date columns use the frontend's clock. The source anchors
+// preformatted ages on receipt; "Age" and a kind's stampColumns use the
+// object's exact timestamps.
 func serverColumns(defs []metav1.TableColumnDefinition, namespaced bool, kind string) []colSpec {
 	var out []colSpec
 	if namespaced {
@@ -536,8 +537,10 @@ func serverColumns(defs []metav1.TableColumnDefinition, namespaced bool, kind st
 		case "integer", "number":
 			cs.numeric = true
 			cs.info.Type = string(pipeline.TypeNumber)
-		case "date":
+		}
+		if source.DateColumn(d) {
 			cs.timeDerived = true
+			cs.info.Type = string(pipeline.TypeAge)
 		}
 		// apiservers send Age as text ("5m", type string), CRD printer columns as a date: either
 		// way it's re-derived from the creation timestamp, so it ticks and sorts by time
@@ -778,7 +781,12 @@ func (v *View) render(e *entry) {
 	e.nums = make([]float64, len(cells))
 	for i, c := range v.cols {
 		e.nums[i] = math.NaN()
-		if c.numeric {
+		if c.info.Type == string(pipeline.TypeAge) {
+			if t, err := time.Parse(time.RFC3339Nano, cells[i]); err == nil {
+				// Ascending ages: youngest first, including fractional seconds.
+				e.nums[i] = -float64(t.Unix()) - float64(t.Nanosecond())/1e9
+			}
+		} else if c.numeric {
 			cell := cells[i]
 			if c.info.Type == string(pipeline.TypeRestarts) {
 				// "3 (…)": the count
@@ -787,7 +795,7 @@ func (v *View) render(e *entry) {
 			if f, ok := numericValue(cell); ok {
 				e.nums[i] = f
 			}
-		} else if f, ok := humanDuration(cells[i]); ok {
+		} else if f, ok := humantime.Seconds(cells[i]); ok {
 			// a duration as kubectl prints it (Last Seen: "5m", "2d3h"): sorted by its length
 			e.nums[i] = f
 		}
@@ -875,34 +883,6 @@ func humanBytes(b float64) string {
 		return strconv.FormatFloat(b, 'f', 0, 64) + units[i]
 	}
 	return strconv.FormatFloat(b, 'f', 1, 64) + units[i]
-}
-
-// humanDuration parses a duration as kubectl prints it (duration.HumanDuration:
-// "10s", "5m", "2d3h", "3y45d") into seconds; anything else is not one.
-func humanDuration(s string) (float64, bool) {
-	if s == "" || s[0] < '0' || s[0] > '9' {
-		return 0, false
-	}
-	units := map[byte]float64{'s': 1, 'm': 60, 'h': 3600, 'd': 86400, 'y': 365 * 86400}
-	var total, n float64
-	digits := false
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case c >= '0' && c <= '9':
-			n = n*10 + float64(c-'0')
-			digits = true
-		case units[c] > 0 && digits:
-			total += n * units[c]
-			n, digits = 0, false
-		default:
-			return 0, false
-		}
-	}
-	if digits {
-		return 0, false // a bare number isn't a duration
-	}
-	return total, true
 }
 
 func numericValue(s string) (float64, bool) {
@@ -1034,12 +1014,8 @@ func naturalCompare(a, b string) int {
 
 func (v *View) compare(col int, a, b *entry) int {
 	x, y := a.cells[col], b.cells[col]
-	if v.cols[col].info.Type == string(pipeline.TypeAge) {
-		// the cell is a timestamp, shown as an age: ascending = youngest first, as the column reads
-		return strings.Compare(y, x)
-	}
 	if !v.cols[col].numeric {
-		// durations as text ("5m" vs "2d3h") compare by their length when both are one
+		// Ages and durations as text ("5m" vs "2d3h") compare by elapsed time.
 		if fx, fy := a.nums[col], b.nums[col]; !math.IsNaN(fx) && !math.IsNaN(fy) {
 			return cmp.Compare(fx, fy)
 		}
