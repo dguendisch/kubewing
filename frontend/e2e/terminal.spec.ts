@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./fixtures";
-import type { Emulator } from "../src/term/Emulator";
+import type { Emulator, Position } from "../src/term/Emulator";
 import type { useConfig, applyConfig } from "../src/store/config";
 import type { inspect } from "../src/inspect";
 
@@ -17,6 +17,104 @@ async function shell(page: Page) {
   await page.keyboard.press("Control+T");
   await expect.poll(async () => (await terminal(page))?.screen).toContain("local:tape$");
 }
+const selection = (page: Page) => page.evaluate(() => [...(window as unknown as TestWindow).__kw.terminals.values()][0]!.getSelection());
+async function selectCells(page: Page, start: Position, end: Position, { modifiers = ["Meta", "Alt"], releaseModifiers = false, clickCount = 1 }: { modifiers?: ("Meta" | "Alt" | "Shift")[]; releaseModifiers?: boolean; clickCount?: number } = {}) {
+  const coords = await page.evaluate(({ start, end }) => {
+    const t = [...(window as unknown as TestWindow).__kw.terminals.values()][0]!;
+    const rect = t.element!.querySelector("canvas")!.getBoundingClientRect(), m = t.renderer!.getMetrics();
+    const point = (p: Position) => ({ x: rect.x + (p.col + 0.2) * m.width, y: rect.y + (p.row + 0.5) * m.height });
+    return { start: point(start), end: point(end) };
+  }, { start, end });
+  for (const key of modifiers) await page.keyboard.down(key);
+  await page.mouse.move(coords.start.x, coords.start.y);
+  await page.mouse.down({ clickCount });
+  if (releaseModifiers) for (const key of modifiers) await page.keyboard.up(key);
+  await page.mouse.move(coords.end.x, coords.end.y, { steps: 5 });
+  await page.mouse.up({ clickCount });
+  if (!releaseModifiers) for (const key of modifiers) await page.keyboard.up(key);
+}
+
+test("terminal block selection copies columns in all drag directions, preserving Unicode and empty rows", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await shell(page);
+  await page.evaluate(() => {
+    const t = [...(window as unknown as TestWindow).__kw.terminals.values()][0]!;
+    t.clear();
+    t.write("ab界é👩‍💻Z\r\nab12345Z\r\na\r\n\r\nabend");
+  });
+  const text = "界é👩‍💻\n12345\n\n\nend";
+  for (const [firstRow, lastRow] of [[0, 4], [4, 0]]) {
+    for (const [firstCol, lastCol] of [[2, 7], [7, 2]]) {
+      await page.evaluate(() => navigator.clipboard.writeText("unchanged"));
+      await selectCells(page, { row: firstRow!, col: firstCol! }, { row: lastRow!, col: lastCol! });
+      expect(await selection(page)).toBe(text);
+      await expect(page.locator(".kw-terminal-selection")).toHaveCount(5);
+      expect(await page.evaluate(() => {
+        const t = [...(window as unknown as TestWindow).__kw.terminals.values()][0]!, m = t.renderer!.getMetrics();
+        return [...t.element!.querySelectorAll<HTMLElement>(".kw-terminal-selection")].map((el) => ({
+          col: Math.round(parseFloat(el.style.left) / m.width), width: Math.round(parseFloat(el.style.width) / m.width),
+        }));
+      })).toEqual(Array.from({ length: 5 }, () => ({ col: 2, width: 5 })));
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("unchanged");
+      await page.keyboard.press("Meta+c");
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(text);
+    }
+  }
+  expect(await page.evaluate(() => {
+    const t = [...(window as unknown as TestWindow).__kw.terminals.values()][0]!;
+    const clipboardData = new DataTransfer();
+    t.textarea!.dispatchEvent(new ClipboardEvent("copy", { clipboardData, bubbles: true, cancelable: true }));
+    return clipboardData.getData("text/plain");
+  })).toBe(text);
+  await selectCells(page, { row: 0, col: 2 }, { row: 0, col: 7 });
+  expect(await selection(page)).toBe("界é👩‍💻");
+  await selectCells(page, { row: 0, col: 2 }, { row: 4, col: 2 });
+  expect(await selection(page)).toBe("");
+  await expect(page.locator(".kw-terminal-selection")).toHaveCount(0);
+  for (const modifiers of [[], ["Meta"], ["Alt"]] as ("Meta" | "Alt")[][]) {
+    await selectCells(page, { row: 0, col: 2 }, { row: 1, col: 7 }, { modifiers });
+    expect(await selection(page)).toBe("界é👩‍💻Z\nab12345");
+  }
+});
+
+test("terminal block selection keeps wrapped scrollback rows separate with copy on select", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await shell(page);
+  await page.evaluate(() => {
+    const kw = (window as unknown as TestWindow).__kw, c = kw.config.getState().config!;
+    kw.applyConfig({ ...c, config: { ...c.config, terminal: { scrollback: 10000, ...c.config.terminal, copyOnSelect: true } } });
+    const t = [...kw.terminals.values()][0]!;
+    t.clear();
+    t.write("aa11111" + "x".repeat(t.cols - 7) + "bb22222" + "y".repeat(t.cols - 7) + "cc33333\r\n" + "filler\r\n".repeat(t.rows + 10));
+    t.scrollToTop();
+  });
+  await selectCells(page, { row: 0, col: 2 }, { row: 2, col: 7 });
+  expect(await selection(page)).toBe("11111\n22222\n33333");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("11111\n22222\n33333");
+});
+
+test("terminal block selection overrides mouse reporting and keeps its mode after modifiers are released", async ({ page }) => {
+  await shell(page);
+  await page.evaluate(() => {
+    const w = window as unknown as TestWindow, t = [...w.__kw.terminals.values()][0]!;
+    t.clear();
+    t.write("aa111zz\r\nbb222zz\r\ncc333zz\x1b[?1003h\x1b[?1006h");
+    w.terminalInput = [];
+    t.onData((data) => w.terminalInput.push(data));
+  });
+  for (const clickCount of [1, 2, 3]) {
+    await selectCells(page, { row: 0, col: 2 }, { row: 2, col: 5 }, { releaseModifiers: true, clickCount });
+    expect(await selection(page)).toBe("111\n222\n333");
+    expect(await page.evaluate(() => (window as unknown as TestWindow).terminalInput)).toEqual([]);
+  }
+  await selectCells(page, { row: 0, col: 2 }, { row: 2, col: 5 }, { modifiers: ["Shift"] });
+  expect(await selection(page)).toBe("111zz\nbb222zz\ncc333");
+  expect(await page.evaluate(() => (window as unknown as TestWindow).terminalInput)).toEqual([]);
+  await page.locator("[data-terminal] canvas").click({ position: { x: 10, y: 5 } });
+  const input = await page.evaluate(() => (window as unknown as TestWindow).terminalInput);
+  expect(input.some((s) => /^\x1b\[<0;\d+;1M$/.test(s))).toBe(true);
+  expect(input.some((s) => /^\x1b\[<0;\d+;1m$/.test(s))).toBe(true);
+});
 
 test("terminal leaves Cmd+Q to the native Quit menu without sending shell input", async ({ page }) => {
   await shell(page);

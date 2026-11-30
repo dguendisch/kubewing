@@ -877,6 +877,8 @@ All shells open in a terminal pane below the table (a local terminal to the righ
 
 Find matches across visual line wraps, including in scrollback. Copying joins those wrapped rows into the original line while preserving real line breaks; this works in both shell and log panes, including after resizing.
 
+**Block selection:** hold `⌘⌥` (Command+Option) and drag with the left mouse button to select a rectangle, as in iTerm. The pointer becomes a crosshair while you hold the keys and stays one during the drag. Drag in any direction to pick the same columns across several rows. Copy with `⌘C` or copy on select; each visual row stays on its own line, including wrapped rows. It works in shell and log panes, through scrollback, and while a shell program uses mouse reporting.
+
 **Copy on select** (`terminal.copyOnSelect: true` in `config.yaml`, off by default): selecting text with the mouse copies it when you release the button, as in many terminal apps: drag over it, double-click a word or triple-click a line. Without it, `⌘C` copies the selection. It works the same in log panes. Find's highlighted match doesn't count as a selection, so searching leaves the clipboard alone.
 
 **Paste on right-click** (`terminal.pasteOnRightClick: true` in `config.yaml`, off by default): a right-click in a shell pastes the clipboard, as `⌘V` does. A program in the shell that uses the mouse itself (vim, tmux or htop with mouse support on) gets the right-click instead. With copy on select on too, it works as in PuTTY: select to copy, right-click to paste.

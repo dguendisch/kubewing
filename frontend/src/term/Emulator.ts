@@ -2,6 +2,7 @@ import { CanvasRenderer, EventEmitter, FitAddon, InputHandler, type Ghostty, typ
 
 export interface Position { row: number; col: number }
 export interface Highlight { start: Position; end: Position; active?: boolean }
+interface Selection extends Highlight { block: boolean }
 export interface TextRow { text: string; columns: number[]; wrapped: boolean }
 export interface EmulatorOptions {
   ghostty: Ghostty;
@@ -71,6 +72,8 @@ export class Emulator {
   private disposed = false;
   private anchor?: Position;
   private end?: Position;
+  private blockSelection = false;
+  private blockModifiers = false;
   private dragging = false;
   private dragY = 0;
   private lastDragScroll = 0;
@@ -164,12 +167,24 @@ export class Emulator {
       this.scrollToBottom();
       this.send(s);
     }, () => {}, undefined, undefined, (mode) => this.wasmTerm!.getMode(mode));
-    this.canvas.addEventListener("mousedown", (e) => this.mouseDown(e), { signal });
-    window.addEventListener("mousemove", (e) => this.mouseMove(e), { signal });
+    const updateMouseCursor = (e: MouseEvent | KeyboardEvent) => this.updateMouseCursor(e);
+    // Capture modifier changes even when the terminal consumes the key, without
+    // requiring a mouse move to preview block selection.
+    window.addEventListener("keydown", updateMouseCursor, { capture: true, signal });
+    window.addEventListener("keyup", updateMouseCursor, { capture: true, signal });
+    window.addEventListener("blur", () => {
+      this.blockModifiers = this.dragging = false;
+      this.mouseButton = undefined;
+      this.updateMouseCursor();
+    }, { signal });
+    this.canvas.addEventListener("mouseenter", updateMouseCursor, { signal });
+    this.canvas.addEventListener("mousedown", (e) => { this.mouseDown(e); this.updateMouseCursor(e); }, { signal });
+    window.addEventListener("mousemove", (e) => { this.mouseMove(e); this.updateMouseCursor(e); }, { signal });
     window.addEventListener("mouseup", (e) => {
       if (this.hasMouseTracking() && !e.shiftKey && this.mouseButton !== undefined) this.reportMouse(e, "up");
       this.mouseButton = undefined;
       this.dragging = false;
+      this.updateMouseCursor(e);
     }, { signal });
     this.canvas.addEventListener("contextmenu", (e) => { if (this.hasMouseTracking() && !e.shiftKey) e.preventDefault(); }, { signal });
     this.element.addEventListener("wheel", (e) => {
@@ -322,25 +337,44 @@ export class Emulator {
   scrollPages(n: number) { this.scrollLines(n * (this.rows - 1)); }
   getScrollbackLine(row: number) { return this.wasmTerm!.getScrollbackLine(row + this.nativeHistory - this.historyLength); }
   getScrollbackLength() { return this.historyLength; }
-  private selection(): Highlight | undefined {
+  private selection(): Selection | undefined {
     if (!this.anchor || !this.end || compare(this.anchor, this.end) === 0) return;
-    return compare(this.anchor, this.end) < 0 ? { start: this.anchor, end: this.end } : { start: this.end, end: this.anchor };
+    if (this.blockSelection) {
+      if (this.anchor.col === this.end.col) return;
+      return {
+        start: { row: Math.min(this.anchor.row, this.end.row), col: Math.min(this.anchor.col, this.end.col) },
+        end: { row: Math.max(this.anchor.row, this.end.row), col: Math.max(this.anchor.col, this.end.col) },
+        block: true,
+      };
+    }
+    return compare(this.anchor, this.end) < 0
+      ? { start: this.anchor, end: this.end, block: false }
+      : { start: this.end, end: this.anchor, block: false };
   }
   hasSelection() { return !!this.selection(); }
-  clearSelection() { this.anchor = this.end = undefined; }
+  clearSelection() {
+    this.anchor = this.end = undefined;
+    this.blockSelection = this.dragging = false;
+    this.updateMouseCursor();
+  }
   getSelection(): string {
     const s = this.selection();
     if (!s) return "";
     let result = "";
     for (let row = s.start.row; row <= s.end.row; row++) {
       const line = this.getRow(row);
-      const start = row === s.start.row ? s.start.col : 0, end = row === s.end.row ? s.end.col : this.cols;
+      const start = s.block || row === s.start.row ? s.start.col : 0, end = s.block || row === s.end.row ? s.end.col : this.cols;
       result += line.text.split("").filter((_, i) => line.columns[i]! >= start && line.columns[i]! < end).join("");
-      if (row < s.end.row && !line.wrapped) result += "\n";
+      if (row < s.end.row && (s.block || !line.wrapped)) result += "\n";
     }
     return result;
   }
   setHighlights(matches: Highlight[]) { this.highlights = matches; }
+  private updateMouseCursor(e?: MouseEvent | KeyboardEvent) {
+    if (e) this.blockModifiers = e.metaKey && e.altKey;
+    // During a drag the cursor follows its latched mode, just like selection.
+    if (this.canvas) this.canvas.style.cursor = (this.dragging ? this.blockSelection : this.blockModifiers) ? "crosshair" : "";
+  }
   private point(e: MouseEvent): Position {
     const b = this.canvas!.getBoundingClientRect(), m = this.renderer!.getMetrics();
     return { row: this.viewportY + Math.max(0, Math.min(this.rows - 1, Math.floor((e.clientY - b.top) / m.height))), col: Math.max(0, Math.min(this.cols, Math.floor((e.clientX - b.left) / m.width))) };
@@ -348,13 +382,15 @@ export class Emulator {
   private mouseDown(e: MouseEvent) {
     e.preventDefault();
     this.focus();
-    if (this.hasMouseTracking() && !e.shiftKey) { e.preventDefault(); this.reportMouse(e, "down"); return; }
+    const block = e.button === 0 && e.metaKey && e.altKey;
+    if (this.hasMouseTracking() && !e.shiftKey && !block) { this.reportMouse(e, "down"); return; }
     if (e.button !== 0) return;
-    e.preventDefault();
+    // Latch the gesture on mouse-down, even if modifiers are released mid-drag.
+    this.blockSelection = block;
     this.anchor = this.end = this.point(e);
-    if (e.detail >= 3) {
+    if (!block && e.detail >= 3) {
       this.anchor.col = 0; this.end = { row: this.anchor.row, col: this.cols };
-    } else if (e.detail === 2) {
+    } else if (!block && e.detail === 2) {
       const line = this.getRow(this.anchor.row);
       const at = Math.max(0, line.columns.findIndex((col) => col >= this.anchor!.col));
       const word = /[\p{L}\p{N}_./:-]/u;
@@ -367,7 +403,7 @@ export class Emulator {
   }
   private mouseMove(e: MouseEvent) {
     if (this.dragging) { this.end = this.point(e); this.dragY = e.clientY; }
-    else if (this.hasMouseTracking() && !e.shiftKey && (this.mouseButton !== undefined || this.element?.contains(e.target as Node))) this.reportMouse(e, "move");
+    else if (this.hasMouseTracking() && !e.shiftKey && !(e.metaKey && e.altKey) && (this.mouseButton !== undefined || this.element?.contains(e.target as Node))) this.reportMouse(e, "move");
   }
   private mouseButton?: number;
   private reportMouse(e: MouseEvent | WheelEvent, kind: "down" | "up" | "move" | "wheel") {
@@ -385,7 +421,7 @@ export class Emulator {
   private drawHighlights() {
     const m = this.renderer!.getMetrics();
     const selection = this.selection();
-    const visible = [...this.highlights.map((s) => ({ ...s, selection: false })), ...(selection ? [{ ...selection, selection: true }] : [])]
+    const visible = [...this.highlights.map((s) => ({ ...s, selection: false, block: false })), ...(selection ? [{ ...selection, selection: true }] : [])]
       .filter((s) => s.end.row >= this.viewportY && s.start.row < this.viewportY + this.rows);
     const key = JSON.stringify([visible, this.viewportY, this.cols, m]);
     if (key === this.overlayKey) return;
@@ -393,7 +429,7 @@ export class Emulator {
     this.overlay!.replaceChildren();
     for (const s of visible) {
       for (let row = Math.max(s.start.row, this.viewportY); row <= Math.min(s.end.row, this.viewportY + this.rows - 1); row++) {
-        const start = row === s.start.row ? s.start.col : 0, end = row === s.end.row ? s.end.col : this.cols;
+        const start = s.block || row === s.start.row ? s.start.col : 0, end = s.block || row === s.end.row ? s.end.col : this.cols;
         const div = document.createElement("div");
         div.className = s.selection ? "kw-terminal-selection" : s.active ? "kw-terminal-match active" : "kw-terminal-match";
         Object.assign(div.style, { left: start * m.width + "px", top: (row - this.viewportY) * m.height + "px", width: (end - start) * m.width + "px", height: m.height + "px" });
