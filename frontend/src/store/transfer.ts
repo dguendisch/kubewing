@@ -1,5 +1,5 @@
 /**
- * Moving a pane, or a whole tab of them, to another window. Each window has
+ * Moving a pane, a whole tab of them, or a group of tabs, to another window. Each window has
  * its own UI state, so the pane is handed over: its state goes to the other window, and what Go runs
  * for it (the table's watch, a shell, a log tail) stays as it is and sends
  * its events there from then on (Reassign). The pane arrives as it was: its
@@ -19,6 +19,7 @@ import { bridge, onWindowMessage, paneData, setUI, useUI } from "./store";
 import { paneIds } from "./layout";
 import * as S from "./state";
 import { earlyExits, forgetSeq, handedOff, waitFor } from "./streams";
+import { barInsets } from "./tabbar";
 import { windowName } from "./window";
 
 /** What travels with each pane: its state, a shell's screen, a log pane's lines, a table's timeline. */
@@ -35,12 +36,23 @@ export interface Handoff extends PaneHandoff {
   to: S.MoveTarget;
 }
 
-/** A tab handed over with its panes, to land at index `at` of the tab bar. */
+/** A tab handed over with its panes, to land at index `at` of the tabs there: in a group of that window's, a new one with the tab `pair`, or none. */
 export interface TabHandoff {
   tab: S.Tab;
   panes: PaneHandoff[];
   at: number;
+  group?: string;
+  pair?: string;
 }
+
+/** A group handed over with its tabs (each with its panes), to land at index `at` of the tabs there; `shown`: the tab to show. */
+export interface GroupHandoff {
+  group: S.TabGroup;
+  tabs: { tab: S.Tab; panes: PaneHandoff[] }[];
+  at: number;
+  shown: number;
+}
+
 
 const sessionOf = (p: S.PaneState) => p.term?.session ?? p.logs?.session;
 
@@ -133,20 +145,45 @@ export async function sendPane(paneId: string, target: string, to: S.MoveTarget)
 
 /**
  * Sends a tab of this window, with all its panes, to another one, to land
- * at index `at` of its tab bar. If it was this window's last tab, the window
- * closes.
+ * at a place of its tabs (an index; or as dropped there: into a group, or
+ * paired with a tab). If it was this window's last tab, the window closes.
  */
-export async function sendTab(tabId: string, target: string, at: number): Promise<void> {
+export async function sendTab(tabId: string, target: string, place: number | S.TabTarget): Promise<void> {
   const tab = useUI.getState().tabs.find((t) => t.id === tabId);
   if (!tab) return;
+  const { at, group, pair } = typeof place === "number" ? { at: place } : place;
   await handOver(
     paneIds(tab.layout),
     target,
-    (panes) => bridge().sendWindow(target, "handofftab", { tab, panes, at } satisfies TabHandoff),
+    (panes) => bridge().sendWindow(target, "handofftab", { tab, panes, at, group, pair } satisfies TabHandoff),
     (s) => {
       const i = s.tabs.findIndex((t) => t.id === tabId);
       return i < 0 ? s : S.closeTab(s, i);
     },
+  );
+}
+
+/**
+ * Sends a group of this window, with all its tabs and their panes, to
+ * another one, to land at index `at` of its tabs as a group there. If they
+ * were this window's last tabs, the window closes.
+ */
+export async function sendGroup(groupId: string, target: string, at: number): Promise<void> {
+  const s = useUI.getState();
+  const group = s.groups?.[groupId];
+  const tabs = s.tabs.filter((t) => t.group === groupId);
+  if (!group || !tabs.length) return;
+  const shown = Math.max(0, tabs.indexOf(s.tabs[S.groupTab(s, groupId)]!));
+  await handOver(
+    tabs.flatMap((t) => paneIds(t.layout)),
+    target,
+    (panes) => {
+      // the snapshots come in the order of the panes asked for: tab by tab
+      let i = 0;
+      const each = tabs.map((tab) => ({ tab, panes: paneIds(tab.layout).map(() => panes[i++]!).filter(Boolean) }));
+      return bridge().sendWindow(target, "handoffgroup", { group, tabs: each, at, shown } satisfies GroupHandoff);
+    },
+    (x) => S.closeGroup(x, groupId),
   );
 }
 
@@ -192,8 +229,20 @@ export function receivePane(h: Handoff) {
 /** A tab handed over by another window arrives with its panes: it joins this window's tab bar. */
 export function receiveTab(h: TabHandoff) {
   for (const p of h.panes) restore(p);
-  setUI((s) => S.insertTab(s, h.tab, h.panes.map((p) => p.pane), h.at).state);
+  setUI((s) => {
+    const r = S.insertTab(s, h.tab, h.panes.map((p) => p.pane), h.at, h.group).state;
+    // dropped onto a tab here: the two make a group
+    return h.pair ? S.groupWith(r, h.pair, r.tabs[r.activeTab]!.id) : r;
+  });
   settle(h.panes.map((p) => p.pane));
+}
+
+/** A group handed over by another window arrives with its tabs: a group of this window's now. */
+export function receiveGroup(h: GroupHandoff) {
+  const panes = h.tabs.flatMap((t) => t.panes);
+  for (const p of panes) restore(p);
+  setUI((s) => S.insertGroup(s, h.group, h.tabs.map((t) => ({ tab: t.tab, panes: t.panes.map((p) => p.pane) })), h.at, h.shown).state);
+  settle(panes.map((p) => p.pane));
 }
 
 /** Whether the pane can leave for a window of its own: not the only pane of a detached window (it already is one). */
@@ -213,9 +262,10 @@ export async function detachPane(paneId: string, at?: { x: number; y: number }):
   if (!canDetach(useUI.getState(), paneId)) return;
   const el = document.querySelector(`[data-pane="${CSS.escape(paneId)}"]`);
   const r = el?.getBoundingClientRect();
+  const bar = barInsets();
   // the page's top-left on screen is the window's (no title bar: hidden)
   const bounds = r
-    ? { x: Math.round(at?.x ?? window.screenX + r.left), y: Math.round(at?.y ?? window.screenY + r.top), w: Math.round(r.width), h: Math.round(r.height + TAB_BAR) }
+    ? { x: Math.round(at?.x ?? window.screenX + r.left - bar.x), y: Math.round(at?.y ?? window.screenY + r.top - bar.y), w: Math.round(r.width + bar.x), h: Math.round(r.height + bar.y) }
     : { x: Math.round(at?.x ?? 0), y: Math.round(at?.y ?? 0), w: 0, h: 0 };
   try {
     const name = await bridge().openWindow(bounds);
@@ -231,6 +281,29 @@ export function canDetachTab(s: S.UIState, tabId: string): boolean {
 }
 
 /**
+ * A new window for a tab's panes (or a group's), as big as its pane area
+ * plus the tab bar it will show (groupRow: a group's row in the top bar).
+ * at: the window's top-left on screen, else where the tab is.
+ */
+function windowFor(tabId: string, groupRow: boolean, at?: { x: number; y: number }) {
+  const r = document.querySelector(`[data-tab-area="${CSS.escape(tabId)}"]`)?.getBoundingClientRect();
+  // a hidden tab has no size: the shown one's area is as big
+  const size = r?.width ? r : document.querySelector("main")?.getBoundingClientRect();
+  const bar = barInsets(groupRow);
+  return {
+    x: Math.round(at?.x ?? window.screenX + (size?.left ?? 0) - bar.x),
+    y: Math.round(at?.y ?? window.screenY + (size?.top ?? 0) - bar.y),
+    w: size ? Math.round(size.width + bar.x) : 0,
+    h: size ? Math.round(size.height + bar.y) : 0,
+  };
+}
+
+const detachFailed = (tabId: string | undefined, e: unknown) => {
+  const tab = useUI.getState().tabs.find((t) => t.id === tabId);
+  if (tab) setUI((s) => S.updatePane(s, tab.focused, (p) => ({ ...p, flash: { text: `couldn't detach: ${String((e as Error).message ?? e)}`, error: true } })));
+};
+
+/**
  * Detaches a tab with its panes into a new window of its own (its header
  * dragged out of every window), as big as the tab's panes plus a tab bar.
  * at: the new window's top-left on screen (where it was dropped), else
@@ -238,28 +311,33 @@ export function canDetachTab(s: S.UIState, tabId: string): boolean {
  */
 export async function detachTab(tabId: string, at?: { x: number; y: number }): Promise<void> {
   if (!canDetachTab(useUI.getState(), tabId)) return;
-  const r = document.querySelector(`[data-tab-area="${CSS.escape(tabId)}"]`)?.getBoundingClientRect();
-  // a hidden tab has no size: the shown one's area is as big
-  const size = r?.width ? r : document.querySelector("main")?.getBoundingClientRect();
-  const bounds = {
-    x: Math.round(at?.x ?? window.screenX + (size?.left ?? 0)),
-    y: Math.round(at?.y ?? window.screenY + (size?.top ?? 0) - TAB_BAR),
-    w: Math.round(size?.width ?? 0),
-    h: size ? Math.round(size.height + TAB_BAR) : 0,
-  };
   try {
-    const name = await bridge().openWindow(bounds);
+    const name = await bridge().openWindow(windowFor(tabId, false, at));
     await sendTab(tabId, name, 0);
   } catch (e) {
-    const tab = useUI.getState().tabs.find((t) => t.id === tabId);
-    if (tab) setUI((s) => S.updatePane(s, tab.focused, (p) => ({ ...p, flash: { text: `couldn't detach: ${String((e as Error).message ?? e)}`, error: true } })));
+    detachFailed(tabId, e);
   }
 }
 
-/** A window's tab bar: added to the pane's height so the pane keeps its size in its new window. */
-export const TAB_BAR = 29;
+/** Whether the group can leave for a window of its own: not all of a detached window's tabs (it already is one). */
+export function canDetachGroup(s: S.UIState, groupId: string): boolean {
+  return s.tabs.some((t) => t.group === groupId) && (!s.detached || s.tabs.some((t) => t.group !== groupId));
+}
 
-/** Messages from other windows: a pane or a tab handed over. */
+/** Detaches a group with its tabs into a new window of its own (its chip or header dragged out of every window). */
+export async function detachGroup(groupId: string, at?: { x: number; y: number }): Promise<void> {
+  const s = useUI.getState();
+  if (!canDetachGroup(s, groupId)) return;
+  const shown = s.tabs[S.groupTab(s, groupId)]?.id;
+  try {
+    const name = await bridge().openWindow(windowFor(shown ?? "", !s.groups?.[groupId]?.collapsed, at));
+    await sendGroup(groupId, name, 0);
+  } catch (e) {
+    detachFailed(shown, e);
+  }
+}
+
+/** Messages from other windows: a pane, a tab or a group handed over. */
 export function listenForPanes() {
   onWindowMessage((m) => {
     if (m.kind === "handoff") {
@@ -267,6 +345,9 @@ export function listenForPanes() {
       void focusWindow();
     } else if (m.kind === "handofftab") {
       receiveTab(m.data as TabHandoff);
+      void focusWindow();
+    } else if (m.kind === "handoffgroup") {
+      receiveGroup(m.data as GroupHandoff);
       void focusWindow();
     } else dragMessage?.(m);
   });

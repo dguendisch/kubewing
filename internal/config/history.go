@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -35,6 +36,8 @@ type History struct {
 	OpsPod *OpsPodSettings `json:"opsPod,omitempty"`
 	// Window: the main window's size when kubewing last closed; nil = never closed yet.
 	Window *Window `json:"window,omitempty"`
+	// TabsWidth: the tab side bar's width in points (tabs.position: left), as last dragged; 0 = the default.
+	TabsWidth int `json:"tabsWidth,omitempty"`
 }
 
 // Window states (Window.State).
@@ -79,6 +82,7 @@ func OpenHistory(dir string) *HistoryStore {
 		s.h.Annotations = dedupe(h.Annotations, MaxMeta)
 		s.h.OpsPod = h.OpsPod
 		s.h.Window = h.Window
+		s.h.TabsWidth = h.TabsWidth
 	}
 	return s
 }
@@ -87,7 +91,7 @@ func OpenHistory(dir string) *HistoryStore {
 func (s *HistoryStore) Get() History {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	h := History{DebugImages: slices.Clone(s.h.DebugImages), Labels: slices.Clone(s.h.Labels), Annotations: slices.Clone(s.h.Annotations)}
+	h := History{DebugImages: slices.Clone(s.h.DebugImages), Labels: slices.Clone(s.h.Labels), Annotations: slices.Clone(s.h.Annotations), TabsWidth: s.h.TabsWidth}
 	if s.h.OpsPod != nil {
 		o := *s.h.OpsPod
 		h.OpsPod = &o
@@ -104,6 +108,26 @@ func (s *HistoryStore) SetWindow(w Window) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.h.Window = &w
+	return s.save()
+}
+
+// Tab side bar width bounds (points); 0 is the default width.
+const (
+	MinTabsWidth = 120
+	MaxTabsWidth = 600
+)
+
+// SetTabsWidth remembers the tab side bar's width (0: back to the default) and saves.
+func (s *HistoryStore) SetTabsWidth(w int) error {
+	if w != 0 && (w < MinTabsWidth || w > MaxTabsWidth) {
+		return fmt.Errorf("tab bar width %d is not between %d and %d", w, MinTabsWidth, MaxTabsWidth)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.h.TabsWidth == w {
+		return nil
+	}
+	s.h.TabsWidth = w
 	return s.save()
 }
 
@@ -172,7 +196,7 @@ func (s *HistoryStore) metaList(annotations bool) *[]string {
 }
 
 func (s *HistoryStore) save() error {
-	return writeAtomic(s.dir, HistoryFile, "# Written by kubewing (recent debug/ops pod images, last ops pod settings, recent labels and annotations, window size); safe to delete.\n", s.h)
+	return writeAtomic(s.dir, HistoryFile, "# Written by kubewing (recent debug/ops pod images, last ops pod settings, recent labels and annotations, window size, tab side bar width); safe to delete.\n", s.h)
 }
 
 // writeAtomic writes v as YAML to dir/file (temp file + rename), so a crash

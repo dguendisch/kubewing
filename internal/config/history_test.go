@@ -92,6 +92,23 @@ func TestHistoryWindow(t *testing.T) {
 	}
 }
 
+func TestHistoryTabsWidth(t *testing.T) {
+	dir := t.TempDir()
+	h := OpenHistory(dir)
+	if err := h.SetTabsWidth(260); err != nil {
+		t.Fatal(err)
+	}
+	if got := OpenHistory(dir).Get().TabsWidth; got != 260 {
+		t.Errorf("reloaded: %d", got)
+	}
+	if err := h.SetTabsWidth(MaxTabsWidth + 1); err == nil || h.Get().TabsWidth != 260 {
+		t.Errorf("too wide: %v, kept %d", err, h.Get().TabsWidth)
+	}
+	if err := h.SetTabsWidth(0); err != nil || OpenHistory(dir).Get().TabsWidth != 0 {
+		t.Errorf("reset: %v", err)
+	}
+}
+
 func TestHistoryBrokenOrNone(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, HistoryFile), []byte("debugImages: {not: a list}\n"), 0o644)

@@ -47,7 +47,7 @@ const layout: { title: string; entries: Entry[] }[] = [
   { title: APP_MENU, entries: [{ submenu: "Settings", entries: [["General…", "config.edit"], ["Keyboard Shortcuts…", "config.editKeys"]] }] },
   {
     title: "File",
-    entries: [["New Tab", "tab.new"], ["Open…", "source.open"], ["Open Cluster…", "cluster.open"], ["Shoot ⇄ Control Plane", "cluster.otherPlane"], null, ["Close Tab", "tab.close"], ["Close Pane", "pane.close"], null, ["Refresh Listing", "source.refresh"], ["Reconnect", "source.reconnect"], ["Connection Details", "source.connection"], ["Reload Config", "config.reload"]],
+    entries: [["New Tab", "tab.new"], ["New Tab Outside Group", "tab.newTopLevel"], ["Open…", "source.open"], ["Open Cluster…", "cluster.open"], ["Shoot ⇄ Control Plane", "cluster.otherPlane"], null, ["Close Tab", "tab.close"], ["Close Pane", "pane.close"], null, ["Refresh Listing", "source.refresh"], ["Reconnect", "source.reconnect"], ["Connection Details", "source.connection"], ["Reload Config", "config.reload"]],
   },
   {
     title: "Object",
@@ -130,7 +130,22 @@ const layout: { title: string; entries: Entry[] }[] = [
   },
   {
     title: "Tab",
-    entries: [["Name Tab…", "tab.rename"], null, ["Next Tab", "tab.next"], ["Previous Tab", "tab.prev"], null, ...tabJumps],
+    entries: [
+      ["Name Tab…", "tab.rename"],
+      ["Move Tab Back", "tab.moveBack"],
+      ["Move Tab Forward", "tab.moveForward"],
+      null,
+      ["New Group", "tab.newGroup"],
+      ["Name Group…", "tab.renameGroup"],
+      ["Collapse / Expand Group", "tab.toggleGroup"],
+      ["Ungroup", "tab.ungroup"],
+      ["Close Group", "tab.closeGroup"],
+      null,
+      ["Next Tab", "tab.next"],
+      ["Previous Tab", "tab.prev"],
+      null,
+      ...tabJumps,
+    ],
   },
   {
     title: "Help",

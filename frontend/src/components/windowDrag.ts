@@ -3,7 +3,7 @@ import { otherWindows, useWindows, windowName } from "../store/window";
 import type { PointerInfo, WindowInfo, WindowMessage } from "../transport/types";
 
 /**
- * A drag (a pane's grip, a tab) following the pointer across windows: it
+ * A drag (a pane's grip, a tab, a group) following the pointer across windows: it
  * works out whether the pointer is in this window, over another kubewing
  * window (at which point of its page), or outside every one. Over another
  * window it tells that window (dragover, with what is dragged), which shows
@@ -16,7 +16,7 @@ import type { PointerInfo, WindowInfo, WindowMessage } from "../transport/types"
 export type Where = { in: "here" } | { in: "other"; window: string; x: number; y: number } | { in: "outside"; sx: number; sy: number };
 
 /** What is being dragged: the receiving window offers its targets for it. */
-export type DragKind = "pane" | "tab";
+export type DragKind = "pane" | "tab" | "group";
 
 /** What a drag passing over another window tells it (dragover). */
 export interface DragOver {

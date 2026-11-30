@@ -46,10 +46,10 @@ describe("locationParts", () => {
 describe("plane in the tab", () => {
   const pane = (p: Partial<PaneState>): PaneState => ({ id: "v1", selected: 0, spec: { context: "c", resource: "pods", namespace: "kube-system", labelSelector: "", grep: "", filter: "" }, ...p });
 
-  it("leads with the plane's mark, after the safety label", () => {
+  it("leads with the plane's mark, after the safety label; a tab's own name stands alone", () => {
     const l: Location = { garden: "live", plane: "controlPlane", project: "foo", shoot: "bar", seed: "aws" };
     expect(tabTitle(undefined, pane({}), { context: "c", label: "LIVE", confirm: [] }, planeIcon(l))).toBe("LIVE · ⛭ pods · kube-system");
-    expect(tabTitle({ id: "t", layout: { kind: "leaf", pane: "v1" } as never, focused: "v1", name: "mine" }, pane({}), undefined, planeIcon(l))).toBe("⛭ mine");
+    expect(tabTitle({ id: "t", layout: { kind: "leaf", pane: "v1" } as never, focused: "v1", name: "mine" }, pane({}), undefined, planeIcon(l))).toBe("mine");
     expect(tabTitle(undefined, pane({}), undefined, planeIcon({}))).toBe("pods · kube-system");
   });
 

@@ -3,7 +3,8 @@ import { create } from "zustand";
 import { edgeShare, nearestSide, paneIds, sidePart, type Rect, type Side } from "../store/layout";
 import { bridge, setUI, useUI } from "../store/store";
 import * as S from "../store/state";
-import { canDetach, detachPane, onDragMessage, sendPane, TAB_BAR } from "../store/transfer";
+import { canDetach, detachPane, onDragMessage, sendPane } from "../store/transfer";
+import { barInsets } from "../store/tabbar";
 import { otherWindows, useWindows } from "../store/window";
 import type { WindowMessage } from "../transport/types";
 import { paneTitle } from "./tabTitle";
@@ -16,7 +17,8 @@ import { answerDrag, windowDrag, type DragKind, type DragOver } from "./windowDr
  * and dropping moves it there (S.movePane). Targets: a side of another pane
  * (the nearest one), an edge of the tab (close to it), a tab header (that
  * tab's right edge; holding over it shows the tab, so a pane there can be
- * picked), or + (a new tab). Esc cancels, back on the tab the drag started in.
+ * picked; a group's: the tab it shows), or + (a new tab, in the group of
+ * the + it is). Esc cancels, back on the tab the drag started in.
  *
  * Other windows are targets too, the same ones: dragged over another window,
  * that window shows where the pane would go in it (it's told the pointer's
@@ -49,7 +51,7 @@ interface Visit {
   title: string;
   x: number;
   y: number;
-  target?: S.MoveTarget | { at: number };
+  target?: S.MoveTarget | S.TabTarget;
   rect?: Rect;
 }
 
@@ -79,8 +81,12 @@ function targetAt(s: S.UIState, pane: string | undefined, x: number, y: number):
   let over: HTMLElement | undefined; // the pane under the pointer (topmost first)
   for (const el of document.elementsFromPoint(x, y)) {
     if (!(el instanceof HTMLElement)) continue;
-    if (el.dataset.newTab !== undefined) return hit({ newTab: true }, box(el));
+    if (el.dataset.newTab !== undefined) return hit(el.dataset.newTab ? { newTab: true, group: el.dataset.newTab } : { newTab: true }, box(el));
     if (el.dataset.tab) return hit({ tab: el.dataset.tab, side: "right" }, box(el));
+    // a group: as the tab it shows
+    const g = el.dataset.groupItem;
+    const shown = g ? s.tabs[S.groupTab(s, g)] : undefined;
+    if (shown) return hit({ tab: shown.id, side: "right" }, box(el));
     if (el.dataset.pane) over ??= el;
     const area = el.dataset.tabArea;
     const t = area ? s.tabs.find((x) => x.id === area) : undefined;
@@ -103,13 +109,14 @@ function targetAt(s: S.UIState, pane: string | undefined, x: number, y: number):
   return {};
 }
 
-/** Holding over a tab header for DWELL shows that tab (then what's under the pointer is laid out anew). */
+/** Holding over a tab header (a group: the tab it shows) for DWELL shows that tab (then what's under the pointer is laid out anew). */
 function dweller(onShown: () => void) {
   let dwell: { tab: string; timer: number } | undefined;
   return {
     at(x: number, y: number) {
-      const el = document.elementsFromPoint(x, y).find((e): e is HTMLElement => e instanceof HTMLElement && !!e.dataset.tab);
-      const tab = el?.dataset.tab;
+      const el = document.elementsFromPoint(x, y).find((e): e is HTMLElement => e instanceof HTMLElement && !!(e.dataset.tab || e.dataset.groupItem));
+      const s = useUI.getState();
+      const tab = el?.dataset.tab ?? (el?.dataset.groupItem ? s.tabs[S.groupTab(s, el.dataset.groupItem)]?.id : undefined);
       if (dwell?.tab === tab) return;
       if (dwell) clearTimeout(dwell.timer);
       dwell = tab
@@ -169,7 +176,8 @@ function startDrag(pane: string, down: PointerEvent) {
   // (its tab bar above the pane)
   const grab = (() => {
     const r = document.querySelector(`[data-pane="${CSS.escape(pane)}"]`)?.getBoundingClientRect();
-    return r ? { x: down.clientX - r.left, y: down.clientY - r.top + TAB_BAR } : { x: 0, y: TAB_BAR };
+    const bar = barInsets();
+    return r ? { x: down.clientX - r.left + bar.x, y: down.clientY - r.top + bar.y } : { x: bar.x, y: bar.y };
   })();
   const end = async (drop: boolean) => {
     window.removeEventListener("pointermove", move, true);
@@ -222,7 +230,7 @@ function startDrag(pane: string, down: PointerEvent) {
  */
 export function listenForDrags() {
   const update = (v: Omit<Visit, "target" | "rect">, drop = false) => {
-    const t = v.what === "tab" ? tabTargetAt(v.x, v.y) : targetAt(useUI.getState(), undefined, v.x, v.y);
+    const t = v.what === "pane" ? targetAt(useUI.getState(), undefined, v.x, v.y) : tabTargetAt(v.x, v.y, v.what);
     useVisit.setState({ visit: drop ? undefined : { ...v, ...t } });
     void bridge().sendWindow(v.from, "dragtarget", { target: t.target, drop }).catch(() => {});
   };
@@ -235,7 +243,7 @@ export function listenForDrags() {
     else if (m.kind === "dragover") {
       // the point in this window's page (the app: from the OS; the browser build: from the window's frame)
       const { what = "pane", title, x, y } = m.data as DragOver;
-      // a tab goes into the tab bar: holding over a tab header doesn't show that tab
+      // a tab or a group goes into the tab bar: holding over a tab header doesn't show that tab
       if (what === "pane") dwell.at(x, y);
       update({ from: m.from, what, title, x, y });
     } else if (m.kind === "dragdrop") {
@@ -359,7 +367,7 @@ export function DragPreview() {
       ) : null}
       {shown ? (
         <div
-          aria-label={shown.what === "tab" ? "moving tab" : "moving pane"}
+          aria-label={`moving ${shown.what}`}
           className="absolute border border-accent bg-bg-elev px-2 py-0.5 text-fg shadow-menu"
           style={{ left: shown.x + 12, top: shown.y + 12 }}
         >

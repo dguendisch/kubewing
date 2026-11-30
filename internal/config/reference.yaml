@@ -113,4 +113,7 @@ update:
   checkDays: 1              # days between update checks, 0 = off (Check for Updates… still works), at most 365
   prereleases: false        # true: offer release candidates too
 
+tabs:
+  position: top             # top: the tab bar above the panes; left: a side bar, one row per tab
+
 focusFollowsMouse: false    # true: the pane under the mouse gets the focus, no click needed

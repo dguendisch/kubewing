@@ -8,7 +8,7 @@ import type { Binding } from "../keys/keymap";
 import { applyConfig, useConfig } from "./config";
 import { clearRules } from "./rules";
 import { clearLocations } from "./location";
-import { checkFollow, contextNamespace, emptyState, initialState, pickClusterState, logsEnded, logsFollowing, orphanedEdits, orphanedServerPanes, orphanedSessions, paneFocus, sessionEnded, touchTab, type UIState } from "./state";
+import { checkFollow, contextNamespace, emptyState, initialState, pickClusterState, logsEnded, logsFollowing, orphanedEdits, orphanedServerPanes, orphanedSessions, paneFocus, sessionEnded, tidyGroups, touchTab, type UIState } from "./state";
 import { logBuffers } from "../logs/buffer";
 import { useUpdate } from "../update/update";
 import { earlyExits, forgetSeq, handedOff, receivedSeq } from "./streams";
@@ -24,12 +24,12 @@ export const useUI = create<UIState>(() => (isMainWindow ? initialState() : { ..
 /** Kubeconfig contexts: kubewing's own loaded before the first render; ⌘O re-reads its pane's kubeconfig's. */
 export const useContexts = create<{ list?: ContextList }>(() => ({}));
 
-/** All UI updates go through here; touchTab keeps the MRU tab order in sync, checkFollow the object views following a table. */
+/** All UI updates go through here; tidyGroups keeps the tab groups in step with the tabs, touchTab the MRU tab order, checkFollow the object views following a table. */
 export const setUI = (f: (s: UIState) => UIState) =>
   useUI.setState((s) => {
     const next = f(s);
     // a window between panes (its pane on the way, or its last one gone as it closes) has nothing to keep in sync
-    return next.tabs.length === 0 ? next : paneFocus(touchTab(checkFollow(next)));
+    return next.tabs.length === 0 ? next : paneFocus(touchTab(checkFollow(tidyGroups(next))));
   }, true);
 
 type Listener = (d: PaneData) => void;

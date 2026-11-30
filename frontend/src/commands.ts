@@ -77,6 +77,8 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       return setUI((x) => S.renameTab(x));
     case "tab.new":
       return setUI(S.newTab);
+    case "tab.newTopLevel":
+      return setUI((x) => S.newTab(x, {}));
     case "tab.close":
       return setUI((x) => S.requestCloseTab(x));
     case "tab.next":
@@ -91,6 +93,20 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       return setUI(S.switcherCommit);
     case "tab.switcherCancel":
       return setUI(S.switcherCancel);
+    case "tab.newGroup":
+      return setUI((x) => S.newGroup(x));
+    case "tab.renameGroup":
+      return setUI((x) => S.renameGroup(x));
+    case "tab.toggleGroup":
+      return setUI((x) => S.toggleGroup(x));
+    case "tab.ungroup":
+      return setUI((x) => S.ungroup(x));
+    case "tab.closeGroup":
+      return setUI((x) => S.requestCloseGroup(x));
+    case "tab.moveBack":
+      return setUI((x) => S.stepTab(x, -1));
+    case "tab.moveForward":
+      return setUI((x) => S.stepTab(x, 1));
     case "filter.focus":
       return setUI((x) => ({ ...x, focus: "filter", filterField: "grep", overlay: undefined }));
     case "filter.focusLabels":
@@ -419,6 +435,10 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
         const i = s.tabs.findIndex((t) => t.id === s.overlay!.tabId);
         return setUI((x) => (i < 0 ? S.closeOverlay(x) : S.closeTab(S.closeOverlay(x), i)));
       }
+      if (s.overlay?.kind === "closeGroup") {
+        const g = s.overlay.groupId!;
+        return setUI((x) => S.closeGroup(S.closeOverlay(x), g));
+      }
       if (s.overlay?.kind === "closePane") {
         const id = s.overlay.pane;
         return setUI((x) => S.closePane(S.closeOverlay(x), id));
@@ -682,7 +702,8 @@ export async function copyCell(index: number) {
  * kubeconfig, at its current context and namespace (not a copy of this tab).
  */
 export function openLaunch(l: Launch) {
-  setUI((x) => S.launchTab(x, l.cluster, l.namespace ?? ""));
+  // no tab's neighbour: outside any group
+  setUI((x) => S.launchTab(x, l.cluster, l.namespace ?? "", undefined, {}));
   if (l.error) flash(S.focusedPane(useUI.getState()).id, `kubeconfig: ${l.error}`, true);
 }
 

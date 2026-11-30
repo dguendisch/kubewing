@@ -2,11 +2,18 @@
 ## [Unreleased]
 
 ### Added
+- **tab groups**: `⌥⌘G`, or dropping a tab onto another, makes a named group; new tabs opened in a group join it; `⌥⌘.` collapses it, `⌥⌘W` closes it with its tabs, and `⌘1`–`⌘9` go to a group's most recently used tab. A group shows as a chip with its tabs in a second row, and moves with all its tabs, also to another window; `⌥⌘T` in a group opens a top-level tab instead
+- `⌥⌘[` / `⌥⌘]` move the tab back or forward, into and out of groups at their edges; `⌥⌘T` opens a tab outside any group
+- `tabs.position: left` shows the tabs in a resizable side bar, one row per tab, groups under their headers
 - iTerm-style block selection in shell and log panes with Command+Option and mouse drag
 - expired gcloud logins for mapped GKE seeds can be renewed in an embedded terminal; successful sign-in automatically retries the cluster connection
 - **check access as** supports service accounts and users with explicit groups, with namespace-scoped service account completion and clear errors when the connection cannot review other identities
 - **check access…** in the row menu shows the current connection’s Kubernetes authorization for an object, including pod logs/exec and workload scaling and custom checks with resource and namespace completion
 - RBAC view for pods and service accounts and “granted to” views for roles, with namespace scopes, group grants, rule restrictions, ...
+
+### Changed
+- a named tab (or a named pane as its title) shows the name exactly as typed, without the context label and plane mark in front
+- dragging tabs now have a visual indicator of their target placement
 
 ### Fixed
 - relative times in all date columns, including custom resources’ start times, keep updating while the table is open

@@ -2417,15 +2417,16 @@ test("naming: double-click or cmd+shift+i names a tab, cmd+i or a double-click o
   await expect(page.locator("[data-pane=v2] header").getByLabel("pane name")).toHaveCount(0);
 });
 
-test("dragging a tab reorders the tabs (the active one stays active); esc puts them back; a click still just selects", async ({ page }) => {
+test("dragging a tab moves it where the marker shows, and shows it; esc cancels; a click still just selects", async ({ page }) => {
   await openTape(page);
   await page.keyboard.press("ControlOrMeta+T");
   await page.keyboard.press("ControlOrMeta+T");
   const order = async () => (await inspect(page)).tabs.map((t) => t.id);
   const [a, b, c] = await order();
-  const at = async (id: string) => {
+  // dx: from the tab's middle, in its widths (±0.45: its last or first tenth)
+  const at = async (id: string, dx = 0) => {
     const r = (await page.locator(`[role=tablist] [data-tab=${id}]`).boundingBox())!;
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    return { x: r.x + r.width / 2 + dx * r.width, y: r.y + r.height / 2 };
   };
   const drag = async (id: string, to: { x: number; y: number }, finish: () => Promise<void>) => {
     const from = await at(id);
@@ -2435,17 +2436,22 @@ test("dragging a tab reorders the tabs (the active one stays active); esc puts t
     await page.mouse.move(to.x, to.y, { steps: 8 });
     await finish();
   };
-  // the first tab onto the last one's right half: it goes last
-  const last = await at(c!);
-  await drag(a!, { x: last.x + 20, y: last.y }, () => page.mouse.up());
+  // the first tab to the last one's right end: a line there, the title at the pointer; the bar stays as it is meanwhile
+  await drag(a!, await at(c!, 0.45), async () => {
+    await expect(page.getByLabel("drop target")).toHaveAttribute("data-drop", "between");
+    await expect(page.getByLabel("moving tab")).toHaveText("e2e-pods");
+    expect(await order()).toEqual([a, b, c]);
+    await page.mouse.up();
+  });
+  await expect(page.getByLabel("drop target")).toHaveCount(0);
   expect(await order()).toEqual([b, c, a]);
   expect((await inspect(page)).tabs[(await inspect(page)).activeTab]!.id).toBe(a); // released on it: it's the one shown
   // the shortcuts follow the order
   await expect(page.locator(`[role=tablist] [data-tab=${a}]`)).toHaveAttribute("aria-keyshortcuts", "Meta+3");
 
-  // esc while dragging: back as it was
-  await drag(c!, await at(b!), () => page.keyboard.press("Escape"));
-  expect(await order()).toEqual([b, c, a]);
+  // esc while dragging: nothing moves
+  await drag(c!, await at(b!, -0.45), () => page.keyboard.press("Escape"));
+  await expect(page.getByLabel("drop target")).toHaveCount(0);
   await page.mouse.up();
   expect(await order()).toEqual([b, c, a]);
 
@@ -2656,6 +2662,232 @@ test("cmd+1..9 jump to tabs (9 = last); tab headers show the shortcut", async ({
   expect((await inspect(page)).activeTab).toBe(3);
   // the hint is decoration: accessible tab names stay the pane titles
   for (let i = 0; i < 4; i++) await expect(tabs.nth(i)).toHaveAccessibleName("e2e-pods");
+});
+
+test.describe("tab groups", () => {
+  type Groups = { groups: Record<string, { name?: string; collapsed?: boolean }> };
+  /** Whether each tab is in a group, in order. */
+  const grouped = async (page: Page) => (await inspect(page)).tabs.map((t) => !!(t as { group?: string }).group);
+  /** t1, then a group "incident" with the tab after it (and, more: another one). */
+  async function withGroup(page: Page, more = false) {
+    await openTape(page);
+    await page.keyboard.press("ControlOrMeta+T");
+    await page.keyboard.press("Alt+ControlOrMeta+G");
+    await expect(page.getByRole("textbox", { name: "group name" })).toBeFocused();
+    await page.keyboard.type("incident");
+    await page.keyboard.press("Enter");
+    if (more) await page.keyboard.press("ControlOrMeta+T");
+    expect(await grouped(page)).toEqual(more ? [false, true, true] : [false, true]);
+  }
+  const setPosition = (page: Page, position: "top" | "left") =>
+    page.evaluate((position) => {
+      const kw = (window as unknown as { __kw: { config: { getState(): { config?: { config: object } } }; applyConfig(c: object): void } }).__kw;
+      const c = kw.config.getState().config!;
+      kw.applyConfig({ ...c, config: { ...c.config, tabs: { position } } });
+    }, position);
+  const center = async (l: Locator, dy = 0) => {
+    const r = (await l.boundingBox())!;
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 + dy };
+  };
+  /** Presses on `from`, moves past the threshold, then to `to`. */
+  async function drag(page: Page, from: Locator, to: { x: number; y: number }) {
+    const a = await center(from);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 8, a.y + 8, { steps: 2 });
+    await page.mouse.move(to.x, to.y, { steps: 8 });
+  }
+
+  test("⌥⌘G groups the tab, named in place: a chip in the top bar, its tabs in a second row; ⌘T adds to it, ⌥⌘T not; ⌥⌘. collapses; ⌥⌘W asks and closes it", async ({ page }) => {
+    await withGroup(page);
+    expect((await inspect(page)).focus).toBe("table");
+    expect(Object.values(((await inspect(page)) as unknown as Groups).groups)).toMatchObject([{ name: "incident" }]);
+    const chip = page.getByRole("button", { name: /^group incident/ });
+    await expect(chip).toHaveAttribute("aria-current", "true");
+    await expect(chip).toHaveAttribute("aria-keyshortcuts", "Meta+2");
+    const row2 = page.locator("[data-tabbar=top] [data-row='2']");
+    await expect(row2.getByRole("tab")).toHaveCount(1);
+    // a new tab from a grouped one joins the group; its row grows, the panes make room
+    await page.keyboard.press("ControlOrMeta+T");
+    expect(await grouped(page)).toEqual([false, true, true]);
+    await expect(row2.getByRole("tab")).toHaveCount(2);
+    const area = (await page.locator("[data-tab-area]:visible").boundingBox())!;
+    const bar = (await page.getByRole("tablist").boundingBox())!;
+    expect(area.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+    // ⌥⌘T from inside the group: a tab outside it, last
+    await page.keyboard.press("Alt+ControlOrMeta+T");
+    expect(await grouped(page)).toEqual([false, true, true, false]);
+    expect((await inspect(page)).activeTab).toBe(3);
+    await expect(row2).toHaveCount(0);
+    // ⌘1: the ungrouped tab, no second row; ⌘2: the group, at the tab used last there
+    await page.keyboard.press("ControlOrMeta+1");
+    await expect(row2).toHaveCount(0);
+    await expect(chip).not.toHaveAttribute("aria-current", "true");
+    await page.keyboard.press("ControlOrMeta+2");
+    expect((await inspect(page)).activeTab).toBe(2);
+    // a click on a row's tab shows it
+    await row2.getByRole("tab").first().click();
+    expect((await inspect(page)).activeTab).toBe(1);
+    // collapsed: no second row, the chip counts its tabs; ▸ expands it again
+    await page.keyboard.press("Alt+ControlOrMeta+Period");
+    await expect(row2).toHaveCount(0);
+    await expect(chip.getByLabel("tabs in the group")).toHaveText("2");
+    await page.getByRole("button", { name: "expand group incident" }).click();
+    await expect(row2.getByRole("tab")).toHaveCount(2);
+    // ⌥⌘W: asks, ⏎ closes both tabs, the group with them
+    await page.keyboard.press("Alt+ControlOrMeta+W");
+    await expect(page.getByRole("alertdialog", { name: "confirm close group" })).toContainText("Its 2 tabs close");
+    await page.keyboard.press("Enter");
+    expect(await grouped(page)).toEqual([false, false]);
+    await expect(chip).toHaveCount(0);
+  });
+
+  test("⌥⌘[ / ⌥⌘] move the tab, into and out of a group at its edges; Ungroup keeps the tabs", async ({ page }) => {
+    await withGroup(page);
+    await page.keyboard.press("ControlOrMeta+1");
+    const id = (await inspect(page)).tabs[0]!.id;
+    const at = async () => (await inspect(page)).tabs.findIndex((t) => t.id === id);
+    await page.keyboard.press("Alt+ControlOrMeta+BracketRight"); // next to the group: into it, in place
+    expect(await grouped(page)).toEqual([true, true]);
+    expect(await at()).toBe(0);
+    await page.keyboard.press("Alt+ControlOrMeta+BracketRight");
+    expect(await at()).toBe(1);
+    await page.keyboard.press("Alt+ControlOrMeta+BracketRight"); // the group's last: out of it
+    expect(await grouped(page)).toEqual([true, false]);
+    expect(await at()).toBe(1);
+    await page.keyboard.press("Alt+ControlOrMeta+BracketLeft");
+    expect(await grouped(page)).toEqual([true, true]);
+    await page.evaluate(() => (window as unknown as { __kw: { dispatch(c: string): void } }).__kw.dispatch("tab.ungroup"));
+    expect(await grouped(page)).toEqual([false, false]);
+    await expect(page.getByRole("button", { name: /^group / })).toHaveCount(0);
+  });
+
+  test("top bar: a tab dropped onto another's middle makes a group of the two; onto a group's chip it joins; beside the chip it leaves", async ({ page }) => {
+    await openTape(page);
+    await page.keyboard.press("ControlOrMeta+T");
+    await page.keyboard.press("ControlOrMeta+T");
+    const [a, b, c] = (await inspect(page)).tabs.map((t) => t.id);
+    const tab = (id: string) => page.locator(`[data-tabbar=top] [data-tab="${id}"]`);
+    const target = page.getByLabel("drop target");
+    const moving = page.getByLabel("moving tab");
+    // c onto b's middle: an outline around b; released, b and c are a group, its name field open
+    await drag(page, tab(c!), await center(tab(b!)));
+    await expect(target).toHaveAttribute("data-drop", "onto");
+    await expect(moving).toContainText("new group");
+    await page.mouse.up();
+    await expect(page.getByRole("textbox", { name: "group name" })).toBeFocused();
+    await page.keyboard.type("pair");
+    await page.keyboard.press("Enter");
+    expect((await inspect(page)).tabs.map((t) => t.id)).toEqual([a, b, c]);
+    expect(await grouped(page)).toEqual([false, true, true]);
+    // a onto the group's chip: into it, last; it's shown
+    const chip = page.locator("[data-tabbar=top] [data-group-item]");
+    await drag(page, tab(a!), await center(chip));
+    await expect(target).toHaveAttribute("data-drop", "onto");
+    await expect(moving).toContainText("→ pair");
+    await page.mouse.up();
+    expect((await inspect(page)).tabs.map((t) => t.id)).toEqual([b, c, a]);
+    expect(await grouped(page)).toEqual([true, true, true]);
+    expect((await inspect(page)).activeTab).toBe(2);
+    // from the group's row to the chip's right end: a line, then out of the group, after it
+    const r = (await chip.boundingBox())!;
+    await drag(page, tab(a!), { x: r.x + r.width - 3, y: r.y + r.height / 2 });
+    await expect(target).toHaveAttribute("data-drop", "between");
+    await page.mouse.up();
+    expect(await grouped(page)).toEqual([true, true, false]);
+    expect((await inspect(page)).tabs.map((t) => t.id)).toEqual([b, c, a]);
+  });
+
+  test("side bar (tabs.position: left): a row per tab, a group's below its header; collapsing; back to the top, live", async ({ page }) => {
+    await withGroup(page, true);
+    await setPosition(page, "left");
+    const side = page.locator("[data-tabbar=side]");
+    await expect(side).toBeVisible();
+    await expect(page.locator("[data-tabbar=top]")).toHaveCount(0);
+    const rows = side.locator("[data-tab], [data-group]");
+    await expect(rows).toHaveCount(4);
+    // top to bottom: the ungrouped tab, the header, its two tabs (indented)
+    expect(await rows.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.group ? "header" : "tab"))).toEqual(["tab", "header", "tab", "tab"]);
+    const lefts = await rows.evaluateAll((els) => els.map((e) => e.querySelector("span")!.getBoundingClientRect().left));
+    expect(lefts[2]).toBeGreaterThan(lefts[0]!);
+    // the panes beside the bar, from the window's top
+    const bar = (await side.boundingBox())!;
+    const area = (await page.locator("[data-tab-area]:visible").boundingBox())!;
+    expect(area.x).toBeGreaterThanOrEqual(bar.x + bar.width - 1);
+    expect(area.y).toBeLessThan(10);
+    // a row's ✕ at its right end
+    const first = rows.first();
+    await first.hover();
+    const close = side.getByRole("button", { name: /^close tab / }).first();
+    await expect(close).toBeVisible();
+    const fb = (await first.boundingBox())!;
+    expect((await close.boundingBox())!.x).toBeGreaterThan(fb.x + fb.width / 2);
+    // the last row's + opens a tab outside any group, the group's own + one in the group (as in the top bar)
+    await side.getByRole("button", { name: "new tab", exact: true }).click();
+    expect(await grouped(page)).toEqual([false, true, true, false]);
+    await side.getByRole("button", { name: "new tab in the group" }).click();
+    expect(await grouped(page)).toEqual([false, true, true, true, false]);
+    // collapsed: only the header (no + of its own), standing for the active tab in it
+    await side.getByRole("button", { name: "collapse group incident" }).click();
+    await expect(rows).toHaveCount(3);
+    await expect(side.getByRole("button", { name: "new tab in the group" })).toHaveCount(0);
+    await expect(side.getByRole("button", { name: /^group incident/ })).toHaveAttribute("aria-current", "true");
+    await setPosition(page, "top");
+    await expect(side).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^group incident/ })).toBeVisible();
+  });
+
+  test("side bar: onto a group's header or its + a tab joins it, just below the header first in it, onto the last row out of it; Esc cancels; the edge resizes the bar", async ({ page }) => {
+    await withGroup(page, true);
+    await setPosition(page, "left");
+    const side = page.locator("[data-tabbar=side]");
+    const id = (await inspect(page)).tabs[0]!.id;
+    const row = side.locator(`[data-tab="${id}"]`);
+    const header = side.locator("[data-group]");
+    const target = page.getByLabel("drop target");
+    const order = async () => (await inspect(page)).tabs.map((t) => `${t.id === id ? "x" : "o"}${(t as { group?: string }).group ? "g" : ""}`);
+    // onto the header: an outline around it; into the group, last
+    await drag(page, row, await center(header));
+    await expect(target).toHaveAttribute("data-drop", "onto");
+    await expect(page.getByLabel("moving tab")).toContainText("→ incident");
+    await page.mouse.up();
+    expect(await order()).toEqual(["og", "og", "xg"]);
+    // the last "new tab" row: a line above it; last, out of the group
+    await drag(page, row, await center(side.getByRole("button", { name: "new tab", exact: true })));
+    await expect(target).toHaveAttribute("data-drop", "between");
+    await page.mouse.up();
+    expect(await order()).toEqual(["og", "og", "x"]);
+    // the header's bottom edge: first in the group
+    const h = (await header.boundingBox())!;
+    await drag(page, row, { x: h.x + h.width / 2, y: h.y + h.height - 2 });
+    await page.mouse.up();
+    expect(await order()).toEqual(["xg", "og", "og"]);
+    // the group's own "new tab" row: last in the group
+    await drag(page, row, await center(side.getByRole("button", { name: "new tab in the group" })));
+    await page.mouse.up();
+    expect(await order()).toEqual(["og", "og", "xg"]);
+    // Esc while dragging: nothing moves
+    await drag(page, row, await center(header));
+    await page.keyboard.press("Escape");
+    await expect(target).toHaveCount(0);
+    await page.mouse.up();
+    expect(await order()).toEqual(["og", "og", "xg"]);
+    // the right edge: wider, remembered; a double-click: the default again
+    const width = async () => (await side.boundingBox())!.width;
+    const before = await width();
+    const edge = side.getByRole("separator", { name: "resize the tab bar" });
+    const e = await center(edge);
+    await page.mouse.move(e.x, e.y);
+    await page.mouse.down();
+    await page.mouse.move(e.x + 80, e.y, { steps: 4 });
+    await page.mouse.up();
+    expect(Math.round(await width())).toBe(Math.round(before + 80));
+    type Kw = { __kw: { bridge(): { tabsWidth(): Promise<number> } } };
+    await expect.poll(() => page.evaluate(() => (window as unknown as Kw).__kw.bridge().tabsWidth())).toBe(Math.round(before + 80));
+    await edge.dblclick();
+    expect(Math.round(await width())).toBe(Math.round(before));
+    await expect.poll(() => page.evaluate(() => (window as unknown as Kw).__kw.bridge().tabsWidth())).toBe(0);
+  });
 });
 
 // ⌘O completion: data comes from the backend catalog (testdata/catalog.yaml),
@@ -5084,6 +5316,44 @@ test.describe("object actions", () => {
       await expect.poll(async () => (await inspect(w)).panes[view!]?.serverId).toBe(serverId);
       expect(s1.panes[table!]!.serverId).toBe(serverId);
       expect(s1.objects[view!]).toMatchObject({ split: true, from: table, follow: true });
+    });
+
+    test("a group dragged out of the window gets a window of its own with its tabs, and comes back as a group", async ({ page }) => {
+      type Grouped = { tabs: { id: string; group?: string }[]; groups: Record<string, { name?: string }> };
+      type KwGroup = { __kw: { windowName: string; sendGroup(g: string, to: string, at: number): Promise<void>; detachGroup(g: string, at?: { x: number; y: number }): Promise<void>; inspect(): Grouped } };
+      const state = async (p: Page) => (await inspect(p)) as unknown as Grouped;
+      await openStatic(page);
+      const first = (await state(page)).tabs[0]!.id;
+      await page.keyboard.press("ControlOrMeta+T");
+      await page.keyboard.press("Alt+ControlOrMeta+G");
+      await page.keyboard.type("incident");
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("ControlOrMeta+T");
+      await expect.poll(async () => (await state(page)).tabs.map((t) => !!t.group)).toEqual([false, true, true]);
+      const g = (await state(page)).tabs[1]!.group!;
+      const popup = page.waitForEvent("popup");
+      await page.evaluate((g) => (window as unknown as KwGroup).__kw.detachGroup(g, { x: 40, y: 40 }), g);
+      const w = await popup;
+      await expect.poll(() => w.evaluate(() => !!(window as unknown as Partial<KwGroup>).__kw && (window as unknown as KwGroup).__kw.windowName)).toMatch(/^w\d+$/);
+      // there: both tabs, a group of that window's with its name
+      await expect.poll(async () => (await state(w)).tabs.length).toBe(2);
+      const there = await state(w);
+      const g1 = there.tabs[0]!.group!;
+      expect(there.tabs[1]!.group).toBe(g1);
+      expect(there.groups[g1]).toMatchObject({ name: "incident" });
+      await expect(w.getByRole("button", { name: /^group incident/ })).toBeVisible();
+      // gone here
+      expect((await state(page)).tabs.map((t) => t.id)).toEqual([first]);
+      expect((await state(page)).groups).toEqual({});
+      // back, first: the window it leaves closes
+      const closed = w.waitForEvent("close");
+      await w.evaluate(() => {
+        const kw = (window as unknown as KwGroup).__kw;
+        return kw.sendGroup(kw.inspect().tabs[0]!.group!, "main", 0);
+      });
+      await closed;
+      await expect.poll(async () => (await state(page)).tabs.map((t) => !!t.group)).toEqual([true, true, false]);
+      expect(Object.values((await state(page)).groups)).toMatchObject([{ name: "incident" }]);
     });
   });
 

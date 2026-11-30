@@ -202,6 +202,17 @@ func TestFocusFollowsMouseConfig(t *testing.T) {
 	}
 }
 
+// tabs.position: top unless set; an unknown one is a problem and stays top.
+func TestTabsPositionConfig(t *testing.T) {
+	if e := Load(write(t, map[string]string{"config.yaml": "tabs: {position: left}\n"})); e.Config.Tabs.Position != TabsLeft || len(e.Errors) != 0 {
+		t.Errorf("left: %+v %v", e.Config.Tabs, e.Errors)
+	}
+	e := Load(write(t, map[string]string{"config.yaml": "tabs: {position: right}\n"}))
+	if e.Config.Tabs.Position != "" || len(e.Errors) != 1 || !strings.Contains(e.Errors[0], "tabs.position") {
+		t.Errorf("unknown: %+v %v", e.Config.Tabs, e.Errors)
+	}
+}
+
 // Unset cursor fields retain the default; false must survive loading explicitly.
 func TestTerminalCursorConfig(t *testing.T) {
 	for _, c := range []struct {

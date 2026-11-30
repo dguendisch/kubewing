@@ -3,8 +3,8 @@ import { setUI, useUI } from "../store/store";
 import * as S from "../store/state";
 
 /**
- * The name field of a tab or pane, in place of its title (renameTab /
- * renamePane overlay). The name applies as it's typed, so it's kept however
+ * The name field of a tab, tab group or pane, in place of its title
+ * (renameTab / renameGroup / renamePane overlay). The name applies as it's typed, so it's kept however
  * the field goes (⏎, a click elsewhere, a key that moves the focus, another
  * overlay); Esc puts the old one back. An empty name removes it. Without a
  * name, the field starts with `shown` (the title in its place), selected: it
@@ -17,7 +17,7 @@ export function NameField({ label, initial, shown = "", onName, className = "" }
   const [before] = useState(initial);
   useEffect(() => ref.current?.select(), []);
   // closes only its own overlay: a click elsewhere may have opened another one meanwhile
-  const close = () => setUI((s) => (s.overlay?.kind === "renameTab" || s.overlay?.kind === "renamePane" ? S.closeOverlay(s) : s));
+  const close = () => setUI((s) => (s.overlay?.kind === "renameTab" || s.overlay?.kind === "renameGroup" || s.overlay?.kind === "renamePane" ? S.closeOverlay(s) : s));
   // a global key took the focus elsewhere (⌘D, ⌘[ …)
   const away = useUI((s) => s.focus !== "dialog");
   useEffect(() => {

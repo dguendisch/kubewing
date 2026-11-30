@@ -425,6 +425,12 @@ func (s *Service) DebugStartIn(ctx context.Context, token string, o DebugOptions
 // DebugImages are the images of recently started debug containers, newest first.
 func (s *Service) DebugImages() []string { return s.opts.History.Get().DebugImages }
 
+// TabsWidth is the tab side bar's width as last dragged (history.yaml); 0 = the default.
+func (s *Service) TabsWidth() int { return s.opts.History.Get().TabsWidth }
+
+// SetTabsWidth remembers the tab side bar's width (0: the default again).
+func (s *Service) SetTabsWidth(w int) error { return s.opts.History.SetTabsWidth(w) }
+
 // RemoveDebugImage forgets an image (✕ or ⇧⌫ in the debug dialog) and returns what's left.
 func (s *Service) RemoveDebugImage(image string) ([]string, error) {
 	if err := s.opts.History.RemoveDebugImage(image); err != nil {

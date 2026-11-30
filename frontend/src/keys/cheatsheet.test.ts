@@ -51,7 +51,7 @@ describe("cheat sheet", () => {
   });
 
   it("collapses the nine tab jumps into a range", () => {
-    expect(flat()["go to tab 1–9 (9 = last)"]!.keys).toEqual(["⌘1–⌘9"]);
+    expect(flat()["go to tab or group 1–9 (9 = last; a group shows the tab used last)"]!.keys).toEqual(["⌘1–⌘9"]);
   });
 
   it("names the contexts a key is scoped to; global bindings show none", () => {

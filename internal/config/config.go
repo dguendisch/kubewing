@@ -65,10 +65,24 @@ type Config struct {
 	History   HistoryLimits `json:"history"`
 	Launch    Launch        `json:"launch"`
 	Update    Update        `json:"update"`
+	Tabs      Tabs          `json:"tabs"`
 	// FocusFollowsMouse focuses the pane under the mouse pointer, without a
 	// click. Default off.
 	FocusFollowsMouse bool `json:"focusFollowsMouse,omitempty"`
 }
+
+// Tabs configures the tab bar.
+type Tabs struct {
+	// Position is where the tab bar is: TabsTop (default, above the panes) or
+	// TabsLeft (a side bar, one row per tab).
+	Position string `json:"position,omitempty"`
+}
+
+// Tab bar positions (Tabs.Position); "" is TabsTop.
+const (
+	TabsTop  = "top"
+	TabsLeft = "left"
+)
 
 // Metrics configures metric sources and their display.
 type Metrics struct {
@@ -651,6 +665,12 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 		}
 		e.Config.OpsPod = c.OpsPod
 		e.Config.Launch = c.Launch
+		switch c.Tabs.Position {
+		case "", TabsTop, TabsLeft:
+			e.Config.Tabs.Position = c.Tabs.Position
+		default:
+			errf(File, "tabs.position: unknown %q (known: %s, %s)", c.Tabs.Position, TabsTop, TabsLeft)
+		}
 		e.Config.FocusFollowsMouse = c.FocusFollowsMouse
 		e.Config.Debug.Image = c.Debug.Image
 		if p := c.Debug.Profile; p != "" && !slices.Contains(DebugProfiles, p) {

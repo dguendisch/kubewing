@@ -24,10 +24,11 @@ function invariants(s: S.UIState) {
   expect([...s.mru].sort()).toEqual(s.tabs.map((t) => t.id).sort()); // mru = exactly the open tabs
   if (!s.switcher) expect(s.mru[0]).toBe(S.activeTab(s).id);
   else expect(s.switcher.index).toBeLessThan(s.mru.length);
+  expect(S.validTabs(s)).toBe(true); // each group's tabs together, no empty or unknown group
 }
 
-// what setUI does: every update is normalized by touchTab and paneFocus
-const apply = (s: S.UIState, f: (s: S.UIState) => S.UIState) => S.paneFocus(S.touchTab(f(s)));
+// what setUI does: every update is normalized by tidyGroups, touchTab and paneFocus
+const apply = (s: S.UIState, f: (s: S.UIState) => S.UIState) => S.paneFocus(S.touchTab(S.tidyGroups(f(s))));
 
 describe("layout commands", () => {
   it("split right then down, iTerm semantics", () => {
@@ -402,11 +403,12 @@ describe("naming tabs and panes", () => {
     expect(S.activeTab(s).name).toBeUndefined();
   });
 
-  it("titles: the tab's name, else the focused pane's, else its source; the context label leads", () => {
+  it("titles: the tab's name as given, else the focused pane's as given, else its source led by the context label", () => {
     const rule = { label: "PROD" } as Parameters<typeof tabTitle>[2];
     expect(tabTitle({ id: "t1", layout: leaf("v1"), focused: "v1" }, pane())).toBe("pods · shop");
-    expect(tabTitle({ id: "t1", layout: leaf("v1"), focused: "v1" }, pane({ name: "web" }), rule)).toBe("PROD · web");
-    expect(tabTitle({ id: "t1", layout: leaf("v1"), focused: "v1", name: "incident" }, pane({ name: "web" }), rule)).toBe("PROD · incident");
+    expect(tabTitle({ id: "t1", layout: leaf("v1"), focused: "v1" }, pane(), rule, "◉")).toBe("PROD · ◉ pods · shop");
+    expect(tabTitle({ id: "t1", layout: leaf("v1"), focused: "v1" }, pane({ name: "web" }), rule, "◉")).toBe("web");
+    expect(tabTitle({ id: "t1", layout: leaf("v1"), focused: "v1", name: "incident" }, pane({ name: "web" }), rule, "◉")).toBe("incident");
     expect(paneTitle(pane({ name: "web" }))).toBe("web");
   });
 
@@ -431,17 +433,17 @@ describe("moving tabs", () => {
     s = apply(s, S.newTab); // t1 v1, t2, t3 (active)
     const order = (x: S.UIState) => x.tabs.map((t) => t.id);
     const [a, b, c] = order(s);
-    s = apply(s, (x) => S.moveTab(x, c!, 0));
+    s = apply(s, (x) => S.placeTab(x, c!, 0));
     expect(order(s)).toEqual([c, a, b]);
     expect(S.activeTab(s).id).toBe(c);
-    s = apply(s, (x) => S.moveTab(x, a!, 2));
+    s = apply(s, (x) => S.placeTab(x, a!, 2));
     expect(order(s)).toEqual([c, b, a]);
     expect(S.activeTab(s).id).toBe(c);
     // out of range clamps; unknown or the same place: unchanged
-    s = apply(s, (x) => S.moveTab(x, c!, 99));
+    s = apply(s, (x) => S.placeTab(x, c!, 99));
     expect(order(s)).toEqual([b, a, c]);
-    expect(S.moveTab(s, "nope", 0)).toBe(s);
-    expect(S.moveTab(s, c!, 2)).toBe(s);
+    expect(S.placeTab(s, "nope", 0)).toBe(s);
+    expect(S.placeTab(s, c!, 2)).toBe(s);
     invariants(s);
   });
 });
@@ -735,6 +737,215 @@ describe("⌘1–⌘9 tab shortcuts", () => {
     s = apply(s, (x) => S.gotoTab(x, 1));
     expect(s.switcher).toBeUndefined();
     expect(s.focus).toBe("table");
+  });
+});
+
+describe("tab groups", () => {
+  /** The tabs in order, a grouped one as "id:group name". */
+  const shape = (s: S.UIState) => s.tabs.map((t) => (t.group ? `${t.id}:${s.groups![t.group]!.name ?? "?"}` : t.id));
+  const at = (s: S.UIState, id: string) => s.tabs.findIndex((t) => t.id === id);
+  const show = (id: string) => (s: S.UIState) => ({ ...s, activeTab: at(s, id) });
+  /** t1, t2 and t4 in group G, t5. */
+  const grouped = () => {
+    let s = apply(S.initialState(), S.newTab);
+    s = apply(s, (x) => S.newGroup(x));
+    const g = s.overlay!.groupId!;
+    s = apply(s, (x) => S.closeOverlay(S.nameGroup(x, g, "G")));
+    s = apply(s, (x) => S.newTab(x));
+    s = apply(s, (x) => S.newTab(x, {}));
+    expect(shape(s)).toEqual(["t1", "t2:G", "t4:G", "t5"]);
+    invariants(s);
+    return { s, g };
+  };
+
+  it("⌥⌘G groups the tab, its name field open; a new tab opened in a group joins it, last; elsewhere it's ungrouped", () => {
+    let s = apply(S.initialState(), S.newTab);
+    s = apply(s, (x) => S.newGroup(x));
+    expect(s.overlay?.kind).toBe("renameGroup");
+    expect(s.focus).toBe("dialog");
+    const g = s.overlay!.groupId!;
+    expect(S.activeTab(s).group).toBe(g);
+    s = apply(s, (x) => S.closeOverlay(x));
+    // unnamed meanwhile; new tabs from it join it, last in the group (not last of all)
+    s = apply(s, (x) => S.newTab(x, {}));
+    s = apply(s, show("t2"));
+    s = apply(s, (x) => S.newTab(x));
+    expect(s.tabs.map((t) => [t.id, t.group])).toEqual([["t1", undefined], ["t2", g], ["t5", g], ["t4", undefined]]);
+    expect(S.activeTab(s).id).toBe("t5");
+    // the other ways of opening a tab follow the same rule
+    s = apply(s, (x) => S.openLogPanes(x, [{ session: "l1", title: "logs", filter: "", timestamps: false, follow: true, prefix: false, context: "" }], "logs"));
+    expect(S.activeTab(s).group).toBe(g);
+    expect(at(s, S.activeTab(s).id)).toBe(3);
+    // a launch from a terminal is no tab's neighbour
+    s = apply(s, (x) => S.launchTab(x, "kind", "", undefined, {}));
+    expect(S.activeTab(s).group).toBeUndefined();
+    expect(s.activeTab).toBe(s.tabs.length - 1);
+    // ⌥⌘G on a tab of a bigger group: a group of its own, right after the old one
+    s = apply(s, show("t5"));
+    s = apply(s, (x) => S.closeOverlay(S.newGroup(x)));
+    expect(s.tabs.slice(0, 4).map((t) => t.group)).toEqual([undefined, g, g, S.activeTab(s).group]);
+    expect(S.activeTab(s).id).toBe("t5");
+    invariants(s);
+  });
+
+  it("⌥⌘[ / ⌥⌘] move a tab one place; at a group's edge it leaves or joins in place; a collapsed group is passed in one step", () => {
+    let { s, g } = grouped();
+    s = apply(s, show("t5"));
+    const step = (d: 1 | -1) => (s = apply(s, (x) => S.stepTab(x, d)));
+    step(-1);
+    expect(shape(s)).toEqual(["t1", "t2:G", "t4:G", "t5:G"]);
+    step(-1);
+    step(-1);
+    expect(shape(s)).toEqual(["t1", "t5:G", "t2:G", "t4:G"]);
+    step(-1); // at the group's first edge: out of it, in place
+    expect(shape(s)).toEqual(["t1", "t5", "t2:G", "t4:G"]);
+    step(-1);
+    expect(shape(s)).toEqual(["t5", "t1", "t2:G", "t4:G"]);
+    step(-1); // first already
+    expect(shape(s)).toEqual(["t5", "t1", "t2:G", "t4:G"]);
+    expect(S.activeTab(s).id).toBe("t5");
+    s = apply(s, (x) => S.toggleGroup(x, g));
+    step(1);
+    step(1); // past the collapsed group at once
+    expect(shape(s)).toEqual(["t1", "t2:G", "t4:G", "t5"]);
+    // the only tab of a group leaving it ends the group
+    s = apply(s, show("t2"));
+    s = apply(s, (x) => S.stepTab(x, -1));
+    s = apply(s, show("t4"));
+    expect(shape(s)).toEqual(["t1", "t2", "t4:G", "t5"]);
+    step(1);
+    expect(shape(s)).toEqual(["t1", "t2", "t4", "t5"]);
+    expect(s.groups).toBeUndefined();
+    invariants(s);
+  });
+
+  it("⌘1–⌘9 count a group as one entry, showing its most recently used tab; ⌘⇧] passes a collapsed group in one step", () => {
+    let { s, g } = grouped();
+    s = apply(s, show("t4"));
+    s = apply(s, (x) => S.gotoTab(x, 1));
+    s = apply(s, (x) => S.gotoTab(x, 2));
+    expect(S.activeTab(s).id).toBe("t4");
+    expect(S.activeTab(apply(s, (x) => S.gotoTab(x, 3))).id).toBe("t5");
+    expect(S.activeTab(apply(s, (x) => S.gotoTab(x, 9))).id).toBe("t5");
+    expect(S.gotoTab(s, 4)).toBe(s);
+    // expanded: every tab is a step
+    s = apply(s, show("t1"));
+    const cycle = (d: number) => (s = apply(s, (x) => S.cycleTab(x, d)));
+    expect([cycle(1), cycle(1), cycle(1), cycle(1)].map((x) => S.activeTab(x).id)).toEqual(["t2", "t4", "t5", "t1"]);
+    // collapsed: one step, to the tab it shows (t4, used last); on from inside it
+    s = apply(s, (x) => S.toggleGroup(x, g));
+    expect(S.activeTab(cycle(1)).id).toBe("t4");
+    expect(S.activeTab(cycle(1)).id).toBe("t5");
+    expect(S.activeTab(cycle(-1)).id).toBe("t4");
+    expect(S.activeTab(cycle(-1)).id).toBe("t1");
+    invariants(s);
+  });
+
+  it("closing: a group's last tab ends it; ⌥⌘W asks first and closes all its tabs; a group of one asks as its tab would", () => {
+    let { s, g } = grouped();
+    s = apply(s, show("t4"));
+    s = apply(s, (x) => S.requestCloseGroup(x));
+    expect(s.overlay).toMatchObject({ kind: "closeGroup", groupId: g });
+    expect(s.focus).toBe("confirm");
+    s = apply(s, (x) => S.closeGroup(S.closeOverlay(x), g));
+    expect(shape(s)).toEqual(["t1", "t5"]);
+    expect(S.activeTab(s).id).toBe("t5");
+    expect(s.groups).toBeUndefined();
+    invariants(s);
+    s = apply(s, (x) => S.closeOverlay(S.newGroup(x)));
+    s = apply(s, (x) => S.requestCloseGroup(x));
+    expect(shape(s)).toEqual(["t1"]);
+    expect(s.overlay).toBeUndefined();
+    expect(s.groups).toBeUndefined();
+    invariants(s);
+  });
+
+  it("ungrouping keeps the tabs in place; a name is set, cleared by an empty one; its field closes with the group", () => {
+    let { s, g } = grouped();
+    s = apply(s, (x) => S.nameGroup(x, g, "  incident 42 "));
+    expect(s.groups![g]!.name).toBe("incident 42");
+    s = apply(s, (x) => S.nameGroup(x, g, ""));
+    expect("name" in s.groups![g]!).toBe(false);
+    // a tab's name field in a collapsed group: the group expands to show it
+    s = apply(s, (x) => S.renameTab(S.toggleGroup(x, g), "t2"));
+    expect(s.overlay).toMatchObject({ kind: "renameTab", tabId: "t2" });
+    expect(s.groups![g]!.collapsed).toBeUndefined();
+    s = apply(s, (x) => S.renameGroup(S.closeOverlay(x), g));
+    expect(s.overlay).toMatchObject({ kind: "renameGroup", groupId: g });
+    s = apply(s, (x) => S.ungroup(x, g));
+    expect(s.tabs.map((t) => t.id)).toEqual(["t1", "t2", "t4", "t5"]);
+    expect(s.tabs.every((t) => !t.group)).toBe(true);
+    expect(s.overlay).toBeUndefined();
+    invariants(s);
+  });
+
+  it("dragging: a tab joins or leaves a group but never splits one, a group moves with its tabs; dropped, it's shown", () => {
+    let { s, g } = grouped();
+    s = apply(s, (x) => S.dropTab(x, "t5", { at: 1 }));
+    expect(shape(s)).toEqual(["t1", "t5", "t2:G", "t4:G"]);
+    expect(S.activeTab(s).id).toBe("t5");
+    // between two tabs of a group: only into it
+    expect(S.placeTab(s, "t1", 2)).toBe(s);
+    s = apply(s, (x) => S.dropTab(x, "t1", { at: 2, group: g }));
+    expect(shape(s)).toEqual(["t5", "t2:G", "t1:G", "t4:G"]);
+    // the group goes first of the entries, with all its tabs
+    s = apply(s, (x) => S.moveEntry(x, { group: g }, 0));
+    expect(shape(s)).toEqual(["t2:G", "t1:G", "t4:G", "t5"]);
+    s = apply(s, (x) => S.moveEntry(x, { tab: "t5" }, 0));
+    expect(shape(s)).toEqual(["t5", "t2:G", "t1:G", "t4:G"]);
+    expect(S.moveEntry(s, { tab: "t5" }, 0)).toBe(s);
+    // its tabs dragged out one by one: the group ends
+    for (const id of ["t2", "t1", "t4"]) s = apply(s, (x) => S.dropTab(x, id, { at: 0 }));
+    expect(s.groups).toBeUndefined();
+    invariants(s);
+  });
+
+  it("a tab dropped onto an ungrouped one: the two make a new group, right there, its name field open", () => {
+    let { s, g } = grouped();
+    // t4 leaves G for a group with t1 (G keeps t2)
+    s = apply(s, (x) => S.dropTab(x, "t4", { at: 1, pair: "t1" }));
+    const ng = S.activeTab(s).group!;
+    expect(ng).not.toBe(g);
+    expect(s.tabs.map((t) => [t.id, t.group])).toEqual([["t1", ng], ["t4", ng], ["t2", g], ["t5", undefined]]);
+    expect(S.activeTab(s).id).toBe("t4");
+    expect(s.overlay).toMatchObject({ kind: "renameGroup", groupId: ng });
+    invariants(s);
+    // a partner that's in a group by now: no new group
+    expect(S.groupWith(s, "t2", "t5")).toBe(s);
+  });
+
+  it("a pane dropped on a group's +: a new tab of its own in that group", () => {
+    let { s, g } = grouped();
+    s = apply(s, show("t1"));
+    s = apply(s, (x) => S.splitPane(x, "row"));
+    const pane = S.activeTab(s).focused;
+    s = apply(s, (x) => S.movePane(x, pane, { newTab: true, group: g }));
+    expect(S.activeTab(s)).toMatchObject({ group: g, focused: pane });
+    expect(at(s, S.activeTab(s).id)).toBe(3);
+    // alone in its tab and in that group already: nowhere to go
+    expect(S.movePane(s, pane, { newTab: true, group: g })).toBe(s);
+    invariants(s);
+  });
+
+  it("from another window: a tab joins a group here or lands past one; a group comes with its name, as a new group here", () => {
+    const { s, g } = grouped();
+    const pane = (id: string): S.PaneState => ({ id, spec: S.initialSpec(), selected: 0 });
+    const tab = (id: string, p: string): S.Tab => ({ id, layout: leaf(p), focused: p, group: "g9" });
+    // inside G without joining it: after it; joining: there
+    let r = S.insertTab(s, tab("t1", "v1"), [pane("v1")], 2);
+    expect(r.state.tabs.map((t) => t.group)).toEqual([undefined, g, g, undefined, undefined]);
+    expect(r.state.activeTab).toBe(3);
+    r = S.insertTab(s, tab("t1", "v1"), [pane("v1")], 2, g);
+    expect(r.state.tabs.map((t) => t.group)).toEqual([undefined, g, g, g, undefined]);
+    expect(r.state.activeTab).toBe(2);
+    const x = S.insertGroup(s, { id: "g9", name: "incident", collapsed: true }, [{ tab: tab("t1", "v1"), panes: [pane("v1")] }, { tab: tab("t2", "v2"), panes: [pane("v2")] }], 4, 1);
+    const ng = x.state.tabs[4]!.group!;
+    expect(ng).not.toBe(g);
+    expect(x.state.groups![ng]).toEqual({ id: ng, name: "incident", collapsed: true });
+    expect(x.state.tabs.map((t) => t.group)).toEqual([undefined, g, g, undefined, ng, ng]);
+    expect(x.state.activeTab).toBe(5);
+    expect(Object.values(x.ids)).toEqual([...new Set(Object.values(x.ids))]);
+    invariants(apply(x.state, (y) => y));
   });
 });
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useUI } from "../store/store";
-import { tabShortcut } from "../store/state";
+import { tabEntries, tabShortcut, type Tab, type TabGroup } from "../store/state";
 import { tabTitle } from "./tabTitle";
 
 /** Delay before the overlay shows, so a quick ⌃⇥ tap just flips tabs without a flash. */
@@ -12,6 +12,7 @@ export function TabSwitcher() {
   const mru = useUI((s) => s.mru);
   const tabs = useUI((s) => s.tabs);
   const panes = useUI((s) => s.panes);
+  const groups = useUI((s) => s.groups);
   const [visible, setVisible] = useState(false);
   const active = !!sw;
 
@@ -38,8 +39,11 @@ export function TabSwitcher() {
             aria-selected={i === sw.index}
             className={`flex justify-between gap-6 px-3 py-1 ${i === sw.index ? "bg-bg-hover text-fg" : "text-fg-muted"}`}
           >
-            <span>{tabTitle(tab, panes[tab.focused])}</span>
-            <span>{shortcut(tabs.indexOf(tab), tabs.length)}</span>
+            <span>
+              {tab.group ? <span className="text-fg-muted/70">{groupLabel(groups?.[tab.group])} › </span> : null}
+              {tabTitle(tab, panes[tab.focused])}
+            </span>
+            <span>{shortcut(tabs, tabs.indexOf(tab))}</span>
           </div>
         );
       })}
@@ -47,7 +51,13 @@ export function TabSwitcher() {
   );
 }
 
-const shortcut = (i: number, count: number) => {
-  const n = tabShortcut(i, count);
+/** An ungrouped tab's ⌘-digit (a grouped one's goes to its group). */
+const shortcut = (tabs: Tab[], i: number) => {
+  const entries = tabEntries(tabs);
+  const k = entries.findIndex((e) => "tab" in e && e.tab === i);
+  const n = k < 0 ? undefined : tabShortcut(k, entries.length);
   return n ? `⌘${n}` : "";
 };
+
+/** A tab's group in front of its title: its name (an unnamed one shows that it is one). */
+const groupLabel = (g: TabGroup | undefined) => g?.name ?? "group";

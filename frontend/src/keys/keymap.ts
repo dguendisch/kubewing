@@ -24,6 +24,7 @@ export type CommandId =
   | "pane.toggleMaximize"
   | "pane.rename"
   | "tab.new"
+  | "tab.newTopLevel"
   | "tab.rename"
   | "tab.close"
   | "tab.next"
@@ -33,6 +34,13 @@ export type CommandId =
   | "tab.mruPrev"
   | "tab.switcherCommit"
   | "tab.switcherCancel"
+  | "tab.newGroup"
+  | "tab.renameGroup"
+  | "tab.toggleGroup"
+  | "tab.ungroup"
+  | "tab.closeGroup"
+  | "tab.moveBack"
+  | "tab.moveForward"
   | "filter.focus"
   | "filter.focusLabels"
   | "filter.focusCel"
@@ -178,9 +186,10 @@ export const commandIds: readonly CommandId[] = [
   "pane.splitRight", "pane.splitDown", "pane.close", "pane.focusNext", "pane.focusPrev",
   "pane.focusLeft", "pane.focusRight", "pane.focusUp", "pane.focusDown",
   "pane.resizeLeft", "pane.resizeRight", "pane.resizeUp", "pane.resizeDown", "pane.toggleMaximize", "pane.rename",
-  "tab.new", "tab.rename", "tab.close", "tab.next", "tab.prev",
+  "tab.new", "tab.newTopLevel", "tab.rename", "tab.close", "tab.next", "tab.prev",
   ...([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n) => `tab.goto${n}` as const),
   "tab.mruNext", "tab.mruPrev", "tab.switcherCommit", "tab.switcherCancel",
+  "tab.newGroup", "tab.renameGroup", "tab.toggleGroup", "tab.ungroup", "tab.closeGroup", "tab.moveBack", "tab.moveForward",
   "filter.focus", "filter.focusLabels", "filter.focusCel", "filter.toggleHealthy", "filter.blur", "filter.fromDetail", "filter.fromDetailNot",
   "row.down", "row.up", "row.pageDown", "row.pageUp", "row.first", "row.last",
   "mark.toggle", "mark.down", "mark.up", "mark.pageDown", "mark.pageUp", "mark.first", "mark.last", "mark.all",
@@ -255,6 +264,8 @@ export const defaultBindings: Binding[] = [
   { key: "Meta+I", command: "pane.rename" },
   { key: "Meta+Shift+I", command: "tab.rename" },
   { key: "Meta+T", command: "tab.new" },
+  // ⌘T opens a tab in the current tab's group; this one outside any
+  { key: "Alt+Meta+T", command: "tab.newTopLevel" },
   // more than one pane in the tab: the dispatcher asks first
   { key: "Meta+W", command: "tab.close" },
   // the macOS tab keys (Safari, Terminal, iTerm); ⌘←/⌘→ are the jump history
@@ -270,6 +281,13 @@ export const defaultBindings: Binding[] = [
   { key: "Ctrl+Escape", command: "tab.switcherCancel", when: ["switcher"] },
   { key: "Enter", command: "tab.switcherCommit", when: ["switcher"] },
   { key: "Ctrl+Enter", command: "tab.switcherCommit", when: ["switcher"] },
+  // tab groups (ungroup and naming a group: the menu bar, a double-click on the group)
+  { key: "Alt+Meta+G", command: "tab.newGroup" },
+  { key: "Alt+Meta+.", command: "tab.toggleGroup" },
+  { key: "Alt+Meta+W", command: "tab.closeGroup" },
+  // moving the tab, into and out of groups at their edges (as Chrome's keys do)
+  { key: "Alt+Meta+[", command: "tab.moveBack" },
+  { key: "Alt+Meta+]", command: "tab.moveForward" },
   { key: "Meta+O", command: "source.open" },
   // a layer above ⌘O: a cluster from recent ones, gardenctl, a dashboard URL (⌘P stays suppressed: the webview's print)
   { key: "Meta+Shift+O", command: "cluster.open" },

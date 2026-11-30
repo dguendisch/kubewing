@@ -217,6 +217,8 @@ func (a *App) DebugStart(ctx context.Context, token string, o bridge.DebugOption
 	return a.svc.DebugStartIn(ctx, token, o, cols, rows)
 }
 func (a *App) DebugImages() []string                 { return a.svc.DebugImages() }
+func (a *App) TabsWidth() int                        { return a.svc.TabsWidth() }
+func (a *App) SetTabsWidth(w int) error              { return a.svc.SetTabsWidth(w) }
 func (a *App) Nodes(cluster string) bridge.NodeList  { return a.svc.Nodes(cluster) }
 func (a *App) OpsPodDefaults() bridge.OpsPodDefaults { return a.svc.OpsPodDefaults() }
 func (a *App) OpsPodTarget(pane, key string) (bridge.OpsPodTarget, error) {

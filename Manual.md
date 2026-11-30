@@ -111,7 +111,7 @@ Launching kubewing again while one is running **opens a new tab in the running o
 
 ## 2. Basics: tabs, panes, sources
 
-A window holds **tabs**; a tab holds **panes** in splits. Every pane shows one **source**: a context, a resource type, a namespace (or all), and optionally a label and field selector. On top of the source, the pane applies its **filters** (grep, CEL, hide healthy), a **sort**, and the resource type's **columns**.
+A window holds **tabs** (which you can put in **groups**); a tab holds **panes** in splits. Every pane shows one **source**: a context, a resource type, a namespace (or all), and optionally a label and field selector. On top of the source, the pane applies its **filters** (grep, CEL, hide healthy), a **sort**, and the resource type's **columns**.
 
 Under the hood each pane is a *pipeline* (`source → stages → render`), which is why filters, jumps and back/forward all compose the same way.
 
@@ -994,7 +994,7 @@ Closing a pane gives its space only to panes touching it. Other panes keep their
 
 Double-click a divider to center it between its two adjacent panes (or pane groups), leaving other panes in place; it stops before a pane gets too small. Drag a divider to resize (while the pointer is over it, it shows in the color of the pane frames along it: the focused pane's color if it's one of them), or use `⌘⌃` arrows (as in iTerm): the focused pane's top (or left) divider moves that way, so `⌘⌃↑` makes a pane taller upwards and `⌘⌃↓` shorter from the top, while its bottom stays put. A pane at the tab's top (or left) edge has no divider there, so its bottom (or right) one moves. Hold the keys to keep moving it; it stops before a pane gets too small. **Maximizing** (`⌘⇧⏎`, as in iTerm) shows the focused pane over the whole tab; the others keep running behind it. Its frame turns dashed and a **⤡N** badge says how many are hidden. A click on it, `⌘⇧⏎` again, moving focus, splitting or closing a pane shows them all again.
 
-**Moving panes** (as in ghostty): hovering a pane shows a grip at its top. Dragging it shows where it would go: the side of another pane (taking half of its place), a whole edge of the tab, a tab header (holding over it switches to that tab, so you can drop next to one of its panes), or `+` for a tab of its own. Dropping moves the pane as it is (its watch, filters, history, a shell and its screen). `Esc` cancels.
+**Moving panes** (as in ghostty): hovering a pane shows a grip at its top. Dragging it shows where it would go: the side of another pane (taking half of its place), a whole edge of the tab, a tab header (holding over it switches to that tab, so you can drop next to one of its panes; over a group, to the tab you used last there), or `+` for a tab of its own (a group's `+`: in that group). Dropping moves the pane as it is (its watch, filters, history, a shell and its screen). `Esc` cancels.
 
 **Windows:** drop a pane's grip outside the window and the pane gets a window of its own, opened where you dropped it and as big as the pane was. While the pointer is out of the window, the pane is dimmed and says where it will go. A pane has no grip only when it's the one pane there is. It stays the same pane: the same watch, filters and history, a shell keeps running with its screen, a log pane keeps its lines, a table scrubbed back in time stays at that moment. Dragged over another window, the grip shows the same targets there as within a window (a side of a pane, a tab's edge, a tab header to hold over, `+` for a new tab), and dropping moves the pane into it. Closing the last pane or tab closes its window when another window remains. In the only remaining window, it starts fresh with an empty pane and the open cluster dialog (`⌘⇧O`), without reconnecting to the startup cluster. Moving the last pane or tab to another window closes the window it leaves. Closing a window with its red button closes its panes, as closing a tab does (their shells end). Menu commands and a launch from a terminal (a new tab) go to the window in front.
 
@@ -1002,24 +1002,54 @@ Double-click a divider to center it between its two adjacent panes (or pane grou
 
 | Key | Action |
 |---|---|
-| `⌘T` | new tab |
+| `⌘T` | new tab (in the current tab's group, if it's in one) |
+| `⌥⌘T` | new tab outside any group |
 | `⌘W` | close the tab (asks if it holds more than one pane) |
-| `⌘1`–`⌘8`, `⌘9` | go to that tab, `⌘9` to the last |
+| `⌘1`–`⌘8`, `⌘9` | go to that tab or group, `⌘9` to the last |
 | `⌘⇧[` / `⌘⇧]` | previous / next tab (from anywhere, also a shell) |
+| `⌥⌘[` / `⌥⌘]` | move the tab back / on |
 | `⌃⇥` / `⌃⇧⇥` | switch in most-recently-used order |
 | `⌘⇧I` | name the tab |
 
-`⌃⇥` tapped quickly flips to the previous tab; holding `⌃` shows a switcher (`⇥` steps, releasing `⌃` commits, `Esc` cancels).
+`⌃⇥` tapped quickly flips to the previous tab; holding `⌃` shows a switcher (`⇥` steps, releasing `⌃` commits, `Esc` cancels). A tab in a group shows its group's name in front.
 
 Hovering a tab shows a **✕** at its left, which closes that tab (asking first in the same cases as `⌘W`). It sits on the left so you can close several tabs in a row: the next tab moves into place with its ✕ under the pointer, and you just keep clicking.
 
-Tabs keep their width: when there are more than fit, they wrap into more rows and the panes below get shorter. Dragging a tab reorders the tabs, across rows too. Dragged out of the window, a tab gets a window of its own with all its panes, laid out as they were (its panes are dimmed while the pointer is outside, saying where they'll go); dragged onto another window, a marker in that window's tab bar shows where it will land (anywhere below the tab bar puts it last), and dropping moves it there. The panes stay the same panes, as when moving a single pane between windows: watches, filters, history, shells and their screens, log lines. A window's only tab can't leave for a window of its own (it already is one), but it can move to another window, which closes the one it leaves.
+Tabs keep their width: when there are more than fit, they wrap into more rows and the panes below get shorter. **Dragging a tab** moves it: while you drag, the bar stays as it is, the tab dims, its title follows the pointer, and a marker shows where it goes, a line between tabs (across rows too) or an outline around a tab or group it would join. Near a tab's edges (its first or last fifth) it goes before or after that tab; onto its middle, the two tabs make a new group (its name field opens), or, if that tab is in a group, it joins the group. `Esc` cancels. The tab you drop is shown. Dragged out of the window, a tab gets a window of its own with all its panes, laid out as they were (its panes are dimmed while the pointer is outside, saying where they'll go); dragged onto another window, a marker in that window's tab bar shows where it will land (anywhere below the tab bar puts it last), and dropping moves it there. The panes stay the same panes, as when moving a single pane between windows: watches, filters, history, shells and their screens, log lines. A window's only tab can't leave for a window of its own (it already is one), but it can move to another window, which closes the one it leaves.
+
+### Tab groups
+
+A group holds tabs together under a name, for example everything about one incident. It has no panes of its own, and groups don't nest. Tabs outside groups stay as they are.
+
+| Key | Action |
+|---|---|
+| `⌥⌘G` | put the tab in a new group of its own (its name field opens) |
+| `⌥⌘[` / `⌥⌘]` | move the tab back / on; at a group's edge, the first press takes it out of the group (or into the group next to it), in place |
+| `⌥⌘.` | collapse / expand the tab's group |
+| `⌥⌘W` | close the tab's group with all its tabs (asks first if it holds more than one tab) |
+
+**Ungroup** (the tabs stay where they are, in no group) and **Name Group…** are in the **Tab** menu. A double-click on a group names it, as for a tab; left empty, the group shows the title of its most recently used tab.
+
+- **New groups:** `⌥⌘G`, or drop a tab onto the middle of another one outside any group.
+- **New tabs** opened while you're in a group join it, last in the group: `⌘T`, `+`, a cluster or a jump into a new tab, log and debug-shell tabs. `⌥⌘T` (or the **+** outside the group) opens one outside any group, last; so does a launch from a terminal.
+- **Switching:** `⌘1`–`⌘9` count a group as one; going to it, or clicking it, shows the tab you used last there. `⌘⇧[` / `⌘⇧]` step through every tab, but a collapsed group is a single step.
+- **Closing:** a group ends with its last tab. Its **✕** (on hover) or `⌥⌘W` closes all its tabs.
+- **Dragging** a group moves it with all its tabs, also to another window or out of every window (a window of its own); it stays a group there.
+- Groups aren't saved across restarts.
+
+In the top tab bar, a group is a chip in the first row, with how many tabs it holds; it's highlighted while you're in it. While you're in an expanded group, a second row lists its tabs: set off by a divider (so it doesn't pass for more top-level tabs wrapping), it ends with a **+** that opens a tab in the group (the first row's **+** opens one outside any group). Only the group you're in lists its tabs, so only its chip has **▾** (or **▸**): collapsing it hides the second row. Dropping a tab onto a group's chip puts it into the group, last; beside the chip, it goes before or after the group. Dropped between the second row's tabs, it joins the group there.
+
+### Side tab bar
+
+`tabs.position: left` in `config.yaml` puts the tabs in a side bar left of the panes, a row each, with the full title as a tooltip. A group is a header row with its tabs indented below it, ending with a **+ new tab** row that opens a tab in the group; the last row's **+ new tab** opens one outside any group (as the top bar's two **+**). Collapse groups you're not working on to keep the bar short: only their header stays (highlighted while you're in it). The window's buttons sit above the rows; the update hint, the port-forwards and **?** move to the bar's foot. A row's **✕** is at its right end, the same spot on every row, so you can close row after row. Saving the setting switches the bar at once.
+
+Dragging a tab up or down works as in the top bar, with the marker across the rows: between a group's rows it joins the group there (the line is indented), onto a group's header or its **+ new tab** row it joins last, at the header's bottom edge first; between rows outside a group, or onto the last **+ new tab** row, it's in no group. Dragging a group's header moves the group. Drag the bar's right edge to resize it (remembered); a double-click on the edge restores the default width.
 
 ### Names
 
 `⌘⇧I` (or a double-click on the tab) names the tab; `⌘I` (or a double-click on the empty part of a pane's header) names the pane. The field starts with the current name selected, so you can type over it or edit it. For a tab without a name, that's the title it shows, and the tab stays unnamed until you change it. The name applies as you type; `⏎` or a click elsewhere keeps it, `Esc` restores the old one, an empty name removes it.
 
-A pane's name shows in its header, and in the tab while the tab has no name of its own (otherwise the tab shows the focused pane's resource and namespace). A context label (`PROD`) always stays in front. Names aren't saved across restarts.
+A pane's name shows in its header, and in the tab while the tab has no name of its own. Names (of tabs, groups and panes) show exactly as you typed them, with nothing in front; an unnamed tab shows the focused pane's resource and namespace, with the context label (`PROD`) and the plane's mark in front. Names aren't saved across restarts.
 
 ### Menu bar
 
@@ -1146,7 +1176,7 @@ A symlinked `config.yaml` or `keybindings.yaml` (dotfiles) is saved where the li
 | `health.yaml` | what "hide healthy" hides, per kind |
 | `themes/<name>.yaml` | theme token overrides |
 | `columns.yaml` | written by kubewing: columns and widths per resource type (edit by hand while kubewing isn't running) |
-| `history.yaml` | written by kubewing: recent debug and node-shell images, the last node shell's settings, recent labels and annotations, the window's size |
+| `history.yaml` | written by kubewing: recent debug and node-shell images, the last node shell's settings, recent labels and annotations, the window's size, the side tab bar's width |
 | `clusters.yaml` | written by kubewing: the recently opened clusters (`⌘⇧O`), the latest first; `clusters.recentLimit` sets the maximum (default 100) |
 | `update.json` | written by kubewing: when it last checked for updates, and the version you skipped |
 
@@ -1215,6 +1245,9 @@ launch:
 update:
   checkDays: 1              # days between update checks, 0 = off (Check for Updates… still works), at most 365
   prereleases: false        # true: offer release candidates too
+
+tabs:
+  position: top             # top: the tab bar above the panes; left: a side bar, one row per tab
 
 focusFollowsMouse: false    # true: the pane under the mouse gets the focus, no click needed
 ```

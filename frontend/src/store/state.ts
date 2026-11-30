@@ -220,6 +220,20 @@ export interface Tab {
   maximized?: string;
   /** A name given to the tab (⌘⇧I), instead of the focused pane's resource and namespace. */
   name?: string;
+  /** The group it's in (UIState.groups); a group's tabs are next to each other in `tabs`. */
+  group?: string;
+}
+
+/**
+ * A tab group (⌥⌘G): tabs together under a name, with no panes of its own.
+ * Groups don't nest. A group lives as long as it holds a tab.
+ */
+export interface TabGroup {
+  id: string;
+  /** Unnamed, the group shows the title of the tab it would show (its most recently used). */
+  name?: string;
+  /** Its tabs aren't listed in the bar, only the group. */
+  collapsed?: boolean;
 }
 
 export interface Overlay {
@@ -240,10 +254,12 @@ export interface Overlay {
    *  cells: which of the selected row's cells to copy;
    *  field: a field's values over time (⇧H in an object view);
    *  renameTab / renamePane: the name field of a tab (tabId) or pane, in place;
+   *  renameGroup: the name field of a tab group (groupId), in place;
+   *  closeGroup: closing a group of several tabs (groupId);
    *  logs: containers, history and follow of a log tail, before it starts;
    *  update: the release notes of a new version;
    *  config: config.yaml in an editor (⌘,), the reference beside it. */
-  kind: "open" | "clusters" | "confirm" | "portforward" | "forwards" | "menu" | "relationshipMenu" | "help" | "closeTab" | "closePane" | "container" | "debug" | "meta" | "opspod" | "jump" | "history" | "connection" | "error" | "columns" | "cells" | "field" | "renameTab" | "renamePane" | "logs" | "update" | "config";
+  kind: "open" | "clusters" | "confirm" | "portforward" | "forwards" | "menu" | "relationshipMenu" | "help" | "closeTab" | "closePane" | "closeGroup" | "container" | "debug" | "meta" | "opspod" | "jump" | "history" | "connection" | "error" | "columns" | "cells" | "field" | "renameTab" | "renamePane" | "renameGroup" | "logs" | "update" | "config";
   /** history: which one. */
   dir?: "back" | "forward";
   /** error: which status message. */
@@ -272,6 +288,8 @@ export interface Overlay {
   key?: string;
   /** closeTab: the tab to close (not the index: tabs move while the dialog is open). renameTab: the tab named. */
   tabId?: string;
+  /** closeGroup: the group to close. renameGroup: the group named. */
+  groupId?: string;
   /** confirm, container: the prepared action. */
   pending?: Pending;
   /** confirm, debug, meta: the action prepared for the marked rows (in place of pending). */
@@ -364,6 +382,8 @@ export type FilterField = "grep" | "labels" | "cel";
 export interface UIState {
   tabs: Tab[];
   activeTab: number;
+  /** Tab groups by id (Tab.group); unset = none. */
+  groups?: Record<string, TabGroup>;
   panes: Record<string, PaneState>;
   focus: FocusContext;
   /** Which filter bar field "filter" focus means (default grep). */
@@ -605,7 +625,8 @@ export function openTerminalTab(s: UIState, terms: Term[], name: string, from = 
   const panes = { ...s.panes };
   terms.forEach((term, i) => (panes[ids[i]!] = { id: ids[i]!, spec: { ...src.spec }, selected: 0, term, context: term.context }));
   const tab: Tab = { id: `t${s.nextId}`, layout: grid(ids), focused: ids[0]!, name };
-  return { ...s, tabs: [...s.tabs, tab], activeTab: s.tabs.length, nextId: s.nextId + terms.length, panes, focus: "terminal", overlay: undefined };
+  const { tabs, index } = addTab(s.tabs, tab, newTabGroup(s));
+  return { ...s, tabs, activeTab: index, nextId: s.nextId + terms.length, panes, focus: "terminal", overlay: undefined };
 }
 
 /** Opens a log pane below the focused pane and focuses it. */
@@ -634,8 +655,9 @@ export function openLogPanes(s: UIState, logs: Logs[], tab?: string, from = acti
   const panes = { ...s.panes };
   logs.forEach((l, i) => (panes[ids[i]!] = { id: ids[i]!, spec: { ...src.spec }, selected: 0, logs: l, context: l.context }));
   const stacked = ids.length === 1 ? leaf(ids[0]!) : ({ type: "split", dir: "column", children: ids.map(leaf) } as Layout);
-  const next = tab
-    ? { ...s, tabs: [...s.tabs, { id: `t${s.nextId}`, layout: stacked, focused: ids[0]!, name: tab }], activeTab: s.tabs.length }
+  const placed = tab ? addTab(s.tabs, { id: `t${s.nextId}`, layout: stacked, focused: ids[0]!, name: tab }, newTabGroup(s)) : undefined;
+  const next = placed
+    ? { ...s, tabs: placed.tabs, activeTab: placed.index }
     : withTab(s, (t) => ({ ...t, layout: stackBelow(t.layout, from, ids), focused: ids[0]! }));
   return { ...next, nextId: s.nextId + logs.length, panes, focus: "logs", overlay: undefined };
 }
@@ -922,7 +944,7 @@ export function pickClusterState(s = emptyState()): UIState {
   const id = `v${s.nextId}`;
   const tab: Tab = { id: `t${s.nextId}`, layout: leaf(id), focused: id };
   return openOverlay({
-    ...s, tabs: [tab], activeTab: 0, nextId: s.nextId + 1,
+    ...s, tabs: [tab], activeTab: 0, nextId: s.nextId + 1, groups: undefined,
     panes: { [id]: { id, spec: clusterSpec(""), selected: 0 } },
     mru: [tab.id], switcher: undefined, helpFind: undefined, focus: "table", overlay: undefined,
   }, { kind: "clusters", pane: id });
@@ -938,20 +960,48 @@ export function localRefused(error: string | undefined): string | undefined {
   return m?.[1];
 }
 
-/** A later launch from a terminal: a tab on its kubeconfig's context, in that context's namespace. */
-export function launchTab(s: UIState, cluster: string, namespace = "", spec = initialSpec(cluster, namespace)): UIState {
-  const next = newTab(s);
+/**
+ * A later launch from a terminal: a tab on its kubeconfig's context, in that context's namespace.
+ * place: as for newTab (a launch from a terminal passes {}: it's no tab's neighbour).
+ */
+export function launchTab(s: UIState, cluster: string, namespace = "", spec = initialSpec(cluster, namespace), place?: TabPlace): UIState {
+  const next = newTab(s, place);
   const id = next.tabs[next.activeTab]!.focused;
   return { ...next, panes: { ...next.panes, [id]: { id, spec, selected: 0 } } };
 }
 
-export function newTab(s: UIState): UIState {
+/** Where a new tab goes: into a group (last in it), or not (last). */
+export interface TabPlace {
+  group?: string;
+}
+
+/** The group a new tab opened from the active tab joins: the active tab's, if it's in one. */
+export const newTabGroup = (s: UIState): string | undefined => s.tabs[s.activeTab]?.group;
+
+/**
+ * A new tab, last in `group` if it exists here, else last (ungrouped); a
+ * group's own tab keeps nothing of `tab.group`. Returns the tabs and where it went.
+ */
+function addTab(tabs: Tab[], tab: Tab, group: string | undefined): { tabs: Tab[]; index: number } {
+  const r = group ? groupRange(tabs, group) : undefined;
+  const t = ungrouped(tab);
+  if (!r) return { tabs: [...tabs, t], index: tabs.length };
+  const out = [...tabs];
+  out.splice(r.last + 1, 0, { ...t, group });
+  return { tabs: out, index: r.last + 1 };
+}
+
+/**
+ * ⌘T, +: a new tab showing what the focused pane shows. In the active tab's
+ * group when it's in one (place unset), else where place says.
+ */
+export function newTab(s: UIState, place: TabPlace = { group: newTabGroup(s) }): UIState {
   const id = `v${s.nextId}`;
-  const tab: Tab = { id: `t${s.nextId}`, layout: leaf(id), focused: id };
+  const { tabs, index } = addTab(s.tabs, { id: `t${s.nextId}`, layout: leaf(id), focused: id }, place.group);
   return {
     ...s,
-    tabs: [...s.tabs, tab],
-    activeTab: s.tabs.length,
+    tabs,
+    activeTab: index,
     nextId: s.nextId + 1,
     panes: { ...s.panes, [id]: { id, spec: { ...focusedPane(s).spec }, selected: 0 } },
     focus: "table",
@@ -991,30 +1041,42 @@ export function requestCloseTab(s: UIState, tabId = activeTab(s).id): UIState {
   return openOverlay(closeOverlay(s), { kind: "closeTab", pane: tab.focused, tabId });
 }
 
+/**
+ * ⌘⇧] / ⌘⇧[: the next / previous tab in the bar's order. A collapsed group
+ * is one step: the tab it shows (its most recently used).
+ */
 export function cycleTab(s: UIState, delta: number): UIState {
-  const n = s.tabs.length;
-  return { ...s, activeTab: (s.activeTab + delta + n) % n, overlay: undefined, focus: "table" };
+  const stops: number[] = [];
+  let at = -1;
+  for (const e of tabEntries(s.tabs)) {
+    if ("tab" in e || !s.groups?.[e.group]?.collapsed) {
+      const [first, last] = "tab" in e ? [e.tab, e.tab] : [e.first, e.last];
+      for (let i = first; i <= last; i++) {
+        if (i === s.activeTab) at = stops.length;
+        stops.push(i);
+      }
+    } else {
+      if (s.activeTab >= e.first && s.activeTab <= e.last) at = stops.length;
+      stops.push(groupTab(s, e.group));
+    }
+  }
+  const n = stops.length;
+  return { ...s, activeTab: stops[(Math.max(at, 0) + delta + n) % n]!, overlay: undefined, focus: "table" };
 }
 
-/** Dragging a tab in the tab bar: it goes to index `to`, the others close up; the same tab stays active. */
-export function moveTab(s: UIState, tabId: string, to: number): UIState {
-  const from = s.tabs.findIndex((t) => t.id === tabId);
-  const i = Math.max(0, Math.min(to, s.tabs.length - 1));
-  if (from < 0 || from === i) return s;
-  const active = activeTab(s).id;
-  const tabs = [...s.tabs];
-  tabs.splice(i, 0, ...tabs.splice(from, 1));
-  return { ...s, tabs, activeTab: tabs.findIndex((t) => t.id === active) };
-}
-
-/** ⌘1–⌘8: that tab; ⌘9: the last tab. Out of range: unchanged. */
+/**
+ * ⌘1–⌘8: that entry of the tab bar, ⌘9: the last one. An entry is an
+ * ungrouped tab or a group, which shows its most recently used tab. Out of
+ * range: unchanged.
+ */
 export function gotoTab(s: UIState, n: number): UIState {
-  const i = n === 9 ? s.tabs.length - 1 : n - 1;
-  if (i < 0 || i >= s.tabs.length) return s;
-  return { ...s, activeTab: i, overlay: undefined, focus: "table", switcher: undefined };
+  const entries = tabEntries(s.tabs);
+  const e = entries[n === 9 ? entries.length - 1 : n - 1];
+  if (!e) return s;
+  return { ...s, activeTab: "tab" in e ? e.tab : groupTab(s, e.group), overlay: undefined, focus: "table", switcher: undefined };
 }
 
-/** The ⌘-digit that reaches tab i, if any (⌘9 is the last tab). */
+/** The ⌘-digit that reaches entry i of the tab bar, if any (⌘9 is the last one). */
 export function tabShortcut(i: number, count: number): number | undefined {
   if (i < 8) return i + 1;
   return i === count - 1 ? 9 : undefined;
@@ -1033,8 +1095,8 @@ export function setLayout(s: UIState, layout: Layout): UIState {
   return withTab(s, () => ({ ...t, layout }));
 }
 
-/** Where a dragged pane goes: a side of another pane, an edge of a tab (pane unset), or a new tab. */
-export type MoveTarget = { tab: string; pane?: string; side: Side } | { newTab: true };
+/** Where a dragged pane goes: a side of another pane, an edge of a tab (pane unset), or a new tab (in a group, or not). */
+export type MoveTarget = { tab: string; pane?: string; side: Side } | { newTab: true; group?: string };
 
 /**
  * Drag and drop by a pane's grip (ghostty): the pane moves, as it is (its
@@ -1049,7 +1111,8 @@ export function movePane(s: UIState, id: string, to: MoveTarget): UIState {
   if (fromIndex < 0) return s;
   const from = s.tabs[fromIndex]!;
   if ("newTab" in to) {
-    if (paneIds(from.layout).length < 2) return s; // already alone in its tab
+    // already alone in its tab, and in that group
+    if (paneIds(from.layout).length < 2 && from.group === to.group) return s;
   } else {
     const t = s.tabs.find((x) => x.id === to.tab);
     if (!t || to.pane === id || (to.pane && !paneIds(t.layout).includes(to.pane))) return s;
@@ -1067,8 +1130,7 @@ export function movePane(s: UIState, id: string, to: MoveTarget): UIState {
   let activeTab: number;
   let nextId = s.nextId;
   if ("newTab" in to) {
-    tabs.push({ id: `t${nextId++}`, layout: leaf(id), focused: id });
-    activeTab = tabs.length - 1;
+    ({ tabs, index: activeTab } = addTab(tabs, { id: `t${nextId++}`, layout: leaf(id), focused: id }, to.group));
   } else {
     activeTab = tabs.findIndex((t) => t.id === to.tab);
     const t = tabs[activeTab]!;
@@ -1095,8 +1157,7 @@ export function insertPane(s: UIState, pane: PaneState, to: MoveTarget): { state
   let activeTab: number;
   const target = "newTab" in to ? undefined : tabs.findIndex((t) => t.id === to.tab);
   if ("newTab" in to || target === undefined || target < 0) {
-    tabs.push({ id: `t${nextId++}`, layout: leaf(id), focused: id });
-    activeTab = tabs.length - 1;
+    ({ tabs, index: activeTab } = addTab(tabs, { id: `t${nextId++}`, layout: leaf(id), focused: id }, "newTab" in to ? to.group : undefined));
   } else {
     activeTab = target;
     const t = tabs[activeTab]!;
@@ -1115,14 +1176,31 @@ export function canInsert(s: UIState, to: MoveTarget): boolean {
 }
 
 /**
- * A tab from another window joins this one at index `at` of the tab bar
- * (past the end: last), shown: its layout, name and focus as they were, its
- * panes under new ids of this window's (and a split object view's table
- * with them). Returns the state and the ids the panes got (old → new).
+ * A tab from another window joins this one at index `at` of the tabs (past
+ * the end: last), shown: its layout, name and focus as they were, its panes
+ * under new ids of this window's (and a split object view's table with
+ * them). group: a group here it joins (`at` among or next to its tabs, else
+ * last in it). Returns the state and the ids the panes got (old → new).
  */
-export function insertTab(s: UIState, tab: Tab, panes: PaneState[], at: number): { state: UIState; ids: Record<string, string> } {
+export function insertTab(s: UIState, tab: Tab, panes: PaneState[], at: number, group?: string): { state: UIState; ids: Record<string, string> } {
+  return insertTabs(s, [{ tab, panes }], at, group);
+}
+
+/**
+ * A group from another window joins this one with its tabs, as a new group
+ * at index `at` of the tabs (inside another group: after it); its tab
+ * `shown` (an index into tabs) is shown. As insertTab otherwise.
+ */
+export function insertGroup(s: UIState, group: TabGroup, tabs: { tab: Tab; panes: PaneState[] }[], at: number, shown = 0): { state: UIState; ids: Record<string, string> } {
+  const r = insertTabs(s, tabs, at, group);
+  const first = r.state.activeTab;
+  return { state: { ...r.state, activeTab: first + Math.max(0, Math.min(shown, tabs.length - 1)) }, ids: r.ids };
+}
+
+function insertTabs(s: UIState, moving: { tab: Tab; panes: PaneState[] }[], at: number, group?: string | TabGroup): { state: UIState; ids: Record<string, string> } {
   let nextId = s.nextId;
   const ids: Record<string, string> = {};
+  const panes = moving.flatMap((m) => m.panes);
   for (const p of panes) ids[p.id] = `v${nextId++}`;
   const all = { ...s.panes };
   for (const p of panes) {
@@ -1131,13 +1209,37 @@ export function insertTab(s: UIState, tab: Tab, panes: PaneState[], at: number):
     // a table left behind in the other window is no pane here (an id there may name another one here)
     all[id] = { ...p, id, ...(p.object && from ? { object: { ...p.object, from: ids[from] } } : {}) };
   }
-  const { maximized, ...kept } = tab;
-  const t: Tab = { ...kept, id: `t${nextId++}`, layout: renameLeaves(tab.layout, ids), focused: ids[tab.focused] ?? ids[panes[0]!.id]! };
-  if (maximized && ids[maximized] === t.focused) t.maximized = t.focused;
-  const tabs = [...s.tabs];
+  let groups = s.groups;
+  let gid: string | undefined;
+  if (typeof group === "object") {
+    gid = `g${nextId++}`;
+    groups = { ...groups, [gid]: { ...group, id: gid } };
+  } else if (group && s.groups?.[group]) gid = group;
+  const added = moving.map(({ tab, panes: ps }) => {
+    // ids are per window: its group there is no group here
+    const { maximized, group: _, ...kept } = tab;
+    const t: Tab = { ...kept, id: `t${nextId++}`, layout: renameLeaves(tab.layout, ids), focused: ids[tab.focused] ?? ids[ps[0]!.id]! };
+    if (gid) t.group = gid;
+    if (maximized && ids[maximized] === t.focused) t.maximized = t.focused;
+    return t;
+  });
+  const i = fitPlace(s.tabs, at, typeof group === "object" ? undefined : gid);
+  const tabs = [...s.tabs.slice(0, i), ...added, ...s.tabs.slice(i)];
+  return { state: { ...s, tabs, groups, panes: all, activeTab: i, nextId, focus: "table", overlay: undefined, switcher: undefined }, ids };
+}
+
+/**
+ * Where tabs arriving at index `at` can go: among or next to `join`'s tabs
+ * (elsewhere: last in it); without one, not between two tabs of a group
+ * (then right after it).
+ */
+function fitPlace(tabs: Tab[], at: number, join?: string): number {
   const i = Math.max(0, Math.min(at, tabs.length));
-  tabs.splice(i, 0, t);
-  return { state: { ...s, tabs, panes: all, activeTab: i, nextId, focus: "table", overlay: undefined, switcher: undefined }, ids };
+  const r = join ? groupRange(tabs, join) : undefined;
+  if (r) return i >= r.first && i <= r.last + 1 ? i : r.last + 1;
+  const g = tabs[i]?.group;
+  if (!g || tabs[i - 1]?.group !== g) return i;
+  return groupRange(tabs, g)!.last + 1;
 }
 
 /** An empty window, waiting for a pane or a fresh start with the cluster picker. */
@@ -1145,9 +1247,11 @@ export function emptyState(): UIState {
   return { tabs: [], activeTab: 0, panes: {}, focus: "table", nextId: 1, mru: [], wrap: true };
 }
 
-/** ⌘⇧I, a double-click on the tab: the tab's name field, in place. */
+/** ⌘⇧I, a double-click on the tab: the tab's name field, in place (a collapsed group expands to show it). */
 export function renameTab(s: UIState, tabId = activeTab(s).id): UIState {
-  if (!s.tabs.some((t) => t.id === tabId)) return s;
+  const t = s.tabs.find((x) => x.id === tabId);
+  if (!t) return s;
+  if (t.group && s.groups?.[t.group]?.collapsed) s = toggleGroup(s, t.group);
   return openOverlay(closeOverlay(s), { kind: "renameTab", pane: activeTab(s).focused, tabId });
 }
 
@@ -1170,6 +1274,264 @@ export function nameTab(s: UIState, tabId: string, name: string): UIState {
 
 export function namePane(s: UIState, paneId: string, name: string): UIState {
   return updatePane(s, paneId, (p) => named(p, name));
+}
+
+function ungrouped(t: Tab): Tab {
+  if (!t.group) return t;
+  const { group: _, ...rest } = t;
+  return rest;
+}
+
+/** A group's tabs: the indexes of its first and last (they're next to each other). */
+export function groupRange(tabs: Tab[], group: string): { first: number; last: number } | undefined {
+  const first = tabs.findIndex((t) => t.group === group);
+  if (first < 0) return undefined;
+  let last = first;
+  while (tabs[last + 1]?.group === group) last++;
+  return { first, last };
+}
+
+/** An entry of the tab bar's top level (⌘1–⌘9 count them): an ungrouped tab, or a group with its tabs. */
+export type TabEntry = { tab: number } | { group: string; first: number; last: number };
+
+export function tabEntries(tabs: Tab[]): TabEntry[] {
+  const out: TabEntry[] = [];
+  for (let i = 0; i < tabs.length; i++) {
+    const g = tabs[i]!.group;
+    if (!g) {
+      out.push({ tab: i });
+      continue;
+    }
+    const first = i;
+    while (tabs[i + 1]?.group === g) i++;
+    out.push({ group: g, first, last: i });
+  }
+  return out;
+}
+
+/** The tab a group shows (a click on it, ⌘N, a collapsed group's step): its most recently used one. */
+export function groupTab(s: Pick<UIState, "tabs" | "mru">, group: string): number {
+  const r = groupRange(s.tabs, group);
+  if (!r) return -1;
+  for (const id of s.mru) {
+    const i = s.tabs.findIndex((t) => t.id === id);
+    if (i >= r.first && i <= r.last) return i;
+  }
+  return r.first;
+}
+
+/** Each group's tabs next to each other: no other tab between them. */
+function contiguous(tabs: Tab[]): boolean {
+  const seen = new Set<string>();
+  let prev: string | undefined;
+  for (const t of tabs) {
+    if (t.group && t.group !== prev) {
+      if (seen.has(t.group)) return false;
+      seen.add(t.group);
+    }
+    prev = t.group;
+  }
+  return true;
+}
+
+/** The tabs and groups agree: each group's tabs next to each other, every group a tab is in exists, none is empty. */
+export function validTabs(s: UIState): boolean {
+  const groups = s.groups ?? {};
+  if (!contiguous(s.tabs) || s.tabs.some((t) => t.group && !groups[t.group])) return false;
+  return Object.keys(groups).every((g) => groups[g]!.id === g && s.tabs.some((t) => t.group === g));
+}
+
+/**
+ * Keeps the groups in step with the tabs: a group whose last tab closed or
+ * left ends (its name field and close dialog with it); a tab of a group that
+ * no longer exists is ungrouped. Applied after every state update, like
+ * touchTab.
+ */
+export function tidyGroups(s: UIState): UIState {
+  const groups = s.groups ?? {};
+  const dangling = s.tabs.some((t) => t.group && !groups[t.group]);
+  const empty = Object.keys(groups).filter((g) => !s.tabs.some((t) => t.group === g));
+  if (!dangling && !empty.length) return s;
+  const kept = { ...groups };
+  for (const g of empty) delete kept[g];
+  const tabs = dangling ? s.tabs.map((t) => (t.group && !kept[t.group] ? ungrouped(t) : t)) : s.tabs;
+  const next = { ...s, tabs, groups: Object.keys(kept).length ? kept : undefined };
+  const o = next.overlay;
+  return (o?.kind === "renameGroup" || o?.kind === "closeGroup") && !kept[o.groupId!] ? closeOverlay(next) : next;
+}
+
+/** The tabs in a new order, the active one staying active. */
+function withTabs(s: UIState, tabs: Tab[]): UIState {
+  const active = s.tabs[s.activeTab]?.id;
+  return { ...s, tabs, activeTab: Math.max(0, tabs.findIndex((t) => t.id === active)) };
+}
+
+/**
+ * ⌥⌘G: a new group of the tab (taken out of its group first, to right after
+ * it), with its name field open in place. A tab alone in its group already
+ * is one: its name field opens.
+ */
+export function newGroup(s: UIState, tabId = activeTab(s).id): UIState {
+  const i = s.tabs.findIndex((t) => t.id === tabId);
+  if (i < 0) return s;
+  const old = s.tabs[i]!.group;
+  const r = old ? groupRange(s.tabs, old)! : undefined;
+  if (old && r!.first === r!.last) return renameGroup(s, old);
+  const tabs = [...s.tabs];
+  const [t] = tabs.splice(i, 1);
+  // out of its group: where the group's last tab was (the group closed up by one)
+  const at = r ? r.last : i;
+  const id = `g${s.nextId}`;
+  tabs.splice(at, 0, { ...t!, group: id });
+  const next = withTabs({ ...s, groups: { ...s.groups, [id]: { id } }, nextId: s.nextId + 1 }, tabs);
+  return openOverlay(closeOverlay(next), { kind: "renameGroup", pane: activeTab(next).focused, groupId: id });
+}
+
+/** A double-click on a group: its name field, in place. */
+export function renameGroup(s: UIState, groupId = s.tabs[s.activeTab]?.group): UIState {
+  if (!groupId || !s.groups?.[groupId]) return s;
+  return openOverlay(closeOverlay(s), { kind: "renameGroup", pane: activeTab(s).focused, groupId });
+}
+
+export function nameGroup(s: UIState, groupId: string, name: string): UIState {
+  const g = s.groups?.[groupId];
+  return g ? { ...s, groups: { ...s.groups, [groupId]: named(g, name) } } : s;
+}
+
+/** The group's tabs stay where they are, in no group. */
+export function ungroup(s: UIState, groupId = s.tabs[s.activeTab]?.group): UIState {
+  if (!groupId || !s.groups?.[groupId]) return s;
+  return tidyGroups({ ...s, tabs: s.tabs.map((t) => (t.group === groupId ? ungrouped(t) : t)) });
+}
+
+/** ⌥⌘., the group's ▸/▾: lists its tabs in the bar, or only the group. */
+export function toggleGroup(s: UIState, groupId = s.tabs[s.activeTab]?.group): UIState {
+  const g = groupId ? s.groups?.[groupId] : undefined;
+  if (!g) return s;
+  const { collapsed, ...rest } = g;
+  return { ...s, groups: { ...s.groups, [g.id]: collapsed ? rest : { ...rest, collapsed: true } } };
+}
+
+/**
+ * ⌥⌘W, a group's ✕: closes all its tabs. A dialog asks first (a group of
+ * one tab asks as that tab would).
+ */
+export function requestCloseGroup(s: UIState, groupId = s.tabs[s.activeTab]?.group): UIState {
+  const r = groupId ? groupRange(s.tabs, groupId) : undefined;
+  if (!r) return s;
+  if (r.first === r.last) return requestCloseTab(s, s.tabs[r.first]!.id);
+  return openOverlay(closeOverlay(s), { kind: "closeGroup", pane: activeTab(s).focused, groupId });
+}
+
+export function closeGroup(s: UIState, groupId: string): UIState {
+  for (const id of s.tabs.filter((t) => t.group === groupId).map((t) => t.id)) {
+    const i = s.tabs.findIndex((t) => t.id === id);
+    if (i >= 0) s = closeTab(s, i);
+  }
+  return s;
+}
+
+/**
+ * ⌥⌘[ / ⌥⌘]: the tab one place back / on (as Chrome's keys move tabs). At
+ * its group's edge it first leaves the group, in place; next to a group it
+ * first joins it, in place; a collapsed group is passed in one step.
+ */
+export function stepTab(s: UIState, delta: 1 | -1, tabId = activeTab(s).id): UIState {
+  const i = s.tabs.findIndex((t) => t.id === tabId);
+  if (i < 0) return s;
+  const t = s.tabs[i]!;
+  const other = s.tabs[i + delta];
+  const tabs = [...s.tabs];
+  if (t.group && other?.group === t.group) [tabs[i], tabs[i + delta]] = [other, t];
+  else if (t.group) tabs[i] = ungrouped(t);
+  else if (!other) return s;
+  else if (!other.group) [tabs[i], tabs[i + delta]] = [other, t];
+  else if (!s.groups?.[other.group]?.collapsed) tabs[i] = { ...t, group: other.group };
+  else {
+    const r = groupRange(s.tabs, other.group)!;
+    tabs.splice(i, 1);
+    tabs.splice(delta > 0 ? r.last : r.first, 0, t);
+  }
+  return tidyGroups(withTabs(s, tabs));
+}
+
+/**
+ * Dragging a tab: it goes to index `at` of the other tabs, into `group`
+ * (unset: none); the active tab stays active. A place that would split a
+ * group is no move.
+ */
+export function placeTab(s: UIState, tabId: string, at: number, group?: string): UIState {
+  const from = s.tabs.findIndex((t) => t.id === tabId);
+  if (from < 0 || (group && !s.groups?.[group])) return s;
+  const t = s.tabs[from]!;
+  const rest = s.tabs.filter((_, i) => i !== from);
+  const i = Math.max(0, Math.min(at, rest.length));
+  if (i === from && t.group === group) return s;
+  const tabs = [...rest.slice(0, i), group ? { ...t, group } : ungrouped(t), ...rest.slice(i)];
+  return contiguous(tabs) ? withTabs(s, tabs) : s;
+}
+
+/** The index of entry k's first tab (past the last entry: the end), where something put before entry k goes. */
+export function entryStart(tabs: Tab[], k: number): number {
+  const e = tabEntries(tabs)[Math.max(0, k)];
+  return !e ? tabs.length : "tab" in e ? e.tab : e.first;
+}
+
+/**
+ * Dragging an entry of the bar (an ungrouped tab, or a group with all its
+ * tabs): it goes to index `to` of the other entries; the active tab stays
+ * active.
+ */
+export function moveEntry(s: UIState, what: { tab: string } | { group: string }, to: number): UIState {
+  const entries = tabEntries(s.tabs);
+  const k = entries.findIndex((e) => ("group" in what ? "group" in e && e.group === what.group : "tab" in e && s.tabs[e.tab]!.id === what.tab));
+  if (k < 0) return s;
+  const e = entries[k]!;
+  const [first, last] = "tab" in e ? [e.tab, e.tab] : [e.first, e.last];
+  const rest = [...s.tabs.slice(0, first), ...s.tabs.slice(last + 1)];
+  const others = tabEntries(rest);
+  const j = Math.max(0, Math.min(to, others.length));
+  if (j === k) return s;
+  const o = others[j];
+  const at = !o ? rest.length : "tab" in o ? o.tab : o.first;
+  return withTabs(s, [...rest.slice(0, at), ...s.tabs.slice(first, last + 1), ...rest.slice(at)]);
+}
+
+/**
+ * Where a dragged tab is dropped: index `at` of the other tabs, in `group`
+ * (unset: none); with `pair`, right after that ungrouped tab, the two
+ * making a new group.
+ */
+export interface TabTarget {
+  at: number;
+  group?: string;
+  pair?: string;
+}
+
+/**
+ * Two neighbouring ungrouped tabs (a dropped one next to the one it was
+ * dropped on) as a new group, with its name field open in place.
+ */
+export function groupWith(s: UIState, pair: string, tabId: string): UIState {
+  const ids = [pair, tabId];
+  if (s.tabs.filter((t) => ids.includes(t.id) && !t.group).length !== 2) return s;
+  const id = `g${s.nextId}`;
+  const tabs = s.tabs.map((t) => (ids.includes(t.id) ? { ...t, group: id } : t));
+  if (!contiguous(tabs)) return s;
+  const next = { ...s, tabs, groups: { ...s.groups, [id]: { id } }, nextId: s.nextId + 1 };
+  return openOverlay(closeOverlay(next), { kind: "renameGroup", pane: activeTab(next).focused, groupId: id });
+}
+
+/**
+ * A dragged tab dropped at `to` (see TabTarget), and shown. A place that
+ * would split a group is no move.
+ */
+export function dropTab(s: UIState, tabId: string, to: TabTarget): UIState {
+  const moved = placeTab(s, tabId, to.at, to.pair ? undefined : to.group);
+  const i = moved.tabs.findIndex((t) => t.id === tabId);
+  if (i < 0) return s;
+  const shown = { ...moved, activeTab: i };
+  return to.pair ? groupWith(shown, to.pair, tabId) : shown;
 }
 
 export function cyclePane(s: UIState, delta: number): UIState {
@@ -1242,6 +1604,7 @@ const overlayFocus: Record<Overlay["kind"], FocusContext> = {
   confirm: "confirm",
   closeTab: "confirm",
   closePane: "confirm",
+  closeGroup: "confirm",
   portforward: "dialog",
   debug: "dialog",
   meta: "dialog",
@@ -1265,6 +1628,7 @@ const overlayFocus: Record<Overlay["kind"], FocusContext> = {
   // a text field: every plain key is typing
   renameTab: "dialog",
   renamePane: "dialog",
+  renameGroup: "dialog",
   logs: "dialog",
   // the release notes: Esc and its buttons, handled in the dialog
   update: "dialog",

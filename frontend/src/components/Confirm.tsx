@@ -180,6 +180,37 @@ export function ConfirmCloseTab() {
   );
 }
 
+/** ⌥⌘W or a group's ✕ on a group of several tabs. ⏎ closes them all, Esc keeps them. */
+export function ConfirmCloseGroup() {
+  const groupId = useUI((s) => (s.overlay?.kind === "closeGroup" ? s.overlay.groupId : undefined));
+  const tabs = useUI((s) => s.tabs.filter((t) => t.group === groupId).length);
+  const name = useUI((s) => (groupId ? s.groups?.[groupId]?.name : undefined));
+  const panes = useUI((s) => s.tabs.filter((t) => t.group === groupId).reduce((n, t) => n + paneIds(t.layout).length, 0));
+  const edits = useUI((s) => s.tabs.filter((t) => t.group === groupId).flatMap((t) => paneIds(t.layout)).filter((id) => S.unsaved(s.panes[id])).length);
+  if (!groupId) return null;
+  return (
+    <form
+      role="alertdialog"
+      aria-label="confirm close group"
+      className="absolute top-24 left-1/2 z-40 flex w-[30rem] -translate-x-1/2 flex-col gap-3 border-2 border-accent bg-bg-elev p-3 shadow-dialog"
+      onSubmit={(e) => {
+        e.preventDefault();
+        dispatch("confirm.accept");
+      }}
+    >
+      <h2 className="font-semibold text-fg">close the group{name ? ` ${name}` : ""}?</h2>
+      <p className="text-fg">
+        {`Its ${tabs} tabs close, with ${panes} ${panes === 1 ? "pane" : "panes"}.`}
+        {edits ? ` ${edits === 1 ? "An edit" : `${edits} edits`} not applied yet would be lost.` : null}
+      </p>
+      <button autoFocus type="submit" className="self-start rounded border border-accent px-3 py-0.5 text-accent outline-none focus:bg-accent/15">
+        close group
+      </button>
+      <div className="text-fg-muted">⏎ close · esc cancel</div>
+    </form>
+  );
+}
+
 /** Closing a pane (⌃D, a split object view's Esc) whose editor has changes not applied. ⏎ closes it, Esc keeps it. */
 export function ConfirmClosePane() {
   const paneId = useUI((s) => (s.overlay?.kind === "closePane" ? s.overlay.pane : undefined));

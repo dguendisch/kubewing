@@ -80,6 +80,8 @@ export function wailsTransport(): Transport {
     execStart: (t, c, cols, rows) => call("ExecStart", t, c, cols, rows),
     debugStart: (t, o, cols, rows) => call("DebugStart", t, o, cols, rows),
     debugImages: () => call("DebugImages"),
+    tabsWidth: () => call("TabsWidth"),
+    setTabsWidth: (w) => call("SetTabsWidth", w),
     removeDebugImage: (i) => call("RemoveDebugImage", i),
     metaHistory: (k) => call("MetaHistory", k),
     removeMetaHistory: (k, p) => call("RemoveMetaHistory", k, p),
