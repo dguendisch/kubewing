@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	"github.com/dguendisch/kubewing/internal/gardener"
 	"github.com/dguendisch/kubewing/internal/safety"
@@ -13,6 +14,28 @@ import (
 
 // terminalTarget is what a prepared local terminal opens on.
 type terminalTarget struct{ cluster, namespace string }
+
+// GCloudLoginStart starts only the fixed local login command, without requiring
+// a working cluster. The initiating window owns the session and can cancel it.
+func (s *Service) GCloudLoginStart(ctx context.Context, cols, rows int) (string, error) {
+	s.mu.Lock()
+	if s.gcloudLogin {
+		s.mu.Unlock()
+		return "", fmt.Errorf("a gcloud login is already running; complete it in its window")
+	}
+	s.gcloudLogin = true
+	s.mu.Unlock()
+	return s.startSession(windowOf(ctx), cols, rows, func(ctx context.Context, st source.ExecStreams) error {
+		defer func() {
+			s.mu.Lock()
+			s.gcloudLogin = false
+			s.mu.Unlock()
+		}()
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		defer cancel()
+		return source.RunGCloudLogin(ctx, st)
+	}), nil
+}
 
 // PrepareTerminal checks a local terminal on a cluster ("" = current)
 // against the safety policy: it holds the context's credentials, so a

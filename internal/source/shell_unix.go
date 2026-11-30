@@ -34,12 +34,30 @@ func RunShell(ctx context.Context, kubeconfig string, environ, env []string, s E
 	return runPTY(ctx, ShellCommand(environ), shellEnv(environ, kubeconfig, env), s)
 }
 
+// RunGCloudLogin uses the same inherited SDK configuration as GKE discovery.
+// Run the fixed command directly: shell profiles must not switch accounts or
+// SDK configurations. A PTY supports both browser login and fallback prompts.
+func RunGCloudLogin(ctx context.Context, s ExecStreams) error {
+	command, err := exec.LookPath("gcloud")
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, command, "auth", "login")
+	cmd.Env = append(os.Environ(), "CLOUDSDK_CORE_DISABLE_PROMPTS=0", "TERM=xterm-256color")
+	// Keep discovery's working directory too: SDK paths may be relative.
+	return runPTYCommand(cmd, s)
+}
+
 func runPTY(ctx context.Context, argv, env []string, s ExecStreams) error {
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Env = env
 	if home, err := os.UserHomeDir(); err == nil {
 		cmd.Dir = home
 	}
+	return runPTYCommand(cmd, s)
+}
+
+func runPTYCommand(cmd *exec.Cmd, s ExecStreams) error {
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGHUP) }
 	cmd.WaitDelay = 2 * time.Second
 	var size *pty.Winsize

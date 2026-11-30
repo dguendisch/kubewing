@@ -164,6 +164,55 @@ func TestRunPTYCancel(t *testing.T) {
 	}
 }
 
+// Exercise the actual login subprocess without launching a browser or reading
+// credentials. It must inherit the SDK configuration, have a terminal, accept
+// input and report its exit status; no shell profile may rewrite its environment.
+func TestRunGCloudLogin(t *testing.T) {
+	needPTY(t)
+	dir := t.TempDir()
+	script := `#!/bin/sh
+set -eu
+[ "$#" = 2 ] && [ "$1" = auth ] && [ "$2" = login ]
+[ -t 0 ] && [ -t 1 ] && [ -t 2 ]
+[ "$CLOUDSDK_CORE_DISABLE_PROMPTS" = 0 ]
+[ "$CLOUDSDK_CONFIG" = /test/cloud-config ]
+[ "$CLOUDSDK_ACTIVE_CONFIG_NAME" = canary ]
+[ "$TERM" = xterm-256color ]
+[ "$PWD" = "$GCLOUD_TEST_CWD" ]
+printf 'Sign in: '
+read answer
+[ "$answer" = signed-in ]
+exit 7
+`
+	if err := os.WriteFile(filepath.Join(dir, "gcloud"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("SHELL", "/missing-shell")
+	t.Setenv("CLOUDSDK_CORE_DISABLE_PROMPTS", "1")
+	t.Setenv("CLOUDSDK_CONFIG", "/test/cloud-config")
+	t.Setenv("CLOUDSDK_ACTIVE_CONFIG_NAME", "canary")
+	t.Chdir(dir)
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GCLOUD_TEST_CWD", cwd)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	out := &lockedBuf{}
+	resize := make(chan TerminalSize)
+	defer close(resize)
+	err = RunGCloudLogin(ctx, ExecStreams{Stdin: strings.NewReader("signed-in\n"), Stdout: out, Resize: resize})
+	var coded interface{ ExitStatus() int }
+	if !asExit(err, &coded) || coded.ExitStatus() != 7 || !strings.Contains(out.String(), "Sign in: ") {
+		t.Fatalf("login: %v, output %q", err, out.String())
+	}
+	if os.Getenv("CLOUDSDK_CORE_DISABLE_PROMPTS") != "1" {
+		t.Fatal("login changed the app's environment")
+	}
+}
+
 // needPTY skips where no PTY can be opened (the macOS sandbox denies /dev/ptmx).
 func needPTY(t *testing.T) {
 	t.Helper()

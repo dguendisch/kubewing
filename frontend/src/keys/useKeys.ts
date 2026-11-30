@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useKubeconfigTrust } from "../transport/trust";
+import { useGCloudLogin } from "../transport/gcloud";
 import { dispatch, openLaunch } from "../commands";
 import { useConfig } from "../store/config";
 import { bridge, paneData, useUI } from "../store/store";
@@ -21,7 +22,7 @@ export function useKeys() {
   useEffect(() => {
     const suppressed = new Set(suppressedDefaults);
     const onKey = (e: KeyboardEvent) => {
-      if (useKubeconfigTrust.getState().requests.length) return;
+      if (useKubeconfigTrust.getState().requests.length || useGCloudLogin.getState().request) return;
       const c = chord(e);
       // A focused status entry uses the button's native activation, not the
       // table's Enter (open object) or Space (mark row).
@@ -77,7 +78,7 @@ export function useKeys() {
     // menu's key equivalent: menu commands wait until the editor is closed or left
     const editing = () => editorModal(useUI.getState().focus) || !!document.activeElement?.closest("[data-editor]");
     const offMenu = bridge().onCommand((c) => {
-      if (useKubeconfigTrust.getState().requests.length) return;
+      if (useKubeconfigTrust.getState().requests.length || useGCloudLogin.getState().request) return;
       if (c === "table.copy" && tooltipKeys.current?.interacting()) return tooltipKeys.current.copy();
       tooltipKeys.current?.dismiss();
       if (known.has(c) && (!editing() || editorMoves(c as CommandId))) dispatch(c as CommandId);

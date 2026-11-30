@@ -120,6 +120,19 @@ func TestGKEFailures(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "gcloud auth login") || !strings.Contains(err.Error(), "project-c") {
 			t.Fatalf("login error: %v", err)
 		}
+		var login *GCloudLoginRequired
+		if !errors.As(err, &login) {
+			t.Fatalf("missing interactive recovery: %v", err)
+		}
+		assertGKECleanup(t, capture)
+	})
+	t.Run("permission failure does not ask for login", func(t *testing.T) {
+		capture, _ := fakeGcloud(t, "echo 'PERMISSION_DENIED: missing container.clusters.get' >&2\nexit 1\n")
+		_, err := gkeKubeconfig(t.Context(), testGKE)
+		var login *GCloudLoginRequired
+		if err == nil || errors.As(err, &login) {
+			t.Fatalf("permission error: %v", err)
+		}
 		assertGKECleanup(t, capture)
 	})
 	t.Run("missing CLI", func(t *testing.T) {

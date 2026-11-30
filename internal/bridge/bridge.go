@@ -96,6 +96,8 @@ type Service struct {
 	norm     *normalize.Normalizer
 	guard    *safety.Guard
 	sessions map[string]*session
+	// gcloudLogin prevents competing logins across windows. Protected by mu.
+	gcloudLogin bool
 	// running counts session goroutines, so Shutdown can wait for their
 	// cleanup (an ops pod's delete)
 	running  sync.WaitGroup

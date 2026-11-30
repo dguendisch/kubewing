@@ -243,6 +243,9 @@ func (a *App) PrepareTerminal(cluster, namespace string) (safety.Pending, error)
 func (a *App) TerminalStart(ctx context.Context, token string, cols, rows int) (bridge.TerminalResult, error) {
 	return a.svc.TerminalStartIn(ctx, token, cols, rows)
 }
+func (a *App) GCloudLoginStart(ctx context.Context, cols, rows int) (string, error) {
+	return a.svc.GCloudLoginStart(ctx, cols, rows)
+}
 func (a *App) RemoveDebugImage(image string) ([]string, error) {
 	return a.svc.RemoveDebugImage(image)
 }

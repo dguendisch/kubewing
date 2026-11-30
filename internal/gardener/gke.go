@@ -16,6 +16,14 @@ import (
 	"github.com/dguendisch/kubewing/internal/config"
 )
 
+// GCloudLoginRequired marks a failed provider lookup that gcloud explicitly
+// says needs a CLI login. The frontend offers an interactive login and may
+// retry the lookup once; other provider errors retain their normal handling.
+type GCloudLoginRequired struct{ Err error }
+
+func (e *GCloudLoginRequired) Error() string { return "[gcloud-login-required] " + e.Err.Error() }
+func (e *GCloudLoginRequired) Unwrap() error { return e.Err }
+
 // gkeKubeconfig delegates both cluster discovery and login integration to the
 // Cloud SDK. Go's default GCP authentication uses ADC, a separate credential
 // store from `gcloud auth login`. Keep the generated exec plugin for automatic
@@ -52,7 +60,11 @@ func gkeKubeconfig(ctx context.Context, g config.GKECluster) (*clientcmdapi.Conf
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
-		return nil, fmt.Errorf("GKE cluster %s (project %s, region %s): gcloud get-credentials: %w\n%s", g.Cluster, g.Project, g.Region, err, strings.TrimSpace(diagnostic.String()))
+		failure := fmt.Errorf("GKE cluster %s (project %s, region %s): gcloud get-credentials: %w\n%s", g.Cluster, g.Project, g.Region, err, strings.TrimSpace(diagnostic.String()))
+		if ctx.Err() == nil && strings.Contains(diagnostic.String(), "gcloud auth login") {
+			return nil, &GCloudLoginRequired{Err: failure}
+		}
+		return nil, failure
 	}
 	raw, err := clientcmd.LoadFromFile(file)
 	if err == nil {

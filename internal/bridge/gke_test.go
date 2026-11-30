@@ -8,10 +8,52 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/creack/pty"
 	"github.com/dguendisch/kubewing/internal/config"
 	"github.com/dguendisch/kubewing/internal/gardener"
 	"github.com/dguendisch/kubewing/internal/source"
 )
+
+func TestGCloudLoginSession(t *testing.T) {
+	p, tty, err := pty.Open()
+	if err != nil {
+		t.Skipf("no PTY here (%v): run outside the sandbox", err)
+	}
+	_ = p.Close()
+	_ = tty.Close()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "gcloud"), []byte("#!/bin/sh\necho 'Waiting for login'\nread answer\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	log := &eventLog{events: map[string][]any{}}
+	svc := New(nil, log, Options{})
+	svc.Router().Register(MainWindow, log.Emit)
+	t.Cleanup(svc.Shutdown)
+	ctx := WithWindow(t.Context(), MainWindow)
+	id, err := svc.GCloudLoginStart(ctx, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitOutput(t, log, id, func(out, _ string) bool { return strings.Contains(out, "Waiting for login") })
+	if svc.Router().Owner(id) != MainWindow {
+		t.Fatal("login session has no owning window")
+	}
+	if _, err := svc.GCloudLoginStart(ctx, 80, 24); err == nil {
+		t.Fatal("started competing logins")
+	}
+	if err := svc.SessionClose(id); err != nil {
+		t.Fatal(err)
+	}
+	waitOutput(t, log, id, func(_, exit string) bool { return exit != "" })
+	// Cancellation releases the shared login slot. The next login can finish.
+	id, err = svc.GCloudLoginStart(ctx, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input(t, svc, id, "signed-in\r")
+	waitOutput(t, log, id, func(_, exit string) bool { return exit == "0" })
+}
 
 func TestGKESeedSettingsAndTrust(t *testing.T) {
 	previous := source.KubeconfigTrust
