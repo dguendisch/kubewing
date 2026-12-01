@@ -12,9 +12,9 @@ const ro: SafetyRule = { context: "prod", label: "PROD", readOnly: true, confirm
 const byCmd = (items: ReturnType<typeof menuFor>) => Object.fromEntries(items.map((i) => [i.command, i]));
 
 describe("row actions menu", () => {
-  it("a pod offers everything but scale and restart, with its table shortcuts", () => {
+  it("a pod offers everything but scale, restart and the node actions, with its table shortcuts", () => {
     const m = byCmd(menuFor(pod, undefined));
-    expect(Object.values(m).filter((i) => i.disabled).map((i) => i.command)).toEqual(["object.scale", "object.restart"]);
+    expect(Object.values(m).filter((i) => i.disabled).map((i) => i.command)).toEqual(["object.scale", "object.restart", "object.cordon", "object.drain"]);
     expect(m["object.label"]!.shortcut).toBe("⇧L");
     expect(m["object.annotate"]!.shortcut).toBe("⇧A");
     expect(m["object.describe"]!.shortcut).toBe("d");
@@ -100,6 +100,19 @@ describe("row actions menu", () => {
 
   it("every menu command is handled by the dispatcher", () => {
     for (const a of rowActions) expect(commandsSrc).toContain(`case "${a.command}"`);
+  });
+
+  it("a node offers cordon or uncordon, as it needs, and drain", () => {
+    const node = byCmd(menuFor({ key: "n1", kind: "Node", name: "n1", node: true }, undefined));
+    expect(node["object.cordon"]).toMatchObject({ label: "cordon", group: "modify", disabled: undefined });
+    expect(node["object.drain"]).toMatchObject({ label: "drain…", disabled: undefined });
+    expect(byCmd(menuFor({ key: "n1", kind: "Node", name: "n1", node: true, cordoned: true }, undefined))["object.cordon"]!.label).toBe("uncordon");
+    const m = byCmd(menuFor(cm, undefined));
+    expect(m["object.cordon"]!.disabled).toBe("needs a node, not configmap");
+    expect(m["object.drain"]!.disabled).toBe("needs a node, not configmap");
+    const prod = byCmd(menuFor({ key: "n1", kind: "Node", name: "n1", node: true }, ro));
+    expect(prod["object.cordon"]!.disabled).toBe("read-only context");
+    expect(prod["object.drain"]!.disabled).toBe("read-only context");
   });
 });
 

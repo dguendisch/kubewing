@@ -1,0 +1,61 @@
+--- frame 0
+{
+  "seq": 1,
+  "columns": [
+    {
+      "name": "NAMESPACE"
+    },
+    {
+      "name": "NAME"
+    },
+    {
+      "name": "NODE"
+    }
+  ],
+  "total": 4,
+  "offset": 0,
+  "order": [
+    "dp-agent-b",
+    "dp-bare",
+    "dp-cache-1",
+    "dp-web-1"
+  ],
+  "rows": [
+    {
+      "key": "dp-agent-b",
+      "cells": [
+        "drain",
+        "agent-b",
+        "drain-b"
+      ]
+    },
+    {
+      "key": "dp-bare",
+      "cells": [
+        "drain",
+        "bare",
+        "drain-c"
+      ]
+    },
+    {
+      "key": "dp-cache-1",
+      "cells": [
+        "drain",
+        "cache-1",
+        "drain-b"
+      ]
+    },
+    {
+      "key": "dp-web-1",
+      "cells": [
+        "drain",
+        "web-1",
+        "drain-b"
+      ]
+    }
+  ],
+  "status": {
+    "synced": true,
+    "objects": 4
+  }
+}

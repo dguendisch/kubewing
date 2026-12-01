@@ -5,6 +5,7 @@ import { setUI, useUI } from "../store/store";
 import * as S from "../store/state";
 import type { DeleteOptions } from "../transport/types";
 import { ruleColor } from "./safetyStyle";
+import { drainFlags } from "./drainForm";
 import { SafetyLabel } from "./SafetyLabel";
 
 /**
@@ -171,6 +172,7 @@ function ConfirmDialog() {
   const ops = useUI((s) => s.overlay!.ops);
   const meta = useUI((s) => s.overlay!.meta);
   const scale = useUI((s) => s.overlay!.scale);
+  const drain = useUI((s) => s.overlay!.drain);
   const [typed, setTyped] = useState("");
   const ok = !p.typeToConfirm || typed === p.typeToConfirm;
   const color = ruleColor(p.rule);
@@ -198,6 +200,7 @@ function ConfirmDialog() {
         {debug ? ` (image ${debug.image}, profile ${debug.profile || "general"}${debug.target && debug.target !== "-" ? `, target ${debug.target}` : ""})` : null}
         {meta ? `: ${meta.text}` : null}
         {scale ? ` to ${scale.replicas}${scale.from !== undefined ? ` (from ${scale.from})` : ""}` : null}
+        {drain ? ` (${drainFlags(drain) || "kubectl's defaults"})` : null}
       </p>
       {p.action.kind === "delete" ? <DeleteChoices ok={ok} /> : null}
       {p.typeToConfirm ? (

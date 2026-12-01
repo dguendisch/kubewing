@@ -6678,6 +6678,113 @@ test.describe("object actions", () => {
     });
   });
 
+  test.describe("cordon, uncordon, drain", () => {
+    // e2e-drain: drain-a has no pods; drain-b a pod that takes a second to go, one with an emptyDir and a
+    // DaemonSet's; drain-c one without a controller; drain-d is cordoned, without pods (e2e-drain-pods)
+    async function openNodes(page: Page, context = "") {
+      await ready(page);
+      await page.keyboard.press("ControlOrMeta+O");
+      if (context) await pickContext(page, context);
+      await page.getByRole("combobox", { name: "resource" }).fill("e2e-drain");
+      await page.keyboard.press("Enter");
+      await expect.poll(async () => {
+        const p = await focused(page);
+        return p.spec.resource === "e2e-drain" && p.status?.synced && p.rows.length === 4;
+      }).toBe(true);
+    }
+    const yamlOf = async (page: Page, key: string) => {
+      await select(page, key);
+      await page.keyboard.press("y");
+      const text = await page.getByRole("region", { name: "object detail" }).locator(".view-lines").innerText();
+      await page.keyboard.press("Escape");
+      return text.replace(/\u00a0/g, " ");
+    };
+    const dialog = (page: Page) => page.getByRole("dialog", { name: "drain" });
+    // prepared (Go said yes), then open: ⏎ starts from its first field
+    const openDrain = async (page: Page) => {
+      await page.keyboard.press("ControlOrMeta+Enter");
+      await page.getByRole("menuitem", { name: /^drain…/ }).click();
+      await expect(dialog(page).getByRole("checkbox", { name: "ignore DaemonSets" })).toBeFocused();
+    };
+
+    test("the row menu cordons a schedulable node and uncordons a cordoned one", async ({ page }) => {
+      await openNodes(page);
+      await select(page, "dn-a");
+      await page.keyboard.press("ControlOrMeta+Enter");
+      await expect(page.getByRole("menuitem", { name: /^uncordon/ })).toHaveCount(0);
+      await page.getByRole("menuitem", { name: /^cordon/ }).click();
+      await expect(page.getByLabel("message")).toHaveText("cordoned e2e-drain/drain-a");
+      await expect.poll(async () => (await yamlOf(page, "dn-a")).includes("unschedulable: true")).toBe(true);
+      await page.keyboard.press("ControlOrMeta+Enter");
+      await expect(page.getByRole("menuitem", { name: /^cordon/ })).toHaveCount(0);
+      await page.getByRole("menuitem", { name: /^uncordon/ }).click();
+      await expect(page.getByLabel("message")).toHaveText("uncordoned e2e-drain/drain-a");
+      await expect.poll(async () => (await yamlOf(page, "dn-a")).includes("unschedulable")).toBe(false);
+    });
+
+    test("drain… has --ignore-daemonsets and --delete-emptydir-data on; its lines show; esc hides it, the end is said in the status line", async ({ page }) => {
+      await openNodes(page);
+      await select(page, "dn-b");
+      await openDrain(page);
+      const ignore = dialog(page).getByRole("checkbox", { name: "ignore DaemonSets" });
+      await expect(ignore).toBeFocused();
+      await expect(ignore).toBeChecked();
+      await expect(dialog(page).getByRole("checkbox", { name: "delete emptyDir data" })).toBeChecked();
+      await expect(dialog(page).getByRole("checkbox", { name: "force" })).not.toBeChecked();
+      await expect(dialog(page).getByRole("checkbox", { name: "disable eviction" })).not.toBeChecked();
+      await page.keyboard.press("Enter");
+      const out = dialog(page).getByLabel("drain output");
+      await expect(out).toContainText("node/drain-b cordoned");
+      await expect(out).toContainText("Warning: deleting Pods with local storage: drain/cache-1; ignoring DaemonSet-managed Pods: drain/agent-b");
+      await expect(out).toContainText("evicting pod drain/web-1");
+      // web-1 takes a second: hidden meanwhile, the drain goes on
+      await page.keyboard.press("Escape");
+      await expect(dialog(page)).toHaveCount(0);
+      expect((await inspect(page)).focus).toBe("table");
+      await expect(page.getByLabel("message")).toHaveText("drained e2e-drain/drain-b");
+      await expect.poll(async () => (await yamlOf(page, "dn-b")).includes("unschedulable: true")).toBe(true);
+    });
+
+    test("a pod that may not go fails the drain, the dialog says why; force drains it", async ({ page }) => {
+      await openNodes(page);
+      await select(page, "dn-c");
+      await openDrain(page);
+      await page.keyboard.press("Enter");
+      await expect(dialog(page).getByRole("alert")).toHaveText(`unable to drain node "drain-c": cannot delete Pods that declare no controller (use --force to override): drain/bare`);
+      await expect(dialog(page).getByLabel("drain output")).toContainText("node/drain-c cordoned");
+      await page.keyboard.press("Escape");
+      await expect(dialog(page)).toHaveCount(0);
+
+      await openDrain(page);
+      await dialog(page).getByRole("checkbox", { name: "force" }).check();
+      const grace = dialog(page).getByRole("textbox", { name: "grace period" });
+      await grace.fill("soon");
+      await grace.press("Enter");
+      await expect(dialog(page).getByRole("alert")).toHaveText(`grace period: whole seconds (0 or more), not "soon"`);
+      await grace.fill("0");
+      await grace.press("Enter");
+      await expect(page.getByLabel("message")).toHaveText("drained e2e-drain/drain-c");
+      await expect(dialog(page)).toHaveCount(0);
+    });
+
+    test("the dev context confirms a drain with its flags; a read-only one refuses the node actions", async ({ page }) => {
+      await openNodes(page, "tape-dev");
+      await select(page, "dn-d");
+      await openDrain(page);
+      await page.keyboard.press("Enter");
+      const confirm = page.getByRole("alertdialog", { name: "confirm drain" });
+      await expect(confirm).toContainText("drain e2e-drain/drain-d on tape-dev (--ignore-daemonsets --delete-emptydir-data)");
+      await page.keyboard.press("Enter");
+      await expect(page.getByLabel("message")).toHaveText("drained e2e-drain/drain-d");
+
+      await openNodes(page, "tape-prod");
+      await select(page, "dn-a");
+      await page.keyboard.press("ControlOrMeta+Enter");
+      await expect(page.getByRole("menuitem", { name: /^cordon/ })).toContainText("read-only context");
+      await expect(page.getByRole("menuitem", { name: /^drain…/ })).toContainText("read-only context");
+    });
+  });
+
   test("read-only context: exec refused; describe still works", async ({ page }) => {
     await openStatic(page, "tape-prod");
     await select(page, "s-web-1");
@@ -7405,6 +7512,8 @@ test.describe("context menu (⌘⏎, right-click)", () => {
         - menuitem "annotate… ⇧A"
         - menuitem /^scale…/
         - menuitem /^rollout restart…/
+        - menuitem "cordon · needs a node, not pod" [disabled]
+        - menuitem "drain… · needs a node, not pod" [disabled]
         - separator
         - menuitem "delete… ⌘⌫"
     `);

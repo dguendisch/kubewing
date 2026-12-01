@@ -896,6 +896,11 @@ func (s *Service) Prepare(kind, paneID, key string) (safety.Pending, error) {
 			return safety.Pending{}, fmt.Errorf("restart: %s", why)
 		}
 	}
+	if kind == safety.Cordon || kind == safety.Uncordon || kind == safety.Drain {
+		if why := nodeAction(kind, r); why != "" {
+			return safety.Pending{}, fmt.Errorf("%s: %s", kind, why)
+		}
+	}
 	a := safety.Action{
 		Kind: kind, Context: r.context, Landscape: s.landscape(r.cluster), Resource: resourceName(r.res, r.typed),
 		Namespace: r.namespace(), Name: r.name(), UID: string(r.item.Object.GetUID()),

@@ -18,7 +18,7 @@ contexts:                   # safety rules per kubeconfig context, the first mat
     showContextname: true   # false: hide the kubeconfig context name in pane headers; labels and Gardener breadcrumbs remain
     color: prod             # a theme token (prod, changed, added …) or a color (#e5534b, rgb(…), oklch(…))
     readOnly: false         # true: every mutation is refused
-    confirm: [delete, exec, debug, opspod, edit, terminal, label, annotate, scale, restart, apply]   # need a confirmation (delete and restart always do)
+    confirm: [delete, exec, debug, opspod, edit, terminal, label, annotate, scale, restart, cordon, uncordon, drain, apply]   # need a confirmation (delete and restart always do)
     strict: false           # true: a confirmation needs the object's name typed
 
 kubeconfigTrust:            # skip trust review for matching exec plugins; no rules by default

@@ -134,6 +134,8 @@ export type CommandId =
   | "object.annotate"
   | "object.scale"
   | "object.restart"
+  | "object.cordon"
+  | "object.drain"
   | "object.logs"
   | "view.logs"
   | "logs.focusFilter"
@@ -200,7 +202,7 @@ export const commandIds: readonly CommandId[] = [
   "mark.toggle", "mark.down", "mark.up", "mark.pageDown", "mark.pageUp", "mark.first", "mark.last", "mark.all",
   "detail.open", "detail.openSplit", "detail.close", "detail.toggleDiff", "detail.showYaml", "detail.refresh", "detail.toggleWrap", "detail.toggleFreeze", "detail.toggleBlame", "detail.decode", "diff.next", "diff.prev", "diff.older", "diff.newer",
   "source.open", "cluster.open", "cluster.otherPlane", "cluster.favorite", "config.reload", "config.edit", "config.editKeys", "source.reconnect", "source.connection", "source.refresh",
-  "object.delete", "object.diff", "object.copyName", "table.copy", "table.clearSelection", "object.copyCell", "object.menu", "object.jump", "object.relationships", "object.relationshipsSplit", "object.rbac", "object.rbacSplit", "object.access", "object.accessSplit", "view.checkAccess", "relationships.expand", "relationships.collapse", "relationships.root", "relationships.table", "object.events", "object.eventsSplit", "menu.run", "menu.runSplit", "menu.runTab", "history.back", "history.forward", "object.describe", "object.describeSplit", "object.exec", "object.edit", "object.editSplit", "object.debug", "object.opsPod", "terminal.splitDown", "terminal.splitRight", "object.portForward", "object.label", "object.annotate", "object.scale", "object.restart", "object.logs", "view.logs",
+  "object.delete", "object.diff", "object.copyName", "table.copy", "table.clearSelection", "object.copyCell", "object.menu", "object.jump", "object.relationships", "object.relationshipsSplit", "object.rbac", "object.rbacSplit", "object.access", "object.accessSplit", "view.checkAccess", "relationships.expand", "relationships.collapse", "relationships.root", "relationships.table", "object.events", "object.eventsSplit", "menu.run", "menu.runSplit", "menu.runTab", "history.back", "history.forward", "object.describe", "object.describeSplit", "object.exec", "object.edit", "object.editSplit", "object.debug", "object.opsPod", "terminal.splitDown", "terminal.splitRight", "object.portForward", "object.label", "object.annotate", "object.scale", "object.restart", "object.cordon", "object.drain", "object.logs", "view.logs",
   "rbac.tree", "rbac.root", "rbac.rootSplit", "rbac.rootTab", "rbac.openTab", "rbac.toggleClusterWide",
   "logs.focusFilter", "logs.blurFilter", "logs.toggleTimestamps", "logs.toggleFollow", "logs.clear", "logs.find", "logs.findNext", "logs.findPrev", "logs.findClose",
   "logs.lineDown", "logs.lineUp", "logs.pageDown", "logs.pageUp", "logs.top", "logs.bottom",

@@ -53,6 +53,10 @@ type Actor interface {
 	// waits until it runs, opens a shell in it with a TTY until it exits or
 	// ctx ends, then deletes the pod.
 	OpsPod(ctx context.Context, cluster string, p OpsPodSpec, s ExecStreams) error
+	// Drain cordons a node and evicts its pods, as kubectl drain does,
+	// writing its progress to out (a line each) until every pod is gone,
+	// a pod can't go (o says which may) or ctx ends.
+	Drain(ctx context.Context, cluster, node string, o DrainOptions, out io.Writer) error
 	// Shell runs a local shell (the user's login shell, in a PTY) with
 	// $KUBECONFIG set to a kubeconfig of its own whose current context is
 	// the cluster's, in namespace ("" = the context's), and env ("K=V")

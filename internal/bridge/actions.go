@@ -137,6 +137,9 @@ type RowInfo struct {
 	// Restart: why kubectl rollout restart doesn't apply ("" = it does:
 	// an unpaused deployment, a stateful set or a daemon set).
 	Restart string `json:"restart,omitempty"`
+	// Node is true for v1 Nodes (cordon, drain); Cordoned is its spec.unschedulable.
+	Node     bool `json:"node,omitempty"`
+	Cordoned bool `json:"cordoned,omitempty"`
 }
 
 // PortInfo is one declared container port, or one port of a service.
@@ -189,6 +192,9 @@ func (s *Service) RowInfo(paneID, key string) (RowInfo, error) {
 	info.RBAC = rbacKind(r.item.Object.GetAPIVersion(), info.Kind)
 	info.Replicas = replicas(r.item.Object)
 	info.Restart = restartable(r)
+	if r.isNode() {
+		info.Node, info.Cordoned = true, cordoned(r.item.Object)
+	}
 	if info.Pod {
 		info.Containers = containers(r)
 		info.ContainerInfo = podContainers(r)

@@ -145,6 +145,8 @@ const sections: { title: string; rows: Row[] }[] = [
       row("label… / annotate… (key=value sets, key- removes)", "object.label", "object.annotate"),
       row("scale…", "object.scale"),
       row("rollout restart…", "object.restart"),
+      row("cordon / uncordon a node (unbound by default: the row menu)", "object.cordon"),
+      row("drain a node… (unbound by default: the row menu)", "object.drain"),
       row("delete…", "object.delete"),
       row("all actions for the row", "object.menu"),
       row("run the highlighted action", "menu.run"),

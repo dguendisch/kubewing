@@ -71,6 +71,8 @@ const layout: { title: string; entries: Entry[] }[] = [
       ["Label…", "object.label"],
       ["Annotate…", "object.annotate"],
       ["Scale…", "object.scale"],
+      ["Cordon / Uncordon Node", "object.cordon"],
+      ["Drain Node…", "object.drain"],
       ["Apply YAML…", "apply.open"],
       null,
       ["Delete…", "object.delete"],

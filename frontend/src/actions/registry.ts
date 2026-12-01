@@ -37,6 +37,7 @@ const pod = (r: RowInfo) => (r.deleted ? "deleted" : r.pod ? true : `needs a pod
 const forwardable = (r: RowInfo) => (r.deleted ? "deleted" : r.pod || r.service ? true : `needs a pod or service, not ${r.kind.toLowerCase()}`);
 const scalable = (r: RowInfo) => (r.deleted ? "deleted" : r.replicas !== undefined ? true : `${r.kind.toLowerCase()} has no replicas`);
 const restartable = (r: RowInfo) => (r.deleted ? "deleted" : r.restart ?? true);
+const node = (r: RowInfo) => (r.deleted ? "deleted" : r.node ? true : `needs a node, not ${r.kind.toLowerCase()}`);
 
 export const rowActions: RowAction[] = [
   { command: "detail.open", label: "view YAML", group: "view", available: () => true, split: "detail.openSplit" },
@@ -76,6 +77,9 @@ export const rowActions: RowAction[] = [
     command: "object.restart", label: "rollout restart…", group: "modify", available: restartable, mutates: true,
     multi: (r) => !r.restart, multiLabel: (n) => `rollout restart ${n}…`,
   },
+  // one entry: what the node needs (cordoned: uncordon)
+  { command: "object.cordon", label: (r) => (r.cordoned ? "uncordon" : "cordon"), group: "modify", available: node, mutates: true },
+  { command: "object.drain", label: "drain…", group: "modify", available: node, mutates: true },
   { command: "object.delete", label: "delete…", group: "danger", available: live, mutates: true, multi: true, multiLabel: (n) => `delete ${n}…` },
 ];
 

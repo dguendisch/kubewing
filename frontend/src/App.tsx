@@ -13,6 +13,7 @@ import { ConnectionDetail } from "./components/ConnectionDetail";
 import { ErrorDetail } from "./components/ErrorDetail";
 import { DebugDialog } from "./components/Debug";
 import { MetaDialog } from "./components/Meta";
+import { DrainDialog } from "./components/Drain";
 import { ColumnsDialog } from "./components/Columns";
 import { OpsPodDialog } from "./components/OpsPod";
 import { LogsDialog } from "./logs/LogsDialog";
@@ -101,6 +102,7 @@ function Window() {
       <CellPicker />
       <DebugDialog />
       <MetaDialog />
+      <DrainDialog />
       <OpsPodDialog />
       <LogsDialog />
       <ColumnsDialog />

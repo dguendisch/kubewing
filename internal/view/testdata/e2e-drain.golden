@@ -1,0 +1,61 @@
+--- frame 0
+{
+  "seq": 1,
+  "columns": [
+    {
+      "name": "NAMESPACE"
+    },
+    {
+      "name": "NAME"
+    },
+    {
+      "name": "STATUS"
+    }
+  ],
+  "total": 4,
+  "offset": 0,
+  "order": [
+    "dn-a",
+    "dn-b",
+    "dn-c",
+    "dn-d"
+  ],
+  "rows": [
+    {
+      "key": "dn-a",
+      "cells": [
+        "",
+        "drain-a",
+        "Ready"
+      ]
+    },
+    {
+      "key": "dn-b",
+      "cells": [
+        "",
+        "drain-b",
+        "Ready"
+      ]
+    },
+    {
+      "key": "dn-c",
+      "cells": [
+        "",
+        "drain-c",
+        "Ready"
+      ]
+    },
+    {
+      "key": "dn-d",
+      "cells": [
+        "",
+        "drain-d",
+        "Ready,SchedulingDisabled"
+      ]
+    }
+  ],
+  "status": {
+    "synced": true,
+    "objects": 4
+  }
+}

@@ -1,6 +1,6 @@
 import type { RelationshipView } from "../relationships/model";
 import type { CommandId, FocusContext } from "../keys/keymap";
-import type { ApplyPreview, Batch, ClusterEntry, ColumnChoices, ConfigFile, ContextList, DebugOptions, DecodeLevel, DeleteOptions, EditDecoded, EditPreview, FieldHistory, JumpTarget, LogsScope, MetaChanges, OpsPodDefaults, OpsPodOptions, Pending } from "../transport/types";
+import type { ApplyPreview, Batch, ClusterEntry, ColumnChoices, ConfigFile, ContextList, DebugOptions, DecodeLevel, DeleteOptions, DrainOptions, EditDecoded, EditPreview, FieldHistory, JumpTarget, LogsScope, MetaChanges, OpsPodDefaults, OpsPodOptions, Pending } from "../transport/types";
 import type { ContainerChoice } from "../components/containers";
 import type { CellChoice } from "../grid/cells";
 import type { Place } from "../editor/Viewer";
@@ -268,6 +268,7 @@ export interface Overlay {
    *  container: which container a prepared exec enters;
    *  debug: image, target and profile of a prepared debug container;
    *  meta: the labels or annotations of a prepared label / annotate, or the replicas of a prepared scale;
+   *  drain: the options of a prepared drain, then (session) its progress;
    *  opspod: node, image and host access of an ops pod (prepared on submit);
    *  jump: where the pane can go from a row (namespace, owners, owned);
    *  history: a pane's back or forward history (holding its ← / → button);
@@ -284,7 +285,7 @@ export interface Overlay {
    *  update: the release notes of a new version;
    *  config: config.yaml in an editor (⌘,), the reference beside it;
    *  tabMenu: a right-clicked tab's (tabId) or group's (groupId) actions. */
-  kind: "open" | "clusters" | "confirm" | "portforward" | "forwards" | "menu" | "relationshipMenu" | "help" | "closeTab" | "closePane" | "closeGroup" | "container" | "debug" | "meta" | "opspod" | "jump" | "history" | "connection" | "error" | "columns" | "cells" | "field" | "renameTab" | "renamePane" | "renameGroup" | "logs" | "update" | "config" | "tabMenu";
+  kind: "open" | "clusters" | "confirm" | "portforward" | "forwards" | "menu" | "relationshipMenu" | "help" | "closeTab" | "closePane" | "closeGroup" | "container" | "debug" | "meta" | "drain" | "opspod" | "jump" | "history" | "connection" | "error" | "columns" | "cells" | "field" | "renameTab" | "renamePane" | "renameGroup" | "logs" | "update" | "config" | "tabMenu";
   /** history: which one. */
   dir?: "back" | "forward";
   /** error: which status message. */
@@ -331,6 +332,10 @@ export interface Overlay {
   scale?: { replicas: number; from?: number };
   /** confirm: how a prepared delete deletes, picked in the confirmation (unset = kubectl's defaults). */
   deletion?: DeleteOptions;
+  /** confirm: the options of a prepared drain. */
+  drain?: DrainOptions;
+  /** drain: the running (or ended) drain whose progress it shows. */
+  session?: string;
   /** opspod: the node prefilled from the selected row; confirm: the options of a prepared ops pod. */
   node?: string;
   ops?: OpsPodOptions;
@@ -1680,6 +1685,7 @@ const overlayFocus: Record<Overlay["kind"], FocusContext> = {
   portforward: "dialog",
   debug: "dialog",
   meta: "dialog",
+  drain: "dialog",
   opspod: "dialog",
   forwards: "forwards",
   menu: "menu",

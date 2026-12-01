@@ -4,7 +4,10 @@ import type { RelationshipNode } from "./transport/types";
 import type { NodeExporterColumn } from "./transport/types";
 import type { CommandId } from "./keys/keymap";
 import { bridge, paneData, setUI, useColumns, useContexts, usePortForwards, useUI } from "./store/store";
-import type { ActionKind, ApplyRequest, Batch, ClusterEntry, ColumnSpec, EditableFile, EditDecoded, MarkOp, MetricsPlace, DebugOptions, JumpTarget, Launch, LogsOptions, LogsScope, OpsPodOptions, Pending, PodRef } from "./transport/types";
+import type { ActionKind, ApplyRequest, Batch, ClusterEntry, ColumnSpec, EditableFile, EditDecoded, MarkOp, MetricsPlace, DebugOptions, DrainOptions, JumpTarget, Launch, LogsOptions, LogsScope, OpsPodOptions, Pending, PodRef } from "./transport/types";
+import { useDrains, type Drain } from "./store/drains";
+import { appendOutput } from "./components/drainForm";
+import { sessions } from "./term/sessions";
 import { useMenu } from "./actions/registry";
 import { jumpItems, jumpable, useJump, type JumpState } from "./actions/jump";
 import { celFromLeaf, yamlLeaf } from "./complete/cel";
@@ -294,6 +297,10 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       return void prepareAction("scale");
     case "object.restart":
       return void prepareAction("restart");
+    case "object.cordon":
+      return void prepareCordon();
+    case "object.drain":
+      return void prepareAction("drain");
     case "terminal.splitDown":
     case "terminal.splitRight":
       return void openLocalTerminal(cmd === "terminal.splitDown" ? "column" : "row");
@@ -751,6 +758,12 @@ async function prepareAction(kind: ActionKind) {
     const pending = await bridge().prepare(kind, pane.serverId, key);
     if (kind === "debug") return setUI((x) => S.openOverlay(x, { kind: "debug", pane: pane.id, key, pending }));
     if (kind === "label" || kind === "annotate" || kind === "scale") return setUI((x) => S.openOverlay(S.closeOverlay(x), { kind: "meta", pane: pane.id, key, pending }));
+    if (kind === "drain") {
+      // already draining: its progress again (the new token just expires)
+      const what = `${pending.action.resource}/${pending.action.name}`;
+      const running = Object.values(useDrains.getState()).find((d) => d.pane === pane.id && d.what === what && d.exit === undefined);
+      return setUI((x) => S.openOverlay(S.closeOverlay(x), running ? { kind: "drain", pane: pane.id, key, session: running.session } : { kind: "drain", pane: pane.id, key, pending }));
+    }
     if (kind === "exec") {
       const containers = containerChoices((await bridge().rowInfo(pane.serverId, key)).containerInfo ?? []);
       if (needsPicker(containers)) {
@@ -885,7 +898,7 @@ async function copyMarkedNames(pane: S.PaneState) {
 }
 
 /** What a prepared action runs with, picked in its dialog (the confirmation shows it, a delete's options are picked there). */
-type ActionInput = Pick<S.Overlay, "container" | "debug" | "ops" | "edit" | "split" | "meta" | "scale" | "deletion">;
+type ActionInput = Pick<S.Overlay, "container" | "debug" | "ops" | "edit" | "split" | "meta" | "scale" | "deletion" | "drain">;
 
 /** A prepared action, its container (exec) or options (debug, ops pod, edit, label, scale …) picked: confirm if the rule asks for it, else run. */
 async function proceed(paneId: string, key: string | undefined, pending: Pending, input: ActionInput) {
@@ -1391,6 +1404,109 @@ export async function submitMeta(input: Pick<ActionInput, "meta" | "scale">): Pr
   setUI((x) => (x.overlay === o ? S.closeOverlay(x) : x));
 }
 
+/** The row menu's cordon / uncordon: what the node needs now (cordoned: uncordon). */
+async function prepareCordon() {
+  const pane = S.focusedPane(useUI.getState());
+  const key = selectedKey(pane);
+  if (!pane.serverId || !key) return;
+  try {
+    const info = await bridge().rowInfo(pane.serverId, key);
+    await prepareAction(info.cordoned ? "uncordon" : "cordon");
+  } catch (e) {
+    flash(pane.id, errorText(e), true);
+  }
+}
+
+/**
+ * The drain dialog's ⏎: to the confirmation, if the rule asks for one,
+ * else started (its progress then shows in the dialog). A refusal is
+ * returned so the dialog stays open with it.
+ */
+export async function submitDrain(opts: DrainOptions): Promise<string | undefined> {
+  const o = useUI.getState().overlay;
+  if (o?.kind !== "drain" || !o.pending || !o.key) return;
+  if (o.pending.needsConfirm) {
+    setUI((x) => S.openOverlay(S.closeOverlay(x), { kind: "confirm", pane: o.pane, key: o.key, pending: o.pending, drain: opts }));
+    return;
+  }
+  try {
+    await execute(o.pane, o.pending, { drain: opts });
+  } catch (e) {
+    // the token may be spent: a fresh one for the next try
+    try {
+      const pending = await bridge().prepare("drain", useUI.getState().panes[o.pane]?.serverId ?? "", o.key);
+      setUI((x) => (x.overlay === o ? { ...x, overlay: { ...o, pending } } : x));
+    } catch {
+      setUI((x) => (x.overlay === o ? S.closeOverlay(x) : x));
+    }
+    return errorText(e);
+  }
+}
+
+/**
+ * A started drain: its dialog shows the lines as they come; hidden (Esc),
+ * it goes on and its end is said in the pane's status line. Ended, it's
+ * forgotten, except a failure its dialog still shows (until closed).
+ */
+function startDrain(paneId: string, what: string, session: string) {
+  useDrains.setState({ [session]: { session, pane: paneId, what, lines: [], partial: "" } });
+  setUI((x) => S.openOverlay(S.closeOverlay(x), { kind: "drain", pane: paneId, session }));
+  const update = (f: (d: Drain) => Drain) => useDrains.setState((s) => (s[session] ? { [session]: f(s[session]) } : s));
+  const decoder = new TextDecoder();
+  let ended = false;
+  const off = sessions.attach(session, (c) => {
+    if (c instanceof Uint8Array) return update((d) => ({ ...d, ...appendOutput(d.lines, d.partial, decoder.decode(c, { stream: true })) }));
+    ended = true;
+    update((d) => ({ ...d, ...(d.partial ? appendOutput(d.lines, d.partial, "\n") : {}), exit: String(c.exit) }));
+    drainEnded(session);
+  });
+  // the transcript replays at once: a drain that ended already detaches here
+  const stop = () => {
+    off();
+    sessions.drop(session);
+  };
+  if (ended) stop();
+  else useDrains.setState((s) => (s[session] ? { [session]: { ...s[session], detach: stop } } : s));
+}
+
+function forgetDrain(session: string) {
+  const d = useDrains.getState()[session];
+  d?.detach?.();
+  useDrains.setState((s) => {
+    const { [session]: _, ...rest } = s;
+    return rest;
+  }, true);
+}
+
+function drainEnded(session: string) {
+  const d = useDrains.getState()[session];
+  if (!d) return;
+  const o = useUI.getState().overlay;
+  const shown = o?.kind === "drain" && o.session === session;
+  const ok = d.exit === "0";
+  if (!ok && shown && !d.stopped) return; // the dialog says why; closing it forgets it
+  forgetDrain(session);
+  if (shown) setUI(S.closeOverlay);
+  if (d.stopped) flash(d.pane, `stopped draining ${d.what}: it stays cordoned`);
+  else if (ok) flash(d.pane, `drained ${d.what}`);
+  else flash(d.pane, `drain ${d.what} failed: ${d.exit}`, true);
+}
+
+/** The drain dialog's stop: the drain's session closed (what went stays gone, the node cordoned). */
+export function stopDrain(session: string) {
+  useDrains.setState((s) => (s[session] ? { [session]: { ...s[session], stopped: true } } : s));
+  void bridge().sessionClose(session).catch(() => {});
+}
+
+/** Esc in the drain dialog: a running drain goes on (its end said in the status line), an ended one is forgotten. */
+export function closeDrain() {
+  const o = useUI.getState().overlay;
+  if (o?.kind !== "drain") return;
+  setUI(S.closeOverlay);
+  const d = o.session ? useDrains.getState()[o.session] : undefined;
+  if (d?.exit !== undefined) forgetDrain(d.session);
+}
+
 /** ⏎ or a click in the container picker. */
 export async function pickContainer(name: string | undefined) {
   const o = useUI.getState().overlay;
@@ -1417,7 +1533,7 @@ async function runConfirmed() {
   }
 }
 
-async function execute(paneId: string, p: Pending, { container = "", debug, ops, edit, split = "column", meta, scale, deletion = {} }: ActionInput) {
+async function execute(paneId: string, p: Pending, { container = "", debug, ops, edit, split = "column", meta, scale, deletion = {}, drain }: ActionInput) {
   switch (p.action.kind) {
     case "edit": {
       if (!edit) return;
@@ -1446,6 +1562,15 @@ async function execute(paneId: string, p: Pending, { container = "", debug, ops,
     case "restart":
       await bridge().restart(p.token);
       return flash(paneId, `restarted ${p.action.resource}/${p.action.name}`);
+    case "cordon":
+    case "uncordon":
+      await (p.action.kind === "cordon" ? bridge().cordon(p.token) : bridge().uncordon(p.token));
+      return flash(paneId, `${p.action.kind}ed ${p.action.resource}/${p.action.name}`);
+    case "drain": {
+      if (!drain) return;
+      const r = await bridge().drainStart(p.token, drain);
+      return startDrain(paneId, `${p.action.resource}/${p.action.name}`, r.session);
+    }
     case "exec": {
       const r = await bridge().execStart(p.token, container, 80, 24);
       const term: S.Term = { session: r.session, pod: r.pod, container: r.container, context: r.context };

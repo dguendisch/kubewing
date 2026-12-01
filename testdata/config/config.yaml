@@ -25,13 +25,13 @@ diff:
 # Per-context safety rules (glob on the kubeconfig context name), first match wins.
 #   label/color: shown on the pane frame, header and tab; color is a theme token or a color
 #   showContextname: false hides the kubeconfig context name in pane headers (default true)
-#   readOnly:    every mutation (delete, exec, debug, opspod, edit, terminal, label, annotate, scale, restart, apply) is refused
+#   readOnly:    every mutation (delete, exec, debug, opspod, edit, terminal, label, annotate, scale, restart, cordon, uncordon, drain, apply) is refused
 #   confirm:     actions that need confirmation; delete and restart always do
 #   strict:      confirmation requires typing the object name
 contexts:
   - {match: "*-prod", label: PROD, color: prod, readOnly: true}
   - {match: "*-live", label: LIVE, color: changed, strict: true}
-  - {match: "*-dev", label: DEV, color: added, confirm: [delete, exec, debug, opspod, edit, terminal, label, annotate, scale, apply]}
+  - {match: "*-dev", label: DEV, color: added, confirm: [delete, exec, debug, opspod, edit, terminal, label, annotate, scale, drain, apply]}
   # the test garden's landscape (testdata/garden): the garden and every cluster picked from it in ⌘⇧O
   # (<garden>/shoot--<project>--<name>, <garden>/seed--<seed>), by the landscape alone
   - {match: "tape-garden", label: GARDEN, color: changed}

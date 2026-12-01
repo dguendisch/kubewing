@@ -177,6 +177,11 @@ func (a *App) Label(token string, c bridge.MetaChanges) error    { return a.svc.
 func (a *App) Annotate(token string, c bridge.MetaChanges) error { return a.svc.Annotate(token, c) }
 func (a *App) Scale(token string, replicas int64) error          { return a.svc.Scale(token, replicas) }
 func (a *App) Restart(token string) error                        { return a.svc.Restart(token) }
+func (a *App) Cordon(token string) error                         { return a.svc.Cordon(token) }
+func (a *App) Uncordon(token string) error                       { return a.svc.Uncordon(token) }
+func (a *App) DrainStart(ctx context.Context, token string, o source.DrainOptions) (bridge.DrainResult, error) {
+	return a.svc.DrainStartIn(ctx, token, o)
+}
 func (a *App) EditOpen(pane, key string) (bridge.EditSession, error) {
 	return a.svc.EditOpen(pane, key)
 }

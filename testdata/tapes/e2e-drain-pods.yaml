@@ -1,0 +1,16 @@
+# E2E tape: the pods on e2e-drain.yaml's nodes, which a drain evicts.
+pipeline:
+  source: {resource: e2e-drain-pods}
+lookupOnly: true
+columns:
+  - {name: Name, type: string, priority: 0}
+  - {name: Node, type: string, priority: 0}
+initial:
+  - object: {apiVersion: v1, kind: Pod, metadata: {name: web-1, namespace: drain, uid: dp-web-1, annotations: {e2e.kubewing/evict-after: 1s}, ownerReferences: [{apiVersion: apps/v1, kind: ReplicaSet, name: web-5d8f, uid: dr-web, controller: true}], creationTimestamp: "2026-01-01T10:00:00Z"}, spec: {nodeName: drain-b, containers: [{name: app}]}, status: {phase: Running}}
+    cells: [web-1, drain-b]
+  - object: {apiVersion: v1, kind: Pod, metadata: {name: cache-1, namespace: drain, uid: dp-cache-1, ownerReferences: [{apiVersion: apps/v1, kind: ReplicaSet, name: cache-7c4d, uid: dr-cache, controller: true}], creationTimestamp: "2026-01-01T10:00:00Z"}, spec: {nodeName: drain-b, containers: [{name: app}], volumes: [{name: scratch, emptyDir: {}}]}, status: {phase: Running}}
+    cells: [cache-1, drain-b]
+  - object: {apiVersion: v1, kind: Pod, metadata: {name: agent-b, namespace: drain, uid: dp-agent-b, ownerReferences: [{apiVersion: apps/v1, kind: DaemonSet, name: agent, uid: dd-agent, controller: true}], creationTimestamp: "2026-01-01T10:00:00Z"}, spec: {nodeName: drain-b, containers: [{name: agent}]}, status: {phase: Running}}
+    cells: [agent-b, drain-b]
+  - object: {apiVersion: v1, kind: Pod, metadata: {name: bare, namespace: drain, uid: dp-bare, creationTimestamp: "2026-01-01T10:00:00Z"}, spec: {nodeName: drain-c, containers: [{name: app}]}, status: {phase: Running}}
+    cells: [bare, drain-c]

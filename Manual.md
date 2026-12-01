@@ -831,7 +831,7 @@ Each pane keeps a history, as a browser does. Jumps and `⌘O` to a new source a
 
 ### The row menu: `⌘⏎`
 
-`⌘⏎` or a right-click on a row lists every operation on it, with its shortcut from the live keymap. The entries come in groups: viewing and copying (YAML, edit, describe, events, diff, copy), then navigation (relationship tree, RBAC and jump to), then shells, port-forward and logs, then changes (label, annotate, scale, rollout restart), and delete last. Unavailable entries say why ("needs a pod", "read-only context", "no change seen yet"). `j`/`k` move (wrapping around), `⏎` runs, `Esc` or a click elsewhere closes. View YAML, edit YAML, describe and events show their split key too (`⇧⏎`, `⇧E`, `⇧D`, `⇧V`), and `⇧⏎` on the entry runs the split variant.
+`⌘⏎` or a right-click on a row lists every operation on it, with its shortcut from the live keymap. The entries come in groups: viewing and copying (YAML, edit, describe, events, diff, copy), then navigation (relationship tree, RBAC and jump to), then shells, port-forward and logs, then changes (label, annotate, scale, rollout restart, and on nodes cordon or uncordon and drain), and delete last. Unavailable entries say why ("needs a pod", "read-only context", "no change seen yet"). `j`/`k` move (wrapping around), `⏎` runs, `Esc` or a click elsewhere closes. View YAML, edit YAML, describe and events show their split key too (`⇧⏎`, `⇧E`, `⇧D`, `⇧V`), and `⇧⏎` on the entry runs the split variant.
 
 | Key | Action |
 |---|---|
@@ -851,6 +851,7 @@ Each pane keeps a history, as a browser does. Jumps and `⌘O` to a new source a
 | `⇧A` | annotate… |
 | `s` | scale… (the entry shows the current replicas) |
 | `r` | rollout restart… |
+| — | cordon / uncordon, drain… (row menu, on nodes) |
 | `⌘⌫` / `Del` | delete… |
 
 With rows marked, copy name, copy cell(s), label, annotate, scale, rollout restart, delete and debug act on them (see [Marking rows](#marking-rows)).
@@ -873,6 +874,22 @@ With rows marked, copy name, copy cell(s), label, annotate, scale, rollout resta
 ### Rollout restart
 
 `r` restarts a deployment, stateful set or daemon set, as `kubectl rollout restart` does: it stamps the pod template with the current time (the `kubectl.kubernetes.io/restartedAt` annotation), so the workload replaces its pods one by one, following its update strategy. It always asks first, since every pod is replaced. A paused deployment can't be restarted (resume it first), and other kinds have the entry disabled.
+
+### Cordon, uncordon, drain
+
+On a node, the row menu offers **cordon** when the node is schedulable and **uncordon** when it's cordoned, as `kubectl cordon` / `kubectl uncordon` do: a cordoned node keeps its pods, but no new ones are scheduled to it.
+
+**drain…** does what `kubectl drain` does: it cordons the node, then evicts its pods, so their controllers recreate them elsewhere. The dialog has kubectl's flags, with the two that most nodes need already on:
+
+- **ignore DaemonSets** (`--ignore-daemonsets`, on): DaemonSet pods stay. Off, they stop the drain.
+- **delete emptyDir data** (`--delete-emptydir-data`, on): pods with an `emptyDir` volume are evicted too, and that data is lost. Off, they stop the drain.
+- **force** (`--force`): pods that no controller recreates (no deployment, stateful set, job … owns them) are evicted too, for good. Off, they stop the drain.
+- **disable eviction** (`--disable-eviction`): pods are deleted instead of evicted, so PodDisruptionBudgets don't hold them back.
+- **grace period** in seconds (`--grace-period`; empty: each pod's own) and **timeout** (`--timeout`, e.g. `90s` or `5m`; empty: none).
+
+`⏎` starts the drain, from any field. If a pod may not go, nothing is evicted and the dialog says which pods and why; the node stays cordoned. Otherwise all pods are evicted at once, and a pod whose PodDisruptionBudget doesn't allow it yet is retried every 5 seconds, as kubectl does. The dialog shows kubectl's lines as they come (`evicting pod shop/web-1`, `pod/web-1 evicted` …). `Esc` hides it while the drain goes on, and the status line says when it's done (`drained nodes/ip-10-0-1-11`) or why it failed; drain… on the same node shows its progress again. **stop** ends the drain: the node stays cordoned, and pods already evicted stay gone.
+
+Read-only contexts refuse all three. `confirm: [cordon, uncordon, drain]` in a context rule asks first; for a drain, after its dialog, naming its flags.
 
 ### Delete
 
@@ -1184,7 +1201,7 @@ contexts:
 | `showContextname` | `false` hides the kubeconfig context name in pane headers; the rule's label and Gardener breadcrumbs remain. Defaults to `true`. |
 | `color` | Colors the label and the focused pane's frame: a theme token (`prod`, `changed`, `added`, `deleted`, …) or a CSS color (`#f14c4c`, `rgb(…)`, `oklch(…)`). |
 | `readOnly` | Refuses every mutation: delete, exec, debug, node shell (`opspod`), edit, local terminals (`terminal`: a shell can run anything), `label`, `annotate`, `scale`, rollout restart (`restart`) and applying YAML (`apply`). Reading still works: tables, YAML, diff, describe, logs, jumps, port-forward. |
-| `confirm` | Actions that ask before they run: `delete`, `exec`, `debug`, `opspod`, `edit`, `terminal`, `label`, `annotate`, `scale`, `restart`, `apply`. Delete and restart always ask. An edit or an apply asks after its diff preview; label, annotate and scale after their dialog, naming the changes. |
+| `confirm` | Actions that ask before they run: `delete`, `exec`, `debug`, `opspod`, `edit`, `terminal`, `label`, `annotate`, `scale`, `restart`, `cordon`, `uncordon`, `drain`, `apply`. Delete and restart always ask. An edit or an apply asks after its diff preview; label, annotate, scale and drain after their dialog, naming the changes. |
 | `strict` | A confirmation needs the object's name typed, not just `⏎`. |
 
 A context no rule matches is writable, and only delete and rollout restart ask.

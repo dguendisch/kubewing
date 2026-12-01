@@ -1,0 +1,19 @@
+# E2E tape for cordon, uncordon and drain (their pods: e2e-drain-pods.yaml).
+# drain-a has no pods (cordon / uncordon); drain-b has a replicated pod that
+# takes a second to go, one with an emptyDir and a DaemonSet pod; drain-c
+# has a pod without a controller (--force); drain-d is cordoned, no pods.
+pipeline:
+  source: {resource: e2e-drain}
+lookupOnly: true
+columns:
+  - {name: Name, type: string, priority: 0}
+  - {name: Status, type: string, priority: 0}
+initial:
+  - object: {apiVersion: v1, kind: Node, metadata: {name: drain-a, uid: dn-a, creationTimestamp: "2026-01-01T10:00:00Z"}, status: {conditions: [{type: Ready, status: "True"}]}}
+    cells: [drain-a, Ready]
+  - object: {apiVersion: v1, kind: Node, metadata: {name: drain-b, uid: dn-b, creationTimestamp: "2026-01-01T10:00:00Z"}, status: {conditions: [{type: Ready, status: "True"}]}}
+    cells: [drain-b, Ready]
+  - object: {apiVersion: v1, kind: Node, metadata: {name: drain-c, uid: dn-c, creationTimestamp: "2026-01-01T10:00:00Z"}, status: {conditions: [{type: Ready, status: "True"}]}}
+    cells: [drain-c, Ready]
+  - object: {apiVersion: v1, kind: Node, metadata: {name: drain-d, uid: dn-d, creationTimestamp: "2026-01-01T10:00:00Z"}, spec: {unschedulable: true}, status: {conditions: [{type: Ready, status: "True"}]}}
+    cells: [drain-d, "Ready,SchedulingDisabled"]

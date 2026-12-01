@@ -681,7 +681,7 @@ export interface LandscapeDisplay {
   chip?: boolean;
 }
 
-export type ActionKind = "delete" | "exec" | "debug" | "opspod" | "edit" | "terminal" | "label" | "annotate" | "scale" | "restart" | "apply";
+export type ActionKind = "delete" | "exec" | "debug" | "opspod" | "edit" | "terminal" | "label" | "annotate" | "scale" | "restart" | "cordon" | "uncordon" | "drain" | "apply";
 
 /** Mirrors safety.Pending: a prepared mutation awaiting (confirmation and) execution. */
 export interface Pending {
@@ -907,6 +907,9 @@ export interface RowInfo {
   replicas?: number;
   /** Why kubectl rollout restart doesn't apply; undefined = it does (an unpaused deployment, a stateful set, a daemon set). */
   restart?: string;
+  /** A v1 Node (cordon, drain); cordoned: its spec.unschedulable. */
+  node?: boolean;
+  cordoned?: boolean;
 }
 
 /** Mirrors bridge.MetaChanges: labels or annotations to set, keys to remove. */
@@ -1053,6 +1056,25 @@ export interface TerminalResult {
   context: string;
   /** The shell's kubeconfig namespace; unset = the context's own. */
   namespace?: string;
+}
+
+/** Mirrors source.DrainOptions: kubectl drain's flags. */
+export interface DrainOptions {
+  ignoreDaemonSets?: boolean;
+  deleteEmptyDirData?: boolean;
+  force?: boolean;
+  disableEviction?: boolean;
+  /** Seconds; unset = each pod's own. */
+  gracePeriod?: number;
+  /** Seconds; unset or 0 = none. */
+  timeout?: number;
+}
+
+/** Mirrors bridge.DrainResult: a started drain, its lines and end coming as the session's output and exit. */
+export interface DrainResult {
+  session: string;
+  node: string;
+  context: string;
 }
 
 /** Mirrors bridge.SessionPayload: output (base64) or, last, the exit. */
@@ -1251,6 +1273,11 @@ export interface Transport {
   scale(token: string, replicas: number): Promise<void>;
   /** Executes a prepared restart (kubectl rollout restart: the pod template's restartedAt annotation). */
   restart(token: string): Promise<void>;
+  /** Executes a prepared cordon / uncordon (a node's spec.unschedulable). */
+  cordon(token: string): Promise<void>;
+  uncordon(token: string): Promise<void>;
+  /** Starts a prepared drain in the background: a session without input (closing it stops the drain). */
+  drainStart(token: string, opts: DrainOptions): Promise<DrainResult>;
   /** Reads a row's object fresh from the server into a new edit session; refused on read-only contexts. */
   editOpen(pane: string, key: string): Promise<EditSession>;
   /** Checks an edit and dry-runs it on the server; writes nothing. */
