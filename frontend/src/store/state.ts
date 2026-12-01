@@ -1125,7 +1125,20 @@ export function gotoTab(s: UIState, n: number): UIState {
   return { ...s, activeTab: "tab" in e ? e.tab : groupTab(s, e.group), overlay: undefined, focus: "table", switcher: undefined };
 }
 
-/** The ⌘-digit that reaches entry i of the tab bar, if any (⌘9 is the last one). */
+/**
+ * ⌥⌘1–⌥⌘8: that tab of the active tab's group, ⌥⌘9: its last one. Outside
+ * a group, or out of range: unchanged.
+ */
+export function gotoGroupTab(s: UIState, n: number): UIState {
+  const g = activeTab(s).group;
+  const r = g ? groupRange(s.tabs, g) : undefined;
+  if (!r) return s;
+  const i = n === 9 ? r.last : r.first + n - 1;
+  if (i > r.last) return s;
+  return { ...s, activeTab: i, overlay: undefined, focus: "table", switcher: undefined };
+}
+
+/** The ⌘-digit that reaches entry i of the tab bar, if any (⌘9 is the last one); the same for a group's tabs and ⌥⌘. */
 export function tabShortcut(i: number, count: number): number | undefined {
   if (i < 8) return i + 1;
   return i === count - 1 ? 9 : undefined;

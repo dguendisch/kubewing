@@ -81,7 +81,13 @@ describe("resolve", () => {
       expect(resolve("Ctrl+Shift+Tab", ctx)).toBe("tab.mruPrev");
       expect(resolve("Meta+1", ctx)).toBe("tab.goto1");
       expect(resolve("Meta+9", ctx)).toBe("tab.goto9");
+      expect(resolve("Alt+Meta+1", ctx)).toBe("tab.groupGoto1");
     }
+    // ⌥ changes the digit's character ("¡", "[" on German layouts): the physical key counts
+    expect(chord({ key: "[", code: "Digit5", metaKey: true, altKey: true })).toBe("Alt+Meta+5");
+    expect(resolve("Alt+Meta+9", "terminal")).toBe("tab.groupGoto9");
+    // plain ⌥ digits stay text
+    expect(resolve("Alt+5", "filter")).toBeUndefined();
   });
   it("context bindings are scoped", () => {
     expect(resolve("J", "table")).toBe("row.down");
@@ -204,6 +210,7 @@ describe("edit", () => {
       expect(resolve("Alt+Meta+ArrowLeft", ctx)).toBe("pane.focusLeft");
       expect(resolve("Meta+]", ctx)).toBeUndefined(); // the editor's indent
       expect(resolve("Meta+1", ctx)).toBe("tab.goto1");
+      expect(resolve("Alt+Meta+1", ctx)).toBe("tab.groupGoto1");
       expect(resolve("Ctrl+Tab", ctx)).toBe("tab.mruNext");
       expect(resolve("Meta+Shift+]", ctx)).toBe("tab.next");
       expect(resolve("Meta+Shift+Enter", ctx)).toBe("pane.toggleMaximize");

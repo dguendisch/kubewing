@@ -841,6 +841,22 @@ describe("tab groups", () => {
     invariants(s);
   });
 
+  it("⌥⌘1–⌥⌘9 go to that tab of the tab's group, ⌥⌘9 to its last, also while collapsed; outside a group or out of range nothing", () => {
+    let { s, g } = grouped();
+    s = apply(s, show("t2"));
+    s = apply(s, (x) => S.gotoGroupTab(x, 2));
+    expect(S.activeTab(s).id).toBe("t4");
+    expect(s.mru[0]).toBe("t4");
+    expect(S.activeTab(apply(s, (x) => S.gotoGroupTab(x, 1))).id).toBe("t2");
+    expect(S.activeTab(apply(s, (x) => S.gotoGroupTab(x, 9))).id).toBe("t4");
+    expect(S.gotoGroupTab(s, 3)).toBe(s);
+    s = apply(s, (x) => S.toggleGroup(x, g));
+    expect(S.activeTab(apply(s, (x) => S.gotoGroupTab(x, 1))).id).toBe("t2");
+    s = apply(s, show("t5"));
+    expect(S.gotoGroupTab(s, 1)).toBe(s);
+    invariants(s);
+  });
+
   it("closing: a group's last tab ends it; ⌥⌘W asks first and closes all its tabs; a group of one asks as its tab would", () => {
     let { s, g } = grouped();
     s = apply(s, show("t4"));

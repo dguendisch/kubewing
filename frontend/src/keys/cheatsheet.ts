@@ -37,6 +37,7 @@ const row = (label: string, ...commands: CommandId[]): Row => ({ label, commands
 const rowIn = (context: FocusContext, label: string, ...commands: CommandId[]): Row => ({ label, commands, in: context });
 
 const tabJumps = ([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n): CommandId => `tab.goto${n}`);
+const groupJumps = ([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n): CommandId => `tab.groupGoto${n}`);
 
 const sections: { title: string; rows: Row[] }[] = [
   {
@@ -88,6 +89,7 @@ const sections: { title: string; rows: Row[] }[] = [
       row("name the tab (also double-click it; empty = none)", "tab.rename"),
       row("next / previous tab (a collapsed group is one step)", "tab.next", "tab.prev"),
       { label: "go to tab or group 1–9 (9 = last; a group shows the tab used last)", commands: tabJumps, range: true },
+      { label: "go to tab 1–9 of the tab's group (9 = last)", commands: groupJumps, range: true },
       row("move the tab back / on (at a group's edge: out of it, or into it)", "tab.moveBack", "tab.moveForward"),
       row("group the tab (a new group; its name field opens)", "tab.newGroup"),
       row("name the tab's group (unbound: double-click the group; empty = none)", "tab.renameGroup"),

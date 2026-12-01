@@ -1,6 +1,9 @@
 # Changelog
 ## [Unreleased]
 
+### Added
+- `⌥⌘1`–`⌥⌘9` go to the tabs of the group you're in (`⌥⌘9` to its last), from anywhere, also a shell or the editor
+
 ## [1.1.0] - 2026-12-01
 
 ### Added

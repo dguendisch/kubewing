@@ -53,10 +53,12 @@ function useBar() {
   return { tabs, active, groups: groups ?? {}, entries, shows };
 }
 
-function Shortcut({ n }: { n?: number }) {
+/** A tab's or group's shortcut: ⌘N on the bar's top level, ⌥⌘N on the tabs of the group you're in. */
+function Shortcut({ n, inGroup }: { n?: number; inGroup?: boolean }) {
   return n ? (
     <span aria-hidden className="text-small text-fg-muted">
-      ⌘{n}
+      {inGroup ? "⌥⌘" : "⌘"}
+      {n}
     </span>
   ) : null;
 }
@@ -77,10 +79,10 @@ function TabItem({ tab, index, active, title, shortcut, side, inGroup }: { tab: 
   const label = side ? <span className="min-w-0 flex-1 truncate">{title}</span> : title;
   const keys = side ? (
     <span className="group-hover:invisible">
-      <Shortcut n={shortcut} />
+      <Shortcut n={shortcut} inGroup={inGroup} />
     </span>
   ) : (
-    <Shortcut n={shortcut} />
+    <Shortcut n={shortcut} inGroup={inGroup} />
   );
   const close = (
     <button
@@ -112,7 +114,7 @@ function TabItem({ tab, index, active, title, shortcut, side, inGroup }: { tab: 
         role="tab"
         data-tab={tab.id}
         aria-selected={active}
-        aria-keyshortcuts={shortcut ? `Meta+${shortcut}` : undefined}
+        aria-keyshortcuts={shortcut ? `${inGroup ? "Alt+" : ""}Meta+${shortcut}` : undefined}
         title={side ? title : tab.name ? undefined : "double-click to name the tab (⌘⇧I)"}
         onClick={() => show(tab.id)}
         onPointerDown={(e) => {
@@ -301,7 +303,7 @@ export function TopBar() {
         // set off from the first row's tabs (which may wrap into several lines too) by a divider and a tint
         <div data-row="2" aria-label="the group's tabs" className="flex min-h-6 flex-wrap items-center gap-1 border-t border-border bg-fg/5 pt-0.75 pr-2 pb-0.75 pl-2">
           {tabs.slice(row2.first, row2.last + 1).map((t, k) => (
-            <TabItem key={t.id} tab={t} index={row2.first + k} active={row2.first + k === active} title={titles.tab(t)} inGroup />
+            <TabItem key={t.id} tab={t} index={row2.first + k} active={row2.first + k === active} title={titles.tab(t)} shortcut={S.tabShortcut(k, row2.last - row2.first + 1)} inGroup />
           ))}
           <NewTab group={shownGroup}>+</NewTab>
         </div>
@@ -343,7 +345,16 @@ export function SideBar() {
               {g.collapsed ? null : (
                 <>
                   {tabs.slice(e.first, e.last + 1).map((t, i) => (
-                    <TabItem key={t.id} tab={t} index={e.first + i} active={e.first + i === active} title={titles.tab(t)} side inGroup />
+                    <TabItem
+                      key={t.id}
+                      tab={t}
+                      index={e.first + i}
+                      active={e.first + i === active}
+                      title={titles.tab(t)}
+                      shortcut={active >= e.first && active <= e.last ? S.tabShortcut(i, e.last - e.first + 1) : undefined}
+                      side
+                      inGroup
+                    />
                   ))}
                   <NewTab group={e.group} side>
                     + <span className="text-small">new tab</span>

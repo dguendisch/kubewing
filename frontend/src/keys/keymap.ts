@@ -30,6 +30,7 @@ export type CommandId =
   | "tab.next"
   | "tab.prev"
   | `tab.goto${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`
+  | `tab.groupGoto${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`
   | "tab.mruNext"
   | "tab.mruPrev"
   | "tab.switcherCommit"
@@ -191,6 +192,7 @@ export const commandIds: readonly CommandId[] = [
   "pane.resizeLeft", "pane.resizeRight", "pane.resizeUp", "pane.resizeDown", "pane.toggleMaximize", "pane.rename",
   "tab.new", "tab.newTopLevel", "tab.rename", "tab.close", "tab.next", "tab.prev",
   ...([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n) => `tab.goto${n}` as const),
+  ...([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n) => `tab.groupGoto${n}` as const),
   "tab.mruNext", "tab.mruPrev", "tab.switcherCommit", "tab.switcherCancel",
   "tab.newGroup", "tab.renameGroup", "tab.toggleGroup", "tab.ungroup", "tab.closeGroup", "tab.moveBack", "tab.moveForward",
   "filter.focus", "filter.focusLabels", "filter.focusCel", "filter.toggleHealthy", "filter.blur", "filter.fromDetail", "filter.fromDetailNot",
@@ -288,6 +290,8 @@ export const defaultBindings: Binding[] = [
   { key: "Alt+Meta+G", command: "tab.newGroup" },
   { key: "Alt+Meta+.", command: "tab.toggleGroup" },
   { key: "Alt+Meta+W", command: "tab.closeGroup" },
+  // ⌥⌘1–⌥⌘8 go to that tab of the tab's group, ⌥⌘9 to its last; plain ⌥ digits type characters ([ ] | { } on German layouts)
+  ...([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n): Binding => ({ key: `Alt+Meta+${n}`, command: `tab.groupGoto${n}` })),
   // moving the tab, into and out of groups at their edges (as Chrome's keys do)
   { key: "Alt+Meta+[", command: "tab.moveBack" },
   { key: "Alt+Meta+]", command: "tab.moveForward" },
@@ -622,6 +626,7 @@ const focusMoves = new Set<CommandId>([
   "pane.resizeLeft", "pane.resizeRight", "pane.resizeUp", "pane.resizeDown",
   "tab.next", "tab.prev", "tab.mruNext", "tab.mruPrev",
   ...([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n) => `tab.goto${n}` as const),
+  ...([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n) => `tab.groupGoto${n}` as const),
   "view.zoomIn", "view.zoomOut", "view.zoomReset",
 ]);
 export const editorMoves = (c: CommandId) => focusMoves.has(c);

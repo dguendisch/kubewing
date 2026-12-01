@@ -37,6 +37,7 @@ export interface Menu {
 type Entry = [label: string, command: CommandId] | { submenu: string; entries: Entry[] } | null;
 
 const tabJumps = ([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n): Entry => [n === 9 ? "Last Tab" : `Tab ${n}`, `tab.goto${n}`]);
+const groupJumps = ([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n): Entry => [n === 9 ? "Last Tab" : `Tab ${n}`, `tab.groupGoto${n}`]);
 
 /** The app menu's title: Go merges this menu's items into it (after "Check for Updates…") instead of adding a menu. */
 export const APP_MENU = "kubewing";
@@ -146,6 +147,7 @@ const layout: { title: string; entries: Entry[] }[] = [
       ["Previous Tab", "tab.prev"],
       null,
       ...tabJumps,
+      { submenu: "Tab in Group", entries: groupJumps },
     ],
   },
   {

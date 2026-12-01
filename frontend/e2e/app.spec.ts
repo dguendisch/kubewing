@@ -2698,7 +2698,7 @@ test.describe("tab groups", () => {
     await page.mouse.move(to.x, to.y, { steps: 8 });
   }
 
-  test("⌥⌘G groups the tab, named in place: a chip in the top bar, its tabs in a second row; ⌘T adds to it, ⌥⌘T not; ⌥⌘. collapses; ⌥⌘W asks and closes it", async ({ page }) => {
+  test("⌥⌘G groups the tab, named in place: a chip in the top bar, its tabs in a second row; ⌘T adds to it, ⌥⌘T not; ⌥⌘1–⌥⌘9 go to its tabs; ⌥⌘. collapses; ⌥⌘W asks and closes it", async ({ page }) => {
     await withGroup(page);
     expect((await inspect(page)).focus).toBe("table");
     expect(Object.values(((await inspect(page)) as unknown as Groups).groups)).toMatchObject([{ name: "incident" }]);
@@ -2714,11 +2714,19 @@ test.describe("tab groups", () => {
     const area = (await page.locator("[data-tab-area]:visible").boundingBox())!;
     const bar = (await page.getByRole("tablist").boundingBox())!;
     expect(area.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+    // ⌥⌘1–⌥⌘9: the group's tabs, as its row shows; ⌥⌘9 the last
+    await expect(row2.getByRole("tab").first()).toHaveAttribute("aria-keyshortcuts", "Alt+Meta+1");
+    await page.keyboard.press("Alt+ControlOrMeta+1");
+    expect((await inspect(page)).activeTab).toBe(1);
+    await page.keyboard.press("Alt+ControlOrMeta+9");
+    expect((await inspect(page)).activeTab).toBe(2);
     // ⌥⌘T from inside the group: a tab outside it, last
     await page.keyboard.press("Alt+ControlOrMeta+T");
     expect(await grouped(page)).toEqual([false, true, true, false]);
     expect((await inspect(page)).activeTab).toBe(3);
     await expect(row2).toHaveCount(0);
+    await page.keyboard.press("Alt+ControlOrMeta+1"); // outside a group: nothing
+    expect((await inspect(page)).activeTab).toBe(3);
     // ⌘1: the ungrouped tab, no second row; ⌘2: the group, at the tab used last there
     await page.keyboard.press("ControlOrMeta+1");
     await expect(row2).toHaveCount(0);

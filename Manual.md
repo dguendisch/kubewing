@@ -1078,6 +1078,7 @@ A group holds tabs together under a name, for example everything about one incid
 | Key | Action |
 |---|---|
 | `⌥⌘G` | put the tab in a new group of its own (its name field opens) |
+| `⌥⌘1`–`⌥⌘8`, `⌥⌘9` | go to that tab of the group you're in, `⌥⌘9` to its last |
 | `⌥⌘[` / `⌥⌘]` | move the tab back / on; at a group's edge, the first press takes it out of the group (or into the group next to it), in place |
 | `⌥⌘.` | collapse / expand the tab's group |
 | `⌥⌘W` | close the tab's group with all its tabs (asks first if it holds more than one tab) |
@@ -1086,7 +1087,7 @@ A group holds tabs together under a name, for example everything about one incid
 
 - **New groups:** `⌥⌘G`, or drop a tab onto the middle of another one outside any group.
 - **New tabs** opened while you're in a group join it, last in the group: `⌘T`, `+`, a cluster or a jump into a new tab, log and debug-shell tabs. `⌥⌘T` (or the **+** outside the group) opens one outside any group, last; so does a launch from a terminal.
-- **Switching:** `⌘1`–`⌘9` count a group as one; going to it, or clicking it, shows the tab you used last there. `⌘⇧[` / `⌘⇧]` step through every tab, but a collapsed group is a single step.
+- **Switching:** `⌘1`–`⌘9` count a group as one; going to it, or clicking it, shows the tab you used last there. Inside a group, `⌥⌘1`–`⌥⌘9` go to its tabs, as its tabs show (also while it's collapsed); outside a group they do nothing. `⌘⇧[` / `⌘⇧]` step through every tab, but a collapsed group is a single step.
 - **Closing:** a group ends with its last tab. Its **✕** (on hover) or `⌥⌘W` closes all its tabs.
 - **Dragging** a group moves it with all its tabs, also to another window or out of every window (a window of its own); it stays a group there.
 - Groups aren't saved across restarts.

@@ -29,6 +29,7 @@ import { clusterPickerKeys } from "./components/clusterPickerKeys";
  */
 export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
   if (cmd.startsWith("tab.goto")) return setUI((x) => S.gotoTab(x, Number(cmd.slice(8))));
+  if (cmd.startsWith("tab.groupGoto")) return setUI((x) => S.gotoGroupTab(x, Number(cmd.slice(13))));
   const s = useUI.getState();
   const pane = S.focusedPane(s);
   // a decoded value is in the object view's place: these act on the object (or on the table)
