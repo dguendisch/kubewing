@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { openCluster } from "../commands";
 import { chord, keyFor, prettyKey } from "../keys/keymap";
 import { useConfig } from "../store/config";
@@ -485,8 +485,11 @@ function FormField({ label, value, placeholder, autoFocus, onChange }: { label: 
   );
 }
 
+/** How far a glyph's ink sits below the middle of its line box (SF Mono and its fallbacks). */
+const glyphLift: Record<string, string> = { "★": "relative -top-[0.07em]", "☆": "relative -top-[0.07em]", "✕": "relative -top-[0.04em]" };
+
 /** A small button at a line's end; a press doesn't pick the line, and the field keeps the focus. */
-function RowButton({ label, title, pressed, danger, onPress, children }: { label: string; title: string; pressed?: boolean; danger?: boolean; onPress: () => void; children: ReactNode }) {
+function RowButton({ label, title, pressed, danger, onPress, children }: { label: string; title: string; pressed?: boolean; danger?: boolean; onPress: () => void; children: string }) {
   return (
     <button
       type="button"
@@ -501,7 +504,7 @@ function RowButton({ label, title, pressed, danger, onPress, children }: { label
       }}
       className={`shrink-0 rounded border border-border px-1.5 leading-tight ${pressed ? "text-accent" : "text-fg-muted"} ${danger ? "hover:border-deleted hover:text-deleted" : "hover:border-accent hover:text-fg"}`}
     >
-      {children}
+      <span className={glyphLift[children]}>{children}</span>
     </button>
   );
 }
