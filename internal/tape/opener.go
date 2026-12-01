@@ -39,7 +39,9 @@ type Opener struct {
 	live    map[*Tape]map[int]chan source.Event
 	nextID  int
 	deleted map[string]bool                       // uids deleted via Delete
-	edited  map[string]*unstructured.Unstructured // uid → latest version written via Patch
+	edited  map[string]*unstructured.Unstructured // uid → latest version written via Patch or Apply
+	created map[*Tape][]string                    // uids of the objects Apply created, per tape, in order
+	applies int                                   // objects Apply created (their uids: applied-<n>)
 	looks   map[string]int                        // describe calls per namespace/name (fake events)
 	opsPods map[string]*corev1.Pod
 }
@@ -115,7 +117,7 @@ func (o *Opener) Watch(ctx context.Context, _ string, res source.Resolved, k sou
 			return
 		}
 	}
-	if !emit(o.withoutDeleted(t.InitialEvent())) {
+	if !emit(o.withoutDeleted(t, t.InitialEvent())) {
 		return
 	}
 	steps := t.Steps
@@ -162,9 +164,11 @@ func (o *Opener) attach(t *Tape) (<-chan source.Event, func()) {
 }
 
 // withoutDeleted drops objects deleted via Delete from a replayed relist
-// and swaps in versions written via Patch, so a new pane on the same tape
-// neither resurrects nor reverts them.
-func (o *Opener) withoutDeleted(ev source.Event) source.Event {
+// of t, swaps in versions written via Patch or Apply and adds the objects
+// Apply created, so a new pane on the same tape neither resurrects nor
+// reverts them.
+func (o *Opener) withoutDeleted(t *Tape, ev source.Event) source.Event {
+	created := o.createdIn(t)
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	items := ev.Items[:0:0]
@@ -178,8 +182,25 @@ func (o *Opener) withoutDeleted(ev source.Event) source.Event {
 		}
 		items = append(items, it)
 	}
+	for _, u := range created {
+		items = append(items, source.Item{Object: u, Cells: t.cells(u)})
+	}
 	ev.Items = items
 	return ev
+}
+
+// createdIn are the objects Apply created in a tape (their latest
+// versions), minus deleted ones.
+func (o *Opener) createdIn(t *Tape) []*unstructured.Unstructured {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	var out []*unstructured.Unstructured
+	for _, uid := range o.created[t] {
+		if !o.deleted[uid] {
+			out = append(out, o.edited[uid].DeepCopy())
+		}
+	}
+	return out
 }
 
 // ContextName implements source.Actor. Tapes replay on any cluster name,
@@ -203,6 +224,15 @@ func (o *Opener) Delete(_ context.Context, _ string, res source.Resolved, namesp
 	for _, t := range o.Tapes {
 		if found = t.find(namespace, name, uid); found != nil {
 			tape = t
+			break
+		}
+		for _, u := range o.createdIn(t) {
+			if u.GetUID() == uid || uid == "" && u.GetNamespace() == namespace && u.GetName() == name {
+				found, tape = &Object{Object: u.Object, Cells: t.cells(u)}, t
+				break
+			}
+		}
+		if found != nil {
 			break
 		}
 	}

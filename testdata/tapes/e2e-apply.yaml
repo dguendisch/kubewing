@@ -1,0 +1,17 @@
+# E2E tape for apply (a): a kind no other tape serves, in a namespace of its own, so what a test applies
+# lands here and changes no other tape, nor the listing of another namespace (all in shop).
+# Applies persist for the lifetime of the headless backend: each test applies its own names.
+pipeline:
+  source: {resource: e2e-apply}
+columns:
+  - {name: Name, type: string, priority: 0}
+initial:
+  # configured by an apply that changes it, unchanged by one that doesn't
+  - object: {apiVersion: e2e.kubewing/v1, kind: Setting, metadata: {name: existing, namespace: settings, uid: ap-existing, resourceVersion: "3", creationTimestamp: "2026-01-01T10:00:00Z"}, spec: {value: one, size: 1}}
+    cells: [existing]
+  # spec.value is another field manager's: an apply changing it is a conflict unless forced (tape.ApplyConflictAnnotation)
+  - object: {apiVersion: e2e.kubewing/v1, kind: Setting, metadata: {name: owned, namespace: settings, uid: ap-owned, resourceVersion: "5", creationTimestamp: "2026-01-01T10:00:00Z", annotations: {e2e.kubewing/apply-conflict: "kubectl-client-side-apply .spec.value"}}, spec: {value: theirs}}
+    cells: [owned]
+  # refused by the fake admission webhook (tape.RejectEditAnnotation)
+  - object: {apiVersion: e2e.kubewing/v1, kind: Setting, metadata: {name: locked, namespace: settings, uid: ap-locked, creationTimestamp: "2026-01-01T10:00:00Z", annotations: {e2e.kubewing/reject-edit: "locked by policy"}}, spec: {value: fixed}}
+    cells: [locked]

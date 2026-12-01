@@ -1,6 +1,6 @@
 import type { RelationshipView } from "../relationships/model";
 import type { CommandId, FocusContext } from "../keys/keymap";
-import type { Batch, ColumnChoices, ConfigFile, ContextList, DebugOptions, DecodeLevel, EditDecoded, EditPreview, FieldHistory, JumpTarget, LogsScope, MetaChanges, OpsPodDefaults, OpsPodOptions, Pending } from "../transport/types";
+import type { ApplyPreview, Batch, ColumnChoices, ConfigFile, ContextList, DebugOptions, DecodeLevel, EditDecoded, EditPreview, FieldHistory, JumpTarget, LogsScope, MetaChanges, OpsPodDefaults, OpsPodOptions, Pending } from "../transport/types";
 import type { ContainerChoice } from "../components/containers";
 import type { CellChoice } from "../grid/cells";
 import type { Place } from "../editor/Viewer";
@@ -53,6 +53,8 @@ export interface PaneState {
   term?: Term;
   /** Set for log panes (multi-pod tail) instead of a table. */
   logs?: Logs;
+  /** Set for apply panes (YAML applied to the cluster) instead of a table. */
+  apply?: ApplyState;
   /** Server-side pane id once opened. */
   serverId?: string;
   /** An Open call is in flight. */
@@ -152,6 +154,28 @@ export interface Term {
   typed?: boolean;
   /** The find bar (⌘F); kept while closed, so ⌘F reopens with the last query. */
   find?: TermFind;
+}
+
+/**
+ * An apply pane (a): YAML typed, pasted or read from files, applied to its
+ * cluster object by object, as kubectl apply --server-side does (see
+ * bridge/apply.go). Go keeps nothing between the calls: the text is here.
+ */
+export interface ApplyState {
+  /** The cluster applied to: the pane it was opened from's (spec.context). */
+  cluster: string;
+  /** Where namespaced objects that name none go. */
+  namespace: string;
+  /** The text as last applied in full ("" when opened), for "unsaved". */
+  applied: string;
+  yaml: string;
+  /** Set once the dry run ran: the preview shows instead of the editor (focus editpreview). */
+  preview?: ApplyPreview;
+  /** The preview's dry run takes over fields of other field managers (f there); every preview starts without. */
+  force?: boolean;
+  error?: string;
+  /** Esc with changes asks once; the second Esc discards them (the pane closes). */
+  discarding?: boolean;
 }
 
 /** A multi-pod log tail pane (stern-like). Its lines live in logs/buffer.ts. */
@@ -311,6 +335,8 @@ export interface Overlay {
   opsDefaults?: OpsPodDefaults;
   /** confirm: the edit being written (the pane's; a failed write goes back to its editor). */
   edit?: EditState;
+  /** confirm: the apply pane's text being applied (its new baseline once applied in full). */
+  applyText?: string;
   /** confirm: where a prepared local terminal opens, below ("column") or to the right ("row"). */
   split?: "row" | "column";
   /** columns: the pane's columns, loaded before it opens. */
@@ -458,15 +484,16 @@ export function paneFocus(s: UIState): UIState {
   const paneContexts: FocusContext[] = ["table", "terminal", "ended", "termfind", "logs", "logsfind", "detail", "edit", "editpreview", "relationships", "rbac", "access"];
   if (!paneContexts.includes(s.focus)) return s;
   const p = focusedPane(s);
-  const want: FocusContext = p?.logs ? "logs" : p?.term ? (p.term.exited === undefined ? "terminal" : "ended") : p?.object ? objectFocus(p.object) : p?.relationships ? (p.relationships.mode ?? "relationships") : "table";
+  const want: FocusContext = p?.logs ? "logs" : p?.term ? (p.term.exited === undefined ? "terminal" : "ended") : p?.apply ? (p.apply.preview ? "editpreview" : "edit") : p?.object ? objectFocus(p.object) : p?.relationships ? (p.relationships.mode ?? "relationships") : "table";
   return s.focus === want ? s : { ...s, focus: want };
 }
 
 /** An object view's focus context: its viewer, or the editor (or the editor's dry-run diff). */
 const objectFocus = (o: ObjectView): FocusContext => (o.edit ? (o.edit.preview ? "editpreview" : "edit") : "detail");
 
-/** The edit in a pane's object view has changes not written yet (in the object's text, or a decoded level's). */
+/** The edit in a pane's object view has changes not written yet (in the object's text, or a decoded level's); an apply pane, text not applied. */
 export const unsaved = (p: PaneState | undefined) => {
+  if (p?.apply) return p.apply.yaml !== p.apply.applied;
   const e = p?.object?.edit;
   return !!e && (e.yaml !== e.opened || !!e.levels?.some((l) => l.text !== l.opened));
 };
@@ -613,6 +640,26 @@ export function openTerminal(s: UIState, term: Term, from = activeTab(s).focused
     focus: "terminal",
     overlay: undefined,
   };
+}
+
+/** Opens an apply pane to the right of the focused pane (or `from`), in its editor. */
+export function openApply(s: UIState, apply: ApplyState, context: string, from = activeTab(s).focused): UIState {
+  const src = s.panes[from] ?? focusedPane(s);
+  const id = `v${s.nextId}`;
+  const next = withTab(focusPane(s, from), (t) => ({ ...t, layout: split(t.layout, from, "row", id), focused: id }));
+  return {
+    ...next,
+    nextId: s.nextId + 1,
+    panes: { ...s.panes, [id]: { id, spec: { ...src.spec }, selected: 0, apply, context } },
+    focus: "edit",
+    overlay: undefined,
+  };
+}
+
+/** Changes a pane's apply state (none: unchanged). */
+export function setApply(s: UIState, paneId: string, f: (a: ApplyState) => ApplyState): UIState {
+  const a = s.panes[paneId]?.apply;
+  return a ? updatePane(s, paneId, (p) => ({ ...p, apply: f(a) })) : s;
 }
 
 /**
@@ -910,7 +957,7 @@ export const clusterLabel = (cluster: string) => splitCluster(cluster).context |
 /** Table panes on a cluster whose open failed (their error replaces the table): a reconnect retries them. */
 export function failedPanes(s: UIState, cluster: string): string[] {
   return Object.values(s.panes)
-    .filter((p) => p.error && !p.serverId && !p.opening && !p.term && !p.logs && p.spec.context === cluster)
+    .filter((p) => p.error && !p.serverId && !p.opening && !p.term && !p.logs && !p.apply && p.spec.context === cluster)
     .map((p) => p.id);
 }
 

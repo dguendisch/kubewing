@@ -184,6 +184,16 @@ func (a *App) EditDecode(req view.EditDecodeRequest) view.EditDecoded {
 func (a *App) EditEncode(req view.EditEncodeRequest) (string, error) {
 	return a.svc.EditEncode(req)
 }
+func (a *App) ApplyOpen(cluster string) (bridge.ApplyOpened, error) {
+	return a.svc.ApplyOpen(cluster)
+}
+func (a *App) ApplyCheck(req bridge.ApplyRequest) (bridge.ApplyPreview, error) {
+	return a.svc.ApplyCheck(req)
+}
+func (a *App) PrepareApply(req bridge.ApplyRequest) (bridge.MarkedBatch, error) {
+	return a.svc.PrepareApply(req)
+}
+func (a *App) Apply(token string) (bridge.ApplyObject, error) { return a.svc.Apply(token) }
 func (a *App) Describe(pane, key string) (bridge.DescribeResult, error) {
 	return a.svc.Describe(pane, key)
 }

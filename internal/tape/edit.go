@@ -9,7 +9,9 @@ import (
 	"time"
 
 	jsonpatch "gopkg.in/evanphx/json-patch.v4"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/dguendisch/kubewing/internal/source"
 )
@@ -22,6 +24,11 @@ const RejectEditAnnotation = "e2e.kubewing/reject-edit"
 // the tape's. ok is false for unknown or deleted objects.
 func (o *Opener) current(namespace, name string) (*unstructured.Unstructured, *Tape, bool) {
 	for _, t := range o.Tapes {
+		for _, u := range o.createdIn(t) {
+			if u.GetNamespace() == namespace && u.GetName() == name {
+				return u, t, true
+			}
+		}
 		found := t.find(namespace, name, "")
 		if found == nil {
 			continue
@@ -59,7 +66,7 @@ func (o *Opener) Get(ctx context.Context, cluster string, res source.Resolved, n
 func (o *Opener) GetManaged(_ context.Context, _ string, res source.Resolved, namespace, name string) (*unstructured.Unstructured, error) {
 	u, _, ok := o.current(namespace, name)
 	if !ok {
-		return nil, fmt.Errorf("%s %q not found", strings.ToLower(res.Kind), name)
+		return nil, apierrors.NewNotFound(schema.GroupResource{Resource: strings.ToLower(res.Kind)}, name)
 	}
 	return u, nil
 }

@@ -206,6 +206,13 @@ const sections: { title: string; rows: Row[] }[] = [
     ],
   },
   {
+    title: "apply",
+    rows: [
+      row("apply YAML (paste, type or open files) to the pane's cluster, in an editor to the right", "apply.open"),
+      rowIn("editpreview", "in the preview: take over fields other field managers own (force), or no longer", "apply.force"),
+    ],
+  },
+  {
     title: "terminal",
     rows: [
       row("find", "term.find"),

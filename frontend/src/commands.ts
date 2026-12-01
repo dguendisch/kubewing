@@ -3,8 +3,8 @@ import { newAccess } from "./access/model";
 import type { RelationshipNode } from "./transport/types";
 import type { NodeExporterColumn } from "./transport/types";
 import type { CommandId } from "./keys/keymap";
-import { bridge, paneData, setUI, useColumns, usePortForwards, useUI } from "./store/store";
-import type { ActionKind, Batch, ClusterEntry, ColumnSpec, EditableFile, EditDecoded, MarkOp, MetricsPlace, DebugOptions, JumpTarget, Launch, LogsOptions, LogsScope, OpsPodOptions, Pending, PodRef } from "./transport/types";
+import { bridge, paneData, setUI, useColumns, useContexts, usePortForwards, useUI } from "./store/store";
+import type { ActionKind, ApplyRequest, Batch, ClusterEntry, ColumnSpec, EditableFile, EditDecoded, MarkOp, MetricsPlace, DebugOptions, JumpTarget, Launch, LogsOptions, LogsScope, OpsPodOptions, Pending, PodRef } from "./transport/types";
 import { useMenu } from "./actions/registry";
 import { jumpItems, jumpable, useJump, type JumpState } from "./actions/jump";
 import { celFromLeaf, yamlLeaf } from "./complete/cel";
@@ -259,10 +259,12 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
     case "object.editSplit":
       return void openEdit(true);
     case "edit.submit":
+      if (pane.apply) return void submitApply(pane.id);
       return void submitEdit();
     case "edit.decode":
       return void editDecode(pane);
     case "edit.back": {
+      if (pane.apply) return applyBack(pane.id);
       const e = pane.object?.edit;
       if (!e) return;
       if (e.preview) return setUI((x) => S.setEdit(x, pane.id, (d) => ({ ...d, preview: undefined })));
@@ -272,6 +274,10 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       if (e.yaml !== e.opened && !e.discarding) return setUI((x) => S.setEdit(x, pane.id, (d) => ({ ...d, discarding: true })));
       return setUI((x) => closeEditor(x, pane.id)); // the session is closed once no pane holds it (store)
     }
+    case "apply.open":
+      return void openApply();
+    case "apply.force":
+      return void toggleForce(pane.id);
     case "object.debug":
       return void prepareAction("debug");
     case "object.label":
@@ -374,7 +380,7 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       return setUI((x) => S.setObject(x, pane.id, (o) => ({ ...o, diff: !o.diff, version: undefined })));
     case "diff.next":
     case "diff.prev":
-      return diffNavOf(pane.object?.edit ? `${pane.id}/edit` : viewSlot(pane.id, !!pane.object?.decode)).go?.(cmd === "diff.next" ? "next" : "previous");
+      return diffNavOf(pane.apply ? applySlot(pane.id) : pane.object?.edit ? `${pane.id}/edit` : viewSlot(pane.id, !!pane.object?.decode)).go?.(cmd === "diff.next" ? "next" : "previous");
     case "diff.older":
     case "diff.newer":
       return setUI((x) => S.stepVersion(x, pane.id, cmd === "diff.older" ? -1 : 1, useDiffRange.getState()[viewSlot(pane.id, !!pane.object?.decode)]));
@@ -384,6 +390,8 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       if (!opts.repeat) objectFreezeControls.get(pane.id)?.();
       return;
     case "detail.toggleBlame":
+      // an apply pane's text has no field managers
+      if (pane.apply) return;
       return setUI((x) => ({ ...x, blame: !x.blame }));
     case "detail.refresh":
       // re-run describe: the last run becomes the baseline of the diff
@@ -1067,6 +1075,123 @@ async function submitEdit() {
   await proceed(paneId, e.key, pending, { edit: e });
 }
 
+/** The slot of an apply pane's preview (its diff's navigation). */
+export const applySlot = (paneId: string) => `${paneId}/apply`;
+
+/**
+ * a: an apply pane to the right of the focused pane, on its cluster: YAML
+ * typed, pasted or read from files, applied as kubectl apply --server-side
+ * does. Objects naming no namespace go to the pane's (all namespaces: the
+ * context's, else default). Go checks the cluster first: a read-only
+ * context refuses it before anyone types.
+ */
+async function openApply(pane = S.focusedPane(useUI.getState())) {
+  if (pane.apply) return;
+  const cluster = pane.spec.context;
+  const namespace = pane.spec.namespace || S.contextNamespace(useContexts.getState().list, cluster) || "default";
+  try {
+    const r = await bridge().applyOpen(cluster);
+    setUI((x) => (x.panes[pane.id] ? S.openApply(S.closeOverlay(x), { cluster, namespace, applied: "", yaml: "" }, r.context, pane.id) : x));
+  } catch (e) {
+    flash(pane.id, errorText(e), true);
+  }
+}
+
+const applyRequest = (a: S.ApplyState, force = a.force): ApplyRequest => ({ cluster: a.cluster, namespace: a.namespace, yaml: a.yaml, force: !!force });
+
+/**
+ * ⌘S / ⌘⏎ in an apply pane: the server dry-runs every object, and the
+ * preview shows what each would do (a text that doesn't parse stays in the
+ * editor, with why). There ⏎ (or ⌘S again) prepares and applies them,
+ * confirmed if the context's rule asks for it.
+ */
+async function submitApply(paneId: string) {
+  const a = useUI.getState().panes[paneId]?.apply;
+  if (!a) return;
+  // a result for text changed meanwhile (or another preview) is dropped
+  const same = (x: S.UIState) => {
+    const d = x.panes[paneId]?.apply;
+    return d?.yaml === a.yaml && d.preview === a.preview && !!d.force === !!a.force;
+  };
+  const fail = (err: unknown) => setUI((x) => (same(x) ? S.setApply(x, paneId, (d) => ({ ...d, preview: undefined, force: undefined, error: errorText(err), discarding: false })) : x));
+  if (!a.preview) {
+    try {
+      const preview = await bridge().applyCheck(applyRequest(a));
+      setUI((x) => (same(x) ? S.setApply(x, paneId, (d) => ({ ...d, preview, error: undefined, discarding: false })) : x));
+    } catch (err) {
+      fail(err);
+    }
+    return;
+  }
+  if (a.preview.objects.every((o) => o.error)) return flash(paneId, "nothing to apply: every object fails the dry run", true);
+  let batch: Batch;
+  try {
+    batch = await bridge().prepareApply(applyRequest(a));
+  } catch (err) {
+    return fail(err);
+  }
+  if (!same(useUI.getState())) return;
+  if (batch.needsConfirm) return setUI((x) => S.openOverlay(S.closeOverlay(x), { kind: "confirm", pane: paneId, batch, applyText: a.yaml }));
+  await runApply(paneId, batch, a.yaml);
+}
+
+const applied = { create: "created", configure: "configured", unchanged: "unchanged" } as const;
+
+/**
+ * A prepared apply's objects written one by one, in the text's order (a
+ * namespace before what's in it, a CRD before its objects), each by its own
+ * token. Applied in full, the text is the pane's new baseline (nothing
+ * unsaved); what failed is listed below the editor, the text kept.
+ */
+async function runApply(paneId: string, b: Batch, text: string) {
+  const count: Partial<Record<keyof typeof applied, number>> = {};
+  const failed: string[] = [];
+  for (const [i, p] of b.pending.entries()) {
+    const r = b.rows[i]!;
+    try {
+      const o = await bridge().apply(p.token);
+      if (o.op) count[o.op] = (count[o.op] ?? 0) + 1;
+    } catch (e) {
+      failed.push(`${r.kind} ${r.namespace ? `${r.namespace}/` : ""}${r.name}: ${errorText(e)}`);
+    }
+  }
+  const done = (Object.keys(applied) as (keyof typeof applied)[]).flatMap((op) => (count[op] ? [`${count[op]} ${applied[op]}`] : []));
+  setUI((x) =>
+    S.setApply(x, paneId, (d) => ({
+      ...d,
+      preview: undefined,
+      force: undefined,
+      discarding: false,
+      applied: failed.length ? d.applied : text,
+      error: failed.length ? failed.join("\n") : undefined,
+    })),
+  );
+  if (!failed.length) return flash(paneId, `applied: ${done.join(", ")}`);
+  flash(paneId, `${done.length ? `applied: ${done.join(", ")}; ` : ""}${failed.length} failed`, true);
+}
+
+/** Esc in an apply pane: from the preview back to the editor; there, changes ask once, else the pane closes. */
+function applyBack(paneId: string) {
+  const a = useUI.getState().panes[paneId]?.apply;
+  if (!a) return;
+  if (a.preview) return setUI((x) => S.setApply(x, paneId, (d) => ({ ...d, preview: undefined, force: undefined })));
+  if (a.yaml !== a.applied && !a.discarding) return setUI((x) => S.setApply(x, paneId, (d) => ({ ...d, discarding: true })));
+  setUI((x) => S.closePane(x, paneId));
+}
+
+/** f in an apply's preview: dry-run again, taking over the fields other field managers own (again: no longer). */
+async function toggleForce(paneId: string) {
+  const a = useUI.getState().panes[paneId]?.apply;
+  if (!a?.preview) return;
+  const force = !a.force;
+  try {
+    const preview = await bridge().applyCheck(applyRequest(a, force));
+    setUI((x) => S.setApply(x, paneId, (d) => (d.yaml === a.yaml && d.preview === a.preview ? { ...d, preview, force: force || undefined } : d)));
+  } catch (err) {
+    setUI((x) => S.setApply(x, paneId, (d) => (d.yaml === a.yaml && d.preview === a.preview ? { ...d, preview: undefined, force: undefined, error: errorText(err) } : d)));
+  }
+}
+
 /**
  * n (and Object → Node Shell…): the ops pod dialog on the focused pane's context.
  * A selected row that stands for a node (a node, a pod's node) prefills it;
@@ -1273,7 +1398,8 @@ async function runConfirmed() {
   if (o?.kind !== "confirm" || !(o.pending || o.batch)) return;
   setUI(S.closeOverlay);
   try {
-    if (o.batch) await executeBatch(o.pane, o.batch, o);
+    if (o.batch?.kind === "apply") await runApply(o.pane, o.batch, o.applyText ?? "");
+    else if (o.batch) await executeBatch(o.pane, o.batch, o);
     else await execute(o.pane, o.pending!, o);
   } catch (e) {
     flash(o.pane, errorText(e), true);

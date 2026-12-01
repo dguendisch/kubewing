@@ -70,6 +70,7 @@ const layout: { title: string; entries: Entry[] }[] = [
       ["Label…", "object.label"],
       ["Annotate…", "object.annotate"],
       ["Scale…", "object.scale"],
+      ["Apply YAML…", "apply.open"],
       null,
       ["Delete…", "object.delete"],
       null,

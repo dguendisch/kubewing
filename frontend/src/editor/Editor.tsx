@@ -59,8 +59,8 @@ interface Props {
 export function Editor({ initial, value, language = "yaml", colorDecorators = false, onChange, onSubmit, onSave, label, autoFocus = true, onFocus, slot, refs, at, viewState, sharedViewState, blame, onBlame, contextActions }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const themeGen = useConfig((s) => s.themeGen);
-  const cb = useRef({ onChange, onSubmit, onSave, onFocus, refs, onBlame });
-  cb.current = { onChange, onSubmit, onSave, onFocus, refs, onBlame };
+  const cb = useRef({ onChange, onSubmit, onSave, onFocus, refs, onBlame, value });
+  cb.current = { onChange, onSubmit, onSave, onFocus, refs, onBlame, value };
   const editor = useRef<Monaco.editor.IStandaloneCodeEditor>(undefined);
   const blaming = useUI((s) => !!s.blame) && !!blame;
   const blamed = useRef<ReturnType<typeof showBlame>>(undefined);
@@ -80,7 +80,9 @@ export function Editor({ initial, value, language = "yaml", colorDecorators = fa
     void loadMonaco().then((m) => {
       if (disposed || !host.current) return;
       defineTheme(m);
-      const model = m.editor.createModel(initial, language);
+      // a value set while Monaco was loading (a file read in at once) is what it opens with: nothing was typed yet
+      const text = cb.current.value ?? initial;
+      const model = m.editor.createModel(text, language);
       const ed = m.editor.create(host.current, { ...common, ...fontOptions(), readOnly: false, domReadOnly: false, renderLineHighlight: "line", stickyScroll: { enabled: false }, colorDecorators, colorDecoratorsActivatedOn: "clickAndHover", tabSize: 2, model, ariaLabel: label });
       editor.current = ed;
       const saved = viewState?.state ?? sharedViewState?.state;
@@ -91,13 +93,13 @@ export function Editor({ initial, value, language = "yaml", colorDecorators = fa
       if (autoFocus) ed.focus();
       const cur = slot ? cursorOf(slot) : undefined;
       if (cur) {
-        cur.text = initial;
+        cur.text = text;
         cur.line = (ed.getPosition()?.lineNumber ?? 1) - 1;
         cur.at = () => cursorPoint(ed);
       }
       // the marks follow the text as typed, a moment after the last key
       const marked = refs && markRefs(m, ed, { serverId: refs.serverId, jump: (t, l, sp) => cb.current.refs?.jump(t, l, sp) });
-      marked?.update(initial);
+      marked?.update(text);
       let typing: ReturnType<typeof setTimeout> | undefined;
       const sub = model.onDidChangeContent(() => {
         const text = model.getValue();

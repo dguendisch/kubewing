@@ -667,7 +667,7 @@ export interface LandscapeDisplay {
   chip?: boolean;
 }
 
-export type ActionKind = "delete" | "exec" | "debug" | "opspod" | "edit" | "terminal" | "label" | "annotate" | "scale" | "restart";
+export type ActionKind = "delete" | "exec" | "debug" | "opspod" | "edit" | "terminal" | "label" | "annotate" | "scale" | "restart" | "apply";
 
 /** Mirrors safety.Pending: a prepared mutation awaiting (confirmation and) execution. */
 export interface Pending {
@@ -714,6 +714,43 @@ export interface Batch {
   rows: MarkedRow[];
   /** Marked rows the action doesn't apply to (scale: no replicas; debug: not a pod; restart: not a deployment, stateful set or daemon set). */
   skipped?: string[];
+}
+
+/** Mirrors bridge.ApplyOpened: an apply pane's cluster, checked. */
+export interface ApplyOpened {
+  context: string;
+}
+
+/** Mirrors bridge.ApplyRequest: an apply pane's text for its cluster; namespace: where namespaced objects naming none go. */
+export interface ApplyRequest {
+  cluster: string;
+  namespace: string;
+  yaml: string;
+  /** Takes over fields other field managers own, instead of refusing them as conflicts. */
+  force?: boolean;
+}
+
+/** Mirrors bridge.ApplyObject: one object of an apply and what it does (or did). */
+export interface ApplyObject {
+  /** Where its document starts in the text (1-based, its first line that isn't a comment). */
+  line: number;
+  apiVersion: string;
+  kind: string;
+  name: string;
+  namespace?: string;
+  /** Unset if it failed (error). */
+  op?: "create" | "configure" | "unchanged";
+  error?: string;
+  /** error lists fields other field managers own: force takes them over. */
+  conflict?: boolean;
+}
+
+/** Mirrors bridge.ApplyPreview: what an apply would do, as the server's dry run reports it. */
+export interface ApplyPreview {
+  objects: ApplyObject[];
+  /** Every object before and after, a document each under a comment naming it. */
+  prevNorm: string;
+  curNorm: string;
 }
 
 /** Mirrors bridge.EditSession: an opened editor (Go keeps the original it patches against). */
@@ -1198,6 +1235,14 @@ export interface Transport {
   editDecode(req: EditDecodeRequest): Promise<EditDecoded>;
   /** An edited decoded level encoded back into the text above it; throws if it can't be (broken JSON …). */
   editEncode(req: EditEncodeRequest): Promise<string>;
+  /** Checks a cluster for an apply pane (a): its context name; refused on read-only contexts. */
+  applyOpen(cluster: string): Promise<ApplyOpened>;
+  /** Dry-runs every object of an apply pane's text on the server; writes nothing. */
+  applyCheck(req: ApplyRequest): Promise<ApplyPreview>;
+  /** Checks an apply against the safety rule: a token per object, in the text's order (one decision). */
+  prepareApply(req: ApplyRequest): Promise<Batch>;
+  /** Writes one object of a prepared apply (server-side apply), by its token; called in order. */
+  apply(token: string): Promise<ApplyObject>;
   /** Identity and capabilities of a row (context menu, port-forward defaults). */
   rowInfo(pane: string, key: string): Promise<RowInfo>;
   /** A row's position in the pane's current order (-1 = not shown). */

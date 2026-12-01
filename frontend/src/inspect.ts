@@ -72,6 +72,7 @@ export function inspect() {
             spec: p.spec,
             term: p.term,
             logs: p.logs,
+            apply: p.apply,
             object: p.object,
             leased: p.leased,
             pipeline: S.pipelineYAML(p.spec),

@@ -28,6 +28,7 @@ import { GrepField } from "./GrepField";
 import { ruleColor } from "./safetyStyle";
 import { PaneName } from "./NameField";
 import { ObjectPane } from "./ObjectPane";
+import { ApplyPane } from "./ApplyPane";
 import { resourceLabel } from "./tabTitle";
 import { LocationCrumb, useLocation } from "./LocationCrumb";
 import { SafetyLabel } from "./SafetyLabel";
@@ -77,7 +78,7 @@ export function Pane({ id }: { id: string }) {
 
   // open on mount / spec change of a table pane without server pane
   useEffect(() => {
-    if (pane && !pane.term && !pane.logs && !pane.serverId && !pane.opening && !pane.error && !S.emptySpec(pane.spec)) void applySpec(id, pane.spec);
+    if (pane && !pane.term && !pane.logs && !pane.apply && !pane.serverId && !pane.opening && !pane.error && !S.emptySpec(pane.spec)) void applySpec(id, pane.spec);
   }, [id, pane?.serverId, pane?.opening, pane?.error]);
 
   // a split following its table's selection: the row selected there, as it moves
@@ -142,6 +143,11 @@ export function Pane({ id }: { id: string }) {
       {hidden ? <Maximized hidden={hidden} /> : null}
       {pane.logs ? (
         <LogPane pane={pane} id={id} logs={pane.logs} rule={rule} />
+      ) : pane.apply ? (
+        <>
+          <ApplyHeader pane={pane} apply={pane.apply} rule={rule} />
+          <ApplyPane pane={pane} focused={objectFocused} />
+        </>
       ) : pane.term ? (
         <>
           <TermHeader pane={pane} term={pane.term} rule={rule} />
@@ -206,6 +212,27 @@ function Maximized({ hidden }: { hidden: number }) {
       <span aria-hidden>⤡</span>
       {hidden}
     </button>
+  );
+}
+
+/** An apply pane's header: where it applies to (the cluster, the namespace of objects naming none), and whether its text is applied. */
+function ApplyHeader({ pane, apply, rule }: { pane: S.PaneState; apply: S.ApplyState; rule?: SafetyRule }) {
+  return (
+    <header className="flex items-center gap-2 border-b border-border bg-bg-elev px-2 py-1">
+      <Badges rule={rule} pane={pane} />
+      <PaneName pane={pane} />
+      <PaneLocation pane={pane} fallback={pane.context ?? ""} />
+      <span className="shrink-0 whitespace-nowrap font-semibold text-accent">apply</span>
+      <span className="min-w-0 truncate text-fg-muted" title="objects that name no namespace go here">
+        {apply.namespace}
+      </span>
+      <NameGap paneId={pane.id} />
+      {S.unsaved(pane) ? (
+        <span aria-label="unsaved changes" title="text not applied yet" className="shrink-0 text-changed">
+          ● unsaved
+        </span>
+      ) : null}
+    </header>
   );
 }
 

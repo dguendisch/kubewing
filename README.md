@@ -67,6 +67,7 @@ Press **`b` in the YAML view** for a `kubectl blame`-style gutter showing field 
 - **Port-forwards:** forward pods and services, with completion on available ports.
 - **Bulk actions:** mark rows with `⇧↓`, `⇧` / `⌘`-click or `⌘A`, then delete, label, annotate, scale or restart them under one confirmation. Debug every marked pod in its own pane.
 - **Editing:** review a server dry-run diff before writing. Only the change is sent; conflicts prevent overwriting someone else's edits.
+- **Applying YAML:** paste, type or drop manifests with `a`, see what each object would do in a dry-run diff, then apply them server-side.
 - **Your layout, your keys:** tabs, movable split panes, a native menu bar, rebindable keys and a `?` cheat sheet. Launching from another terminal opens a tab on that terminal's kubeconfig.
 - **Safety per context:** label production in red, make contexts read-only, and require typed names for strict confirmations. The backend enforces the rules with single-use tokens bound to the exact object.
 

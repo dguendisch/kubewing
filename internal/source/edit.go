@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	k8stypes "k8s.io/apimachinery/pkg/types"
 	kjson "k8s.io/apimachinery/pkg/util/json"
 )
 
@@ -36,7 +37,7 @@ func (o *ClusterOpener) Patch(ctx context.Context, cluster string, res Resolved,
 }
 
 // Get reads one object from the API server (not a watch cache), without
-// managedFields.
+// managedFields. A missing one is a NotFound error (apierrors.IsNotFound).
 func (c *Cluster) Get(ctx context.Context, res Resolved, namespace, name string) (*unstructured.Unstructured, error) {
 	u, err := c.GetManaged(ctx, res, namespace, name)
 	if err != nil {
@@ -58,7 +59,7 @@ func (c *Cluster) GetManaged(ctx context.Context, res Resolved, namespace, name 
 	}
 	b, err := req.DoRaw(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("get %s/%s: %w", res.GVR.Resource, name, statusError(b, err))
+		return nil, fmt.Errorf("get %s/%s: %w", res.GVR.Resource, name, apiError{statusError(b, err).Error(), err})
 	}
 	u := &unstructured.Unstructured{}
 	if err := kjson.Unmarshal(b, &u.Object); err != nil {
@@ -85,6 +86,40 @@ func (c *Cluster) Patch(ctx context.Context, res Resolved, namespace, name strin
 	b, err := req.DoRaw(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("patch %s/%s: %w", res.GVR.Resource, name, statusError(b, err))
+	}
+	return decodeObject(b)
+}
+
+// Apply implements Actor.
+func (o *ClusterOpener) Apply(ctx context.Context, cluster string, res Resolved, namespace, name string, obj []byte, dryRun, force bool) (*unstructured.Unstructured, error) {
+	c, err := o.cluster(cluster)
+	if err != nil {
+		return nil, err
+	}
+	return c.Apply(ctx, res, namespace, name, obj, dryRun, force)
+}
+
+// Apply sends a server-side apply patch (field manager kubewing): the
+// object is created if it doesn't exist, else the fields it names are set,
+// and those kubewing set before but it no longer names are removed.
+func (c *Cluster) Apply(ctx context.Context, res Resolved, namespace, name string, obj []byte, dryRun, force bool) (*unstructured.Unstructured, error) {
+	rc, err := c.restClient(res.GVR.GroupVersion())
+	if err != nil {
+		return nil, err
+	}
+	req := rc.Patch(k8stypes.ApplyPatchType).Resource(res.GVR.Resource).Name(name).Body(obj).Param("fieldManager", "kubewing")
+	if res.Namespaced {
+		req = req.Namespace(namespace)
+	}
+	if force {
+		req = req.Param("force", "true")
+	}
+	if dryRun {
+		req = req.Param("dryRun", "All")
+	}
+	b, err := req.DoRaw(ctx)
+	if err != nil {
+		return nil, apiError{statusError(b, err).Error(), err}
 	}
 	return decodeObject(b)
 }

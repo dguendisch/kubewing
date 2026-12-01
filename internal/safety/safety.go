@@ -45,10 +45,14 @@ const (
 	// Restart rolls a workload's pods (kubectl rollout restart): every pod
 	// is replaced. It has no dialog, so it always asks, as delete does.
 	Restart = "restart"
+	// Apply creates or changes an object from YAML typed, pasted or read
+	// from a file (kubectl apply --server-side). Not confirmed by default:
+	// as for an edit, its dry-run preview is the review.
+	Apply = "apply"
 )
 
 // Mutating actions are refused on read-only contexts.
-var mutating = []string{Delete, Exec, Debug, OpsPod, Edit, Terminal, Label, Annotate, Scale, Restart}
+var mutating = []string{Delete, Exec, Debug, OpsPod, Edit, Terminal, Label, Annotate, Scale, Restart, Apply}
 
 // always need confirmation, whatever the rule lists.
 var always = []string{Delete, Restart}

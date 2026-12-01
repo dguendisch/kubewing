@@ -25,12 +25,20 @@ type Actor interface {
 	// under the same name in the meantime is never deleted.
 	Delete(ctx context.Context, cluster string, res Resolved, namespace, name string, uid k8stypes.UID) error
 	// Get reads one object fresh from the API server, without managedFields.
+	// A missing one is a NotFound error (apierrors.IsNotFound).
 	Get(ctx context.Context, cluster string, res Resolved, namespace, name string) (*unstructured.Unstructured, error)
 	// GetManaged is Get with metadata.managedFields kept (the blame).
 	GetManaged(ctx context.Context, cluster string, res Resolved, namespace, name string) (*unstructured.Unstructured, error)
 	// Patch sends a JSON merge patch and returns the object as stored; with
 	// dryRun the server only reports what it would store.
 	Patch(ctx context.Context, cluster string, res Resolved, namespace, name string, patch []byte, dryRun bool) (*unstructured.Unstructured, error)
+	// Apply sends an object (JSON) as a server-side apply with field
+	// manager kubewing, as kubectl apply --server-side does, and returns it
+	// as stored; dryRun only reports what would be stored. Without force,
+	// a change of a field another manager owns is a conflict; with force it
+	// takes the field over. API errors keep their reason
+	// (apierrors.IsConflict tells a conflict).
+	Apply(ctx context.Context, cluster string, res Resolved, namespace, name string, obj []byte, dryRun, force bool) (*unstructured.Unstructured, error)
 	// Scale sets an object's replicas through its scale subresource (as
 	// kubectl scale does); NotFound if the resource has none.
 	Scale(ctx context.Context, cluster string, res Resolved, namespace, name string, replicas int64) error

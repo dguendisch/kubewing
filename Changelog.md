@@ -2,6 +2,7 @@
 ## [Unreleased]
 
 ### Added
+- **apply YAML** (`a`): paste, type, open or drop manifests in an editor beside the pane, preview what each object would do (the server's dry run, conflicts with other field managers listed, `f` to force), then apply them to the pane's cluster as `kubectl apply --server-side` does
 - **tab groups**: `⌥⌘G`, or dropping a tab onto another, makes a named group; new tabs opened in a group join it; `⌥⌘.` collapses it, `⌥⌘W` closes it with its tabs, and `⌘1`–`⌘9` go to a group's most recently used tab. A group shows as a chip with its tabs in a second row, and moves with all its tabs, also to another window; `⌥⌘T` in a group opens a top-level tab instead
 - `⌥⌘[` / `⌥⌘]` move the tab back or forward, into and out of groups at their edges; `⌥⌘T` opens a tab outside any group
 - `tabs.position: left` shows the tabs in a resizable side bar, one row per tab, groups under their headers

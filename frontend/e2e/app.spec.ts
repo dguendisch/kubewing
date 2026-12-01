@@ -6860,6 +6860,169 @@ test.describe("object actions", () => {
     });
   });
 
+  // applies persist for the backend's lifetime: each test applies objects of its own (the tape: e2e-apply.yaml)
+  test.describe("apply", () => {
+    const region = (page: Page) => page.getByRole("region", { name: "apply YAML" });
+    type Apply = { namespace: string; yaml: string; applied: string; force?: boolean; error?: string; preview?: { objects: { op?: string; name: string; namespace?: string; error?: string; conflict?: boolean }[] } };
+    const applyOf = async (page: Page) => ((await focused(page)) as unknown as { apply?: Apply }).apply;
+    /** A file's content for setInputFiles: Node's Buffer, untyped here (the project has no Node types). */
+    const fileBuffer = (text: string) => (globalThis as unknown as { Buffer: { from(s: string): never } }).Buffer.from(text);
+    /** The NAME cells of a pane's rows. */
+    const rowNames = async (page: Page, pane: string) => {
+      const p = (await inspect(page)).panes[pane]!;
+      return p.rows.map((r) => r.cells[p.columns.indexOf("NAME")]);
+    };
+    async function openApplyTape(page: Page, context = "") {
+      await ready(page);
+      await page.keyboard.press("ControlOrMeta+O");
+      if (context) await pickContext(page, context);
+      await page.getByRole("combobox", { name: "resource" }).fill("e2e-apply");
+      await page.keyboard.press("Enter");
+      await expect.poll(async () => {
+        const p = await focused(page);
+        return p.spec.resource === "e2e-apply" && p.status?.synced && p.rows.some((r) => r.key === "ap-existing");
+      }).toBe(true);
+    }
+    /** The editor's whole text replaced by pasting (typed, Monaco would indent each line as the one before it). */
+    async function setText(page: Page, text: string) {
+      const area = region(page).getByRole("textbox", { name: "apply YAML" });
+      await area.focus();
+      await page.keyboard.press("ControlOrMeta+A");
+      await area.evaluate((el, t) => {
+        const d = new DataTransfer();
+        d.setData("text/plain", t);
+        el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+      }, text);
+      await expect.poll(async () => (await applyOf(page))?.yaml).toBe(text);
+    }
+    const setting = (name: string, value: string, namespace = "settings") =>
+      `apiVersion: e2e.kubewing/v1\nkind: Setting\nmetadata:\n  name: ${name}\n${namespace ? `  namespace: ${namespace}\n` : ""}spec:\n  value: ${value}\n`;
+
+    test("a opens an apply pane on the pane's cluster; files are read in; ⌘S previews each object, ⏎ applies them and the table shows them", async ({ page }) => {
+      await openApplyTape(page);
+      const table = (await inspect(page)).focusedPane;
+      await page.keyboard.press("a");
+      await expect(region(page)).toBeVisible();
+      const s = await inspect(page);
+      expect(s.focusedPane).not.toBe(table);
+      expect(s.focus).toBe("edit");
+      // the pane lists all namespaces: objects naming none go to the context's, else default
+      expect(await applyOf(page)).toMatchObject({ namespace: "default", yaml: "", applied: "" });
+      await expect(region(page)).toContainText("paste or type YAML");
+      await expect(page.getByRole("tab", { selected: true })).toContainText("apply · default");
+      // open files…: a file read into the text; a second one dropped on the pane goes after it
+      const first = setting("existing", "two") + "---\n" + setting("e2e-created-a", "new");
+      await region(page).getByLabel("open files").setInputFiles({ name: "settings.yaml", mimeType: "text/yaml", buffer: fileBuffer(first) });
+      await expect.poll(async () => (await applyOf(page))?.yaml).toBe(first);
+      const second = setting("e2e-created-b", "elsewhere", "");
+      const drop = await page.evaluateHandle((text) => {
+        const d = new DataTransfer();
+        d.items.add(new File([text], "more.yaml", { type: "text/yaml" }));
+        return d;
+      }, second);
+      await region(page).dispatchEvent("drop", { dataTransfer: drop });
+      await expect.poll(async () => (await applyOf(page))?.yaml).toBe(`${first}---\n${second}`);
+      await expect(region(page).locator("[data-editor=yaml] .view-lines")).toContainText("e2e-created-b");
+      await expect(region(page)).toContainText("not applied yet");
+      await expect(page.getByLabel("unsaved changes")).toBeVisible();
+
+      await page.keyboard.press("ControlOrMeta+S");
+      await expect(region(page).getByLabel("apply summary")).toHaveText("2 to create · 1 to configure");
+      expect((await inspect(page)).focus).toBe("editpreview");
+      const objects = region(page).getByRole("list", { name: "objects" }).getByRole("listitem");
+      await expect(objects).toHaveCount(3);
+      await expect(objects.nth(0)).toContainText("configure");
+      await expect(objects.nth(0)).toContainText("settings/existing");
+      await expect(objects.nth(1)).toContainText("settings/e2e-created-a");
+      await expect(objects.nth(2)).toContainText("create");
+      await expect(objects.nth(2)).toContainText("default/e2e-created-b");
+      const diff = region(page).locator('[data-viewer="diff"]');
+      await expect(diff).toContainText("value: one");
+      await expect(diff).toContainText("value: two");
+      await expect(region(page).getByRole("status", { name: "change position" })).not.toHaveText("no changes");
+      // nothing written yet
+      expect(await rowNames(page, table)).not.toContain("e2e-created-a");
+      // esc goes back to the text, ⌘S previews it again
+      await page.keyboard.press("Escape");
+      expect((await inspect(page)).focus).toBe("edit");
+      await page.keyboard.press("ControlOrMeta+S");
+      await expect(region(page).getByLabel("apply summary")).toHaveText("2 to create · 1 to configure");
+      await page.keyboard.press("Enter");
+      await expect(page.getByLabel("message")).toHaveText("applied: 2 created, 1 configured");
+      expect((await inspect(page)).focus).toBe("edit");
+      await expect(region(page)).toContainText("applied");
+      await expect(page.getByLabel("unsaved changes")).toHaveCount(0);
+      // the table's watch shows them
+      await expect.poll(async () => await rowNames(page, table)).toEqual(expect.arrayContaining(["existing", "e2e-created-a", "e2e-created-b"]));
+      // applied as it is again: unchanged
+      await page.keyboard.press("ControlOrMeta+S");
+      await expect(region(page).getByLabel("apply summary")).toHaveText("3 unchanged");
+      await page.keyboard.press("Escape");
+      // nothing left to apply: esc closes the pane, back to the table
+      await page.keyboard.press("Escape");
+      await expect(region(page)).toHaveCount(0);
+      await expect.poll(async () => (await inspect(page)).focusedPane).toBe(table);
+      expect((await inspect(page)).focus).toBe("table");
+    });
+
+    test("text that doesn't parse stays in the editor with its line; a failing object is listed and the others apply; esc asks before discarding", async ({ page }) => {
+      await openApplyTape(page);
+      await page.keyboard.press("a");
+      await setText(page, "apiVersion: e2e.kubewing/v1\nkind: [\n");
+      await page.keyboard.press("ControlOrMeta+S");
+      await expect(region(page).getByRole("alert")).toContainText("yaml: line");
+      expect((await inspect(page)).focus).toBe("edit");
+      await setText(page, setting("locked", "open") + "---\n" + setting("e2e-created-c", "c"));
+      await page.keyboard.press("ControlOrMeta+S");
+      await expect(region(page).getByLabel("apply summary")).toHaveText("1 to create · 1 fails");
+      const objects = region(page).getByRole("list", { name: "objects" }).getByRole("listitem");
+      await expect(objects.nth(0)).toContainText("fails");
+      await expect(objects.nth(0)).toContainText("denied the request: locked by policy");
+      await page.keyboard.press("Enter");
+      await expect(page.getByLabel("message")).toHaveText("applied: 1 created; 1 failed");
+      await expect(region(page).getByRole("alert")).toContainText("Setting settings/locked: admission webhook");
+      // not applied in full: still unsaved, esc asks first
+      await expect(page.getByLabel("unsaved changes")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(region(page).getByRole("status").first()).toHaveText("not applied: esc again discards it");
+      await page.keyboard.press("Escape");
+      await expect(region(page)).toHaveCount(0);
+    });
+
+    test("a field another manager owns is a conflict; f forces it; a context that confirms applies asks first", async ({ page }) => {
+      await openApplyTape(page, "tape-dev");
+      await page.keyboard.press("a");
+      // the context's label in the apply pane's header too
+      await expect(page.locator(`section[data-pane="${(await inspect(page)).focusedPane}"] header:visible`).getByLabel("context label")).toHaveText("DEV");
+      await setText(page, setting("owned", "mine"));
+      await page.keyboard.press("ControlOrMeta+S");
+      const objects = region(page).getByRole("list", { name: "objects" }).getByRole("listitem");
+      await expect(objects.nth(0)).toContainText("conflict");
+      await expect(objects.nth(0)).toContainText('conflict with "kubectl-client-side-apply"');
+      await page.keyboard.press("f");
+      await expect(region(page).getByLabel("force")).toBeVisible();
+      await expect(objects.nth(0)).toContainText("configure");
+      expect(await applyOf(page)).toMatchObject({ force: true });
+      await page.keyboard.press("Enter");
+      const confirm = page.getByRole("alertdialog", { name: "confirm apply" });
+      await expect(confirm).toContainText("apply e2e-apply/owned -n settings on tape-dev");
+      // esc: back to the preview, forced still
+      await page.keyboard.press("Escape");
+      await expect(confirm).toHaveCount(0);
+      expect((await inspect(page)).focus).toBe("editpreview");
+      await page.keyboard.press("Enter");
+      await confirm.getByRole("button").first().click();
+      await expect(page.getByLabel("message")).toHaveText("applied: 1 configured");
+    });
+
+    test("read-only context: a is refused before the pane opens", async ({ page }) => {
+      await openApplyTape(page, "tape-prod");
+      await page.keyboard.press("a");
+      await expect(page.getByLabel("message")).toContainText('apply: read-only context "tape-prod"');
+      await expect(region(page)).toHaveCount(0);
+    });
+  });
+
   test("long lines wrap by default; w toggles it for the session, also in describe", async ({ page }) => {
     await openStatic(page);
     await select(page, "s-cfg");
@@ -7759,7 +7922,7 @@ test.describe("jump to (⌘J)", () => {
     // tape resource names; the pods are already listed above (same kind), so not repeated
     await expect(jump(page).getByRole("menuitem", { name: "rel-configmaps 2" })).toBeVisible();
     await expect(jump(page).getByRole("menuitem", { name: /^rel-pods/ })).toHaveCount(1); // the known entry only
-    await expect(jump(page).getByRole("menuitem", { name: /scan done/ })).toContainText("scanned 14 types");
+    await expect(jump(page).getByRole("menuitem", { name: /scan done/ })).toContainText("scanned 15 types");
     await jump(page).getByRole("menuitem", { name: "rel-configmaps 2" }).click();
     await expect.poll(async () => {
       const p = await focused(page);

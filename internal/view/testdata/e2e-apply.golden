@@ -1,0 +1,46 @@
+--- frame 0
+{
+  "seq": 1,
+  "columns": [
+    {
+      "name": "NAMESPACE"
+    },
+    {
+      "name": "NAME"
+    }
+  ],
+  "total": 3,
+  "offset": 0,
+  "order": [
+    "ap-existing",
+    "ap-locked",
+    "ap-owned"
+  ],
+  "rows": [
+    {
+      "key": "ap-existing",
+      "cells": [
+        "settings",
+        "existing"
+      ]
+    },
+    {
+      "key": "ap-locked",
+      "cells": [
+        "settings",
+        "locked"
+      ]
+    },
+    {
+      "key": "ap-owned",
+      "cells": [
+        "settings",
+        "owned"
+      ]
+    }
+  ],
+  "status": {
+    "synced": true,
+    "objects": 3
+  }
+}

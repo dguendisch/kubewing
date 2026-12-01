@@ -658,6 +658,27 @@ What you edit:
 
 Binary values and JWTs (whose signature an edit would break) can't be edited decoded; the status line says why. If an edited value can't be encoded (JSON that no longer parses), you stay on its level, with why below the editor.
 
+### Applying YAML: `a`
+
+`a` in the table or a YAML view (or **Object → Apply YAML…**) opens an editor to the right for YAML to apply to the pane's cluster, as `kubectl apply --server-side -f` does:
+
+- **Paste or type** it, **open files…** (several at once), or **drop files** on the pane. Files go after the text already there, each a document of its own; `⌘Z` takes them back out.
+- Several objects: `---` between them, or a `List` (as `kubectl get … -o yaml` writes several).
+- Objects that name no namespace go to the pane's namespace; from a pane on all namespaces, the context's, else `default`. The header shows which. Cluster-scoped objects ignore a namespace.
+- YAML copied from an object, also another cluster's, applies as a manifest: what the server sets (`resourceVersion`, `uid`, `creationTimestamp`, `generation`, `managedFields`) is left out.
+
+Then, as with an edit:
+
+1. `⌘S` (or `⌘⏎`) has the server **dry-run** every object. The preview lists what each would do, **create**, **configure**, **unchanged**, or **fails** and why, with the line it starts on in the text. Below, a side-by-side diff of every object now vs. as the server would store it; `j`/`k` step through the changes.
+2. `⏎` applies them one after the other, in the text's order: a namespace before what's in it, a CRD before its objects. An object whose dry run failed because of one before it (its namespace or CRD didn't exist yet) is tried again in its turn. The status line says what was done (`applied: 2 created, 1 configured`); what failed is listed below the editor, the others are applied.
+3. `Esc` goes back to the text, which stays after applying, to change and apply again.
+
+What's sent: each object as a server-side apply, field manager `kubewing`. The fields it names are set. Fields kubewing applied before that the text no longer names are removed; fields others set stay.
+
+**Conflicts:** changing a field another field manager owns (set by `kubectl apply` without `--server-side`, `kubectl edit`, a controller) is refused as a conflict, listed with the field and its owner. `f` in the preview dry-runs again, taking those fields over (as `--force-conflicts` does), marked **force**; `f` again goes back.
+
+Text applied is the new baseline. Text not applied yet is marked **● unsaved**, and closing its pane or tab asks first; `Esc` asks once, a second `Esc` discards it and closes the pane. The editor is modal, as the object editor is. Read-only contexts refuse `a` before the pane opens. `confirm: [apply]` in a context rule asks after the preview, once for all the objects.
+
 ---
 
 ## 10. Navigating between resources
@@ -1108,7 +1129,7 @@ Read-only rules govern cluster operations. They do not prevent credential progra
 contexts:
   - {match: "*-prod", label: PROD, color: prod, readOnly: true}
   - {match: "*-live", label: LIVE, color: changed, strict: true}
-  - {match: "*-dev", label: DEV, color: added, confirm: [delete, exec, debug, opspod, edit, terminal, label, annotate, scale]}
+  - {match: "*-dev", label: DEV, color: added, confirm: [delete, exec, debug, opspod, edit, terminal, label, annotate, scale, apply]}
 ```
 
 | Field | Effect |
@@ -1117,8 +1138,8 @@ contexts:
 | `label` | A badge in the pane header, tab, confirmations and the clusters dialog, e.g. `PROD`. |
 | `showContextname` | `false` hides the kubeconfig context name in pane headers; the rule's label and Gardener breadcrumbs remain. Defaults to `true`. |
 | `color` | Colors the label and the focused pane's frame: a theme token (`prod`, `changed`, `added`, `deleted`, …) or a CSS color (`#f14c4c`, `rgb(…)`, `oklch(…)`). |
-| `readOnly` | Refuses every mutation: delete, exec, debug, node shell (`opspod`), edit, local terminals (`terminal`: a shell can run anything), `label`, `annotate`, `scale` and rollout restart (`restart`). Reading still works: tables, YAML, diff, describe, logs, jumps, port-forward. |
-| `confirm` | Actions that ask before they run: `delete`, `exec`, `debug`, `opspod`, `edit`, `terminal`, `label`, `annotate`, `scale`, `restart`. Delete and restart always ask. An edit asks after its diff preview; label, annotate and scale after their dialog, naming the changes. |
+| `readOnly` | Refuses every mutation: delete, exec, debug, node shell (`opspod`), edit, local terminals (`terminal`: a shell can run anything), `label`, `annotate`, `scale`, rollout restart (`restart`) and applying YAML (`apply`). Reading still works: tables, YAML, diff, describe, logs, jumps, port-forward. |
+| `confirm` | Actions that ask before they run: `delete`, `exec`, `debug`, `opspod`, `edit`, `terminal`, `label`, `annotate`, `scale`, `restart`, `apply`. Delete and restart always ask. An edit or an apply asks after its diff preview; label, annotate and scale after their dialog, naming the changes. |
 | `strict` | A confirmation needs the object's name typed, not just `⏎`. |
 
 A context no rule matches is writable, and only delete and rollout restart ask.
@@ -1361,7 +1382,7 @@ The most used keys:
 | Where | Keys |
 |---|---|
 | Anywhere | `⌘O` open · `⌘⇧O` cluster · `⌥⌘O` shoot ⇄ control plane · `⌘T` tab · `⌘D`/`⌘⇧D` split · `⌃T`/`⌃⇧T` local terminal · `⌘W` close tab · `⌘R` list `all` again · `⌘⇧R` reconnect · `⌘,` settings · `⌘⇧,` reload config · `⌘+`/`⌘-`/`⌘0` font size · `?` help |
-| Table | `/` grep (`⇥` labels, CEL) · `h` hide healthy · `o` columns · `m` metrics · `⇧M` requests/limits · `⇧R` record changes · `t` time travel · `⇧↓`/`⇧↑` mark · `Space` mark one · `⌘A` mark all |
+| Table | `/` grep (`⇥` labels, CEL) · `h` hide healthy · `o` columns · `m` metrics · `⇧M` requests/limits · `⇧R` record changes · `t` time travel · `⇧↓`/`⇧↑` mark · `Space` mark one · `⌘A` mark all · `a` apply YAML |
 | Row | `⏎` YAML · `e` edit · `d` describe · `⌘J` jump · `v` events (`⇧V` split) · `l` logs · `x` exec · `b` debug · `n` node shell · `f` port-forward · `⇧L` label · `⇧A` annotate · `s` scale · `r` restart · `⌘⌫` delete · `⌘⏎` all actions |
 | YAML view | `⏎` decode (`e` in it: edit it) · `d` diff · `⇧D` describe · `=`/`!` filter by value · `⇧H` field history · `⌘J` / `⌘`-click jump from a field · `b` who set each line · `w` wrap · `f` freeze/unfreeze · `⌘F` find · `⌃←`/`⌃→` fold/unfold |
 | Diff | `j`/`k` changes · `[`/`]` versions |

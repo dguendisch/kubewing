@@ -4,7 +4,6 @@ What's not done yet. What works is in the [Manual](Manual.md), how it's built in
 
 ## Next up
 - undo a tab close (cmd+shift+t) like in a browser, also for a tabgroup
-- apply from files (e.g. via paste into monaco)
 - container selector inside log viewer
 - wrap toggle in log viewer
 - jump to dashboard (with configurable name pattern for landscape/project/shoot name, or maybe it can be infered from some config on the landscape)
@@ -20,7 +19,8 @@ What's not done yet. What works is in the [Manual](Manual.md), how it's built in
 - **Pane location:** clusters from a plain kubeconfig (not opened with `⌘⇧O`/`⌘J`, no gardenlogin) recognized from inside (a shoot's `kube-system/shoot-info` config map, a seed's gardenlet in `garden`), shared with the jump menu's follow-up.
 - **Logs:** a whole-pane tail for non-pod panes (the union of their pods); saving a tail to a file; an optional timestamp column.
 - **Editing decoded values (`⌘E`):** a readable preview: `EditCheck` also returns decoded diffs of the fields edited through a level (both sides with the same chain), offered beside the object diff (today it's one encoded value against another); blame and `⌘J` inside a decoded level; `Esc` from the preview back to the level it was submitted from (today: the object's editor).
-- **Edit:** server-side apply (field manager `kubewing`, conflicts listed with their owners, force); recreate for immutable fields (delete + create, confirmed as delete); applying from files (see Scratch apply).
+- **Edit:** server-side apply (field manager `kubewing`, conflicts listed with their owners, force), as [Applying YAML](Manual.md#applying-yaml-a) does; recreate for immutable fields (delete + create, confirmed as delete).
+- **Applying YAML:** pruning (objects left out of the text deleted, as `kubectl apply --prune` with an ApplySet); a directory, a URL or a kustomization (`-f dir/`, `-k`); `⌘E` decoded values and `⌘J` field jumps in its editor; a click on a previewed object going to its document in the text; a listing (`all`) listed again after an apply.
 - **Relationships:** **Used by** when reverse references land; inferred stateful-set and ephemeral claims alongside direct field references; cross-cluster traversal. A graphical overview is deferred unless using the tree shows a concrete need. Shipped behavior: [Relationship tree](Manual.md#relationship-tree).
 - **Jump menu clusters:** a garden recognized when not opened by `⌘⇧O` nor matching a gardenctl garden's API server (e.g. `Shoot` rows of a virtual garden reached through a port-forward); a shoot's or seed's other clusters from inside the cluster (a shoot's `kube-system/shoot-info` config map, a seed's `garden` namespace); `⌘J` on a project row → the project in the garden.
 - **Field jumps:** a `*KeyRef` landing at `data.<key>` in the target's YAML; references inside decoded YAML (a managed resource's manifests); `⌘←` after a jump from the YAML back to the YAML at the same line (today: to the object view, cursor at the top).
@@ -44,7 +44,6 @@ What's not done yet. What works is in the [Manual](Manual.md), how it's built in
 
 1. From a node's describe output, recognize the pods listed there and allow navigating to them, with all pod operations (via the context menu)
 1. **Stuck-resource forensics** — finalizers, `deletionTimestamp`, owner-ref orphan sweep.
-1. **Scratch apply** from files.
 1. **Cluster navigator** — a browsable garden → project → seed/shoot tree on top of `⌘⇧O` (which already resolves gardenctl targets, dashboard URLs and recent clusters); `shoots/adminkubeconfig` / `viewerkubeconfig` as an alternative to gardenlogin.
 1. Cross-cluster compare/diff
 1. **Multi-cluster operations** — replaces nested `for ns … for shoot …` loops. Builds on Gardener shoot-kubeconfig access + safety model (dry-run across targets first, then confirm).

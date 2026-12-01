@@ -161,6 +161,8 @@ export type CommandId =
   | "update.check"
   | "edit.submit"
   | "edit.back"
+  | "apply.open"
+  | "apply.force"
   | "term.find"
   | "term.findNext"
   | "term.findPrev"
@@ -199,7 +201,7 @@ export const commandIds: readonly CommandId[] = [
   "rbac.tree", "rbac.root", "rbac.rootSplit", "rbac.rootTab", "rbac.openTab", "rbac.toggleClusterWide",
   "logs.focusFilter", "logs.blurFilter", "logs.toggleTimestamps", "logs.toggleFollow", "logs.clear", "logs.find", "logs.findNext", "logs.findPrev", "logs.findClose",
   "logs.lineDown", "logs.lineUp", "logs.pageDown", "logs.pageUp", "logs.top", "logs.bottom",
-  "portforward.list", "portforward.stop", "confirm.accept", "confirm.cancel", "help.toggle", "help.find", "help.findNext", "help.findPrev", "help.findClose", "update.check", "edit.submit", "edit.back", "edit.decode",
+  "portforward.list", "portforward.stop", "confirm.accept", "confirm.cancel", "help.toggle", "help.find", "help.findNext", "help.findPrev", "help.findClose", "update.check", "edit.submit", "edit.back", "edit.decode", "apply.open", "apply.force",
   "term.find", "term.findNext", "term.findPrev", "term.findClose",
   "view.columns", "view.toggleMetrics", "view.toggleAllocation", "view.zoomIn", "view.zoomOut", "view.zoomReset", "history.toggleRecording",
   "travel.toggle", "travel.prev", "travel.next", "travel.back", "travel.forward", "travel.start", "travel.live", "travel.field",
@@ -429,6 +431,11 @@ export const defaultBindings: Binding[] = [
   // the value at the cursor decoded, edited in a level of its own; esc encodes it back (⏎ is a newline here)
   { key: "Meta+E", command: "edit.decode", when: ["edit"] },
   { key: "W", command: "detail.toggleWrap", when: ["editpreview"] },
+  // kubectl apply: YAML pasted, typed or read from files, in an editor to the right, applied to the pane's cluster
+  // (its namespace for objects naming none); ⌘S previews and ⏎ applies there, as in the object editor
+  { key: "A", command: "apply.open", when: ["table", "detail"] },
+  // in an apply's preview: take over the fields other field managers own (kubectl apply --force-conflicts)
+  { key: "F", command: "apply.force", when: ["editpreview"] },
   { key: "B", command: "object.debug", when: ["table"] },
   // the node is prefilled from the selected row (a node, or a pod's node), if any
   { key: "N", command: "object.opsPod", when: ["table"] },

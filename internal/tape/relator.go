@@ -181,6 +181,7 @@ func (o *Opener) state(resource string) []*unstructured.Unstructured {
 			delete(cur, itemKey(s.Delete.Item().Object))
 		}
 	}
+	created := o.createdIn(t)
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	var out []*unstructured.Unstructured
@@ -194,7 +195,7 @@ func (o *Opener) state(resource string) []*unstructured.Unstructured {
 		}
 		out = append(out, it)
 	}
-	return out
+	return append(out, created...)
 }
 
 func itemKey(u *unstructured.Unstructured) string {

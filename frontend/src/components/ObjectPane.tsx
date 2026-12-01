@@ -471,7 +471,7 @@ function Changes({ changes }: { changes: string[] }) {
 }
 
 /** Previous/next change (k/j) and where the cursor is, like VS Code's diff toolbar. */
-function DiffNav({ paneId, slot = paneId }: { paneId: string; slot?: string }) {
+export function DiffNav({ paneId, slot = paneId }: { paneId: string; slot?: string }) {
   const { index, total } = useDiffNavOf(slot);
   const btn = "rounded border border-border px-1.5 leading-tight text-fg enabled:hover:border-accent disabled:opacity-40";
   // mousedown + preventDefault: the viewer keeps the focus, so j/k go on working
