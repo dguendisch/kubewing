@@ -60,6 +60,9 @@ contexts: [{name: clipboard-test, context: {cluster: c, user: u, namespace: impo
 	if recent := svc.opts.Clusters.List(); len(recent) != 0 {
 		t.Fatalf("session-only config recorded in persistent history: %+v", recent)
 	}
+	if _, err := svc.PaneFavorite(opened.Cluster, "clipboard-test", "imported-ns", "pods"); err == nil || !strings.Contains(err.Error(), "can't be starred") {
+		t.Fatalf("session-only config starred: %v", err)
+	}
 	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
 		t.Fatalf("session-only import wrote state: %v %v", files, err)
 	}

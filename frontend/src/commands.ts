@@ -21,6 +21,7 @@ import { logBuffers } from "./logs/buffer";
 import { useUpdate } from "./update/update";
 import { zoom } from "./store/config";
 import { clearLocations } from "./store/location";
+import { clusterPickerKeys } from "./components/clusterPickerKeys";
 
 /**
  * The single command dispatcher. Keyboard shortcuts, native menu
@@ -404,6 +405,11 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       // of the dialogs only ⌘O, over the pane it opens for (a cluster just opened lists nothing yet)
       if (s.focus === "dialog" && s.overlay?.kind !== "open") return;
       return void switchPlane(s.overlay?.kind === "open" ? (s.panes[s.overlay.pane] ?? pane) : pane);
+    case "cluster.favorite":
+      // ⌘⇧O stars its highlighted line (names a favorite); of the other dialogs only ⌘O, as above
+      if (s.overlay?.kind === "clusters") return clusterPickerKeys.current?.favorite();
+      if (s.focus === "dialog" && s.overlay?.kind !== "open") return;
+      return void favoritePane(s.overlay?.kind === "open" ? (s.panes[s.overlay.pane] ?? pane) : pane);
     case "config.reload":
       return void bridge().reloadConfig().catch(() => {}); // applied via the kw:config event
     case "config.edit":
@@ -1726,18 +1732,34 @@ export async function openSource(paneId: string, spec: S.PaneSpec) {
  * ⌘⇧O ⏎: a cluster opened (Go resolved it: a kubeconfig's context, a
  * Gardener target's kubeconfig) where the dialog says: in a new tab, in a
  * new pane below the pane (⌘D) or in the pane, as a ⌘O context switch is.
- * It lists nothing yet: ⌘O opens over it, to pick what.
+ * It lists a favorite's resource right away; else nothing yet: ⌘O opens
+ * over it, to pick what.
  */
-export async function openCluster(paneId: string, cluster: string, namespace: string, where: S.ClusterTarget) {
+export async function openCluster(paneId: string, cluster: string, namespace: string, where: S.ClusterTarget, resource = "") {
   clearLocations(); // resolving may have told Go more (a seed managed or not): headers ask again
-  const spec = S.clusterSpec(cluster, namespace);
+  const spec = { ...S.clusterSpec(cluster, namespace), resource };
   const pane = useUI.getState().panes[paneId];
   if (where === "here" && pane && S.unsaved(pane)) return flash(pane.id, "unsaved changes in the editor: esc to discard them first", true);
   // a shell or log tail isn't a source to switch: a new tab keeps it
   if (where === "tab" || !pane || (where === "here" && (pane.term || pane.logs))) setUI((x) => S.launchTab(x, cluster, namespace, spec));
   else if (where === "pane") setUI((x) => S.splitWith(S.focusPane(x, paneId), spec));
   else await openSource(paneId, spec);
-  setUI((x) => S.openOverlay(S.closeOverlay(x), { kind: "open", pane: S.focusedPane(x).id }));
+  if (!resource) setUI((x) => S.openOverlay(S.closeOverlay(x), { kind: "open", pane: S.focusedPane(x).id }));
+}
+
+/**
+ * ⌘B: ⌘⇧O on the pane's cluster (Go names it as ⌘⇧O lists it), its
+ * favorite's form open: a starred one's, else filled with where the pane
+ * is (its namespace and resource). Saving the form stars it.
+ */
+async function favoritePane(pane: S.PaneState) {
+  if (pane.term || pane.logs) return flash(pane.id, "stars the cluster of a table pane", true);
+  try {
+    const line = await bridge().paneFavorite(pane.spec.context, S.ruleContext(pane), pane.spec.namespace, pane.spec.resource);
+    setUI((x) => S.openOverlay(S.closeOverlay(S.focusPane(x, pane.id)), { kind: "clusters", pane: pane.id, favorite: line }));
+  } catch (e) {
+    flash(pane.id, `can't star: ${errorText(e)}`, true);
+  }
 }
 
 /**

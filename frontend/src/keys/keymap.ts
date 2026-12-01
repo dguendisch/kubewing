@@ -80,6 +80,7 @@ export type CommandId =
   | "source.open"
   | "cluster.open"
   | "cluster.otherPlane"
+  | "cluster.favorite"
   | "config.reload"
   | "config.edit"
   | "config.editKeys"
@@ -196,7 +197,7 @@ export const commandIds: readonly CommandId[] = [
   "row.down", "row.up", "row.pageDown", "row.pageUp", "row.first", "row.last",
   "mark.toggle", "mark.down", "mark.up", "mark.pageDown", "mark.pageUp", "mark.first", "mark.last", "mark.all",
   "detail.open", "detail.openSplit", "detail.close", "detail.toggleDiff", "detail.showYaml", "detail.refresh", "detail.toggleWrap", "detail.toggleFreeze", "detail.toggleBlame", "detail.decode", "diff.next", "diff.prev", "diff.older", "diff.newer",
-  "source.open", "cluster.open", "cluster.otherPlane", "config.reload", "config.edit", "config.editKeys", "source.reconnect", "source.connection", "source.refresh",
+  "source.open", "cluster.open", "cluster.otherPlane", "cluster.favorite", "config.reload", "config.edit", "config.editKeys", "source.reconnect", "source.connection", "source.refresh",
   "object.delete", "object.diff", "object.copyName", "table.copy", "table.clearSelection", "object.copyCell", "object.menu", "object.jump", "object.relationships", "object.relationshipsSplit", "object.rbac", "object.rbacSplit", "object.access", "object.accessSplit", "view.checkAccess", "relationships.expand", "relationships.collapse", "relationships.root", "relationships.table", "object.events", "object.eventsSplit", "menu.run", "menu.runSplit", "menu.runTab", "history.back", "history.forward", "object.describe", "object.describeSplit", "object.exec", "object.edit", "object.editSplit", "object.debug", "object.opsPod", "terminal.splitDown", "terminal.splitRight", "object.portForward", "object.label", "object.annotate", "object.scale", "object.restart", "object.logs", "view.logs",
   "rbac.tree", "rbac.root", "rbac.rootSplit", "rbac.rootTab", "rbac.openTab", "rbac.toggleClusterWide",
   "logs.focusFilter", "logs.blurFilter", "logs.toggleTimestamps", "logs.toggleFollow", "logs.clear", "logs.find", "logs.findNext", "logs.findPrev", "logs.findClose",
@@ -296,6 +297,9 @@ export const defaultBindings: Binding[] = [
   // the focused pane from a shoot to its control plane (the seed, in the shoot's namespace) and back;
   // in ⌘O too (only there of the dialogs): a cluster just opened has it open over it
   { key: "Alt+Meta+O", command: "cluster.otherPlane", when: ["table", "detail", "dialog"] },
+  // star the pane's cluster (then name it in ⌘⇧O); in ⌘⇧O the highlighted line, on a favorite its nickname.
+  // Not global: ⌘B is the editor's blame
+  { key: "Meta+B", command: "cluster.favorite", when: ["table", "detail", "dialog"] },
   { key: "Meta+Shift+,", command: "config.reload" },
   // the macOS settings key: config.yaml in an editor, the reference beside it
   { key: "Meta+,", command: "config.edit" },

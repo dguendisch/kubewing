@@ -141,6 +141,15 @@ func (a *App) ImportKubeconfig(text string) (bridge.ClusterOpen, error) {
 	return a.svc.ImportKubeconfig(text)
 }
 func (a *App) ForgetCluster(e bridge.ClusterEntry) error { return a.svc.ForgetCluster(e) }
+func (a *App) SaveFavorite(e bridge.ClusterEntry, nickname string, start config.Start) error {
+	return a.svc.SaveFavorite(e, nickname, start)
+}
+func (a *App) UnfavoriteCluster(e bridge.ClusterEntry) error {
+	return a.svc.UnfavoriteCluster(e)
+}
+func (a *App) PaneFavorite(cluster, context, namespace, resource string) (bridge.ClusterEntry, error) {
+	return a.svc.PaneFavorite(cluster, context, namespace, resource)
+}
 func (a *App) OtherPlane(cluster, namespace string) (bridge.ClusterOpen, error) {
 	return a.svc.OtherPlane(cluster, namespace)
 }

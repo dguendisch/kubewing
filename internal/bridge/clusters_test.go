@@ -228,6 +228,115 @@ func TestClusters(t *testing.T) {
 	}
 }
 
+// The clusters dialog's favorites (favorites.yaml in the config directory):
+// a starred line is marked where it's listed (a shoot's plane either way, a
+// garden among the gardens, a pattern's match), one neither recent nor a
+// garden is listed of its own; a pane's cluster gets a form to fill: its
+// favorite's, else where the pane is.
+func TestFavorites(t *testing.T) {
+	root, _ := filepath.Abs("../..")
+	t.Chdir(root)
+	op := &tape.Opener{Tapes: map[string]*tape.Tape{}}
+	for _, n := range []string{"garden-shoots", "garden-projects", "garden-cas", "e2e-static"} {
+		tp, err := tape.Load("testdata/tapes/" + n + ".yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		op.Tapes[n] = tp
+		op.Tapes[tp.Pipeline.Source.Resource] = tp
+	}
+	cfg := config.Defaults("")
+	at := time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)
+	dir := t.TempDir()
+	svc := New(source.NewRegistry(op), &eventLog{events: map[string][]any{}}, Options{
+		Actor: op, Config: &cfg, Clock: fixedClock{at},
+		Clusters:  config.OpenClusters("", config.DefaultRecentClusters),
+		Favorites: config.OpenFavorites(dir),
+		Gardener:  &Gardener{Paths: gardener.Paths{Config: "testdata/garden/gardenctl-v2.yaml"}, Lookup: op},
+	})
+	m, err := svc.MatchTarget("https://dashboard.tape.example/namespace/garden-foo/shoots/bar")
+	if err != nil || len(m) != 1 || m[0].Favorite {
+		t.Fatalf("match: %+v %v", m, err)
+	}
+	// starring a control plane stars its shoot's line
+	if err := svc.SaveFavorite(*m[0].Alt, "fb", config.Start{}); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := svc.MatchTarget("https://dashboard.tape.example/namespace/garden-foo/shoots/bar"); !m[0].Favorite || m[0].Nickname != "fb" || !m[0].Alt.Favorite {
+		t.Fatalf("match starred: %+v", m)
+	}
+	l := svc.Clusters()
+	if len(l.Errors) != 0 || len(l.Recent) != 0 || len(l.Favorites) != 1 || l.Favorites[0].From != "favorite" || l.Favorites[0].Shoot != "bar" || l.Favorites[0].Nickname != "fb" {
+		t.Fatalf("a favorite not opened yet: %+v", l)
+	}
+	if a := l.Favorites[0].Alt; a == nil || !a.ControlPlane || !a.Favorite {
+		t.Fatalf("a favorite shoot toggles: %+v", a)
+	}
+	// opened: on its recent line, not listed again; a garden stays among the gardens
+	o, err := svc.OpenCluster(m[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SaveFavorite(l.Gardens[0], "", config.Start{}); err != nil {
+		t.Fatal(err)
+	}
+	l = svc.Clusters()
+	if len(l.Favorites) != 0 || len(l.Recent) != 1 || !l.Recent[0].Favorite || l.Recent[0].Nickname != "fb" || !l.Gardens[0].Favorite || l.Gardens[1].Favorite {
+		t.Fatalf("starred where listed: %+v", l)
+	}
+	// the shoot's pane: already starred, its form is its favorite's
+	if e, err := svc.PaneFavorite(o.Cluster, "", "kube-system", "pods"); err != nil || !e.Favorite || e.Nickname != "fb" || e.Start != nil || e.Alt == nil {
+		t.Fatalf("pane of a favorite: %+v %v", e, err)
+	}
+	if err := svc.UnfavoriteCluster(l.Recent[0]); err != nil {
+		t.Fatal(err)
+	}
+	// not starred: where the pane is, proposed, nothing written
+	e, err := svc.PaneFavorite(o.Cluster, "", "kube-system", "pods")
+	if err != nil || e.Favorite || e.From != "pane" || e.Shoot != "bar" || e.Start == nil || *e.Start != (config.Start{Namespace: "kube-system", Resource: "pods"}) {
+		t.Fatalf("pane of a shoot: %+v %v", e, err)
+	}
+	if favs, _ := svc.opts.Favorites.List(); len(favs) != 1 {
+		t.Fatalf("proposing wrote: %+v", favs)
+	}
+	if err := svc.SaveFavorite(e, "", *e.Start); err != nil {
+		t.Fatal(err)
+	}
+
+	// a kubeconfig's context: its namespace only if the pane isn't where it starts anyway, "*" for all
+	kc := filepath.Join(t.TempDir(), "kc")
+	if err := os.WriteFile(kc, []byte("apiVersion: v1\nkind: Config\ncurrent-context: a\nclusters: [{name: c, cluster: {server: \"https://127.0.0.1:2\"}}]\nusers: [{name: u, user: {}}]\ncontexts: [{name: a, context: {cluster: c, user: u, namespace: ns-a}}, {name: b, context: {cluster: c, user: u, namespace: ns-b}}]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a, err := svc.OpenCluster(ClusterEntry{Cluster: config.Cluster{Kubeconfig: []string{kc}, Context: "a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e, err := svc.PaneFavorite(a.Cluster, "", "ns-a", "deploy"); err != nil || e.Context != "a" || len(e.Kubeconfig) != 1 || e.Kubeconfig[0] != kc || *e.Start != (config.Start{Resource: "deploy"}) {
+		t.Fatalf("pane of a context: %+v %v", e, err)
+	} else if err := svc.SaveFavorite(e, "a", *e.Start); err != nil {
+		t.Fatal(err)
+	}
+	b, err := svc.OpenCluster(ClusterEntry{Cluster: config.Cluster{Kubeconfig: []string{kc}, Context: "b"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e, err := svc.PaneFavorite(b.Cluster, "", "", ""); err != nil || *e.Start != (config.Start{Namespace: "*"}) {
+		t.Fatalf("pane in all namespaces: %+v %v", e, err)
+	} else if err := svc.SaveFavorite(e, "b", *e.Start); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SaveFavorite(ClusterEntry{}, "x", config.Start{}); err == nil {
+		t.Error("starred no cluster")
+	}
+	if favs, problems := svc.opts.Favorites.List(); len(problems) != 0 || len(favs) != 4 {
+		t.Fatalf("favorites.yaml: %+v %v", favs, problems)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, config.FavoritesFile)); !strings.Contains(string(b), "start: {namespace: '*'}") {
+		t.Errorf("favorites.yaml:\n%s", b)
+	}
+}
+
 // ⌘J's clusters: a shoot row of a garden ⌘⇧O opened leads to the shoot and
 // its control plane, a seed row to the seed (a managed one: its shoot's
 // kubeconfig, which is also the control planes' connection there) and its

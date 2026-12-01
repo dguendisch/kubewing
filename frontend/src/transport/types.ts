@@ -314,8 +314,8 @@ export interface ClusterEntry {
   seed?: string;
   /** RFC 3339; zero for gardens and matches (neverUsed, never ""). */
   used: string;
-  /** recent: opened before; gardenctl: a gardenctl session's target; match: a pattern matched the text; garden: a garden; jump: ⌘J's clusters. */
-  from: "recent" | "gardenctl" | "match" | "garden" | "jump";
+  /** recent: opened before; gardenctl: a gardenctl session's target; match: a pattern matched the text; garden: a garden; jump: ⌘J's clusters; favorite: starred, neither recent nor a garden; pane: the cluster of a pane ⌘B was pressed in. */
+  from: "recent" | "gardenctl" | "match" | "garden" | "jump" | "favorite" | "pane";
   /** The context name kubewing gives it (safety rules match on it), if known before it's opened. */
   name?: string;
   rule: SafetyRule;
@@ -323,6 +323,18 @@ export interface ClusterEntry {
   disabled?: string;
   /** A shoot's other plane (its control plane, or the shoot of a control plane): one line, toggled. */
   alt?: ClusterEntry;
+  /** Its line is starred (favorites.yaml; a shoot with its control plane). */
+  favorite?: boolean;
+  /** A favorite's nickname, typed in ⌘⇧O (matches it first). */
+  nickname?: string;
+  /** Where a favorite opens; unset: as any pick (⌘O over the empty pane). */
+  start?: ClusterStart;
+}
+
+/** Mirrors config.Start: a favorite's namespace ("*" all; a control plane always starts in its shoot's) and resource listed right away. */
+export interface ClusterStart {
+  namespace?: string;
+  resource?: string;
 }
 
 /**
@@ -349,8 +361,10 @@ export interface Location {
 export interface ClusterList {
   /** Opened before and gardenctl sessions' targets, the latest first. */
   recent: ClusterEntry[];
+  /** Starred, but neither recent nor gardens: in favorites.yaml's order. */
+  favorites?: ClusterEntry[];
   gardens: ClusterEntry[];
-  /** gardenctl-v2.yaml unreadable, a broken pattern. */
+  /** gardenctl-v2.yaml unreadable, a broken pattern, favorites.yaml's problems. */
   errors?: string[];
 }
 
@@ -1197,6 +1211,12 @@ export interface Transport {
   importKubeconfig(text: string): Promise<ClusterOpen>;
   /** Removes a cluster from the recent ones. */
   forgetCluster(e: ClusterEntry): Promise<void>;
+  /** Stars an entry's line in favorites.yaml (a shoot with its control plane) or edits its favorite: nickname ("" none) and start; throws for a nickname that isn't one word or is taken. */
+  saveFavorite(e: ClusterEntry, nickname: string, start: ClusterStart): Promise<void>;
+  /** Unstars an entry's line. */
+  unfavoriteCluster(e: ClusterEntry): Promise<void>;
+  /** A pane's cluster (context: the name it resolved to) as ⌘⇧O lists it, with its favorite's form filled: a starred one's, else the pane's namespace and resource. Writes nothing. */
+  paneFavorite(cluster: string, context: string, namespace: string, resource: string): Promise<ClusterEntry>;
   /** ⌥⌘O: the control plane of a shoot a pane shows, or the shoot of a control plane (one ⌘⇧O opened); may ask to log in. */
   otherPlane(cluster: string, namespace: string): Promise<ClusterOpen>;
   /** Where a pane (cluster, namespace) is: the landscape, plane and seed, as far as known; connects nowhere. */

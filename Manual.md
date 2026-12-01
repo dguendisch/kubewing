@@ -101,7 +101,7 @@ Launching kubewing again while one is running **opens a new tab in the running o
 |---|---|
 | `-wait` | Stay in the foreground, logging to the terminal. |
 | `-new-process` | Start a separate kubewing instead of opening a tab in the running one. |
-| `-config <dir>` | Config directory (default `$KUBEWING_HOME`, else `~/.kubewing`). |
+| `-config <dir>` | Config directory (default `$KUBEWING_HOME`, else `~/.kubewing`). Also where `favorites.yaml` is written. |
 | `-state <dir>` | Where kubewing writes `history.yaml`, `columns.yaml`, `clusters.yaml`, `kubeconfig-trust.json`, `update.json` and `kubewing.log` (default: the config directory). |
 | `-garden <dir>` | The directory of the `gardenctl-v2.yaml` to read (default `$GCTL_HOME`, else `~/.garden`). |
 | `-headless <addr>` | No window: serve the UI's backend over WebSocket (for development and tests). |
@@ -131,8 +131,8 @@ Resource and namespace completion comes from a per-context **catalog**, fetched 
 
 `⌘⇧O` (File → Open Cluster…) opens another cluster in the focused pane, a split below or a new tab, without going through a terminal. (`⌘O` opens what's in a cluster, `⌘⇧O` a cluster itself.) It has one field and a list:
 
-- **Empty field:** the clusters you opened recently (up to `clusters.recentLimit`, default 100, the latest first), then your gardens. A cluster counts as opened once a pane showed it, whichever way it got there (launch, `⌘O`, `⌘⇧O`). The targets of your gardenctl sessions (each terminal's `gardenctl target`) are listed too, marked `gardenctl`, so the list isn't empty on the first day. `✕` forgets a cluster.
-- **Typing** ranks the list by shoot, project, garden, context name and kubeconfig file (`shoot--foo--bar` finds the shoot `bar` of project `foo`).
+- **Empty field:** the clusters you opened recently (up to `clusters.recentLimit`, default 100, the latest first), then your [favorites](#favorites-b) that aren't among them, then your gardens. A cluster counts as opened once a pane showed it, whichever way it got there (launch, `⌘O`, `⌘⇧O`). The targets of your gardenctl sessions (each terminal's `gardenctl target`) are listed too, marked `gardenctl`, so the list isn't empty on the first day. `✕` forgets a cluster.
+- **Typing** ranks the list by shoot, project, garden, context name and kubeconfig file (`shoot--foo--bar` finds the shoot `bar` of project `foo`). A favorite whose nickname matches always comes first.
 - **Pasting a Gardener dashboard URL** (or an API server host, or `garden/shoot--project--name`) shows what gardenctl's patterns make of it: the shoot (see the toggle below for its control plane). A dashboard URL of a project (no shoot) is the project in its garden.
 - **A path** (`/…`, `~/…`) opens that kubeconfig file at its current context; `⌘O` then lists its other contexts.
 - **from clipboard** in the bottom bar reads copied kubeconfig YAML or JSON and opens its current context (or its only context if no current context is set). The usual trust review applies. The import stays in memory until kubewing quits; it is not saved to disk or the recent-cluster list. `⇧`-click opens a split, `⌘`-click a new tab. `⌘O` lists the imported config's other contexts.
@@ -145,11 +145,44 @@ Set `clusters.recentLimit` in Settings (`⌘,`) to keep and list up to 1–10,00
 - `⇧⏎` (or `⇧`-click) in a split below the focused pane (as `⌘D`).
 - `⌘⏎` (or `⌘`-click) in a new tab.
 
-The hints at the bottom of the dialog list these keys. The cluster opens with nothing listed and `⌘O` over it, in the cluster's namespace, to pick the resource. `Esc` there leaves the pane empty (its status line says **nothing listed**), and a click into it (or `⌘O`) picks later.
+The hints at the bottom of the dialog list these keys. The cluster opens with nothing listed and `⌘O` over it, in the cluster's namespace, to pick the resource (a [favorite](#favorites-b) opens in its namespace, and listing its resource right away if it has one). `Esc` there leaves the pane empty (its status line says **nothing listed**), and a click into it (or `⌘O`) picks later.
 
 **Gardener shoot** (`⇥` toggles, or click the toggle at the bottom): a shoot is listed once, and opens as the **shoot** or its **control plane**. Each opening of the dialog starts on the shoot. Recent entries and labels follow the toggle: opening a control plane also lists its shoot.
 
 Entries that can't be opened (a garden whose kubeconfig is missing) are greyed out, with the reason. Safety labels show next to the entries already, as far as the name is known. `✕` on a shoot forgets both its shoot and its control plane.
+
+#### Favorites: `⌘B`
+
+Star the clusters you use often, give them a **nickname** (a short word you type in `⌘⇧O` to get there, e.g. `dv` for the dev landscape's garden) and say where they start.
+
+- **Starring:** `⌘B` in the field (or `F2`, or `☆` at the end of the highlighted line) opens the line's favorite form above the list, with three fields:
+  - **nickname:** one word of letters, digits, `.`, `_` and `-`, no two favorites with the same one (in any case); empty for none.
+  - **namespace:** where it starts, `*` for all namespaces; empty: where the cluster starts anyway. A control plane always starts in its shoot's namespace.
+  - **resource:** what it lists right away, e.g. `pods` or `deploy`. Without one, `⌘O` opens over the empty pane as usual, with the favorite's namespace filled in and the cursor in the resource field.
+
+  `⏎` stars it, `Esc` cancels (nothing is starred), `⇥` moves between the fields.
+- **Editing:** `⌘B` on a favorite (or `F2`, or `✎` on its line) opens its form again, with its values; `⏎` saves.
+- **The list:** a favorite is marked `★` and stays where it is: the list keeps its order. A favorite you haven't opened recently (or whose recent entry you forgot with `✕`) is listed after the recent clusters, before the gardens. A shoot is starred with its control plane: one line, one form, `⇥` in the field toggles as on any shoot.
+- **Typing a nickname:** a favorite whose nickname matches comes first, above everything else: an exact nickname, then one starting with what you typed, then one with those letters in order. The highlight is on it, so `dv⏎` opens it.
+- **Unstarring:** click `★` (or **unstar** in its form). The cluster stays among the recent ones; `✕` forgets only that.
+- **From a pane:** `⌘B` in a table or YAML view (File → Add to Favorites…) opens `⌘⇧O` on the pane's cluster with its form, filled with where the pane is: its resource, and its namespace (unless that's where the cluster starts anyway). A cluster already starred shows its own values. A cluster imported from the clipboard can't be starred, as it isn't in a file.
+
+Favorites are kept in `favorites.yaml` in the config directory (`~/.kubewing/`), not with the files kubewing writes for itself, so you can back it up, keep it with your dotfiles or take it to another machine. It holds no credentials, only what names a cluster: a Gardener target by its garden (as in gardenctl's config), project and shoot or seed, or a kubeconfig file and context, with `~/` for your home directory. On a machine without that garden or file, the favorite is greyed out with the reason. kubewing reads the file each time `⌘⇧O` opens, so your edits apply right away, and keeps your comments and order when it writes. A symlinked file is written where the link points. Problems (YAML that doesn't parse, a nickname used twice) show at the top of the dialog; while the file doesn't parse, kubewing doesn't write it.
+
+```yaml
+favorites:
+  - nickname: dv
+    garden: sap-landscape-dev
+  - nickname: etcd
+    garden: sap-landscape-live
+    project: ops
+    shoot: monitoring
+    start: {namespace: kube-system, resource: pods}   # opens listing pods there
+  - nickname: kind
+    kubeconfig: [~/.kube/config]
+    context: kind-kind
+    start: {namespace: "*", resource: deploy}          # "*": all namespaces
+```
 
 **Shoot ⇄ control plane: `⌥⌘O`** (File → Shoot ⇄ Control Plane) switches the focused table pane from a shoot to its control plane, or back. The pane keeps its resource and filters. A control plane starts in the shoot's namespace on the seed, a shoot in all namespaces. Like a pick in `⌘⇧O`, it may ask you to log in, and `⌘←` goes back. It works on shoots and control planes opened with `⌘⇧O` or `⌘J`, also right after opening, with `⌘O` still over the empty pane (it then stays open over the other plane). It also works on clusters opened from a terminal with gardenctl's kubeconfigs (`gardenctl target`, then `kubewing`), as their kubeconfig says which shoot or control plane they are. On a seed, the shoot is the one whose namespace the pane shows (`shoot--<project>--<name>`), else the one whose control plane was opened there last (a pane on nodes, or on all namespaces). After opening a managed seed itself, for example by jumping from a seed row, it opens the control plane of the shoot backing that seed. Elsewhere it says so in the status line. The resolving message stays until the lookup finishes. If it fails, the current plane stays open and the error remains: click it for details, dismiss it with `×`, or press `⌥⌘O` to retry.
 
@@ -1187,7 +1220,7 @@ Configuration lives in `~/.kubewing/` (or `$KUBEWING_HOME`, or `-config`). All f
 
 Both keys work while the editor's text doesn't have the focus (in the text, keys are the editor's); the other one doesn't switch files while one is open, so edits are never dropped unasked.
 
-A symlinked `config.yaml` or `keybindings.yaml` (dotfiles) is saved where the link points. The other files (`refs.yaml`, `health.yaml`, themes) are edited outside kubewing.
+A symlinked `config.yaml` or `keybindings.yaml` (dotfiles) is saved where the link points, as is `favorites.yaml`. The other files (`refs.yaml`, `health.yaml`, themes) are edited outside kubewing.
 
 | File | Content |
 |---|---|
@@ -1196,6 +1229,7 @@ A symlinked `config.yaml` or `keybindings.yaml` (dotfiles) is saved where the li
 | `refs.yaml` | which fields refer to other objects (jumps from the YAML) |
 | `health.yaml` | what "hide healthy" hides, per kind |
 | `themes/<name>.yaml` | theme token overrides |
+| `favorites.yaml` | starred clusters and their nicknames (`⌘B`, see [Favorites](#favorites-b)); written by kubewing too, keeping your edits |
 | `columns.yaml` | written by kubewing: columns and widths per resource type (edit by hand while kubewing isn't running) |
 | `history.yaml` | written by kubewing: recent debug and node-shell images, the last node shell's settings, recent labels and annotations, the window's size, the side tab bar's width |
 | `clusters.yaml` | written by kubewing: the recently opened clusters (`⌘⇧O`), the latest first; `clusters.recentLimit` sets the maximum (default 100) |
@@ -1381,7 +1415,7 @@ The most used keys:
 
 | Where | Keys |
 |---|---|
-| Anywhere | `⌘O` open · `⌘⇧O` cluster · `⌥⌘O` shoot ⇄ control plane · `⌘T` tab · `⌘D`/`⌘⇧D` split · `⌃T`/`⌃⇧T` local terminal · `⌘W` close tab · `⌘R` list `all` again · `⌘⇧R` reconnect · `⌘,` settings · `⌘⇧,` reload config · `⌘+`/`⌘-`/`⌘0` font size · `?` help |
+| Anywhere | `⌘O` open · `⌘⇧O` cluster · `⌥⌘O` shoot ⇄ control plane · `⌘B` star the cluster (table, YAML view) · `⌘T` tab · `⌘D`/`⌘⇧D` split · `⌃T`/`⌃⇧T` local terminal · `⌘W` close tab · `⌘R` list `all` again · `⌘⇧R` reconnect · `⌘,` settings · `⌘⇧,` reload config · `⌘+`/`⌘-`/`⌘0` font size · `?` help |
 | Table | `/` grep (`⇥` labels, CEL) · `h` hide healthy · `o` columns · `m` metrics · `⇧M` requests/limits · `⇧R` record changes · `t` time travel · `⇧↓`/`⇧↑` mark · `Space` mark one · `⌘A` mark all · `a` apply YAML |
 | Row | `⏎` YAML · `e` edit · `d` describe · `⌘J` jump · `v` events (`⇧V` split) · `l` logs · `x` exec · `b` debug · `n` node shell · `f` port-forward · `⇧L` label · `⇧A` annotate · `s` scale · `r` restart · `⌘⌫` delete · `⌘⏎` all actions |
 | YAML view | `⏎` decode (`e` in it: edit it) · `d` diff · `⇧D` describe · `=`/`!` filter by value · `⇧H` field history · `⌘J` / `⌘`-click jump from a field · `b` who set each line · `w` wrap · `f` freeze/unfreeze · `⌘F` find · `⌃←`/`⌃→` fold/unfold |

@@ -3088,7 +3088,7 @@ test.describe("⌘O completion", () => {
   });
 });
 
-test.describe("config (testdata/config)", () => {
+test.describe("config (a copy of testdata/config)", () => {
   test("keybindings.yaml: cmd+k moves the selection down in the table", async ({ page }) => {
     await openTape(page);
     await page.keyboard.press("Meta+K");
@@ -3103,7 +3103,7 @@ test.describe("config (testdata/config)", () => {
       .toBe("#3b8eea");
     const s = (await page.evaluate(() => (window as unknown as { __kw: { inspect(): { config: { errors: string[]; dir: string } } } }).__kw.inspect())).config;
     expect(s.errors).toEqual([]);
-    expect(s.dir).toBe("testdata/config");
+    expect(s.dir).toMatch(/\/config$/);
     await expect(page.getByRole("alert", { name: "config errors" })).toHaveCount(0);
   });
 
@@ -3112,7 +3112,7 @@ test.describe("config (testdata/config)", () => {
     await ready(page);
     await page.keyboard.press("ControlOrMeta+,");
     const dialog = page.getByRole("dialog", { name: "settings" });
-    await expect(dialog).toContainText("testdata/config/config.yaml");
+    await expect(dialog).toContainText("/config/config.yaml");
     await expect.poll(async () => (await inspect(page)).overlays).toEqual(["config"]);
     const editor = dialog.locator("[data-editor=yaml]");
     await expect(editor.locator(".view-lines")).toContainText("theme: e2e");
@@ -3270,7 +3270,7 @@ test.describe("config (testdata/config)", () => {
     await ready(page);
     await page.keyboard.press("ControlOrMeta+Alt+,");
     const dialog = page.getByRole("dialog", { name: "keyboard shortcuts" });
-    await expect(dialog).toContainText("testdata/config/keybindings.yaml");
+    await expect(dialog).toContainText("/config/keybindings.yaml");
     await expect.poll(async () => (await inspect(page)).overlays).toEqual(["config"]);
     const editor = dialog.locator("[data-editor=yaml]");
     await expect(editor.locator(".view-lines")).toContainText("row.down");
@@ -9059,7 +9059,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     await expect(options(page).nth(0)).toHaveAttribute("aria-selected", "true");
     // where it opens, by key as in the ⌘J menu: ⏎ here, ⇧⏎ a split, ⌘⏎ a new tab (no toggle)
     await expect(dialog(page).getByRole("radiogroup", { name: "open in" })).toHaveCount(0);
-    await expect(dialog(page).getByLabel("keys")).toHaveText("⏎ here · ⇧⏎ split · ⌘⏎ tab · esc close");
+    await expect(dialog(page).getByLabel("keys")).toHaveText("⏎ here · ⇧⏎ split · ⌘⏎ tab · ⌘B star · esc close");
     await page.keyboard.press("Enter");
     await expect(dialog(page)).toHaveCount(0);
     // the pane on the shoot's cluster (named <garden>/<technical id>) lists nothing yet: ⌘O is open over it
@@ -9101,6 +9101,111 @@ test.describe("⌘⇧O: open a cluster", () => {
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toHaveCount(0);
     expect((await inspect(page)).focus).toBe("table");
+  });
+
+  test("favorites: ⌘B opens a form (nickname, namespace, resource) filled where the pane is; a nickname finds it first and opens it where the form says", async ({ page }) => {
+    const field = () => page.getByRole("combobox", { name: "cluster" });
+    const form = () => dialog(page).getByRole("group", { name: "favorite" });
+    const input = (name: string) => form().getByRole("textbox", { name });
+    const bar = options(page).filter({ has: page.getByText("bar", { exact: true }) });
+    await ready(page);
+    // what Go read from favorites.yaml: the starred lines (with their nicknames and starts)
+    const starred = () =>
+      page.evaluate(async () => {
+        const l = await (window as unknown as { __kw: { bridge(): Transport } }).__kw.bridge().clusters();
+        return [...l.recent, ...(l.favorites ?? []), ...l.gardens].filter((e) => e.favorite).map(({ garden, project, namespace, shoot, controlPlane, nickname, start }) => ({ garden, project, namespace, shoot, controlPlane, nickname, start }));
+      });
+    // the backend is shared: a failure mustn't leave a favorite to the tests after it
+    try {
+      await page.keyboard.press("ControlOrMeta+Shift+O");
+      await field().fill("https://dashboard.tape.example/namespace/garden-foo/shoots/bar");
+      await expect(options(page)).toHaveCount(1);
+      await page.keyboard.press("Enter");
+      await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
+      await page.keyboard.press("Enter");
+      await expect.poll(async () => (await focused(page)).spec).toMatchObject({ resource: "e2e-static", context: expect.stringMatching(/tape-garden\/shoot--foo--bar$/) });
+
+      // ⌘B in the table: ⌘⇧O on its line with the form, filled with where the pane is (all namespaces: as a shoot starts anyway)
+      await page.keyboard.press("ControlOrMeta+B");
+      await expect(form()).toBeVisible();
+      await expect(form()).toContainText("bar");
+      await expect(input("nickname")).toBeFocused();
+      await expect(input("namespace")).toHaveValue("");
+      await expect(input("resource")).toHaveValue("e2e-static");
+      // nothing starred until it's saved
+      expect(await starred()).toEqual([]);
+      await input("nickname").fill("fb");
+      await page.keyboard.press("Enter");
+      await expect(form()).toHaveCount(0);
+      await expect(field()).toBeFocused();
+      await expect(bar).toContainText("fb");
+      await expect(bar.getByRole("button", { name: "unstar bar" })).toHaveAttribute("aria-pressed", "true");
+      // the shoot's line (not a plane)
+      expect(await starred()).toEqual([expect.objectContaining({ garden: "tape-garden", shoot: "bar", nickname: "fb", start: { resource: "e2e-static" } })]);
+      await page.keyboard.press("Escape");
+      await expect(dialog(page)).toHaveCount(0);
+
+      // its nickname, typed: first, even where other lines match the letters; ⌘⏎ lists e2e-static in a new tab, no ⌘O
+      const tabs = (await inspect(page)).tabs.length;
+      await page.keyboard.press("ControlOrMeta+Shift+O");
+      await field().fill("f");
+      await expect(options(page).first()).toContainText("bar");
+      await expect(options(page).nth(1)).toBeVisible();
+      await field().fill("fb");
+      await expect(options(page).first()).toHaveAttribute("aria-selected", "true");
+      await page.keyboard.press("ControlOrMeta+Enter");
+      await expect(dialog(page)).toHaveCount(0);
+      await expect.poll(async () => (await inspect(page)).tabs.length).toBe(tabs + 1);
+      await expect.poll(async () => (await focused(page)).spec).toMatchObject({ resource: "e2e-static", namespace: "", context: expect.stringMatching(/tape-garden\/shoot--foo--bar$/) });
+      expect((await inspect(page)).overlays).toEqual([]);
+
+      // ⌘B on the favorite: its form again, with its values; Esc in it leaves the dialog open
+      await page.keyboard.press("ControlOrMeta+Shift+O");
+      await field().fill("fb");
+      await expect(options(page).first()).toContainText("bar");
+      await page.keyboard.press("ControlOrMeta+B");
+      await expect(input("nickname")).toHaveValue("fb");
+      await expect(input("resource")).toHaveValue("e2e-static");
+      await input("nickname").press("Escape");
+      await expect(form()).toHaveCount(0);
+      await expect(dialog(page)).toBeVisible();
+      await expect(field()).toBeFocused();
+      // a namespace without a resource: ⌘O opens over it, the namespace filled in, the resource field focused
+      await page.keyboard.press("ControlOrMeta+B");
+      await input("resource").fill("");
+      await input("namespace").fill("shop");
+      await page.keyboard.press("Enter");
+      await expect(form()).toHaveCount(0);
+      expect(await starred()).toEqual([expect.objectContaining({ shoot: "bar", nickname: "fb", start: { namespace: "shop" } })]);
+      await expect(options(page).first()).toHaveAttribute("aria-selected", "true");
+      await page.keyboard.press("Enter");
+      await expect(dialog(page)).toHaveCount(0);
+      await expect(page.getByRole("combobox", { name: "resource" })).toBeFocused();
+      await expect(page.getByRole("combobox", { name: "namespace" })).toHaveValue("shop");
+      await expect.poll(async () => (await focused(page)).spec).toMatchObject({ resource: "", namespace: "shop" });
+      await page.keyboard.press("Escape");
+
+      // ★ unstars (nickname and all); ⌘B on the line then opens an empty form, Esc leaves it unstarred
+      await page.keyboard.press("ControlOrMeta+Shift+O");
+      await bar.getByRole("button", { name: "unstar bar" }).dispatchEvent("mousedown");
+      await expect(bar.getByRole("button", { name: "star bar" })).toHaveAttribute("aria-pressed", "false");
+      await expect(bar).not.toContainText("fb");
+      expect(await starred()).toEqual([]);
+      await page.keyboard.press("ControlOrMeta+B");
+      await expect(input("nickname")).toHaveValue("");
+      await expect(input("resource")).toHaveValue("");
+      await page.keyboard.press("Escape");
+      await expect(form()).toHaveCount(0);
+      expect(await starred()).toEqual([]);
+      await bar.getByRole("button", { name: "forget bar" }).dispatchEvent("mousedown");
+      await expect(bar).toHaveCount(0);
+    } finally {
+      await page.evaluate(async () => {
+        const b = (window as unknown as { __kw: { bridge(): Transport } }).__kw.bridge();
+        const l = await b.clusters();
+        for (const e of [...l.recent, ...(l.favorites ?? []), ...l.gardens]) if (e.favorite) await b.unfavoriteCluster(e);
+      });
+    }
   });
 
   test("a typed kubeconfig path opens that file at its current context", async ({ page }, info) => {

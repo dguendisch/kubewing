@@ -46,6 +46,12 @@ func WriteFile(dir, file, text string) error {
 	if err := editable(dir, file); err != nil {
 		return err
 	}
+	return writeThrough(dir, file, text)
+}
+
+// writeThrough writes text to dir/file atomically, where a symlink points,
+// keeping the file's permissions.
+func writeThrough(dir, file, text string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}

@@ -1,10 +1,11 @@
 /**
  * ⌘⇧O: the clusters dialog's list, pure (unit-tested). What's typed filters the
- * recent clusters and gardens, preserving recency; a text gardenctl's patterns
- * match (a dashboard URL …) adds its targets on top, a path a kubeconfig file.
+ * recent clusters, favorites and gardens, preserving recency; a favorite whose
+ * nickname matches comes first, a text gardenctl's patterns match (a dashboard
+ * URL …) adds its targets on top of the rest, a path a kubeconfig file.
  */
-import { rank, type Candidate } from "../complete/complete";
-import { neverUsed, type ClusterEntry, type ClusterList } from "../transport/types";
+import { rank, score, type Candidate } from "../complete/complete";
+import { neverUsed, type ClusterEntry, type ClusterList, type ClusterOpen } from "../transport/types";
 
 export interface Item {
   /** What's opened: the line's shoot or its control plane, as toggled. */
@@ -15,6 +16,8 @@ export interface Item {
   detail: string;
   /** Indexes into label to highlight. */
   hits: number[];
+  /** Indexes into the row's nickname to highlight (it matched). */
+  nickHits?: number[];
 }
 
 /** ⌘⇧O's toggle: a shoot line opens the shoot or its control plane. */
@@ -92,34 +95,76 @@ export function pathEntry(text: string): ClusterEntry {
 }
 
 /**
- * The dialog's list for a text: pattern matches first (they are what was
- * pasted), then a kubeconfig path, then matching recent clusters (latest first)
- * and gardens. Empty text keeps them all.
+ * The dialog's list for a text: favorites whose nickname matches first (an
+ * exact one, then a prefix, then fuzzily), then pattern matches (they are what
+ * was pasted), then a kubeconfig path, then matching recent clusters (latest
+ * first), favorites and gardens. Empty text keeps them all, in that order.
  */
 export function items(list: ClusterList | undefined, matches: ClusterEntry[], text: string, now: Date, plane: Plane = "shoot"): Item[] {
   const out: Item[] = [];
   const q = text.trim();
-  for (const m of matches) out.push(item(m, plane, now));
+  const all = [...(list?.recent ?? []), ...(list?.favorites ?? []), ...(list?.gardens ?? [])];
+  const nicked = q ? nicknameMatches(all, q) : [];
+  for (const { row, hits } of nicked) out.push({ ...item(row, plane, now), nickHits: hits });
+  const listed = (e: ClusterEntry) => nicked.some((n) => sameLine(n.row, e));
+  for (const m of matches) if (!listed(m)) out.push(item(m, plane, now));
   if (isPath(q)) {
     const e = pathEntry(q);
+    // starred as typed (Go has the home directory expanded)
+    const fav = all.find((x) => x.favorite && !x.garden && !x.context && x.kubeconfig?.length === 1 && shortPath(x.kubeconfig[0]!) === shortPath(q));
+    if (fav) Object.assign(e, { favorite: true, nickname: fav.nickname, start: fav.start });
     out.push({ entry: e, row: e, label: `kubeconfig ${q}`, detail: "its current context", hits: [] });
   }
   // a pasted URL offers only its targets (its letters would match everything fuzzily)
   if (matches.length && /[/:]/.test(q)) return out;
   if (isPath(q)) return out;
-  const all = [...(list?.recent ?? []), ...(list?.gardens ?? [])];
   const cands: Candidate[] = all.map((e, i) => {
     const it = item(e, plane, now);
     return { value: String(i), label: it.label, detail: it.detail, aliases: aliases(e) };
   });
   // Reuse matching and highlights, but preserve Go's recency order, including paired planes.
-  // Go limits the recent list; keep all its entries, pattern matches and configured gardens.
+  // Go limits the recent list; keep all its entries, pattern matches, favorites and configured gardens.
   const filtered = rank(q, cands, cands.length).sort((a, b) => Number(a.candidate.value) - Number(b.candidate.value));
   for (const m of filtered) {
     const row = all[Number(m.candidate.value)]!;
+    if (nicked.some((n) => n.row === row)) continue;
     out.push({ entry: onPlane(row, plane), row, label: m.candidate.label, detail: m.candidate.detail ?? "", hits: m.hits });
   }
   return out;
+}
+
+/** The favorites whose nickname the text matches, best first (exact, prefix, word, fuzzy), each line once. */
+function nicknameMatches(all: ClusterEntry[], q: string): { row: ClusterEntry; hits: number[] }[] {
+  const found: { row: ClusterEntry; hits: number[]; score: number; i: number }[] = [];
+  all.forEach((row, i) => {
+    if (!row.nickname || found.some((f) => sameLine(f.row, row))) return;
+    const s = score(q, row.nickname);
+    if (s.score > 0) found.push({ row, hits: s.hits, score: s.score, i });
+  });
+  return found.sort((a, b) => b.score - a.score || a.i - b.i);
+}
+
+/**
+ * The same line of the list, as Go's Cluster.Same says: a Gardener target by
+ * garden, seed, shoot (either plane) and project (or its namespace), whatever
+ * its context name; a kubeconfig's context by its files and name.
+ */
+export function sameLine(a: ClusterEntry, b: ClusterEntry): boolean {
+  if (a.garden || b.garden) {
+    const project = ((a.project ?? "") === (b.project ?? "") && (!!a.project || (a.namespace ?? "") === (b.namespace ?? ""))) || (!!a.namespace && a.namespace === b.namespace);
+    return a.garden === b.garden && (a.seed ?? "") === (b.seed ?? "") && (a.shoot ?? "") === (b.shoot ?? "") && project;
+  }
+  return (a.context ?? "") === (b.context ?? "") && (a.kubeconfig ?? []).join("\n") === (b.kubeconfig ?? []).join("\n");
+}
+
+/**
+ * Where a pick opens: a favorite in its start's namespace ("*": all; a control
+ * plane always in its shoot's, as Go says), listing its resource right away;
+ * else where Go says, listing nothing ("": ⌘O picks).
+ */
+export function startOf(e: ClusterEntry, o: ClusterOpen): { namespace: string; resource: string } {
+  const ns = e.start?.namespace && !e.controlPlane ? e.start.namespace : undefined;
+  return { namespace: ns === undefined ? (o.namespace ?? "") : ns === "*" ? "" : ns, resource: e.start?.resource ?? "" };
 }
 
 /** A line of the list: its row, shown on a plane. */
@@ -129,7 +174,7 @@ export function item(row: ClusterEntry, plane: Plane, now: Date): Item {
 }
 
 /** The highlight after the list changed (or the plane toggled): kept on the same line if it's still there, else the first pickable one. */
-export function keepIndex(prev: Item | undefined, next: Item[]): number {
+export function keepIndex(prev: Pick<Item, "row"> | undefined, next: Item[]): number {
   if (prev) {
     const i = next.findIndex((x) => sameEntry(x.row, prev.row));
     if (i >= 0) return i;

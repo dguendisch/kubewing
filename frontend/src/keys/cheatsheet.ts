@@ -46,6 +46,7 @@ const sections: { title: string; rows: Row[] }[] = [
       row("open a resource, namespace or context in the pane's cluster", "source.open"),
       row("open a cluster: recent, gardenctl, dashboard URL, kubeconfig file", "cluster.open"),
       row("switch the pane between a Gardener shoot and its control plane", "cluster.otherPlane"),
+      row("star the cluster: nickname, namespace, resource (a pane's; in ⌘⇧O the highlighted one; on a favorite: edit it)", "cluster.favorite"),
       row("reconnect the pane's context (fresh connection and lists)", "source.reconnect"),
       row("connection details and transferred data", "source.connection"),
       row("list everything in a namespace again (open it as resource all)", "source.refresh"),

@@ -70,6 +70,9 @@ type Options struct {
 	Columns *config.ColumnStore
 	// Clusters are the recently opened clusters; nil = in memory only.
 	Clusters *config.ClusterStore
+	// Favorites are the starred clusters (the config directory's
+	// favorites.yaml); nil = in memory only.
+	Favorites *config.FavoriteStore
 	// Gardener: gardenctl's config, sessions and garden lookups; nil = no Gardener targets.
 	Gardener *Gardener
 	// Actor performs object actions (delete …); nil disables them. If it
@@ -138,6 +141,9 @@ func New(reg *source.Registry, emit Emitter, opts Options) *Service {
 	}
 	if s.opts.Clusters == nil {
 		s.opts.Clusters = config.OpenClusters("", config.DefaultRecentClusters)
+	}
+	if s.opts.Favorites == nil {
+		s.opts.Favorites = config.OpenFavorites("")
 	}
 	if opts.Config != nil {
 		s.setConfig(*opts.Config)

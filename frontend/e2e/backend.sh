@@ -18,6 +18,8 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 mkdir "$tmp/garden" "$tmp/garden/sessions" "$tmp/state"
+# a copy: kubewing writes favorites.yaml into its config directory
+cp -R testdata/config "$tmp/config"
 cp testdata/garden/gardenctl-v2.yaml "$tmp/garden/"
 for target in testdata/garden/sessions/*/target.yaml; do
   [ -f "$target" ] || continue
@@ -36,7 +38,7 @@ export TMPDIR="$tmp" KUBECONFIG="$tmp/kubeconfig"
 : > "$KUBECONFIG"
 "$tmp/backend" -headless 127.0.0.1:7777 \
   -tapes testdata/tapes -catalog testdata/catalog.yaml \
-  -config testdata/config -garden "$tmp/garden" \
+  -config "$tmp/config" -garden "$tmp/garden" \
   -releases testdata/releases.json -releases-current 0.1.0 -state "$tmp/state" &
 pid=$!
 wait "$pid"

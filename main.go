@@ -107,6 +107,8 @@ func main() {
 	cfg := config.Load(opts.ConfigDir)
 	opts.Config = &cfg
 	opts.Clusters = config.OpenClusters(*stateDir, cfg.Config.Clusters.Limit())
+	// the config directory, not the state's: favorites are carried along with config.yaml
+	opts.Favorites = config.OpenFavorites(opts.ConfigDir)
 	source.KubeconfigTrust = source.NewTrustStore(*stateDir)
 	if *headless == "" || *gardenHome != "" {
 		paths := gardener.DefaultPaths()

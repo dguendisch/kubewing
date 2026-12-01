@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClusterEntry, ClusterList } from "../transport/types";
-import { entryDetail, entryLabel, isPath, items, keepIndex, onPlane, since } from "./clusterList";
+import { entryDetail, entryLabel, isPath, items, keepIndex, onPlane, sameLine, since, startOf } from "./clusterList";
 
 const now = new Date("2026-11-02T12:00:00Z");
 const rule = { context: "", confirm: [] };
@@ -103,5 +103,54 @@ describe("cluster list", () => {
     expect(keepIndex(a[0], items(list, [], "", now, "controlPlane"))).toBe(0);
     const disabled = items({ recent: [e({ ...kc, disabled: "gone" }), shoot], gardens: [] }, [], "", now);
     expect(keepIndex(undefined, disabled)).toBe(1);
+  });
+
+  describe("favorites", () => {
+    const fav = (x: ClusterEntry, nickname?: string): ClusterEntry => ({ ...x, favorite: true, nickname });
+    const dev = fav(e({ context: "kind-dev", kubeconfig: ["/Users/jd/kc"], used: "2026-10-01T12:00:00Z" }), "dv");
+    // starred, neither recent nor a garden: listed after the recent ones, before the gardens
+    const away = fav(e({ garden: "live", project: "ops", shoot: "devops", from: "favorite" }), "d");
+    const starred: ClusterList = { recent: [paired, kc, dev], favorites: [away], gardens: [garden] };
+
+    it("keep the list's order while browsing", () => {
+      expect(items(starred, [], "", now).map((i) => i.row)).toEqual([paired, kc, dev, away, garden]);
+    });
+
+    it("a nickname match comes first: exact, then prefix, then fuzzy, above other words and pattern matches", () => {
+      // "d" is away's nickname exactly, a prefix of dev's ("dv"); both above kind-dev and bar matching "d" otherwise
+      const got = items(starred, [], "d", now);
+      expect(got.slice(0, 2).map((i) => i.row)).toEqual([away, dev]);
+      expect(got[0]!.nickHits).toEqual([0]);
+      expect(got.slice(2).map((i) => i.row)).not.toContain(dev);
+      // "dv" matches dev's nickname exactly, though "devops" has the letters too
+      expect(items(starred, [], "dv", now)[0]!.row).toBe(dev);
+      // a gardenctl pattern's match of the same line comes once, as the nickname's
+      const m = e({ ...away, from: "match", favorite: true, nickname: "d", alt: e({ ...away, controlPlane: true, from: "match" }) });
+      const withMatch = items(starred, [m], "d", now);
+      expect(withMatch[0]!.row).toBe(away);
+      expect(withMatch.filter((i) => i.row.shoot === "devops")).toHaveLength(1);
+    });
+
+    it("a favorite opens at its start; a control plane in its shoot's namespace", () => {
+      const start = { namespace: "kube-system", resource: "pods" };
+      expect(startOf({ ...shoot, start }, { cluster: "c", namespace: "" })).toEqual(start);
+      expect(startOf({ ...cp, start }, { cluster: "c", namespace: "shoot--foo--bar" })).toEqual({ namespace: "shoot--foo--bar", resource: "pods" });
+      expect(startOf({ ...kc, start: { namespace: "*" } }, { cluster: "c", namespace: "default" })).toEqual({ namespace: "", resource: "" });
+      expect(startOf(kc, { cluster: "c", namespace: "default" })).toEqual({ namespace: "default", resource: "" });
+    });
+
+    it("a typed path starred as typed shows its star", () => {
+      const typed = fav(e({ kubeconfig: ["/Users/jd/kc"], from: "favorite" }), "k");
+      expect(items({ recent: [], favorites: [typed], gardens: [] }, [], "~/kc", now)[0]!.row).toMatchObject({ favorite: true, nickname: "k" });
+    });
+
+    it("a line is the same on either plane, whatever its context name", () => {
+      expect(sameLine(shoot, { ...shoot, controlPlane: true, from: "favorite" })).toBe(true);
+      // a recent target has the context name it resolved to, a pane's favorite doesn't
+      expect(sameLine({ ...shoot, context: "live/shoot--foo--bar" }, { ...shoot, name: undefined, from: "favorite" })).toBe(true);
+      expect(sameLine(shoot, { ...shoot, project: undefined })).toBe(true);
+      expect(sameLine(shoot, { ...shoot, shoot: "baz" })).toBe(false);
+      expect(sameLine(shoot, kc)).toBe(false);
+    });
   });
 });

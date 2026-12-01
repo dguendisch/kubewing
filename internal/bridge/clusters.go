@@ -35,7 +35,9 @@ const resolveTimeout = 3 * time.Minute
 type ClusterEntry struct {
 	config.Cluster
 	// From: "recent" (clusters.yaml), "gardenctl" (a gardenctl session's
-	// target), "match" (a gardenctl pattern matched the text), "garden".
+	// target), "match" (a gardenctl pattern matched the text), "garden",
+	// "favorite" (favorites.yaml: starred, but neither recent nor a garden),
+	// "pane" (the cluster of a pane ⌘B was pressed in, see PaneFavorite).
 	From string `json:"from"`
 	// Name is the context name kubewing gives it (safety rules match on
 	// it), as far as known before it's opened.
@@ -46,15 +48,22 @@ type ClusterEntry struct {
 	// Alt is a shoot's other plane (its control plane, or the shoot of a
 	// control plane): the dialog lists a shoot once and toggles between them.
 	Alt *ClusterEntry `json:"alt,omitempty"`
+	// Favorite: its line is starred (a shoot with its control plane), with
+	// a Nickname to type and where it starts (Start; nil: as any pick).
+	Favorite bool          `json:"favorite,omitempty"`
+	Nickname string        `json:"nickname,omitempty"`
+	Start    *config.Start `json:"start,omitempty"`
 }
 
 // ClusterList is the clusters dialog's list.
 type ClusterList struct {
 	// Recent: clusters opened before and gardenctl sessions' targets, the latest first.
-	Recent  []ClusterEntry `json:"recent"`
-	Gardens []ClusterEntry `json:"gardens"`
+	Recent []ClusterEntry `json:"recent"`
+	// Favorites: the starred clusters neither recent nor gardens, in file order.
+	Favorites []ClusterEntry `json:"favorites"`
+	Gardens   []ClusterEntry `json:"gardens"`
 	// Errors: gardenctl-v2.yaml can't be read, a session directory is unsafe,
-	// a pattern doesn't compile.
+	// a pattern doesn't compile, favorites.yaml has problems.
 	Errors []string `json:"errors,omitempty"`
 }
 
@@ -92,10 +101,11 @@ func (s *Service) refreshKubeconfig(cluster string) error {
 }
 
 // Clusters lists the clusters to pick from: recently opened ones merged
-// with gardenctl sessions' targets (up to clusters.recentLimit), and the
-// gardens of gardenctl-v2.yaml. Read anew on every call; connects nowhere.
+// with gardenctl sessions' targets (up to clusters.recentLimit), the
+// starred ones not among them, and the gardens of gardenctl-v2.yaml, the
+// starred ones marked. Read anew on every call; connects nowhere.
 func (s *Service) Clusters() ClusterList {
-	out := ClusterList{Recent: []ClusterEntry{}, Gardens: []ClusterEntry{}}
+	out := ClusterList{Recent: []ClusterEntry{}, Favorites: []ClusterEntry{}, Gardens: []ClusterEntry{}}
 	cfg, err := s.gardenConfig()
 	if err != nil {
 		out.Errors = append(out.Errors, err.Error())
@@ -125,11 +135,47 @@ func (s *Service) Clusters() ClusterList {
 	for _, g := range cfg.Gardens {
 		out.Gardens = append(out.Gardens, s.entry(cfg, config.Cluster{Garden: g.Identity}, "garden"))
 	}
+	favs, problems := s.opts.Favorites.List()
+	out.Errors = append(out.Errors, problems...)
+	listed := markFavorites(favs, out.Recent)
+	for i := range markFavorites(favs, out.Gardens) {
+		listed[i] = true
+	}
+	rest := []ClusterEntry{}
+	for i, f := range favs {
+		c := f.Cluster()
+		// problems name an entry without a cluster: it isn't listed
+		if !listed[i] && (c.Garden != "" || c.Context != "" || len(c.Kubeconfig) > 0) {
+			rest = append(rest, s.entry(cfg, c, "favorite"))
+		}
+	}
+	out.Favorites = s.pair(cfg, rest)
+	markFavorites(favs, out.Favorites)
 	return out
 }
 
+// markFavorites marks the entries whose line is starred, their alts too,
+// and returns the favorites found.
+func markFavorites(favs []config.Favorite, list []ClusterEntry) map[int]bool {
+	found := map[int]bool{}
+	for i := range list {
+		j := config.FavoriteIndex(favs, list[i].Cluster)
+		if j < 0 {
+			continue
+		}
+		found[j] = true
+		for _, e := range []*ClusterEntry{&list[i], list[i].Alt} {
+			if e != nil {
+				e.Favorite, e.Nickname, e.Start = true, favs[j].Nickname, favs[j].Start
+			}
+		}
+	}
+	return found
+}
+
 // MatchTarget returns the targets gardenctl's patterns make of text (a
-// dashboard URL, an API server host, shoot--project--name …). Connects nowhere.
+// dashboard URL, an API server host, shoot--project--name …), the starred
+// ones marked. Connects nowhere.
 func (s *Service) MatchTarget(text string) ([]ClusterEntry, error) {
 	cfg, err := s.gardenConfig()
 	if err != nil {
@@ -144,7 +190,10 @@ func (s *Service) MatchTarget(text string) ([]ClusterEntry, error) {
 	if len(out) > 0 {
 		err = nil
 	}
-	return s.pair(cfg, out), err
+	out = s.pair(cfg, out)
+	favs, _ := s.opts.Favorites.List()
+	markFavorites(favs, out)
+	return out, err
 }
 
 // OpenCluster makes an entry a cluster panes can open: a kubeconfig's
@@ -325,7 +374,7 @@ func (s *Service) ForgetCluster(e ClusterEntry) error {
 func (s *Service) openKubeconfig(c config.Cluster) (ClusterOpen, error) {
 	files := make([]string, 0, len(c.Kubeconfig))
 	for _, f := range c.Kubeconfig {
-		f = expandHome(f)
+		f = config.ExpandHome(f)
 		if !filepath.IsAbs(f) {
 			return ClusterOpen{}, fmt.Errorf("kubeconfig %s: not an absolute path", f)
 		}
@@ -461,13 +510,4 @@ func targetCluster(t gardener.Target) config.Cluster {
 		c.Seed = t.Seed
 	}
 	return c
-}
-
-func expandHome(p string) string {
-	if p == "~" || strings.HasPrefix(p, "~/") {
-		if h, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(h, p[1:])
-		}
-	}
-	return p
 }

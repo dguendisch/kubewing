@@ -41,27 +41,13 @@ type shootInfo struct {
 // decides: a shoot's (shoot--<project>--<name>) is that shoot's control
 // plane, any other (or all) the seed. Connects nowhere.
 func (s *Service) Location(cluster, namespace string) Location {
-	s.mu.Lock()
-	t, ok := s.opened[openedKey(cluster, namespace, true)]
+	t, ok := s.paneTarget(cluster, namespace)
 	if !ok {
-		t, ok = s.opened[openedKey(cluster, "", false)]
+		return Location{}
 	}
+	s.mu.Lock()
 	sh := s.shoots[cluster]
 	s.mu.Unlock()
-	if !ok {
-		t, ok = targetOfKubeconfig(cluster)
-	}
-	if !ok {
-		cfg, err := s.gardenConfig()
-		if err != nil {
-			return Location{}
-		}
-		g, isGarden := s.gardenOf(cfg, cluster)
-		if !isGarden {
-			return Location{}
-		}
-		t = gardener.Target{Garden: g.Identity}
-	}
 	seed := func(l Location) Location {
 		s.mu.Lock()
 		info := s.seeds[t.Garden+"/"+l.Seed]
@@ -91,6 +77,34 @@ func (s *Service) Location(cluster, namespace string) Location {
 		}
 		return l
 	}
+}
+
+// paneTarget is the Gardener target a pane (cluster and namespace) is on:
+// one ⌘⇧O or ⌘J resolved (a control plane by its seed's cluster and the
+// shoot's namespace), else what its kubeconfig says (gardenctl's), else a
+// garden by its API server. Connects nowhere.
+func (s *Service) paneTarget(cluster, namespace string) (gardener.Target, bool) {
+	s.mu.Lock()
+	t, ok := s.opened[openedKey(cluster, namespace, true)]
+	if !ok {
+		t, ok = s.opened[openedKey(cluster, "", false)]
+	}
+	s.mu.Unlock()
+	if !ok {
+		t, ok = targetOfKubeconfig(cluster)
+	}
+	if ok {
+		return t, true
+	}
+	cfg, err := s.gardenConfig()
+	if err != nil {
+		return gardener.Target{}, false
+	}
+	g, isGarden := s.gardenOf(cfg, cluster)
+	if !isGarden {
+		return gardener.Target{}, false
+	}
+	return gardener.Target{Garden: g.Identity}, true
 }
 
 // landscape is the Gardener landscape (garden identity) a cluster is in,

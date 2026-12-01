@@ -1,6 +1,6 @@
 import type { RelationshipView } from "../relationships/model";
 import type { CommandId, FocusContext } from "../keys/keymap";
-import type { ApplyPreview, Batch, ColumnChoices, ConfigFile, ContextList, DebugOptions, DecodeLevel, EditDecoded, EditPreview, FieldHistory, JumpTarget, LogsScope, MetaChanges, OpsPodDefaults, OpsPodOptions, Pending } from "../transport/types";
+import type { ApplyPreview, Batch, ClusterEntry, ColumnChoices, ConfigFile, ContextList, DebugOptions, DecodeLevel, EditDecoded, EditPreview, FieldHistory, JumpTarget, LogsScope, MetaChanges, OpsPodDefaults, OpsPodOptions, Pending } from "../transport/types";
 import type { ContainerChoice } from "../components/containers";
 import type { CellChoice } from "../grid/cells";
 import type { Place } from "../editor/Viewer";
@@ -339,6 +339,8 @@ export interface Overlay {
   applyText?: string;
   /** confirm: where a prepared local terminal opens, below ("column") or to the right ("row"). */
   split?: "row" | "column";
+  /** clusters: the line ⌘B was pressed for in a pane, its favorite's form open, filled as Go proposes. */
+  favorite?: ClusterEntry;
   /** columns: the pane's columns, loaded before it opens. */
   columns?: ColumnChoices;
   /** field: a field's values over time (⇧H in the YAML); ⏎ takes the pane there. */

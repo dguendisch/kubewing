@@ -1,11 +1,12 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { openCluster } from "../commands";
 import { chord, keyFor, prettyKey } from "../keys/keymap";
 import { useConfig } from "../store/config";
 import { bridge, setUI, useUI } from "../store/store";
 import * as S from "../store/state";
 import type { ClusterEntry, ClusterList, ClusterOpen } from "../transport/types";
-import { item as listItem, items as listItems, keepIndex, type Item, type Plane } from "./clusterList";
+import { item as listItem, items as listItems, keepIndex, sameLine, startOf, type Item, type Plane } from "./clusterList";
+import { clusterPickerKeys } from "./clusterPickerKeys";
 import { planeColor, planes as planeMarks } from "./location";
 import { Badges, usePlainLabel } from "./Pane";
 import { useRealPointerMove } from "./realPointer";
@@ -15,7 +16,7 @@ export function ClusterPicker() {
   const overlay = useUI((s) => s.overlay);
   if (overlay?.kind !== "clusters") return null;
   // mounted per open: the list is read anew, the text starts empty
-  return <Picker paneId={overlay.pane} />;
+  return <Picker paneId={overlay.pane} favorite={overlay.favorite} />;
 }
 
 const errorText = (e: unknown) => String((e as Error)?.message ?? e);
@@ -56,24 +57,33 @@ const runs: [string, S.ClusterTarget][] = [
 /**
  * One field above the list. Empty, the list holds the recently opened
  * clusters (and gardenctl sessions' targets), the latest first, then the
- * gardens; typing filters them in that order, a text gardenctl's patterns match (a
- * dashboard URL, an API host, shoot--project--name) adds its targets on top,
- * a path (/…, ~/…) a kubeconfig file. ↑/↓ move; as in the ⌘J menu, ⏎ opens
- * in the focused pane, ⇧⏎ in a split below, ⌘⏎ in a new tab (a click, ⇧-click,
- * ⌘-click too); a shoot or its control plane as the toggle says (⇥), Esc closes. It opens listing nothing,
- * with ⌘O over it. Resolving a Gardener target may take a login (the
- * garden's exec plugin): the dialog stays until it's done or failed.
+ * favorites not among them, then the gardens; typing filters them in that
+ * order, a favorite whose nickname matches first, a text gardenctl's patterns
+ * match (a dashboard URL, an API host, shoot--project--name) adds its targets
+ * on top of the rest, a path (/…, ~/…) a kubeconfig file. ↑/↓ move; as in the
+ * ⌘J menu, ⏎ opens in the focused pane, ⇧⏎ in a split below, ⌘⏎ in a new tab
+ * (a click, ⇧-click, ⌘-click too); a shoot or its control plane as the toggle
+ * says (⇥), Esc closes. ⌘B (F2, ☆, ✎) opens the highlighted line's favorite
+ * form above the list: nickname, namespace and resource it starts in; ⏎
+ * stars it (saves), Esc cancels, ★ unstars. It opens listing nothing, with
+ * ⌘O over it (in a favorite's namespace), a favorite with a resource listing
+ * that. Resolving a Gardener target may take a login (the garden's exec
+ * plugin): the dialog stays until it's done or failed.
  */
-function Picker({ paneId }: { paneId: string }) {
+function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry }) {
   const id = useId();
   const moved = useRealPointerMove();
   const [list, setList] = useState<ClusterList>();
   const [text, setText] = useState("");
   const [matches, setMatches] = useState<ClusterEntry[]>([]);
+  // a star or a nickname changes the matches' marks too: they're fetched again
+  const [marked, setMarked] = useState(0);
   // a shoot name in several projects: the choices replace the list
   const [choices, setChoices] = useState<ClusterEntry[]>();
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState<string>();
+  // the favorite's form of a line, as filled so far
+  const [form, setForm] = useState<FavoriteForm>();
   const bindings = useConfig((s) => s.bindings);
   const recentLimit = useConfig((s) => s.config?.config.clusters?.recentLimit);
   const keyOf = (cmd: string) => keyFor(bindings, cmd, "menu");
@@ -82,8 +92,16 @@ function Picker({ paneId }: { paneId: string }) {
   const [error, setError] = useState<string>();
   const now = useMemo(() => new Date(), [list]);
   const live = useRef(false);
+  const field = useRef<HTMLInputElement>(null);
+  // starred, unstarred or saved: the highlight stays on that line through the reloads that follow
+  const keep = useRef<ClusterEntry>(undefined);
+  // ⌘B in a pane: its line's form opens once the list is there, filled as Go proposes
+  const opening = useRef(favorite);
 
-  const load = () => bridge().clusters().then(setList, (e: unknown) => setError(errorText(e)));
+  const load = () => {
+    setMarked((n) => n + 1);
+    return bridge().clusters().then(setList, (e: unknown) => setError(errorText(e)));
+  };
   useEffect(() => {
     live.current = true;
     let current = true;
@@ -106,27 +124,38 @@ function Picker({ paneId }: { paneId: string }) {
     return () => {
       live = false;
     };
-  }, [text]);
+  }, [text, marked]);
 
-  const shown: Item[] = useMemo(
-    () =>
-      choices
-        ? choices.map((e) => ({ ...listItem(e, plane, now), detail: `project ${e.project || e.namespace?.replace(/^garden-/, "")} · ${e.garden}` }))
-        : listItems(list, matches, text, now, plane),
-    [list, matches, text, choices, now, plane],
-  );
+  const shown: Item[] = useMemo(() => {
+    if (choices) return choices.map((e) => ({ ...listItem(e, plane, now), detail: `project ${e.project || e.namespace?.replace(/^garden-/, "")} · ${e.garden}` }));
+    const its = listItems(list, matches, text, now, plane);
+    // a pane's cluster neither recent, starred nor a garden (a terminal's gardenctl target): listed on top
+    const all = [...(list?.recent ?? []), ...(list?.favorites ?? []), ...(list?.gardens ?? [])];
+    return favorite && list && !all.some((e) => sameLine(e, favorite)) ? [listItem(favorite, plane, now), ...its] : its;
+  }, [list, matches, text, choices, now, plane, favorite]);
   // a new list (typed text, matches arriving, a forgotten entry): the highlight stays on its
   // entry while the text is empty (browsing), else goes to the first pickable match; a toggled
-  // plane keeps it on its line
+  // plane keeps it on its line, as does a star or a nickname
   const [prev, setPrev] = useState({ shown, plane });
   if (prev.shown !== shown) {
     setPrev({ shown, plane });
-    setActive(keepIndex(text.trim() && prev.plane === plane ? undefined : prev.shown[active], shown));
+    const was = keep.current ? { row: keep.current } : text.trim() && prev.plane === plane ? undefined : prev.shown[active];
+    setActive(keepIndex(was, shown));
   }
   const cur = shown[active];
 
+  useEffect(() => {
+    const want = opening.current;
+    if (!want || !list) return;
+    opening.current = undefined;
+    const i = shown.findIndex((x) => sameLine(x.row, want));
+    if (i < 0) return;
+    setActive(i);
+    setForm(formOf(shown[i]!.row, want));
+  }, [list, shown]);
+
   const close = () => setUI(S.closeOverlay);
-  const finishOpen = async (o: ClusterOpen, to: S.ClusterTarget) => {
+  const finishOpen = async (o: ClusterOpen, to: S.ClusterTarget, e?: ClusterEntry) => {
     if (!live.current) return; // closed or reopened while resolving / reading the clipboard
     if (o.choices?.length) {
       setChoices(o.choices);
@@ -134,7 +163,8 @@ function Picker({ paneId }: { paneId: string }) {
       return;
     }
     close();
-    await openCluster(paneId, o.cluster, o.namespace ?? "", to);
+    const start = e ? startOf(e, o) : { namespace: o.namespace ?? "", resource: "" };
+    await openCluster(paneId, o.cluster, start.namespace, to, start.resource);
   };
   const pick = async (it: Item | undefined, to: S.ClusterTarget) => {
     if (!it || busy) return;
@@ -142,7 +172,7 @@ function Picker({ paneId }: { paneId: string }) {
     setError(undefined);
     setBusy(it.entry.garden ? `resolving ${it.label}… (the garden may ask to log in)` : `opening ${it.label}…`);
     try {
-      await finishOpen(await bridge().openCluster(it.entry), to);
+      await finishOpen(await bridge().openCluster(it.entry), to, it.entry);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -168,11 +198,60 @@ function Picker({ paneId }: { paneId: string }) {
       .forgetCluster(it.row)
       .then(load, (e: unknown) => setError(errorText(e)));
   };
+  // ⌘B, F2, ☆, ✎: the line's favorite form, filled with its favorite's values
+  const openForm = (it: Item | undefined) => {
+    if (!it || busy || choices) return;
+    setError(undefined);
+    setForm(formOf(it.row));
+  };
+  const closeForm = () => {
+    setForm(undefined);
+    field.current?.focus();
+  };
+  // ⏎ in the form: stars the line (a shoot's with its control plane), or saves its favorite
+  const saveForm = async () => {
+    if (!form || busy) return;
+    try {
+      await bridge().saveFavorite(form.row, form.nickname.trim(), { namespace: form.namespace.trim(), resource: form.resource.trim() });
+    } catch (e) {
+      return setError(errorText(e));
+    }
+    setError(undefined);
+    keep.current = form.row;
+    closeForm();
+    await load();
+  };
+  // ★: unstars, nickname and start with it; the line stays where it's listed otherwise
+  const unstar = async (row: ClusterEntry) => {
+    if (busy) return;
+    setError(undefined);
+    keep.current = row;
+    if (form) closeForm();
+    try {
+      await bridge().unfavoriteCluster(row);
+    } catch (e) {
+      setError(errorText(e));
+    }
+    await load();
+  };
+  // ⌘B (cluster.favorite) comes through the dispatcher: the keymap sees keys before the field. Set as
+  // the list commits (a layout effect), so it acts on the line shown even right after a reload
+  useLayoutEffect(() => {
+    const keys = { favorite: () => void (form ? saveForm() : openForm(cur)) };
+    clusterPickerKeys.current = keys;
+    return () => {
+      if (clusterPickerKeys.current === keys) clusterPickerKeys.current = undefined;
+    };
+  });
   const move = (d: number) => {
     const n = shown.length;
+    keep.current = undefined;
+    setForm(undefined);
     if (n) setActive((a) => (a + d + n) % n);
   };
 
+  const starKey = keyFor(bindings, "cluster.favorite", "dialog");
+  const formLine = form && listItem(form.row, plane, now);
   const hint = busy ?? error ?? (list?.errors?.length ? list.errors.join("; ") : text.trim() && !shown.length ? "nothing matches: gardenctl's patterns are in ~/.garden/gardenctl-v2.yaml" : undefined);
   return (
     <div
@@ -188,6 +267,7 @@ function Picker({ paneId }: { paneId: string }) {
       }}
     >
       <input
+        ref={field}
         role="combobox"
         aria-label="cluster"
         aria-expanded={shown.length > 0}
@@ -197,13 +277,15 @@ function Picker({ paneId }: { paneId: string }) {
         autoFocus
         autoComplete="off"
         spellCheck={false}
-        placeholder="recent cluster, gardener dashboard URL, shoot--project--name, kubeconfig path"
+        placeholder="nickname, recent cluster, gardener dashboard URL, shoot--project--name, kubeconfig path"
         className="m-2 rounded border border-border bg-bg px-2 py-1 text-fg outline-none focus:border-accent"
         value={text}
         onChange={(e) => {
           setText(e.target.value);
           setChoices(undefined);
           setError(undefined);
+          setForm(undefined);
+          keep.current = undefined;
         }}
         onKeyDown={(e) => {
           const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
@@ -215,10 +297,15 @@ function Picker({ paneId }: { paneId: string }) {
             move(-1);
           } else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
             e.preventDefault();
+            keep.current = undefined;
+            setForm(undefined);
             setActive(e.key === "ArrowUp" ? 0 : Math.max(0, shown.length - 1));
           } else if (e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
             e.preventDefault();
             setPlane((p) => (p === "shoot" ? "controlPlane" : "shoot"));
+          } else if (e.key === "F2") {
+            e.preventDefault();
+            openForm(cur);
           } else {
             const c = chord(e);
             const to = runs.find(([cmd]) => keyOf(cmd) === c)?.[1] ?? (c === "Enter" ? "here" : undefined);
@@ -235,6 +322,48 @@ function Picker({ paneId }: { paneId: string }) {
         </div>
       )}
       {choices && <div className="mx-2 mb-1 text-fg-muted">the shoot exists in several projects: pick one (esc: back)</div>}
+      {form && formLine && (
+        <div
+          // another line's form starts anew, the nickname field focused
+          key={lineKey(form.row)}
+          role="group"
+          aria-label="favorite"
+          className="mx-2 mb-2 flex shrink-0 flex-col gap-1.5 rounded border border-accent p-2 text-fg-muted"
+          onKeyDown={(e) => {
+            // the form's own ⏎ and Esc: the dialog stays
+            if (e.key === "Enter") {
+              e.preventDefault();
+              e.stopPropagation();
+              void saveForm();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              setError(undefined);
+              closeForm();
+            }
+          }}
+        >
+          <div className="flex items-center gap-2">
+            <span className={form.row.favorite ? "text-accent" : undefined}>{form.row.favorite ? "★" : "☆"}</span>
+            <span className="min-w-0 truncate">
+              <span className="text-fg">{formLine.label}</span> · {formLine.detail}
+            </span>
+            {form.row.favorite && (
+              <button type="button" className="ml-auto shrink-0 rounded border border-border px-1.5 leading-tight hover:border-deleted hover:text-deleted" onClick={() => void unstar(form.row)}>
+                unstar
+              </button>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <FormField label="nickname" autoFocus value={form.nickname} placeholder="a word to type here" onChange={(nickname) => setForm({ ...form, nickname })} />
+            <FormField label="namespace" value={form.namespace} placeholder="as it starts · * all" onChange={(namespace) => setForm({ ...form, namespace })} />
+            <FormField label="resource" value={form.resource} placeholder="none: ⌘O picks" onChange={(resource) => setForm({ ...form, resource })} />
+          </div>
+          <div>
+            ⏎ {form.row.favorite ? "save" : "star"} · esc cancel{form.row.shoot ? " · a control plane always starts in its shoot's namespace" : ""}
+          </div>
+        </div>
+      )}
       <ul id={`${id}-list`} role="listbox" aria-label="clusters" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto border-t border-border">
         {shown.map((it, i) => (
           <li
@@ -254,28 +383,50 @@ function Picker({ paneId }: { paneId: string }) {
             className={`flex cursor-default items-center gap-3 px-2 py-0.5 ${i === active ? "bg-bg-hover text-fg" : "text-fg-muted"} ${it.entry.disabled ? "opacity-50" : ""}`}
           >
             <EntryMark entry={it.entry} />
+            {it.row.nickname && (
+              <span aria-label="nickname" className="shrink-0 rounded border border-border px-1 leading-tight text-fg">
+                {highlight(it.row.nickname, it.nickHits ?? [])}
+              </span>
+            )}
             <span className="min-w-0 shrink truncate text-fg">{highlight(it.label, it.hits)}</span>
             <span className="flex shrink-0 gap-1">
               <EntryBadges rule={it.entry.rule} />
             </span>
             <span className="min-w-0 shrink-[1000] truncate">{it.detail}</span>
             {it.entry.disabled && <span className="shrink-0 italic">{it.entry.disabled}</span>}
-            {it.row.from === "recent" && (
-              <button
-                type="button"
-                tabIndex={-1}
-                aria-label={`forget ${it.label}`}
-                title="forget"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  forget(it);
-                }}
-                className="ml-auto shrink-0 rounded border border-border px-1.5 leading-tight text-fg-muted hover:border-deleted hover:text-deleted"
-              >
-                ✕
-              </button>
-            )}
+            <span className="ml-auto flex shrink-0 items-center gap-1">
+              {!choices && it.row.favorite && i === active && (
+                <RowButton
+                  label={`edit favorite ${it.label}`}
+                  title={`nickname, namespace, resource${starKey ? ` (${prettyKey(starKey)})` : ""}`}
+                  onPress={() => {
+                    setActive(i);
+                    openForm(it);
+                  }}
+                >
+                  ✎
+                </RowButton>
+              )}
+              {!choices && (it.row.favorite || i === active) && (
+                <RowButton
+                  label={`${it.row.favorite ? "unstar" : "star"} ${it.label}`}
+                  title={it.row.favorite ? "unstar" : `star…${starKey ? ` (${prettyKey(starKey)})` : ""}`}
+                  pressed={!!it.row.favorite}
+                  onPress={() => {
+                    setActive(i);
+                    if (it.row.favorite) void unstar(it.row);
+                    else openForm(it);
+                  }}
+                >
+                  {it.row.favorite ? "★" : "☆"}
+                </RowButton>
+              )}
+              {it.row.from === "recent" && (
+                <RowButton label={`forget ${it.label}`} title="forget" danger onPress={() => forget(it)}>
+                  ✕
+                </RowButton>
+              )}
+            </span>
           </li>
         ))}
       </ul>
@@ -291,10 +442,67 @@ function Picker({ paneId }: { paneId: string }) {
           from clipboard
         </button>
         <span aria-label="keys">
-          {pretty(keyOf("menu.run"), "⏎")} here · {pretty(keyOf("menu.runSplit"), "⇧⏎")} split · {pretty(keyOf("menu.runTab"), "⌘⏎")} tab · esc close
+          {pretty(keyOf("menu.run"), "⏎")} here · {pretty(keyOf("menu.runSplit"), "⇧⏎")} split · {pretty(keyOf("menu.runTab"), "⌘⏎")} tab{starKey ? ` · ${prettyKey(starKey)} star` : ""} · esc close
         </span>
       </div>
     </div>
+  );
+}
+
+/** A line's favorite form as filled so far: the line, its nickname and where it starts. */
+interface FavoriteForm {
+  row: ClusterEntry;
+  nickname: string;
+  namespace: string;
+  resource: string;
+}
+
+/** The form of a line, filled with values' favorite (the line's own, or Go's proposal for a pane). */
+const formOf = (row: ClusterEntry, values: ClusterEntry = row): FavoriteForm => ({
+  row,
+  nickname: values.nickname ?? "",
+  namespace: values.start?.namespace ?? "",
+  resource: values.start?.resource ?? "",
+});
+
+const lineKey = (e: ClusterEntry) => [e.garden, e.project, e.namespace, e.shoot, e.seed, e.context, ...(e.kubeconfig ?? [])].join("\u0000");
+
+function FormField({ label, value, placeholder, autoFocus, onChange }: { label: string; value: string; placeholder: string; autoFocus?: boolean; onChange: (v: string) => void }) {
+  return (
+    <label className="flex min-w-0 flex-1 flex-col gap-0.5">
+      {label}
+      <input
+        aria-label={label}
+        autoFocus={autoFocus}
+        autoComplete="off"
+        spellCheck={false}
+        value={value}
+        placeholder={placeholder}
+        className="rounded border border-border bg-bg px-1.5 py-0.5 text-fg outline-none focus:border-accent"
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
+  );
+}
+
+/** A small button at a line's end; a press doesn't pick the line, and the field keeps the focus. */
+function RowButton({ label, title, pressed, danger, onPress, children }: { label: string; title: string; pressed?: boolean; danger?: boolean; onPress: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={label}
+      aria-pressed={pressed}
+      title={title}
+      onMouseDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onPress();
+      }}
+      className={`shrink-0 rounded border border-border px-1.5 leading-tight ${pressed ? "text-accent" : "text-fg-muted"} ${danger ? "hover:border-deleted hover:text-deleted" : "hover:border-accent hover:text-fg"}`}
+    >
+      {children}
+    </button>
   );
 }
 
