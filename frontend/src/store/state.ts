@@ -282,17 +282,18 @@ export interface Overlay {
    *  closeGroup: closing a group of several tabs (groupId);
    *  logs: containers, history and follow of a log tail, before it starts;
    *  update: the release notes of a new version;
-   *  config: config.yaml in an editor (⌘,), the reference beside it. */
-  kind: "open" | "clusters" | "confirm" | "portforward" | "forwards" | "menu" | "relationshipMenu" | "help" | "closeTab" | "closePane" | "closeGroup" | "container" | "debug" | "meta" | "opspod" | "jump" | "history" | "connection" | "error" | "columns" | "cells" | "field" | "renameTab" | "renamePane" | "renameGroup" | "logs" | "update" | "config";
+   *  config: config.yaml in an editor (⌘,), the reference beside it;
+   *  tabMenu: a right-clicked tab's (tabId) or group's (groupId) actions. */
+  kind: "open" | "clusters" | "confirm" | "portforward" | "forwards" | "menu" | "relationshipMenu" | "help" | "closeTab" | "closePane" | "closeGroup" | "container" | "debug" | "meta" | "opspod" | "jump" | "history" | "connection" | "error" | "columns" | "cells" | "field" | "renameTab" | "renamePane" | "renameGroup" | "logs" | "update" | "config" | "tabMenu";
   /** history: which one. */
   dir?: "back" | "forward";
   /** error: which status message. */
   view?: "source" | "filter" | "skipped" | "flash" | "metrics" | "allocation" | "message";
   /** error: its full text. */
   text?: string;
-  /** forwards, menu, container, jump, history, cells: highlighted entry. */
+  /** forwards, menu, container, jump, history, cells, tabMenu: highlighted entry. */
   index?: number;
-  /** menu, jump, cells: pointer position when opened by right-click; else it's anchored to the row (rowIndex). history: below its button. */
+  /** menu, jump, cells: pointer position when opened by right-click; else it's anchored to the row (rowIndex). history: below its button. tabMenu: the pointer. */
   at?: { x: number; y: number };
   /** menu, jump, cells: the row it belongs to, for anchoring. */
   rowIndex?: number;
@@ -310,9 +311,9 @@ export interface Overlay {
   blame?: boolean;
   pane: string;
   key?: string;
-  /** closeTab: the tab to close (not the index: tabs move while the dialog is open). renameTab: the tab named. */
+  /** closeTab: the tab to close (not the index: tabs move while the dialog is open). renameTab, tabMenu: the tab named / acted on. */
   tabId?: string;
-  /** closeGroup: the group to close. renameGroup: the group named. */
+  /** closeGroup: the group to close. renameGroup, tabMenu: the group named / acted on. */
   groupId?: string;
   /** confirm, container: the prepared action. */
   pending?: Pending;
@@ -1468,6 +1469,13 @@ export function ungroup(s: UIState, groupId = s.tabs[s.activeTab]?.group): UISta
   return tidyGroups({ ...s, tabs: s.tabs.map((t) => (t.group === groupId ? ungrouped(t) : t)) });
 }
 
+/** The tab out of its group, right after it (the last one out ends the group). */
+export function leaveGroup(s: UIState, tabId = activeTab(s).id): UIState {
+  const t = s.tabs.find((x) => x.id === tabId);
+  const r = t?.group ? groupRange(s.tabs, t.group) : undefined;
+  return r ? tidyGroups(placeTab(s, tabId, r.last)) : s;
+}
+
 /** ⌥⌘., the group's ▸/▾: lists its tabs in the bar, or only the group. */
 export function toggleGroup(s: UIState, groupId = s.tabs[s.activeTab]?.group): UIState {
   const g = groupId ? s.groups?.[groupId] : undefined;
@@ -1689,6 +1697,7 @@ const overlayFocus: Record<Overlay["kind"], FocusContext> = {
   // a menu too: j/k, ⏎, Esc
   cells: "menu",
   field: "menu",
+  tabMenu: "menu",
   // a text field: every plain key is typing
   renameTab: "dialog",
   renamePane: "dialog",

@@ -2,12 +2,13 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { placeMenu, rowLocators, type Anchor } from "../actions/anchor";
 import { copyCell } from "../commands";
 import { setUI, useUI } from "../store/store";
+import { usePressAway } from "./usePressAway";
 
 /**
  * ⌘⇧C, or "copy cell(s)…" in the ⌘⏎ menu: the whole row (tab-separated),
  * then the selected row's cells, each with its column and value; with rows
  * marked, each copies all of them (a line each). j/k or arrows move (past
- * either end around), ⏎ (or a click) copies, Esc cancels. Highlighted
+ * either end around), ⏎ (or a click) copies, Esc or a press elsewhere cancels. Highlighted
  * first: the cell right-clicked, else the column copied last. Anchored like
  * the ⌘⏎ menu.
  */
@@ -18,6 +19,7 @@ export function CellPicker() {
   const [pos, setPos] = useState<{ x: number; y: number }>();
   const at = o?.at;
   const rowIndex = o?.rowIndex;
+  usePressAway(el, "cells", !!o?.cells);
 
   useLayoutEffect(() => {
     const m = el.current;

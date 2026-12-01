@@ -6,12 +6,13 @@ import { useConfig } from "../store/config";
 import { ruleKey, useRules } from "../store/rules";
 import { bridge, setUI, useUI } from "../store/store";
 import * as S from "../store/state";
+import { usePressAway } from "./usePressAway";
 
 /**
  * ⌘⏎ / right-click: every operation on the selected row, generated from
  * actions/registry.ts with shortcuts from the live keymap (and, as a hint,
  * the key of the split variant). Disabled entries say why. ⏎ runs, ⇧⏎ runs
- * in a split, j/k or arrows move, Esc closes.
+ * in a split, j/k or arrows move, Esc or a press elsewhere closes.
  */
 export function ContextMenu() {
   const overlay = useUI((s) => s.overlay);
@@ -46,6 +47,7 @@ function Menu({ paneId, serverId, rowKey }: { paneId: string; serverId: string; 
   const { items, row, marked } = useMenu();
   // an object view acts on its object: the table's marks don't apply
   const inObject = useUI((s) => !!s.panes[paneId]?.object);
+  usePressAway(el, "menu");
 
   useEffect(() => {
     useMenu.setState({ items: [], row: undefined }, true);

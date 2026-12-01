@@ -6,6 +6,7 @@ import { CellTooltip, type CellTooltipHandle } from "../grid/CellTooltip";
 import { useConfig } from "../store/config";
 import { bridge, setUI, useUI } from "../store/store";
 import { keyFor, prettyKey } from "../keys/keymap";
+import { usePressAway } from "./usePressAway";
 
 /**
  * ⌘J: where the selected row leads — its namespace, its owners up the chain,
@@ -33,6 +34,7 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
   const [blame] = useState(() => useUI.getState().overlay?.blame);
   const el = useRef<HTMLDivElement>(null);
   const tooltip = useRef<CellTooltipHandle>(null);
+  usePressAway(el, "jump");
   const { rel, items, scanning, resolving } = useJump();
   const [error, setError] = useState<string>();
   const bindings = useConfig((s) => s.bindings);

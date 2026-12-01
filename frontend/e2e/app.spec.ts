@@ -2790,6 +2790,51 @@ test.describe("tab groups", () => {
     await expect(page.getByRole("button", { name: /^group / })).toHaveCount(0);
   });
 
+  test("right-click on a tab or a group: its menu, acting on it (keys shown for the active one); Esc, a press elsewhere or another right-click closes it", async ({ page }) => {
+    await withGroup(page, true);
+    const first = page.locator("[data-tabbar=top] [data-tab]").first();
+    const tabMenu = page.getByRole("menu", { name: /^tab / });
+    await first.click({ button: "right" });
+    await expect(tabMenu.getByRole("menuitem")).toHaveText(["rename tab…", "new tab", "new group", "close tab"]);
+    expect((await inspect(page)).focus).toBe("menu");
+    await page.keyboard.press("Escape");
+    await expect(tabMenu).toHaveCount(0);
+    expect((await inspect(page)).focus).toBe("table");
+    await first.click({ button: "right" });
+    const area = (await page.locator("[data-tab-area]:visible").boundingBox())!;
+    await page.mouse.click(area.x + area.width / 2, area.y + area.height / 2);
+    await expect(tabMenu).toHaveCount(0);
+    // another right-click replaces it (the menu opens right of the pointer: the first tab stays clear)
+    const chip = page.getByRole("button", { name: /^group incident/ });
+    const groupMenu = page.getByRole("menu", { name: "group incident" });
+    await chip.click({ button: "right" });
+    await expect(groupMenu).toBeVisible();
+    await first.click({ button: "right" });
+    await expect(groupMenu).toHaveCount(0);
+    await expect(tabMenu).toBeVisible();
+    await page.keyboard.press("Escape");
+    // the group holds the active tab: its keys show
+    await chip.click({ button: "right" });
+    const collapse = groupMenu.getByRole("menuitem", { name: /^collapse/ });
+    await expect(collapse).toHaveAttribute("aria-keyshortcuts", "Alt+Meta+.");
+    await collapse.click();
+    await expect(page.locator("[data-tabbar=top] [data-row='2']")).toHaveCount(0);
+    // j/k move, ⏎ runs: the third entry, a new tab in the group
+    await chip.click({ button: "right" });
+    await page.keyboard.press("j");
+    await page.keyboard.press("j");
+    await page.keyboard.press("Enter");
+    await expect(groupMenu).toHaveCount(0);
+    expect(await grouped(page)).toEqual([false, true, true, true]);
+    // the first tab's "close tab" closes it, not the active one
+    const active = async () => (await inspect(page)).tabs[(await inspect(page)).activeTab]!.id;
+    const was = await active();
+    await first.click({ button: "right" });
+    await tabMenu.getByRole("menuitem", { name: "close tab" }).click();
+    expect(await grouped(page)).toEqual([true, true, true]);
+    expect(await active()).toBe(was);
+  });
+
   test("top bar: a tab dropped onto another's middle makes a group of the two; onto a group's chip it joins; beside the chip it leaves", async ({ page }) => {
     await openTape(page);
     await page.keyboard.press("ControlOrMeta+T");
@@ -7531,6 +7576,29 @@ test.describe("context menu (⌘⏎, right-click)", () => {
     expect(Math.abs(mb.x - (box.x + 60))).toBeLessThan(4);
     await menu(page).getByRole("menuitem", { name: /view YAML/ }).click();
     await expect(page.getByRole("region", { name: "object detail" }).locator(".view-lines")).toContainText("name: web-1");
+  });
+
+  test("a press outside the menu closes it and goes on to what's under it; so for the copy-cell picker in its place", async ({ page }) => {
+    await openStatic(page);
+    const idx = (await focused(page)).rows.findIndex((r) => r.key === "s-web-1");
+    const other = idx === 0 ? 1 : 0;
+    const box = (await page.locator("section[data-pane] canvas").first().boundingBox())!;
+    // the far right of a row: never under the menu
+    const rowAt = (i: number) => ({ x: box.x + box.width - 20, y: box.y + 24 + i * 22 + 11 });
+    await page.mouse.click(box.x + 60, rowAt(idx).y, { button: "right" });
+    await expect(menu(page)).toBeVisible();
+    await page.mouse.click(rowAt(other).x, rowAt(other).y);
+    await expect(menu(page)).toHaveCount(0);
+    expect((await inspect(page)).focus).toBe("table");
+    expect((await focused(page)).selected).toBe(other);
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await menu(page).getByRole("menuitem", { name: /copy cell/ }).click();
+    const picker = page.getByRole("menu", { name: "copy cells" });
+    await expect(picker).toBeVisible();
+    await page.mouse.click(rowAt(idx).x, rowAt(idx).y);
+    await expect(picker).toHaveCount(0);
+    expect((await inspect(page)).focus).toBe("table");
+    expect((await focused(page)).selected).toBe(idx);
   });
 
   test("⌘⇧C copies a cell of the row; right-click highlights the cell clicked; the whole row (first) is tab-separated; j/k wrap around", async ({ page, context }) => {

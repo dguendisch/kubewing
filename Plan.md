@@ -37,20 +37,15 @@ What's not done yet. What works is in the [Manual](Manual.md), how it's built in
 1. **Command palette** — tab-complete operations, targets, aliases, pipeline stages.
    - Targets: object-name completion (`describe po etcd-ma⇥` without a pane on pods) via metadata-only lists — first real consumer of a generic background-fetch layer.
    - Reuse the `⌘O` completion provider (pure ranker + candidates); revisit cmdk for the palette itself.
-1. **Saved views / aliases** — transfer shell muscle memory (`kg` → `kubectl get`, `k get nodes -owide`). Files: `views/*.yaml`, `aliases.yaml`.
 1. **Shell interop** — export the current pipeline as a `kubectl` + shell one-liner, and import one.
 
 ## P3 — "Operator power" (v1.0)
 
-1. From a node's describe output, recognize the pods listed there and allow navigating to them, with all pod operations (via the context menu)
 1. **Stuck-resource forensics** — finalizers, `deletionTimestamp`, owner-ref orphan sweep.
-1. **Cluster navigator** — a browsable garden → project → seed/shoot tree on top of `⌘⇧O` (which already resolves gardenctl targets, dashboard URLs and recent clusters); `shoots/adminkubeconfig` / `viewerkubeconfig` as an alternative to gardenlogin.
-1. Cross-cluster compare/diff
 1. **Multi-cluster operations** — replaces nested `for ns … for shoot …` loops. Builds on Gardener shoot-kubeconfig access + safety model (dry-run across targets first, then confirm).
 
 ## P4 — "Nice to have" (v2.0)
 
 1. **Recipes** — guarded multi-step workflows (VPA reset, shoot force-delete).
-1. **AI chat** — e.g. via an Anthropic endpoint + API key; produces pipelines / proposed actions, never executes mutations without the safety model's confirmation.
 1. **WKWebView smoke suite** — a few tests against the real app for what Chromium/Playwright can't reach: native menu accelerators (⌘W closes a tab, not the window; ⌘R doesn't reload; ⌘P opens no print dialog), menu clicks reaching the dispatcher, IME input in the filter fields. Needs a native harness (XCUITest or an in-app test hook sending real key events); Playwright has no WKWebView driver.
 1. Generated TS bindings check in CI; golden-guard hook on `testdata/`; invariant fuzzing (random key sequences and pipeline edits, checking focus, layout tree, bridge and frame budgets after every step).

@@ -11,13 +11,14 @@ import { UpdateHint } from "../update/UpdateDialog";
 import { locationNamespace, planeIcon } from "./location";
 import { NameField } from "./NameField";
 import { startGroupDrag, startTabDrag, useTabDrag } from "./TabDrag";
+import { openTabMenu } from "./tabActions";
 import { tabTitle } from "./tabTitle";
 
 const noDrag = { ["--wails-draggable" as string]: "no-drag" };
 const windowDrag = { ["--wails-draggable" as string]: "drag" };
 
 /** A tab's title as the bar shows it; a group's: its name, else the title of the tab it shows. */
-function useTitles() {
+export function useTitles() {
   const panes = useUI((s) => s.panes);
   const rules = useRules();
   const locations = useLocations();
@@ -41,6 +42,13 @@ const showGroup = (g: string) =>
     const i = S.groupTab(s, g);
     return i < 0 ? s : { ...s, activeTab: i };
   });
+
+/** Right-click: the tab's or group's menu, at the pointer. */
+const menuOn = (target: { tabId: string } | { groupId: string }) => (e: React.MouseEvent) => {
+  e.preventDefault();
+  const at = { x: e.clientX, y: e.clientY };
+  setUI((s) => openTabMenu(s, target, at));
+};
 
 /** The bar as the store has it: its top-level entries, the active tab and the tab each group shows. */
 function useBar() {
@@ -96,10 +104,11 @@ function TabItem({ tab, index, active, title, shortcut, side, inGroup }: { tab: 
     </button>
   );
   const wrap = `group relative flex ${side ? "w-full" : ""}`;
+  const menu = menuOn({ tabId: tab.id });
   // a field can't sit in a button: while named, the tab is a plain element around it
   if (renaming)
     return (
-      <div className={wrap} style={noDrag} data-entry={inGroup ? undefined : ""}>
+      <div className={wrap} style={noDrag} data-entry={inGroup ? undefined : ""} onContextMenu={menu}>
         <div role="tab" data-tab={tab.id} aria-selected={active} className={className}>
           <NameField label="tab name" initial={tab.name ?? ""} shown={title} onName={(name) => (s) => S.nameTab(s, tab.id, name)} className={side ? "w-full" : ""} />
           {keys}
@@ -109,7 +118,7 @@ function TabItem({ tab, index, active, title, shortcut, side, inGroup }: { tab: 
     );
   return (
     // not a window drag handle: dragging moves the tab, and Wails would take a double-click to zoom the window
-    <div className={wrap} style={noDrag} data-entry={inGroup ? undefined : ""}>
+    <div className={wrap} style={noDrag} data-entry={inGroup ? undefined : ""} onContextMenu={menu}>
       <button
         role="tab"
         data-tab={tab.id}
@@ -185,7 +194,7 @@ function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group
     <Shortcut n={shortcut} />
   );
   return (
-    <div className={`${frame} ${dragged ? "opacity-40" : ""}`} style={noDrag} data-entry="" data-group-item={group.id}>
+    <div className={`${frame} ${dragged ? "opacity-40" : ""}`} style={noDrag} data-entry="" data-group-item={group.id} onContextMenu={menuOn({ groupId: group.id })}>
       {side ? toggle : null}
       {renaming ? (
         <div data-group={group.id} className={inner}>

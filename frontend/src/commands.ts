@@ -22,6 +22,7 @@ import { useUpdate } from "./update/update";
 import { zoom } from "./store/config";
 import { clearLocations } from "./store/location";
 import { clusterPickerKeys } from "./components/clusterPickerKeys";
+import { moveTabMenu, runTabMenu } from "./components/tabActions";
 
 /**
  * The single command dispatcher. Keyboard shortcuts, native menu
@@ -130,6 +131,7 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       if (s.overlay?.kind === "container") return setUI((x) => moveContainer(x, 1));
       if (s.overlay?.kind === "cells") return setUI((x) => moveCell(x, 1));
       if (s.overlay?.kind === "field") return setUI((x) => moveField(x, 1));
+      if (s.overlay?.kind === "tabMenu") return setUI((x) => moveTabMenu(x, 1));
       return setUI((x) => S.moveSelection(x, 1, total));
     case "row.up":
       if (s.overlay?.kind === "jump") return setUI((x) => moveJump(x, -1));
@@ -139,6 +141,7 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       if (s.overlay?.kind === "container") return setUI((x) => moveContainer(x, -1));
       if (s.overlay?.kind === "cells") return setUI((x) => moveCell(x, -1));
       if (s.overlay?.kind === "field") return setUI((x) => moveField(x, -1));
+      if (s.overlay?.kind === "tabMenu") return setUI((x) => moveTabMenu(x, -1));
       return setUI((x) => S.moveSelection(x, -1, total));
     case "mark.toggle":
       return void markToggle(pane);
@@ -239,6 +242,7 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       if (o?.kind === "container") return void pickContainer(o.containers?.[o.index ?? 0]?.name);
       if (o?.kind === "cells") return void copyCell(o.index ?? 0);
       if (o?.kind === "field") return void pickField(o.pane, o.field?.changes[o.index ?? 0]?.at);
+      if (o?.kind === "tabMenu") return setUI((x) => runTabMenu(x));
       if (o?.kind !== "menu") return;
       const item = useMenu.getState().items[o.index ?? 0];
       if (!item || item.disabled) return;

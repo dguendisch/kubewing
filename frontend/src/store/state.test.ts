@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bottomCorners, edgeShare, grid, stackBelow, insert, insertEdge, leaf, nearestSide, neighbor, paneIds, rects, resize, sidePart, split, valid, type Layout } from "./layout";
 import * as S from "./state";
 import { paneTitle, resourceLabel, tabTitle } from "../components/tabTitle";
+import { moveTabMenu, openTabMenu, runTabMenu, tabMenuItems, targetsActive } from "../components/tabActions";
 
 const ids = (s: S.UIState) => paneIds(S.activeTab(s).layout);
 
@@ -892,6 +893,61 @@ describe("tab groups", () => {
     expect(s.tabs.map((t) => t.id)).toEqual(["t1", "t2", "t4", "t5"]);
     expect(s.tabs.every((t) => !t.group)).toBe(true);
     expect(s.overlay).toBeUndefined();
+    invariants(s);
+  });
+
+  it("a tab leaves its group right after it; the last one out ends the group", () => {
+    let { s } = grouped();
+    s = apply(s, (x) => S.leaveGroup(x, "t2"));
+    expect(shape(s)).toEqual(["t1", "t4:G", "t2", "t5"]);
+    expect(S.leaveGroup(s, "t2")).toBe(s);
+    s = apply(s, (x) => S.leaveGroup(x, "t4"));
+    expect(shape(s)).toEqual(["t1", "t4", "t2", "t5"]);
+    expect(s.groups).toBeUndefined();
+    invariants(s);
+  });
+
+  it("a tab's or group's menu acts on it, not on the active tab; its keys show only for the active one; it closes before running", () => {
+    let { s, g } = grouped();
+    s = apply(s, show("t5"));
+    const labels = (x: S.UIState) => tabMenuItems(x).map((i) => (i.disabled ? `${i.label} (off)` : i.label));
+    // an ungrouped tab, not the active one
+    let m = apply(s, (x) => openTabMenu(x, { tabId: "t1" }, { x: 5, y: 5 }));
+    expect(m.focus).toBe("menu");
+    expect(labels(m)).toEqual(["rename tab…", "new tab", "new group", "close tab"]);
+    expect(targetsActive(m)).toBe(false);
+    m = apply(m, (x) => moveTabMenu(moveTabMenu(moveTabMenu(x, 1), 1), 1));
+    m = apply(m, (x) => runTabMenu(x));
+    expect(shape(m)).toEqual(["t2:G", "t4:G", "t5"]); // t1 closed, t5 still active
+    expect(S.activeTab(m).id).toBe("t5");
+    expect(m.overlay).toBeUndefined();
+    expect(m.focus).toBe("table");
+    // a grouped tab: "new tab" opens one in its group, as its own ⌘T would
+    m = apply(s, (x) => openTabMenu(x, { tabId: "t2" }, { x: 5, y: 5 }));
+    expect(labels(m)).toEqual(["rename tab…", "new tab", "move to a new group", "remove from group", "close tab"]);
+    m = apply(m, (x) => runTabMenu(x, 1));
+    expect(shape(m)).toEqual(["t1", "t2:G", "t4:G", "t6:G", "t5"]);
+    m = apply(s, (x) => runTabMenu(openTabMenu(x, { tabId: "t2" }, { x: 5, y: 5 }), 3));
+    expect(shape(m)).toEqual(["t1", "t4:G", "t2", "t5"]);
+    // the only tab of a group: no new group of it
+    m = apply(m, (x) => openTabMenu(x, { tabId: "t4" }, { x: 5, y: 5 }));
+    expect(labels(m)).toContain("move to a new group (off)");
+    expect(runTabMenu(m, 2)).toBe(m);
+    // a group: its name field, collapsing, close (asks)
+    m = apply(s, (x) => openTabMenu(x, { groupId: g }, { x: 5, y: 5 }));
+    expect(labels(m)).toEqual(["rename group…", "collapse", "new tab in group", "ungroup", "close group"]);
+    expect(runTabMenu(m, 0).overlay).toMatchObject({ kind: "renameGroup", groupId: g });
+    m = apply(m, (x) => runTabMenu(x, 1));
+    expect(m.groups![g]!.collapsed).toBe(true);
+    m = apply(m, (x) => runTabMenu(openTabMenu(x, { groupId: g }, { x: 5, y: 5 }), 4));
+    expect(m.overlay).toMatchObject({ kind: "closeGroup", groupId: g });
+    // the active tab's group: its keys apply
+    m = apply(s, show("t4"));
+    expect(targetsActive(apply(m, (x) => openTabMenu(x, { groupId: g }, { x: 5, y: 5 })))).toBe(true);
+    // its target gone: nothing to act on
+    m = apply(s, (x) => openTabMenu(x, { tabId: "t9" }, { x: 5, y: 5 }));
+    expect(tabMenuItems(m)).toEqual([]);
+    expect(runTabMenu(m)).toBe(m);
     invariants(s);
   });
 

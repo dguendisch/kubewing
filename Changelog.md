@@ -5,10 +5,14 @@
 - `⌥⌘1`–`⌥⌘9` go to the tabs of the group you're in (`⌥⌘9` to its last), from anywhere, also a shell or the editor
 - `⌥⌘I` names the tab's group
 - the delete dialog now offers `kubectl delete`'s cascade (background, the default, foreground or orphan) and force, and, marked with a red warning, removing the object's finalizers first
+- context menus on tabs and groups
 
 ### Changed
 - `⌘B` in a pane fills the favorite form with the pane's namespace and resource also when the cluster is already starred or the pane is in the cluster's default namespace
 - avoid horizontal flickering by now always showing a group's expand/collapse buttons `▸/▾`, also moved its close `✕` the left, like tabs
+
+### Fixed
+- the row menu (`⌘⏎`, right-click), the jump menu and the copy-cell(s) picker now close on a click elsewhere
 
 ## [1.1.0] - 2026-12-01
 

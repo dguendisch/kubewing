@@ -411,7 +411,7 @@ What counts as healthy is configurable per kind, for your own resources too: see
 
 - **Text in a cell** selects as in a text field: double-click a word (a name, IP, image or `key=value` counts as one word), triple-click the whole cell, or drag over part of it. `⌘C` copies the selection. An age cell is always selected whole and copies its timestamp (`2026-01-01T10:00:00Z`), not `5m`. `Esc`, a click elsewhere or another row clears it; a live update to the cell drops it too (and `⌘C` then says so rather than copying something else).
 - **`⌘C` without a selection** copies the selected row's name; with rows marked, their names, a line each.
-- **`⌘⇧C`** copies any other cell: a picker (**copy cell(s)**) lists the whole row first (tab-separated, so it pastes into spreadsheet columns), then the row's columns with their values. `j`/`k` move (up from the first entry goes to the last, down from the last back to the first), `⏎` copies, `Esc` cancels. The column copied last is highlighted again, so `⌘⇧C ⏎` copies the same column of the next row. A right-click on a cell → **copy cell(s)…** highlights the cell clicked.
+- **`⌘⇧C`** copies any other cell: a picker (**copy cell(s)**) lists the whole row first (tab-separated, so it pastes into spreadsheet columns), then the row's columns with their values. `j`/`k` move (up from the first entry goes to the last, down from the last back to the first), `⏎` copies, `Esc` or a click elsewhere cancels. The column copied last is highlighted again, so `⌘⇧C ⏎` copies the same column of the next row. A right-click on a cell → **copy cell(s)…** highlights the cell clicked.
 - **With rows marked**, `⌘⇧C` copies from all of them: the picker (**copy cells of 3 rows**) shows the first marked row's values with how many more follow (`web-0 … +2`), and copies the chosen column of every marked row, a line each, in table order. The whole row copies a tab-separated line per row, so they paste into spreadsheet rows.
 
 A double-click doesn't open the YAML; `⏎` or `y` does.
@@ -732,7 +732,7 @@ Text applied is the new baseline. Text not applied yet is marked **● unsaved**
 
 Each entry starts with its resource type (**replicaset** web-7d4, **pods** in shop, **seed** soil), set apart from the name in the same color as the resource in a pane's header.
 
-`j`/`k` move (wrapping around), `⏎` jumps in place, `⇧⏎` opens the target in a split below, `⌘⏎` opens it in a new tab, `Esc` closes. Clicking an entry follows the same modifiers: `⇧`-click for a split, `⌘`-click for a new tab.
+`j`/`k` move (wrapping around), `⏎` jumps in place, `⇧⏎` opens the target in a split below, `⌘⏎` opens it in a new tab, `Esc` or a click elsewhere closes. Clicking an entry follows the same modifiers: `⇧`-click for a split, `⌘`-click for a new tab.
 
 **Clusters of a shoot or seed.** In a pane on a garden, `⌘J` on a shoot, seed or managed seed row lists its clusters first, with the first entry highlighted. It opens like a pick in `⌘⇧O` (see [Opening a cluster](#opening-a-cluster-o)): with nothing listed and `⌘O` over it, the shoot in all namespaces, the control plane in the shoot's namespace on its seed, a seed in all namespaces.
 
@@ -831,7 +831,7 @@ Each pane keeps a history, as a browser does. Jumps and `⌘O` to a new source a
 
 ### The row menu: `⌘⏎`
 
-`⌘⏎` or a right-click on a row lists every operation on it, with its shortcut from the live keymap. The entries come in groups: viewing and copying (YAML, edit, describe, events, diff, copy), then navigation (relationship tree, RBAC and jump to), then shells, port-forward and logs, then changes (label, annotate, scale, rollout restart), and delete last. Unavailable entries say why ("needs a pod", "read-only context", "no change seen yet"). `j`/`k` move (wrapping around), `⏎` runs, `Esc` closes. View YAML, edit YAML, describe and events show their split key too (`⇧⏎`, `⇧E`, `⇧D`, `⇧V`), and `⇧⏎` on the entry runs the split variant.
+`⌘⏎` or a right-click on a row lists every operation on it, with its shortcut from the live keymap. The entries come in groups: viewing and copying (YAML, edit, describe, events, diff, copy), then navigation (relationship tree, RBAC and jump to), then shells, port-forward and logs, then changes (label, annotate, scale, rollout restart), and delete last. Unavailable entries say why ("needs a pod", "read-only context", "no change seen yet"). `j`/`k` move (wrapping around), `⏎` runs, `Esc` or a click elsewhere closes. View YAML, edit YAML, describe and events show their split key too (`⇧⏎`, `⇧E`, `⇧D`, `⇧V`), and `⇧⏎` on the entry runs the split variant.
 
 | Key | Action |
 |---|---|
@@ -1077,6 +1077,8 @@ Double-click a divider to center it between its two adjacent panes (or pane grou
 
 Hovering a tab shows a **✕** at its left, which closes that tab (asking first in the same cases as `⌘W`). It sits on the left so you can close several tabs in a row: the next tab moves into place with its ✕ under the pointer, and you just keep clicking.
 
+A **right-click on a tab** opens its menu: **rename tab…**, **new tab** (showing what that tab shows, in its group), **new group** (or, in a group, **move to a new group** and **remove from group**, which puts it right after the group) and **close tab**. A right-click on a group opens the group's: **rename group…**, **collapse** / **expand**, **new tab in group**, **ungroup** and **close group**. Each acts on the tab or group clicked, not on the one you're in; the keys show only when they'd do the same, on the tab or group you're in. `j`/`k` move, `⏎` or a click runs, `Esc` or a click elsewhere closes.
+
 Tabs keep their width: when there are more than fit, they wrap into more rows and the panes below get shorter. **Dragging a tab** moves it: while you drag, the bar stays as it is, the tab dims, its title follows the pointer, and a marker shows where it goes, a line between tabs (across rows too) or an outline around a tab or group it would join. Near a tab's edges (its first or last fifth) it goes before or after that tab; onto its middle, the two tabs make a new group (its name field opens), or, if that tab is in a group, it joins the group. `Esc` cancels. The tab you drop is shown. Dragged out of the window, a tab gets a window of its own with all its panes, laid out as they were (its panes are dimmed while the pointer is outside, saying where they'll go); dragged onto another window, a marker in that window's tab bar shows where it will land (anywhere below the tab bar puts it last), and dropping moves it there. The panes stay the same panes, as when moving a single pane between windows: watches, filters, history, shells and their screens, log lines. A window's only tab can't leave for a window of its own (it already is one), but it can move to another window, which closes the one it leaves.
 
 ### Tab groups
@@ -1092,7 +1094,7 @@ A group holds tabs together under a name, for example everything about one incid
 | `⌥⌘.` | collapse / expand the tab's group |
 | `⌥⌘W` | close the tab's group with all its tabs (asks first if it holds more than one tab) |
 
-**Ungroup** (the tabs stay where they are, in no group) and **Name Group…** are in the **Tab** menu. `⌥⌘I` or a double-click on a group names it, as `⌘⇧I` or a double-click does for a tab; left empty, the group shows the title of its most recently used tab.
+**Ungroup** (the tabs stay where they are, in no group) and **Name Group…** are in the **Tab** menu and in a group's right-click menu. `⌥⌘I` or a double-click on a group names it, as `⌘⇧I` or a double-click does for a tab; left empty, the group shows the title of its most recently used tab.
 
 - **New groups:** `⌥⌘G`, or drop a tab onto the middle of another one outside any group.
 - **New tabs** opened while you're in a group join it, last in the group: `⌘T`, `+`, a cluster or a jump into a new tab, log and debug-shell tabs. `⌥⌘T` (or the **+** outside the group) opens one outside any group, last; so does a launch from a terminal.

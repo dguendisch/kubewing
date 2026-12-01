@@ -23,6 +23,7 @@ import { Help } from "./components/Help";
 import { OpenSource } from "./components/OpenSource";
 import { ClusterPicker } from "./components/ClusterPicker";
 import { TabSwitcher } from "./components/TabSwitcher";
+import { TabMenu } from "./components/TabMenu";
 import { SideBar, TopBar } from "./components/TabBar";
 import { TabDragPreview } from "./components/TabDrag";
 import { UpdateDialog } from "./update/UpdateDialog";
@@ -91,6 +92,7 @@ function Window() {
       <PortForwardDialog />
       <PortForwardList />
       <ContextMenu />
+      <TabMenu />
       <JumpMenu />
       <HistoryList />
       <ErrorDetail />
