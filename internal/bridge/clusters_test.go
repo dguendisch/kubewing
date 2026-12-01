@@ -284,8 +284,8 @@ func TestFavorites(t *testing.T) {
 	if len(l.Favorites) != 0 || len(l.Recent) != 1 || !l.Recent[0].Favorite || l.Recent[0].Nickname != "fb" || !l.Gardens[0].Favorite || l.Gardens[1].Favorite {
 		t.Fatalf("starred where listed: %+v", l)
 	}
-	// the shoot's pane: already starred, its form is its favorite's
-	if e, err := svc.PaneFavorite(o.Cluster, "", "kube-system", "pods"); err != nil || !e.Favorite || e.Nickname != "fb" || e.Start != nil || e.Alt == nil {
+	// the shoot's pane: already starred, its form is its favorite's nickname with where the pane is
+	if e, err := svc.PaneFavorite(o.Cluster, "", "kube-system", "pods"); err != nil || !e.Favorite || e.Nickname != "fb" || e.Start == nil || *e.Start != (config.Start{Namespace: "kube-system", Resource: "pods"}) || e.Alt == nil {
 		t.Fatalf("pane of a favorite: %+v %v", e, err)
 	}
 	if err := svc.UnfavoriteCluster(l.Recent[0]); err != nil {
@@ -303,7 +303,7 @@ func TestFavorites(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// a kubeconfig's context: its namespace only if the pane isn't where it starts anyway, "*" for all
+	// a kubeconfig's context: its namespace also where it starts anyway, "*" for all
 	kc := filepath.Join(t.TempDir(), "kc")
 	if err := os.WriteFile(kc, []byte("apiVersion: v1\nkind: Config\ncurrent-context: a\nclusters: [{name: c, cluster: {server: \"https://127.0.0.1:2\"}}]\nusers: [{name: u, user: {}}]\ncontexts: [{name: a, context: {cluster: c, user: u, namespace: ns-a}}, {name: b, context: {cluster: c, user: u, namespace: ns-b}}]\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -312,7 +312,7 @@ func TestFavorites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e, err := svc.PaneFavorite(a.Cluster, "", "ns-a", "deploy"); err != nil || e.Context != "a" || len(e.Kubeconfig) != 1 || e.Kubeconfig[0] != kc || *e.Start != (config.Start{Resource: "deploy"}) {
+	if e, err := svc.PaneFavorite(a.Cluster, "", "ns-a", "deploy"); err != nil || e.Context != "a" || len(e.Kubeconfig) != 1 || e.Kubeconfig[0] != kc || *e.Start != (config.Start{Namespace: "ns-a", Resource: "deploy"}) {
 		t.Fatalf("pane of a context: %+v %v", e, err)
 	} else if err := svc.SaveFavorite(e, "a", *e.Start); err != nil {
 		t.Fatal(err)

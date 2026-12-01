@@ -7,6 +7,7 @@
 - the delete dialog now offers `kubectl delete`'s cascade (background, the default, foreground or orphan) and force, and, marked with a red warning, removing the object's finalizers first
 
 ### Changed
+- `⌘B` in a pane fills the favorite form with the pane's namespace and resource also when the cluster is already starred or the pane is in the cluster's default namespace
 - avoid horizontal flickering by now always showing a group's expand/collapse buttons `▸/▾`, also moved its close `✕` the left, like tabs
 
 ## [1.1.0] - 2026-12-01

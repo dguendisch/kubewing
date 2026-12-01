@@ -9206,12 +9206,12 @@ test.describe("⌘⇧O: open a cluster", () => {
       await page.keyboard.press("Enter");
       await expect.poll(async () => (await focused(page)).spec).toMatchObject({ resource: "e2e-static", context: expect.stringMatching(/tape-garden\/shoot--foo--bar$/) });
 
-      // ⌘B in the table: ⌘⇧O on its line with the form, filled with where the pane is (all namespaces: as a shoot starts anyway)
+      // ⌘B in the table: ⌘⇧O on its line with the form, filled with where the pane is (all namespaces: *)
       await page.keyboard.press("ControlOrMeta+B");
       await expect(form()).toBeVisible();
       await expect(form()).toContainText("bar");
       await expect(input("nickname")).toBeFocused();
-      await expect(input("namespace")).toHaveValue("");
+      await expect(input("namespace")).toHaveValue("*");
       await expect(input("resource")).toHaveValue("e2e-static");
       // nothing starred until it's saved
       expect(await starred()).toEqual([]);
@@ -9222,7 +9222,7 @@ test.describe("⌘⇧O: open a cluster", () => {
       await expect(bar).toContainText("fb");
       await expect(bar.getByRole("button", { name: "unstar bar" })).toHaveAttribute("aria-pressed", "true");
       // the shoot's line (not a plane)
-      expect(await starred()).toEqual([expect.objectContaining({ garden: "tape-garden", shoot: "bar", nickname: "fb", start: { resource: "e2e-static" } })]);
+      expect(await starred()).toEqual([expect.objectContaining({ garden: "tape-garden", shoot: "bar", nickname: "fb", start: { namespace: "*", resource: "e2e-static" } })]);
       await page.keyboard.press("Escape");
       await expect(dialog(page)).toHaveCount(0);
 
@@ -9239,6 +9239,22 @@ test.describe("⌘⇧O: open a cluster", () => {
       await expect.poll(async () => (await inspect(page)).tabs.length).toBe(tabs + 1);
       await expect.poll(async () => (await focused(page)).spec).toMatchObject({ resource: "e2e-static", namespace: "", context: expect.stringMatching(/tape-garden\/shoot--foo--bar$/) });
       expect((await inspect(page)).overlays).toEqual([]);
+
+      // ⌘B in a pane of the starred cluster: its nickname, with where the pane is
+      await page.keyboard.press("ControlOrMeta+O");
+      await page.getByRole("combobox", { name: "namespace" }).fill("shop");
+      await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
+      await page.keyboard.press("Enter");
+      await expect.poll(async () => (await focused(page)).spec).toMatchObject({ resource: "e2e-static", namespace: "shop" });
+      await page.keyboard.press("ControlOrMeta+B");
+      await expect(input("nickname")).toHaveValue("fb");
+      await expect(input("namespace")).toHaveValue("shop");
+      await expect(input("resource")).toHaveValue("e2e-static");
+      await input("nickname").press("Escape");
+      await expect(form()).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(dialog(page)).toHaveCount(0);
+      expect(await starred()).toEqual([expect.objectContaining({ shoot: "bar", nickname: "fb", start: { namespace: "*", resource: "e2e-static" } })]);
 
       // ⌘B on the favorite: its form again, with its values; Esc in it leaves the dialog open
       await page.keyboard.press("ControlOrMeta+Shift+O");
