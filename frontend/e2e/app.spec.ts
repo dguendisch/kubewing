@@ -2698,7 +2698,7 @@ test.describe("tab groups", () => {
     await page.mouse.move(to.x, to.y, { steps: 8 });
   }
 
-  test("⌥⌘G groups the tab, named in place: a chip in the top bar, its tabs in a second row; ⌘T adds to it, ⌥⌘T not; ⌥⌘1–⌥⌘9 go to its tabs; ⌥⌘. collapses; ⌥⌘W asks and closes it", async ({ page }) => {
+  test("⌥⌘G groups the tab, named in place: a chip in the top bar, its tabs in a second row; ⌘T adds to it, ⌥⌘T not; ⌥⌘1–⌥⌘9 go to its tabs; ▾ or ⌥⌘. collapses; ⌥⌘I names it; ⌥⌘W asks and closes it", async ({ page }) => {
     await withGroup(page);
     expect((await inspect(page)).focus).toBe("table");
     expect(Object.values(((await inspect(page)) as unknown as Groups).groups)).toMatchObject([{ name: "incident" }]);
@@ -2727,21 +2727,41 @@ test.describe("tab groups", () => {
     await expect(row2).toHaveCount(0);
     await page.keyboard.press("Alt+ControlOrMeta+1"); // outside a group: nothing
     expect((await inspect(page)).activeTab).toBe(3);
-    // ⌘1: the ungrouped tab, no second row; ⌘2: the group, at the tab used last there
+    // ⌘1: the ungrouped tab, no second row; the chip keeps its ▾ (and its width); ⌘2: the group, at the tab used last there
     await page.keyboard.press("ControlOrMeta+1");
     await expect(row2).toHaveCount(0);
     await expect(chip).not.toHaveAttribute("aria-current", "true");
+    const frame = page.locator("[data-tabbar=top] [data-group-item]");
+    await expect(frame.getByRole("button", { name: "collapse group incident" })).toBeVisible();
+    const width = (await frame.boundingBox())!.width;
     await page.keyboard.press("ControlOrMeta+2");
     expect((await inspect(page)).activeTab).toBe(2);
+    expect((await frame.boundingBox())!.width).toBe(width); // entering the group doesn't change its chip
+    // its ✕ (on hover) on the left, as a tab's; ▾ at the right end
+    await frame.hover();
+    const toggle = frame.getByRole("button", { name: "collapse group incident" });
+    expect((await frame.getByRole("button", { name: "close group incident" }).boundingBox())!.x).toBeLessThan((await chip.boundingBox())!.x + 20);
+    expect((await toggle.boundingBox())!.x).toBeGreaterThan((await chip.boundingBox())!.x + 20);
     // a click on a row's tab shows it
     await row2.getByRole("tab").first().click();
     expect((await inspect(page)).activeTab).toBe(1);
-    // collapsed: no second row, the chip counts its tabs; ▸ expands it again
-    await page.keyboard.press("Alt+ControlOrMeta+Period");
+    // ▾ (or ⌥⌘.) collapses: no second row, the chip counts its tabs; a click on the chip only shows the group; ▸ expands it again
+    await toggle.click();
     await expect(row2).toHaveCount(0);
     await expect(chip.getByLabel("tabs in the group")).toHaveText("2");
-    await page.getByRole("button", { name: "expand group incident" }).click();
+    await chip.click();
+    await expect(row2).toHaveCount(0);
+    await frame.getByRole("button", { name: "expand group incident" }).click();
     await expect(row2.getByRole("tab")).toHaveCount(2);
+    await page.keyboard.press("Alt+ControlOrMeta+Period");
+    await expect(row2).toHaveCount(0);
+    await page.keyboard.press("Alt+ControlOrMeta+Period");
+    await expect(row2.getByRole("tab")).toHaveCount(2);
+    // ⌥⌘I names the group, as a double-click does
+    await page.keyboard.press("Alt+ControlOrMeta+I");
+    await expect(page.getByRole("textbox", { name: "group name" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(chip).toBeVisible();
     // ⌥⌘W: asks, ⏎ closes both tabs, the group with them
     await page.keyboard.press("Alt+ControlOrMeta+W");
     await expect(page.getByRole("alertdialog", { name: "confirm close group" })).toContainText("Its 2 tabs close");
@@ -3524,6 +3544,13 @@ test.describe("safety model", () => {
       - alertdialog "confirm delete":
         - heading "DEV delete?"
         - paragraph: delete e2e-static/web-1 -n shop on tape-dev
+        - group "delete options":
+          - radiogroup "cascade":
+            - radio "background" [checked]
+            - radio "foreground"
+            - radio "orphan"
+          - checkbox "force"
+          - checkbox "remove finalizers first"
         - button "delete"
         - text: ⏎ delete · esc cancel
     `);
@@ -3534,6 +3561,52 @@ test.describe("safety model", () => {
     expect((await inspect(page)).focus).toBe("table");
     expect((await focused(page)).selected).toBe(sel);
     expect(await marks(page)).toEqual(before);
+  });
+
+  test("delete options: cascade background by default, force, finalizers with a warning; fresh for every delete", async ({ page }) => {
+    await openStatic(page);
+    await select(page, "s-web-1"); // never deleted by any test
+    await page.keyboard.press("ControlOrMeta+Backspace");
+    const dialog = page.getByRole("alertdialog", { name: "confirm delete" });
+    const options = dialog.getByRole("group", { name: "delete options" });
+    const background = options.getByRole("radio", { name: "background" });
+    const finalizers = options.getByRole("checkbox", { name: "remove finalizers first" });
+    await expect(background).toBeChecked();
+    await expect(options).toContainText("the object goes now, its dependents after it");
+    await expect(options.getByRole("checkbox", { name: "force" })).not.toBeChecked();
+    await expect(finalizers).not.toBeChecked();
+    await expect(options).toContainText("⚠️ remove finalizers first");
+    await expect(options).not.toContainText("cleanup is skipped");
+    // Tab cycles within the dialog: delete button → cascade → force → finalizers → delete button, ⇧Tab back
+    const button = dialog.getByRole("button", { name: "delete" });
+    await expect(button).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(background).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(button).toBeFocused();
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press("Tab");
+      await expect(dialog.locator(":focus")).toHaveCount(1);
+    }
+    await expect(button).toBeFocused();
+    // arrows pick a cascade, space ticks a box
+    await background.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(options.getByRole("radio", { name: "foreground" })).toBeChecked();
+    await expect(options).toContainText("its dependents go first");
+    await finalizers.focus();
+    await page.keyboard.press("Space");
+    await expect(finalizers).toBeChecked();
+    await expect(options).toContainText("their controllers' cleanup is skipped");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    expect((await inspect(page)).focus).toBe("table");
+    // the next delete starts from kubectl's defaults again
+    await page.keyboard.press("ControlOrMeta+Backspace");
+    await expect(background).toBeChecked();
+    await expect(finalizers).not.toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
   });
 
   test("confirmed delete: the watch shows the row as deleted", async ({ page }) => {
@@ -10021,7 +10094,13 @@ test.describe("marked rows", () => {
     // a tape's resource is named after it (on a cluster: "delete 2 configmaps …")
     await expect(dialog.getByRole("paragraph")).toHaveText("delete 2 e2e-batch -n batch on tape");
     await expect(dialog.getByRole("list", { name: "objects" })).toHaveText(/b-del-0.*b-del-1/s);
+    // the options apply to each; ⏎ on one deletes, as on the button
+    const options = dialog.getByRole("group", { name: "delete options" });
+    await options.getByRole("radio", { name: "orphan" }).check();
+    await options.getByRole("checkbox", { name: "force" }).check();
+    await options.getByRole("checkbox", { name: "remove finalizers first" }).check();
     await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
     await expect.poll(async () => (await focused(page)).rows.filter((r) => r.mark === "deleted").map((r) => r.key)).toEqual(["b-del-0", "b-del-1"]);
     await expect(page.locator("section[data-pane]").first().getByLabel("message")).toHaveText("deleted 2 e2e-batch");
     await expect.poll(() => marked(page)).toEqual([]);

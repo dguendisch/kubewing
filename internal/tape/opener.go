@@ -9,6 +9,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	k8stypes "k8s.io/apimachinery/pkg/types"
@@ -217,8 +218,9 @@ func (o *Opener) ContextName(cluster string) (string, error) {
 
 // Delete implements source.Actor: running replays of the tape that holds
 // the object see it deleted. Objects are looked up in the tape's initial
-// state and steps (by uid, else namespace/name).
-func (o *Opener) Delete(_ context.Context, _ string, res source.Resolved, namespace, name string, uid k8stypes.UID) error {
+// state and steps (by uid, else namespace/name). Options don't matter here:
+// a replay has no dependents, grace periods or finalizers.
+func (o *Opener) Delete(_ context.Context, _ string, res source.Resolved, namespace, name string, uid k8stypes.UID, _ source.DeleteOptions) error {
 	var found *Object
 	var tape *Tape
 	for _, t := range o.Tapes {
@@ -239,7 +241,7 @@ func (o *Opener) Delete(_ context.Context, _ string, res source.Resolved, namesp
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if found == nil || o.deleted[string(uid)] {
-		return fmt.Errorf("%s %q not found", strings.ToLower(res.Kind), name)
+		return apierrors.NewNotFound(schema.GroupResource{Resource: strings.ToLower(res.Kind)}, name)
 	}
 	if uid != "" {
 		if o.deleted == nil {

@@ -92,7 +92,7 @@ const sections: { title: string; rows: Row[] }[] = [
       { label: "go to tab 1–9 of the tab's group (9 = last)", commands: groupJumps, range: true },
       row("move the tab back / on (at a group's edge: out of it, or into it)", "tab.moveBack", "tab.moveForward"),
       row("group the tab (a new group; its name field opens)", "tab.newGroup"),
-      row("name the tab's group (unbound: double-click the group; empty = none)", "tab.renameGroup"),
+      row("name the tab's group (also double-click the group; empty = none)", "tab.renameGroup"),
       row("collapse / expand the tab's group", "tab.toggleGroup"),
       row("ungroup: the tabs stay, without their group (unbound: the menu bar)", "tab.ungroup"),
       row("close the tab's group with all its tabs", "tab.closeGroup"),

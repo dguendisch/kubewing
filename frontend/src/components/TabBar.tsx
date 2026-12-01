@@ -135,22 +135,23 @@ function TabItem({ tab, index, active, title, shortcut, side, inGroup }: { tab: 
  * A group: a chip in the top bar, a header row above its tabs in the side
  * bar. A click shows the tab it shows (its most recently used), ▸/▾
  * collapses or expands it, a double-click names it, a drag moves it with
- * its tabs, its ✕ (on hover) closes them all. In the top bar only the
- * selected group lists its tabs (in the second row), so only its chip has
- * ▸/▾.
+ * its tabs, its ✕ (on hover) closes them all. Its ✕ sits where a tab's
+ * does (the top bar: left, the side bar: the row's right end), its ▸/▾ at
+ * the other end. Every group has its ▸/▾, so entering one doesn't change
+ * its chip's width.
  */
 function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group: S.TabGroup; count: number; holdsActive: boolean; title: string; shortcut?: number; side?: boolean }) {
   const dragged = useTabDrag((d) => d.group === group.id);
   const renaming = useUI((s) => s.overlay?.kind === "renameGroup" && s.overlay.groupId === group.id);
   // the side bar lists the active tab under its header; collapsed, the header stands for it
   const lit = holdsActive && (!side || group.collapsed);
-  const toggle = !side && !holdsActive ? null : (
+  const toggle = (
     <button
       type="button"
       aria-label={group.collapsed ? `expand group ${title}` : `collapse group ${title}`}
       aria-expanded={!group.collapsed}
       title="collapse / expand the group (⌥⌘.)"
-      className={`flex shrink-0 items-center justify-center rounded text-small leading-none text-fg-muted hover:text-fg ${side ? "h-6 w-5" : "h-5 w-4 pl-1"}`}
+      className={`flex shrink-0 items-center justify-center rounded text-small leading-none text-fg-muted hover:text-fg ${side ? "h-6 w-5" : "h-5 w-5 pr-1"}`}
       onClick={() => setUI((s) => S.toggleGroup(s, group.id))}
     >
       {group.collapsed ? "▸" : "▾"}
@@ -166,7 +167,7 @@ function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group
       type="button"
       aria-label={`close group ${title}`}
       title="close the group with its tabs (⌥⌘W)"
-      className={`absolute top-1/2 hidden -translate-y-1/2 items-center justify-center rounded text-small leading-none text-fg-muted group-hover:flex hover:bg-fg/15 hover:text-fg ${side ? "right-1.5 size-4" : "right-1 size-3.5"}`}
+      className={`absolute top-1/2 hidden -translate-y-1/2 items-center justify-center rounded text-small leading-none text-fg-muted group-hover:flex hover:bg-fg/15 hover:text-fg ${side ? "right-1.5 size-4" : "left-1 size-3.5"}`}
       onClick={() => setUI((s) => S.requestCloseGroup(s, group.id))}
     >
       ✕
@@ -175,7 +176,7 @@ function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group
   const frame = side
     ? `group relative flex w-full items-center rounded-md ${lit ? "bg-bg-tab text-fg" : "text-fg-muted hover:bg-bg-elev hover:text-fg"}`
     : `group relative flex items-center rounded-md border ${lit ? "border-accent/70 bg-bg-tab text-fg" : "border-fg-muted/40 text-fg-muted hover:bg-bg-elev hover:text-fg"}`;
-  const inner = side ? "flex h-6 min-w-0 flex-1 items-center gap-2 pr-6 text-left whitespace-nowrap" : `flex h-5 items-center gap-1.5 pr-5 whitespace-nowrap ${toggle ? "pl-1" : "pl-2.5"}`;
+  const inner = side ? "flex h-6 min-w-0 flex-1 items-center gap-2 pr-6 text-left whitespace-nowrap" : "flex h-5 items-center gap-1.5 pr-1 pl-5 whitespace-nowrap";
   const keys = side ? (
     <span className="group-hover:invisible">
       <Shortcut n={shortcut} />
@@ -185,7 +186,7 @@ function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group
   );
   return (
     <div className={`${frame} ${dragged ? "opacity-40" : ""}`} style={noDrag} data-entry="" data-group-item={group.id}>
-      {toggle}
+      {side ? toggle : null}
       {renaming ? (
         <div data-group={group.id} className={inner}>
           <NameField label="group name" initial={group.name ?? ""} shown={title} onName={(name) => (s) => S.nameGroup(s, group.id, name)} className={side ? "w-full" : ""} />
@@ -197,7 +198,7 @@ function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group
           aria-label={`group ${title}`}
           aria-current={holdsActive || undefined}
           aria-keyshortcuts={shortcut ? `Meta+${shortcut}` : undefined}
-          title={`${title}: the tab used last · double-click to name the group`}
+          title={`${title}: the tab used last · double-click to name the group (⌥⌘I)`}
           onClick={() => showGroup(group.id)}
           onPointerDown={(e) => {
             if (e.button === 0) startGroupDrag(group.id, e.nativeEvent);
@@ -210,6 +211,7 @@ function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group
           {keys}
         </button>
       )}
+      {side ? null : toggle}
       {close}
     </div>
   );

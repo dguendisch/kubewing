@@ -1,6 +1,6 @@
 import type { RelationshipView } from "../relationships/model";
 import type { CommandId, FocusContext } from "../keys/keymap";
-import type { ApplyPreview, Batch, ClusterEntry, ColumnChoices, ConfigFile, ContextList, DebugOptions, DecodeLevel, EditDecoded, EditPreview, FieldHistory, JumpTarget, LogsScope, MetaChanges, OpsPodDefaults, OpsPodOptions, Pending } from "../transport/types";
+import type { ApplyPreview, Batch, ClusterEntry, ColumnChoices, ConfigFile, ContextList, DebugOptions, DecodeLevel, DeleteOptions, EditDecoded, EditPreview, FieldHistory, JumpTarget, LogsScope, MetaChanges, OpsPodDefaults, OpsPodOptions, Pending } from "../transport/types";
 import type { ContainerChoice } from "../components/containers";
 import type { CellChoice } from "../grid/cells";
 import type { Place } from "../editor/Viewer";
@@ -328,6 +328,8 @@ export interface Overlay {
   meta?: { changes: MetaChanges; text: string };
   /** confirm: the replicas of a prepared scale (and the current ones). */
   scale?: { replicas: number; from?: number };
+  /** confirm: how a prepared delete deletes, picked in the confirmation (unset = kubectl's defaults). */
+  deletion?: DeleteOptions;
   /** opspod: the node prefilled from the selected row; confirm: the options of a prepared ops pod. */
   node?: string;
   ops?: OpsPodOptions;
@@ -1449,7 +1451,7 @@ export function newGroup(s: UIState, tabId = activeTab(s).id): UIState {
   return openOverlay(closeOverlay(next), { kind: "renameGroup", pane: activeTab(next).focused, groupId: id });
 }
 
-/** A double-click on a group: its name field, in place. */
+/** ⌥⌘I, a double-click on a group: its name field, in place. */
 export function renameGroup(s: UIState, groupId = s.tabs[s.activeTab]?.group): UIState {
   if (!groupId || !s.groups?.[groupId]) return s;
   return openOverlay(closeOverlay(s), { kind: "renameGroup", pane: activeTab(s).focused, groupId });

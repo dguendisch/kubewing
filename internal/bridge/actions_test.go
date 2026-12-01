@@ -253,7 +253,7 @@ func TestRowInfo(t *testing.T) {
 		t.Errorf("configmap: %+v", cm)
 	}
 	p, _ := svc.Prepare("delete", res.Pane, "s-web-2")
-	if err := svc.Delete(p.Token); err != nil {
+	if err := svc.Delete(p.Token, DeleteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	waitRow(t, log, res.Pane, "s-web-2", func(r view.RowData) bool { return r.Mark == view.MarkDeleted })

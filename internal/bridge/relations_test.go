@@ -207,7 +207,7 @@ func TestRelationsOnTombstoneAndUnknownRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Delete(p.Token); err != nil {
+	if err := svc.Delete(p.Token, DeleteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(3 * time.Second)

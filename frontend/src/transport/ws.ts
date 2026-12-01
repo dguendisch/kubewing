@@ -107,7 +107,7 @@ export function wsTransport(url: string): Transport {
     contextRule: (c) => call("ContextRule", c),
     clusterRule: (c, ctx) => call("ClusterRule", c, ctx),
     prepare: (k, p, key) => call("Prepare", k, p, key),
-    delete: (t) => call("Delete", t),
+    delete: (t, o) => call("Delete", t, o),
     mark: (p, op) => call("Mark", p, op),
     marked: (p) => call("Marked", p),
     prepareMarked: (k, p) => call("PrepareMarked", k, p),

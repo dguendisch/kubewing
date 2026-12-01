@@ -286,8 +286,10 @@ export const defaultBindings: Binding[] = [
   { key: "Ctrl+Escape", command: "tab.switcherCancel", when: ["switcher"] },
   { key: "Enter", command: "tab.switcherCommit", when: ["switcher"] },
   { key: "Ctrl+Enter", command: "tab.switcherCommit", when: ["switcher"] },
-  // tab groups (ungroup and naming a group: the menu bar, a double-click on the group)
+  // tab groups (ungroup: the menu bar)
   { key: "Alt+Meta+G", command: "tab.newGroup" },
+  // next to ⌘I (the pane's name) and ⌘⇧I (the tab's); also a double-click on the group
+  { key: "Alt+Meta+I", command: "tab.renameGroup" },
   { key: "Alt+Meta+.", command: "tab.toggleGroup" },
   { key: "Alt+Meta+W", command: "tab.closeGroup" },
   // ⌥⌘1–⌥⌘8 go to that tab of the tab's group, ⌥⌘9 to its last; plain ⌥ digits type characters ([ ] | { } on German layouts)

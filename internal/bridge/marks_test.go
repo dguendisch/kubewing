@@ -86,7 +86,7 @@ func TestMarkedRows(t *testing.T) {
 	if !d.NeedsConfirm || d.Summary != "delete 3 e2e-static -n shop on tape" {
 		t.Errorf("delete batch: %+v", d.Batch)
 	}
-	if err := svc.Delete(d.Pending[0].Token); err != nil {
+	if err := svc.Delete(d.Pending[0].Token, DeleteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(3 * time.Second)

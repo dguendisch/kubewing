@@ -822,7 +822,7 @@ const pastTense: Partial<Record<ActionKind, string>> = { delete: "deleted", labe
  * line says how many went through, and the first failures by name; the
  * marks stay (a failed row can be retried), except after a delete.
  */
-async function executeBatch(paneId: string, b: Batch, { debug, meta, scale }: ActionInput) {
+async function executeBatch(paneId: string, b: Batch, { debug, meta, scale, deletion }: ActionInput) {
   const what = b.rows.length === 1 ? b.pending[0]!.action.resource : b.summary.split(" ")[2] ?? "objects";
   if (b.kind === "debug") {
     if (!debug) return;
@@ -837,7 +837,7 @@ async function executeBatch(paneId: string, b: Batch, { debug, meta, scale }: Ac
   const run = (p: Pending) => {
     switch (b.kind) {
       case "delete":
-        return bridge().delete(p.token);
+        return bridge().delete(p.token, deletion ?? {});
       case "label":
         return bridge().label(p.token, meta!.changes);
       case "annotate":
@@ -880,8 +880,8 @@ async function copyMarkedNames(pane: S.PaneState) {
   }
 }
 
-/** What a prepared action runs with, picked in its dialog (the confirmation shows it). */
-type ActionInput = Pick<S.Overlay, "container" | "debug" | "ops" | "edit" | "split" | "meta" | "scale">;
+/** What a prepared action runs with, picked in its dialog (the confirmation shows it, a delete's options are picked there). */
+type ActionInput = Pick<S.Overlay, "container" | "debug" | "ops" | "edit" | "split" | "meta" | "scale" | "deletion">;
 
 /** A prepared action, its container (exec) or options (debug, ops pod, edit, label, scale …) picked: confirm if the rule asks for it, else run. */
 async function proceed(paneId: string, key: string | undefined, pending: Pending, input: ActionInput) {
@@ -1413,7 +1413,7 @@ async function runConfirmed() {
   }
 }
 
-async function execute(paneId: string, p: Pending, { container = "", debug, ops, edit, split = "column", meta, scale }: ActionInput) {
+async function execute(paneId: string, p: Pending, { container = "", debug, ops, edit, split = "column", meta, scale, deletion = {} }: ActionInput) {
   switch (p.action.kind) {
     case "edit": {
       if (!edit) return;
@@ -1428,7 +1428,7 @@ async function execute(paneId: string, p: Pending, { container = "", debug, ops,
       return flash(paneId, `edited ${p.action.resource}/${p.action.name}`);
     }
     case "delete":
-      await bridge().delete(p.token);
+      await bridge().delete(p.token, deletion);
       return flash(paneId, `deleted ${p.action.resource}/${p.action.name}`);
     case "label":
     case "annotate":

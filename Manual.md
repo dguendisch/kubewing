@@ -438,7 +438,7 @@ With rows marked, the multi actions act on them, not on the cursor row (unless i
 - **Label / annotate**: one dialog for all. It lists every key of the marked rows, with how many rows have it (`app=web 3/3`) and its value if they all share it (else how many values). The changes go to each row. Setting a key to the value all rows already have is no change. A key that differs, or that only some rows have, can be set or removed (`key-`).
 - **Scale**: one number for all, each row's current replicas listed.
 - **Rollout restart**: always confirmed, listing the workloads.
-- **Delete**: always confirmed, listing the objects.
+- **Delete**: always confirmed, listing the objects; its [options](#delete) apply to each.
 - **Logs**: one tail over the pods of every marked row (see [Logs](#12-logs)).
 - **Debug container**: one dialog for all pods, at most 8. The target is empty for each pod's own default container, `-` for none, or a container every marked pod has. Each pod gets its debug container in a pane of its own, all in a new tab named **debug ×N**, stacked one below the other (more than 3: in two columns).
 
@@ -878,6 +878,14 @@ With rows marked, copy name, copy cell(s), label, annotate, scale, rollout resta
 
 `⌘⌫` or `Del` deletes the row's object, always after a confirmation. It's sent with a UID precondition, so a recreated object with the same name is never hit.
 
+The confirmation offers the choices `kubectl delete` has, starting from its defaults every time:
+
+- **cascade**: **background** (the default) deletes the object now and its dependents (a deployment's replica sets and pods) after it; **foreground** deletes the dependents first, and the object stays, deleting, until they're gone; **orphan** keeps the dependents, without their owner.
+- **force**: no graceful deletion (grace period 0, as `--force`): the object goes at once, without waiting for it to terminate. A forced pod's containers can keep running on its node for a while.
+- **⚠️ remove finalizers first** (in red): removes the object's finalizers, then deletes it, for an object stuck deleting. The cleanup their controllers would do is skipped, so what they guard (volumes, cloud resources …) can be left behind. Rarely, a controller adds its finalizer back before the delete arrives; deleting again with the option then removes it.
+
+Arrow keys pick a cascade and `Space` ticks a box; `⏎` on any of them deletes, as on the button.
+
 ---
 
 ## 12. Logs
@@ -1078,12 +1086,13 @@ A group holds tabs together under a name, for example everything about one incid
 | Key | Action |
 |---|---|
 | `⌥⌘G` | put the tab in a new group of its own (its name field opens) |
+| `⌥⌘I` | name the tab's group |
 | `⌥⌘1`–`⌥⌘8`, `⌥⌘9` | go to that tab of the group you're in, `⌥⌘9` to its last |
 | `⌥⌘[` / `⌥⌘]` | move the tab back / on; at a group's edge, the first press takes it out of the group (or into the group next to it), in place |
 | `⌥⌘.` | collapse / expand the tab's group |
 | `⌥⌘W` | close the tab's group with all its tabs (asks first if it holds more than one tab) |
 
-**Ungroup** (the tabs stay where they are, in no group) and **Name Group…** are in the **Tab** menu. A double-click on a group names it, as for a tab; left empty, the group shows the title of its most recently used tab.
+**Ungroup** (the tabs stay where they are, in no group) and **Name Group…** are in the **Tab** menu. `⌥⌘I` or a double-click on a group names it, as `⌘⇧I` or a double-click does for a tab; left empty, the group shows the title of its most recently used tab.
 
 - **New groups:** `⌥⌘G`, or drop a tab onto the middle of another one outside any group.
 - **New tabs** opened while you're in a group join it, last in the group: `⌘T`, `+`, a cluster or a jump into a new tab, log and debug-shell tabs. `⌥⌘T` (or the **+** outside the group) opens one outside any group, last; so does a launch from a terminal.
@@ -1092,7 +1101,7 @@ A group holds tabs together under a name, for example everything about one incid
 - **Dragging** a group moves it with all its tabs, also to another window or out of every window (a window of its own); it stays a group there.
 - Groups aren't saved across restarts.
 
-In the top tab bar, a group is a chip in the first row, with how many tabs it holds; it's highlighted while you're in it. While you're in an expanded group, a second row lists its tabs: set off by a divider (so it doesn't pass for more top-level tabs wrapping), it ends with a **+** that opens a tab in the group (the first row's **+** opens one outside any group). Only the group you're in lists its tabs, so only its chip has **▾** (or **▸**): collapsing it hides the second row. Dropping a tab onto a group's chip puts it into the group, last; beside the chip, it goes before or after the group. Dropped between the second row's tabs, it joins the group there.
+In the top tab bar, a group is a chip in the first row, with how many tabs it holds; it's highlighted while you're in it. While you're in an expanded group, a second row lists its tabs: set off by a divider (so it doesn't pass for more top-level tabs wrapping), it ends with a **+** that opens a tab in the group (the first row's **+** opens one outside any group). Only the group you're in lists its tabs, but every chip has its **▾** (or **▸**) at its right end: collapsing the group you're in hides the second row. Hovering a chip shows its **✕** at its left, as on a tab. Dropping a tab onto a group's chip puts it into the group, last; beside the chip, it goes before or after the group. Dropped between the second row's tabs, it joins the group there.
 
 ### Side tab bar
 

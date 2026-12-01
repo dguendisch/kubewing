@@ -694,6 +694,13 @@ export interface Pending {
   typeToConfirm?: string;
 }
 
+/** Mirrors bridge.DeleteOptions: kubectl delete's --cascade (unset = background) and --force, and finalizers patched out before the delete. */
+export interface DeleteOptions {
+  cascade?: "background" | "foreground" | "orphan";
+  force?: boolean;
+  removeFinalizers?: boolean;
+}
+
 /** Mirrors view.MarkOp: toggle a row (it becomes the anchor), a range from the anchor (from: its key) to index to, all shown, none. */
 export type MarkOp = { op: "toggle"; key: string } | { op: "range"; from: string; to: number } | { op: "all" } | { op: "clear" };
 
@@ -1227,8 +1234,8 @@ export interface Transport {
   clusterRule(cluster: string, context: string): Promise<SafetyRule>;
   /** Checks a mutation against the safety policy (Go decides); throws if refused. */
   prepare(kind: ActionKind, pane: string, key: string): Promise<Pending>;
-  /** Executes a prepared delete. */
-  delete(token: string): Promise<void>;
+  /** Executes a prepared delete, as the confirmation's options say. */
+  delete(token: string, opts: DeleteOptions): Promise<void>;
   /** Changes a pane's marked rows (frames show them); how many are marked now. */
   mark(pane: string, op: MarkOp): Promise<number>;
   /** A pane's marked rows, in display order. */

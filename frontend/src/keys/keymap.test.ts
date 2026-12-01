@@ -82,6 +82,7 @@ describe("resolve", () => {
       expect(resolve("Meta+1", ctx)).toBe("tab.goto1");
       expect(resolve("Meta+9", ctx)).toBe("tab.goto9");
       expect(resolve("Alt+Meta+1", ctx)).toBe("tab.groupGoto1");
+      expect(resolve("Alt+Meta+I", ctx)).toBe("tab.renameGroup");
     }
     // ⌥ changes the digit's character ("¡", "[" on German layouts): the physical key counts
     expect(chord({ key: "[", code: "Digit5", metaKey: true, altKey: true })).toBe("Alt+Meta+5");

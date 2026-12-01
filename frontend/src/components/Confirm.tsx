@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { dispatch } from "../commands";
 import { paneIds } from "../store/layout";
-import { useUI } from "../store/store";
+import { setUI, useUI } from "../store/store";
 import * as S from "../store/state";
+import type { DeleteOptions } from "../transport/types";
 import { ruleColor } from "./safetyStyle";
 import { SafetyLabel } from "./SafetyLabel";
 
@@ -21,6 +22,78 @@ export function Confirm() {
 
 /** Listed in a batch's confirmation; the rest are counted. */
 const listed = 12;
+
+/** Tab and ⇧Tab cycle through the dialog's controls instead of leaving it. */
+function keepTab(e: React.KeyboardEvent<HTMLElement>) {
+  if (e.key !== "Tab" || e.metaKey || e.ctrlKey || e.altKey) return;
+  // a radio group is one stop: its checked radio
+  const stops = [...e.currentTarget.querySelectorAll<HTMLElement>("input, button, select, textarea, [tabindex]")].filter(
+    (el) => el.tabIndex >= 0 && !(el as HTMLInputElement).disabled && !(el instanceof HTMLInputElement && el.type === "radio" && !el.checked),
+  );
+  if (!stops.length) return;
+  const at = document.activeElement as HTMLElement | null;
+  const inside = !!at && stops.includes(at);
+  const wrapTo = e.shiftKey ? (!inside || at === stops[0] ? stops.at(-1) : undefined) : !inside || at === stops.at(-1) ? stops[0] : undefined;
+  if (!wrapTo) return;
+  e.preventDefault();
+  wrapTo.focus();
+}
+
+/** kubectl delete's --cascade values, with what each does. */
+const cascades = [
+  { value: "background", hint: "the object goes now, its dependents after it" },
+  { value: "foreground", hint: "its dependents go first; it stays, deleting, until they're gone" },
+  { value: "orphan", hint: "its dependents stay, without it as their owner" },
+] as const;
+
+/**
+ * A delete's options, fresh for every confirmation: kubectl delete's
+ * --cascade (background, its default) and --force, and the finalizers
+ * patched out first. ⏎ on any of them deletes, as on the button.
+ */
+function DeleteChoices({ ok }: { ok: boolean }) {
+  const d = useUI((s) => s.overlay?.deletion) ?? {};
+  const set = (change: DeleteOptions) =>
+    setUI((x) => (x.overlay?.kind === "confirm" ? { ...x, overlay: { ...x.overlay, deletion: { ...x.overlay.deletion, ...change } } } : x));
+  const enterDeletes = (e: React.KeyboardEvent) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    if (ok) dispatch("confirm.accept");
+  };
+  const cascade = d.cascade ?? "background";
+  return (
+    <fieldset aria-label="delete options" className="flex flex-col gap-1">
+      <div role="radiogroup" aria-label="cascade" className="flex items-center gap-4">
+        <span className="text-fg-muted">cascade</span>
+        {cascades.map((c) => (
+          <label key={c.value} className="flex items-center gap-1.5 text-fg">
+            <input type="radio" name="cascade" checked={cascade === c.value} onChange={() => set({ cascade: c.value })} onKeyDown={enterDeletes} className="accent-accent" />
+            {c.value}
+          </label>
+        ))}
+      </div>
+      <span className="text-small text-fg-muted">{cascades.find((c) => c.value === cascade)!.hint}</span>
+      <label className="flex items-center gap-1.5 text-fg">
+        <input type="checkbox" aria-label="force" checked={!!d.force} onChange={(e) => set({ force: e.target.checked })} onKeyDown={enterDeletes} className="accent-deleted" />
+        force <span className="text-small text-fg-muted">grace period 0, no waiting for termination</span>
+      </label>
+      <label className="flex items-center gap-1.5 text-deleted">
+        <input
+          type="checkbox"
+          aria-label="remove finalizers first"
+          checked={!!d.removeFinalizers}
+          onChange={(e) => set({ removeFinalizers: e.target.checked })}
+          onKeyDown={enterDeletes}
+          className="accent-deleted"
+        />
+        ⚠️ remove finalizers first
+      </label>
+      {d.removeFinalizers ? (
+        <span className="text-small text-deleted">their controllers' cleanup is skipped: what they guard (volumes, cloud resources …) can be left behind</span>
+      ) : null}
+    </fieldset>
+  );
+}
 
 /**
  * An action on the marked rows: their names listed (the first ones, the
@@ -42,6 +115,7 @@ function ConfirmBatch() {
       aria-describedby="confirm-summary"
       className="absolute top-24 left-1/2 z-40 flex w-[32rem] -translate-x-1/2 flex-col gap-3 border-2 bg-bg-elev p-3 shadow-dialog"
       style={{ borderColor: color ?? "var(--color-deleted)" }}
+      onKeyDown={keepTab}
       onSubmit={(e) => {
         e.preventDefault();
         if (ok) dispatch("confirm.accept");
@@ -68,6 +142,7 @@ function ConfirmBatch() {
         {b.rows.length > listed ? <li className="text-fg-muted">and {b.rows.length - listed} more</li> : null}
       </ul>
       {b.skipped?.length ? <p className="text-fg-muted">skipped: {b.skipped.join(", ")}</p> : null}
+      {b.kind === "delete" ? <DeleteChoices ok={ok} /> : null}
       {b.typeToConfirm ? (
         <label className="flex flex-col gap-1 text-fg-muted">
           type <span className="text-fg">{b.typeToConfirm}</span> (the number of objects) to confirm
@@ -106,6 +181,7 @@ function ConfirmDialog() {
       aria-describedby="confirm-summary"
       className="absolute top-24 left-1/2 z-40 flex w-[30rem] -translate-x-1/2 flex-col gap-3 border-2 bg-bg-elev p-3 shadow-dialog"
       style={{ borderColor: color ?? "var(--color-deleted)" }}
+      onKeyDown={keepTab}
       onSubmit={(e) => {
         e.preventDefault();
         if (ok) dispatch("confirm.accept");
@@ -123,6 +199,7 @@ function ConfirmDialog() {
         {meta ? `: ${meta.text}` : null}
         {scale ? ` to ${scale.replicas}${scale.from !== undefined ? ` (from ${scale.from})` : ""}` : null}
       </p>
+      {p.action.kind === "delete" ? <DeleteChoices ok={ok} /> : null}
       {p.typeToConfirm ? (
         <label className="flex flex-col gap-1 text-fg-muted">
           type <span className="text-fg">{p.typeToConfirm}</span> to confirm

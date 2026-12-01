@@ -7,6 +7,7 @@ package bridge
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	k8stypes "k8s.io/apimachinery/pkg/types"
 
 	"github.com/dguendisch/kubewing/internal/catalog"
@@ -901,9 +903,22 @@ func (s *Service) Prepare(kind, paneID, key string) (safety.Pending, error) {
 	return s.guard.Prepare(a, r)
 }
 
+// DeleteOptions are a delete's choices in its confirmation: kubectl
+// delete's --cascade and --force, and RemoveFinalizers, which patches
+// metadata.finalizers out before the delete. The object then goes without
+// the cleanup its controllers would do (as when stuck deleting).
+type DeleteOptions struct {
+	source.DeleteOptions
+	RemoveFinalizers bool `json:"removeFinalizers,omitempty"`
+}
+
 // Delete executes a prepared delete. The open watch shows the deletion (a
 // listing is listed again).
-func (s *Service) Delete(token string) error {
+func (s *Service) Delete(token string, o DeleteOptions) error {
+	// a wrong option keeps the token: nothing was tried
+	if _, err := o.Propagation(); err != nil {
+		return err
+	}
 	a, target, err := s.guard.Redeem(token, safety.Delete)
 	if err != nil {
 		return err
@@ -911,11 +926,32 @@ func (s *Service) Delete(token string) error {
 	r := target.(row)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := s.opts.Actor.Delete(ctx, r.cluster, r.res, a.Namespace, a.Name, k8stypes.UID(a.UID)); err != nil {
+	if o.RemoveFinalizers {
+		patch, err := finalizersPatch(a.UID)
+		if err != nil {
+			return err
+		}
+		if _, err := s.opts.Actor.Patch(ctx, r.cluster, r.res, a.Namespace, a.Name, patch, false); err != nil {
+			return fmt.Errorf("remove finalizers of %s: %w", a.Name, err)
+		}
+	}
+	err = s.opts.Actor.Delete(ctx, r.cluster, r.res, a.Namespace, a.Name, k8stypes.UID(a.UID), o.DeleteOptions)
+	// one deleting already went once its finalizers did
+	if err != nil && !(o.RemoveFinalizers && apierrors.IsNotFound(err)) {
 		return err
 	}
 	s.refreshAfter(r)
 	return nil
+}
+
+// finalizersPatch removes every finalizer, with the prepared UID (a
+// recreated object is refused: uid is immutable).
+func finalizersPatch(uid string) ([]byte, error) {
+	md := map[string]any{"finalizers": nil}
+	if uid != "" {
+		md["uid"] = uid
+	}
+	return json.Marshal(map[string]any{"metadata": md})
 }
 
 // resourceName is the qualified resource (deployments.apps), or the

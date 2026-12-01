@@ -97,7 +97,7 @@ func TestSnapshotDeleteRefreshes(t *testing.T) {
 	if p.Action.Resource != "rel-configmaps" || p.Action.Name != "plain" {
 		t.Fatalf("prepared %+v", p.Action)
 	}
-	if err := svc.Delete(p.Token); err != nil {
+	if err := svc.Delete(p.Token, DeleteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	// not watched: the delete lists again, so the row goes
