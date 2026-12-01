@@ -1,6 +1,8 @@
 # Changelog
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-01
+
 ### Added
 - **favorites** in `⌘⇧O`: `⌘B` opens a form to star a cluster with a nickname, the namespace it starts in and a resource to list right away (from a table pane: filled with where the pane is); a nickname typed in `⌘⇧O` always matches first, and `⌘B` on a favorite edits it. They're kept in `favorites.yaml` in the config directory, to back up or take to another machine
 - **apply YAML** (`a`): paste, type, open or drop manifests in an editor beside the pane, preview what each object would do (the server's dry run, conflicts with other field managers listed, `f` to force), then apply them to the pane's cluster as `kubectl apply --server-side` does
