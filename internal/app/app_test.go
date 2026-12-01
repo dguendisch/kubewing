@@ -12,8 +12,13 @@ import (
 	"github.com/dguendisch/kubewing/internal/tape"
 )
 
-func newTestApp() *App {
+func newTestApp(t *testing.T) *App {
+	t.Helper()
+	// Dispatch tests invoke every method, including GCloudLoginStart. Never
+	// let them find installed commands or leave sessions using the restored PATH.
+	t.Setenv("PATH", t.TempDir())
 	svc := bridge.New(source.NewRegistry(&tape.Opener{Tapes: map[string]*tape.Tape{}}), bridge.NewHub(), bridge.Options{})
+	t.Cleanup(svc.Shutdown) // before t.Setenv restores PATH
 	a := New(svc)
 	a.ContextsFn = func(string) (bridge.ContextList, error) {
 		return bridge.ContextList{Contexts: []string{"c"}, Current: "c"}, nil
@@ -24,7 +29,7 @@ func newTestApp() *App {
 // Every method Wails binds must also be callable over the WebSocket
 // transport: args decode into the parameter types and the call goes through.
 func TestEveryMethodDispatches(t *testing.T) {
-	a := newTestApp()
+	a := newTestApp(t)
 	typ := reflect.TypeOf(a)
 	for i := range typ.NumMethod() {
 		m := typ.Method(i)
@@ -48,7 +53,7 @@ func TestEveryMethodDispatches(t *testing.T) {
 }
 
 func TestDispatchErrors(t *testing.T) {
-	a := newTestApp()
+	a := newTestApp(t)
 	for _, tc := range []struct {
 		method string
 		args   []string
@@ -88,7 +93,7 @@ func TestDispatchErrors(t *testing.T) {
 
 // The frontend's menus reach MenuFn as sent; without one (headless) SetMenu is a no-op.
 func TestSetMenu(t *testing.T) {
-	a := newTestApp()
+	a := newTestApp(t)
 	a.SetMenu([]Menu{{Title: "x"}}) // MenuFn nil: must not panic
 	var got []Menu
 	a.MenuFn = func(m []Menu) { got = m }
