@@ -142,30 +142,16 @@ function TabItem({ tab, index, active, title, shortcut, side, inGroup }: { tab: 
 
 /**
  * A group: a chip in the top bar, a header row above its tabs in the side
- * bar. A click shows the tab it shows (its most recently used), ▸/▾
- * collapses or expands it, a double-click names it, a drag moves it with
- * its tabs, its ✕ (on hover) closes them all. Its ✕ sits where a tab's
- * does (the top bar: left, the side bar: the row's right end), its ▸/▾ at
- * the other end. Every group has its ▸/▾, so entering one doesn't change
- * its chip's width.
+ * bar. A click shows the tab it shows (its most recently used), a
+ * double-click names it, a drag moves it with its tabs, its ✕ (on hover)
+ * closes them all; the ✕ sits where a tab's does (the top bar: left, the
+ * side bar: the row's right end).
  */
 function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group: S.TabGroup; count: number; holdsActive: boolean; title: string; shortcut?: number; side?: boolean }) {
   const dragged = useTabDrag((d) => d.group === group.id);
   const renaming = useUI((s) => s.overlay?.kind === "renameGroup" && s.overlay.groupId === group.id);
-  // the side bar lists the active tab under its header; collapsed, the header stands for it
-  const lit = holdsActive && (!side || group.collapsed);
-  const toggle = (
-    <button
-      type="button"
-      aria-label={group.collapsed ? `expand group ${title}` : `collapse group ${title}`}
-      aria-expanded={!group.collapsed}
-      title="collapse / expand the group (⌥⌘.)"
-      className={`flex shrink-0 items-center justify-center rounded text-small leading-none text-fg-muted hover:text-fg ${side ? "h-6 w-5" : "h-5 w-5 pr-1"}`}
-      onClick={() => setUI((s) => S.toggleGroup(s, group.id))}
-    >
-      {group.collapsed ? "▸" : "▾"}
-    </button>
-  );
+  // the side bar lists the active tab under its header, which stays plain
+  const lit = holdsActive && !side;
   const count_ = (
     <span aria-label="tabs in the group" className="rounded bg-fg/10 px-1 text-small text-fg-muted">
       {count}
@@ -185,7 +171,7 @@ function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group
   const frame = side
     ? `group relative flex w-full items-center rounded-md ${lit ? "bg-bg-tab text-fg" : "text-fg-muted hover:bg-bg-elev hover:text-fg"}`
     : `group relative flex items-center rounded-md border ${lit ? "border-accent/70 bg-bg-tab text-fg" : "border-fg-muted/40 text-fg-muted hover:bg-bg-elev hover:text-fg"}`;
-  const inner = side ? "flex h-6 min-w-0 flex-1 items-center gap-2 pr-6 text-left whitespace-nowrap" : "flex h-5 items-center gap-1.5 pr-1 pl-5 whitespace-nowrap";
+  const inner = side ? "flex h-6 min-w-0 flex-1 items-center gap-2 pr-6 pl-2 text-left whitespace-nowrap" : "flex h-5 items-center gap-1.5 pr-2 pl-5 whitespace-nowrap";
   const keys = side ? (
     <span className="group-hover:invisible">
       <Shortcut n={shortcut} />
@@ -195,7 +181,6 @@ function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group
   );
   return (
     <div className={`${frame} ${dragged ? "opacity-40" : ""}`} style={noDrag} data-entry="" data-group-item={group.id} onContextMenu={menuOn({ groupId: group.id })}>
-      {side ? toggle : null}
       {renaming ? (
         <div data-group={group.id} className={inner}>
           <NameField label="group name" initial={group.name ?? ""} shown={title} onName={(name) => (s) => S.nameGroup(s, group.id, name)} className={side ? "w-full" : ""} />
@@ -220,7 +205,6 @@ function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group
           {keys}
         </button>
       )}
-      {side ? null : toggle}
       {close}
     </div>
   );
@@ -282,8 +266,8 @@ function NewTab({ group, side, children }: { group?: string; side?: boolean; chi
 
 /**
  * The tab bar above the panes (tabs.position: top). Its first row has the
- * ungrouped tabs and the groups (a chip each); while the active tab is in an
- * expanded group, a second row has that group's tabs, set off below a
+ * ungrouped tabs and the groups (a chip each); while the active tab is in a
+ * group, a second row has that group's tabs, set off below a
  * divider. Too many for a row
  * wrap into more (they keep their width); the panes give up the room.
  */
@@ -291,7 +275,7 @@ export function TopBar() {
   const { tabs, active, groups, entries, shows } = useBar();
   const titles = useTitles();
   const shownGroup = tabs[active]?.group;
-  const row2 = shownGroup && !groups[shownGroup]?.collapsed ? S.groupRange(tabs, shownGroup) : undefined;
+  const row2 = shownGroup ? S.groupRange(tabs, shownGroup) : undefined;
   return (
     // Rounded 20px tabs in the 29px strip: the macOS window edge hides its top 2px, so 6px above and 3px below
     // center them in what shows (4px each), level with the traffic lights
@@ -325,7 +309,7 @@ export function TopBar() {
 
 /**
  * The tab bar as a side bar (tabs.position: left): a row per tab, a group's
- * under its header (indented; collapsed, only the header), ending with a +
+ * under its header (indented), ending with a +
  * for a tab in the group; the last row's + opens one outside any group. The
  * window's traffic lights sit above the rows; the bar's right edge resizes it.
  */
@@ -353,25 +337,21 @@ export function SideBar() {
           return (
             <div key={e.group} role="presentation" data-group-box={e.group} className="flex flex-col gap-px">
               <GroupItem group={g} count={e.last - e.first + 1} holdsActive={active >= e.first && active <= e.last} title={titles.group(g, shows(e.group))} shortcut={n} side />
-              {g.collapsed ? null : (
-                <>
-                  {tabs.slice(e.first, e.last + 1).map((t, i) => (
-                    <TabItem
-                      key={t.id}
-                      tab={t}
-                      index={e.first + i}
-                      active={e.first + i === active}
-                      title={titles.tab(t)}
-                      shortcut={active >= e.first && active <= e.last ? S.tabShortcut(i, e.last - e.first + 1) : undefined}
-                      side
-                      inGroup
-                    />
-                  ))}
-                  <NewTab group={e.group} side>
-                    + <span className="text-small">new tab</span>
-                  </NewTab>
-                </>
-              )}
+              {tabs.slice(e.first, e.last + 1).map((t, i) => (
+                <TabItem
+                  key={t.id}
+                  tab={t}
+                  index={e.first + i}
+                  active={e.first + i === active}
+                  title={titles.tab(t)}
+                  shortcut={active >= e.first && active <= e.last ? S.tabShortcut(i, e.last - e.first + 1) : undefined}
+                  side
+                  inGroup
+                />
+              ))}
+              <NewTab group={e.group} side>
+                + <span className="text-small">new tab</span>
+              </NewTab>
             </div>
           );
         })}

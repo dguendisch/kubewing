@@ -10,7 +10,10 @@
 
 ### Changed
 - `⌘B` in a pane fills the favorite form with the pane's namespace and resource also when the cluster is already starred or the pane is in the cluster's default namespace
-- avoid horizontal flickering by now always showing a group's expand/collapse buttons `▸/▾`, also moved its close `✕` the left, like tabs
+- group's close button `✕` is now on the left, like tab's
+
+### Removed
+- collapsing tab groups: a group's tabs are always shown
 
 ### Fixed
 - the row menu (`⌘⏎`, right-click), the jump menu and the copy-cell(s) picker now close on a click elsewhere

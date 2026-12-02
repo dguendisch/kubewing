@@ -103,8 +103,6 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       return setUI((x) => S.newGroup(x));
     case "tab.renameGroup":
       return setUI((x) => S.renameGroup(x));
-    case "tab.toggleGroup":
-      return setUI((x) => S.toggleGroup(x));
     case "tab.ungroup":
       return setUI((x) => S.ungroup(x));
     case "tab.closeGroup":

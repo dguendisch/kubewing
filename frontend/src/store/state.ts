@@ -256,8 +256,6 @@ export interface TabGroup {
   id: string;
   /** Unnamed, the group shows the title of the tab it would show (its most recently used). */
   name?: string;
-  /** Its tabs aren't listed in the bar, only the group. */
-  collapsed?: boolean;
 }
 
 export interface Overlay {
@@ -1098,27 +1096,10 @@ export function requestCloseTab(s: UIState, tabId = activeTab(s).id): UIState {
   return openOverlay(closeOverlay(s), { kind: "closeTab", pane: tab.focused, tabId });
 }
 
-/**
- * ⌘⇧] / ⌘⇧[: the next / previous tab in the bar's order. A collapsed group
- * is one step: the tab it shows (its most recently used).
- */
+/** ⌘⇧] / ⌘⇧[: the next / previous tab in the bar's order (a group's tabs are in it, in order). */
 export function cycleTab(s: UIState, delta: number): UIState {
-  const stops: number[] = [];
-  let at = -1;
-  for (const e of tabEntries(s.tabs)) {
-    if ("tab" in e || !s.groups?.[e.group]?.collapsed) {
-      const [first, last] = "tab" in e ? [e.tab, e.tab] : [e.first, e.last];
-      for (let i = first; i <= last; i++) {
-        if (i === s.activeTab) at = stops.length;
-        stops.push(i);
-      }
-    } else {
-      if (s.activeTab >= e.first && s.activeTab <= e.last) at = stops.length;
-      stops.push(groupTab(s, e.group));
-    }
-  }
-  const n = stops.length;
-  return { ...s, activeTab: stops[(Math.max(at, 0) + delta + n) % n]!, overlay: undefined, focus: "table" };
+  const n = s.tabs.length;
+  return { ...s, activeTab: (s.activeTab + delta + n) % n, overlay: undefined, focus: "table" };
 }
 
 /**
@@ -1146,7 +1127,7 @@ export function gotoGroupTab(s: UIState, n: number): UIState {
   return { ...s, activeTab: i, overlay: undefined, focus: "table", switcher: undefined };
 }
 
-/** The ⌘-digit that reaches entry i of the tab bar, if any (⌘9 is the last one); the same for a group's tabs and ⌥⌘. */
+/** The ⌘-digit that reaches entry i of the tab bar, if any (⌘9 is the last one); the same for a group's tabs and ⌥⌘1–⌥⌘9 */
 export function tabShortcut(i: number, count: number): number | undefined {
   if (i < 8) return i + 1;
   return i === count - 1 ? 9 : undefined;
@@ -1317,11 +1298,9 @@ export function emptyState(): UIState {
   return { tabs: [], activeTab: 0, panes: {}, focus: "table", nextId: 1, mru: [], wrap: true };
 }
 
-/** ⌘⇧I, a double-click on the tab: the tab's name field, in place (a collapsed group expands to show it). */
+/** ⌘⇧I, a double-click on the tab: the tab's name field, in place. */
 export function renameTab(s: UIState, tabId = activeTab(s).id): UIState {
-  const t = s.tabs.find((x) => x.id === tabId);
-  if (!t) return s;
-  if (t.group && s.groups?.[t.group]?.collapsed) s = toggleGroup(s, t.group);
+  if (!s.tabs.some((t) => t.id === tabId)) return s;
   return openOverlay(closeOverlay(s), { kind: "renameTab", pane: activeTab(s).focused, tabId });
 }
 
@@ -1379,7 +1358,7 @@ export function tabEntries(tabs: Tab[]): TabEntry[] {
   return out;
 }
 
-/** The tab a group shows (a click on it, ⌘N, a collapsed group's step): its most recently used one. */
+/** The tab a group shows (a click on it, ⌘N): its most recently used one. */
 export function groupTab(s: Pick<UIState, "tabs" | "mru">, group: string): number {
   const r = groupRange(s.tabs, group);
   if (!r) return -1;
@@ -1481,14 +1460,6 @@ export function leaveGroup(s: UIState, tabId = activeTab(s).id): UIState {
   return r ? tidyGroups(placeTab(s, tabId, r.last)) : s;
 }
 
-/** ⌥⌘., the group's ▸/▾: lists its tabs in the bar, or only the group. */
-export function toggleGroup(s: UIState, groupId = s.tabs[s.activeTab]?.group): UIState {
-  const g = groupId ? s.groups?.[groupId] : undefined;
-  if (!g) return s;
-  const { collapsed, ...rest } = g;
-  return { ...s, groups: { ...s.groups, [g.id]: collapsed ? rest : { ...rest, collapsed: true } } };
-}
-
 /**
  * ⌥⌘W, a group's ✕: closes all its tabs. A dialog asks first (a group of
  * one tab asks as that tab would).
@@ -1511,7 +1482,7 @@ export function closeGroup(s: UIState, groupId: string): UIState {
 /**
  * ⌥⌘[ / ⌥⌘]: the tab one place back / on (as Chrome's keys move tabs). At
  * its group's edge it first leaves the group, in place; next to a group it
- * first joins it, in place; a collapsed group is passed in one step.
+ * first joins it, in place.
  */
 export function stepTab(s: UIState, delta: 1 | -1, tabId = activeTab(s).id): UIState {
   const i = s.tabs.findIndex((t) => t.id === tabId);
@@ -1523,12 +1494,7 @@ export function stepTab(s: UIState, delta: 1 | -1, tabId = activeTab(s).id): UIS
   else if (t.group) tabs[i] = ungrouped(t);
   else if (!other) return s;
   else if (!other.group) [tabs[i], tabs[i + delta]] = [other, t];
-  else if (!s.groups?.[other.group]?.collapsed) tabs[i] = { ...t, group: other.group };
-  else {
-    const r = groupRange(s.tabs, other.group)!;
-    tabs.splice(i, 1);
-    tabs.splice(delta > 0 ? r.last : r.first, 0, t);
-  }
+  else tabs[i] = { ...t, group: other.group };
   return tidyGroups(withTabs(s, tabs));
 }
 

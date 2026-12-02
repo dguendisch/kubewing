@@ -330,7 +330,7 @@ export async function detachGroup(groupId: string, at?: { x: number; y: number }
   if (!canDetachGroup(s, groupId)) return;
   const shown = s.tabs[S.groupTab(s, groupId)]?.id;
   try {
-    const name = await bridge().openWindow(windowFor(shown ?? "", !s.groups?.[groupId]?.collapsed, at));
+    const name = await bridge().openWindow(windowFor(shown ?? "", true, at));
     await sendGroup(groupId, name, 0);
   } catch (e) {
     detachFailed(shown, e);

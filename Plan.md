@@ -3,6 +3,7 @@
 What's not done yet. What works is in the [Manual](Manual.md), how it's built in [Architecture.md](Architecture.md), developer related topics are in [Development](Development.md). A finished item leaves this file and goes into the manual (if user facing) or readme (if huge/important enough) or development or architecture.
 
 ## Next up
+- keep selector line stable, even if pods come & go
 - copy on select also in viewer/editor/logs(?)
 - undo a tab close (cmd+shift+t) like in a browser, also for a tabgroup
 - container selector inside log viewer

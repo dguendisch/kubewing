@@ -141,7 +141,6 @@ const layout: { title: string; entries: Entry[] }[] = [
       null,
       ["New Group", "tab.newGroup"],
       ["Name Group…", "tab.renameGroup"],
-      ["Collapse / Expand Group", "tab.toggleGroup"],
       ["Ungroup", "tab.ungroup"],
       ["Close Group", "tab.closeGroup"],
       null,

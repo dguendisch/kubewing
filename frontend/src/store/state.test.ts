@@ -789,8 +789,8 @@ describe("tab groups", () => {
     invariants(s);
   });
 
-  it("⌥⌘[ / ⌥⌘] move a tab one place; at a group's edge it leaves or joins in place; a collapsed group is passed in one step", () => {
-    let { s, g } = grouped();
+  it("⌥⌘[ / ⌥⌘] move a tab one place; at a group's edge it leaves or joins in place", () => {
+    let { s } = grouped();
     s = apply(s, show("t5"));
     const step = (d: 1 | -1) => (s = apply(s, (x) => S.stepTab(x, d)));
     step(-1);
@@ -805,9 +805,12 @@ describe("tab groups", () => {
     step(-1); // first already
     expect(shape(s)).toEqual(["t5", "t1", "t2:G", "t4:G"]);
     expect(S.activeTab(s).id).toBe("t5");
-    s = apply(s, (x) => S.toggleGroup(x, g));
     step(1);
-    step(1); // past the collapsed group at once
+    step(1); // next to the group: into it, in place
+    expect(shape(s)).toEqual(["t1", "t5:G", "t2:G", "t4:G"]);
+    step(1);
+    step(1);
+    step(1); // its last: out of it, in place
     expect(shape(s)).toEqual(["t1", "t2:G", "t4:G", "t5"]);
     // the only tab of a group leaving it ends the group
     s = apply(s, show("t2"));
@@ -820,8 +823,8 @@ describe("tab groups", () => {
     invariants(s);
   });
 
-  it("⌘1–⌘9 count a group as one entry, showing its most recently used tab; ⌘⇧] passes a collapsed group in one step", () => {
-    let { s, g } = grouped();
+  it("⌘1–⌘9 count a group as one entry, showing its most recently used tab; ⌘⇧] steps through every tab", () => {
+    let { s } = grouped();
     s = apply(s, show("t4"));
     s = apply(s, (x) => S.gotoTab(x, 1));
     s = apply(s, (x) => S.gotoTab(x, 2));
@@ -829,21 +832,15 @@ describe("tab groups", () => {
     expect(S.activeTab(apply(s, (x) => S.gotoTab(x, 3))).id).toBe("t5");
     expect(S.activeTab(apply(s, (x) => S.gotoTab(x, 9))).id).toBe("t5");
     expect(S.gotoTab(s, 4)).toBe(s);
-    // expanded: every tab is a step
     s = apply(s, show("t1"));
     const cycle = (d: number) => (s = apply(s, (x) => S.cycleTab(x, d)));
     expect([cycle(1), cycle(1), cycle(1), cycle(1)].map((x) => S.activeTab(x).id)).toEqual(["t2", "t4", "t5", "t1"]);
-    // collapsed: one step, to the tab it shows (t4, used last); on from inside it
-    s = apply(s, (x) => S.toggleGroup(x, g));
-    expect(S.activeTab(cycle(1)).id).toBe("t4");
-    expect(S.activeTab(cycle(1)).id).toBe("t5");
-    expect(S.activeTab(cycle(-1)).id).toBe("t4");
-    expect(S.activeTab(cycle(-1)).id).toBe("t1");
+    expect(S.activeTab(cycle(-1)).id).toBe("t5");
     invariants(s);
   });
 
-  it("⌥⌘1–⌥⌘9 go to that tab of the tab's group, ⌥⌘9 to its last, also while collapsed; outside a group or out of range nothing", () => {
-    let { s, g } = grouped();
+  it("⌥⌘1–⌥⌘9 go to that tab of the tab's group, ⌥⌘9 to its last; outside a group or out of range nothing", () => {
+    let { s } = grouped();
     s = apply(s, show("t2"));
     s = apply(s, (x) => S.gotoGroupTab(x, 2));
     expect(S.activeTab(s).id).toBe("t4");
@@ -851,8 +848,6 @@ describe("tab groups", () => {
     expect(S.activeTab(apply(s, (x) => S.gotoGroupTab(x, 1))).id).toBe("t2");
     expect(S.activeTab(apply(s, (x) => S.gotoGroupTab(x, 9))).id).toBe("t4");
     expect(S.gotoGroupTab(s, 3)).toBe(s);
-    s = apply(s, (x) => S.toggleGroup(x, g));
-    expect(S.activeTab(apply(s, (x) => S.gotoGroupTab(x, 1))).id).toBe("t2");
     s = apply(s, show("t5"));
     expect(S.gotoGroupTab(s, 1)).toBe(s);
     invariants(s);
@@ -883,11 +878,7 @@ describe("tab groups", () => {
     expect(s.groups![g]!.name).toBe("incident 42");
     s = apply(s, (x) => S.nameGroup(x, g, ""));
     expect("name" in s.groups![g]!).toBe(false);
-    // a tab's name field in a collapsed group: the group expands to show it
-    s = apply(s, (x) => S.renameTab(S.toggleGroup(x, g), "t2"));
-    expect(s.overlay).toMatchObject({ kind: "renameTab", tabId: "t2" });
-    expect(s.groups![g]!.collapsed).toBeUndefined();
-    s = apply(s, (x) => S.renameGroup(S.closeOverlay(x), g));
+    s = apply(s, (x) => S.renameGroup(x, g));
     expect(s.overlay).toMatchObject({ kind: "renameGroup", groupId: g });
     s = apply(s, (x) => S.ungroup(x, g));
     expect(s.tabs.map((t) => t.id)).toEqual(["t1", "t2", "t4", "t5"]);
@@ -933,13 +924,11 @@ describe("tab groups", () => {
     m = apply(m, (x) => openTabMenu(x, { tabId: "t4" }, { x: 5, y: 5 }));
     expect(labels(m)).toContain("move to a new group (off)");
     expect(runTabMenu(m, 2)).toBe(m);
-    // a group: its name field, collapsing, close (asks)
+    // a group: its name field, close (asks)
     m = apply(s, (x) => openTabMenu(x, { groupId: g }, { x: 5, y: 5 }));
-    expect(labels(m)).toEqual(["rename group…", "collapse", "new tab in group", "ungroup", "close group"]);
+    expect(labels(m)).toEqual(["rename group…", "new tab in group", "ungroup", "close group"]);
     expect(runTabMenu(m, 0).overlay).toMatchObject({ kind: "renameGroup", groupId: g });
-    m = apply(m, (x) => runTabMenu(x, 1));
-    expect(m.groups![g]!.collapsed).toBe(true);
-    m = apply(m, (x) => runTabMenu(openTabMenu(x, { groupId: g }, { x: 5, y: 5 }), 4));
+    m = apply(m, (x) => runTabMenu(x, 3));
     expect(m.overlay).toMatchObject({ kind: "closeGroup", groupId: g });
     // the active tab's group: its keys apply
     m = apply(s, show("t4"));
@@ -1010,10 +999,10 @@ describe("tab groups", () => {
     r = S.insertTab(s, tab("t1", "v1"), [pane("v1")], 2, g);
     expect(r.state.tabs.map((t) => t.group)).toEqual([undefined, g, g, g, undefined]);
     expect(r.state.activeTab).toBe(2);
-    const x = S.insertGroup(s, { id: "g9", name: "incident", collapsed: true }, [{ tab: tab("t1", "v1"), panes: [pane("v1")] }, { tab: tab("t2", "v2"), panes: [pane("v2")] }], 4, 1);
+    const x = S.insertGroup(s, { id: "g9", name: "incident" }, [{ tab: tab("t1", "v1"), panes: [pane("v1")] }, { tab: tab("t2", "v2"), panes: [pane("v2")] }], 4, 1);
     const ng = x.state.tabs[4]!.group!;
     expect(ng).not.toBe(g);
-    expect(x.state.groups![ng]).toEqual({ id: ng, name: "incident", collapsed: true });
+    expect(x.state.groups![ng]).toEqual({ id: ng, name: "incident" });
     expect(x.state.tabs.map((t) => t.group)).toEqual([undefined, g, g, undefined, ng, ng]);
     expect(x.state.activeTab).toBe(5);
     expect(Object.values(x.ids)).toEqual([...new Set(Object.values(x.ids))]);

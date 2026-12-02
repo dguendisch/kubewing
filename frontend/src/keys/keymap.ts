@@ -37,7 +37,6 @@ export type CommandId =
   | "tab.switcherCancel"
   | "tab.newGroup"
   | "tab.renameGroup"
-  | "tab.toggleGroup"
   | "tab.ungroup"
   | "tab.closeGroup"
   | "tab.moveBack"
@@ -196,7 +195,7 @@ export const commandIds: readonly CommandId[] = [
   ...([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n) => `tab.goto${n}` as const),
   ...([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n) => `tab.groupGoto${n}` as const),
   "tab.mruNext", "tab.mruPrev", "tab.switcherCommit", "tab.switcherCancel",
-  "tab.newGroup", "tab.renameGroup", "tab.toggleGroup", "tab.ungroup", "tab.closeGroup", "tab.moveBack", "tab.moveForward",
+  "tab.newGroup", "tab.renameGroup", "tab.ungroup", "tab.closeGroup", "tab.moveBack", "tab.moveForward",
   "filter.focus", "filter.focusLabels", "filter.focusCel", "filter.toggleHealthy", "filter.blur", "filter.fromDetail", "filter.fromDetailNot",
   "row.down", "row.up", "row.pageDown", "row.pageUp", "row.first", "row.last",
   "mark.toggle", "mark.down", "mark.up", "mark.pageDown", "mark.pageUp", "mark.first", "mark.last", "mark.all",
@@ -292,7 +291,6 @@ export const defaultBindings: Binding[] = [
   { key: "Alt+Meta+G", command: "tab.newGroup" },
   // next to ⌘I (the pane's name) and ⌘⇧I (the tab's); also a double-click on the group
   { key: "Alt+Meta+I", command: "tab.renameGroup" },
-  { key: "Alt+Meta+.", command: "tab.toggleGroup" },
   { key: "Alt+Meta+W", command: "tab.closeGroup" },
   // ⌥⌘1–⌥⌘8 go to that tab of the tab's group, ⌥⌘9 to its last; plain ⌥ digits type characters ([ ] | { } on German layouts)
   ...([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n): Binding => ({ key: `Alt+Meta+${n}`, command: `tab.groupGoto${n}` })),

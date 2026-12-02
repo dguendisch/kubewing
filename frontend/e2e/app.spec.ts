@@ -2665,7 +2665,7 @@ test("cmd+1..9 jump to tabs (9 = last); tab headers show the shortcut", async ({
 });
 
 test.describe("tab groups", () => {
-  type Groups = { groups: Record<string, { name?: string; collapsed?: boolean }> };
+  type Groups = { groups: Record<string, { name?: string }> };
   /** Whether each tab is in a group, in order. */
   const grouped = async (page: Page) => (await inspect(page)).tabs.map((t) => !!(t as { group?: string }).group);
   /** t1, then a group "incident" with the tab after it (and, more: another one). */
@@ -2698,7 +2698,7 @@ test.describe("tab groups", () => {
     await page.mouse.move(to.x, to.y, { steps: 8 });
   }
 
-  test("⌥⌘G groups the tab, named in place: a chip in the top bar, its tabs in a second row; ⌘T adds to it, ⌥⌘T not; ⌥⌘1–⌥⌘9 go to its tabs; ▾ or ⌥⌘. collapses; ⌥⌘I names it; ⌥⌘W asks and closes it", async ({ page }) => {
+  test("⌥⌘G groups the tab, named in place: a chip in the top bar, its tabs in a second row; ⌘T adds to it, ⌥⌘T not; ⌥⌘1–⌥⌘9 go to its tabs; ⌥⌘I names it; ⌥⌘W asks and closes it", async ({ page }) => {
     await withGroup(page);
     expect((await inspect(page)).focus).toBe("table");
     expect(Object.values(((await inspect(page)) as unknown as Groups).groups)).toMatchObject([{ name: "incident" }]);
@@ -2727,35 +2727,27 @@ test.describe("tab groups", () => {
     await expect(row2).toHaveCount(0);
     await page.keyboard.press("Alt+ControlOrMeta+1"); // outside a group: nothing
     expect((await inspect(page)).activeTab).toBe(3);
-    // ⌘1: the ungrouped tab, no second row; the chip keeps its ▾ (and its width); ⌘2: the group, at the tab used last there
+    // ⌘1: the ungrouped tab, no second row; the chip counts its tabs, no ▸/▾; ⌘2: the group, at the tab used last there
     await page.keyboard.press("ControlOrMeta+1");
     await expect(row2).toHaveCount(0);
     await expect(chip).not.toHaveAttribute("aria-current", "true");
+    await expect(chip.getByLabel("tabs in the group")).toHaveText("2");
     const frame = page.locator("[data-tabbar=top] [data-group-item]");
-    await expect(frame.getByRole("button", { name: "collapse group incident" })).toBeVisible();
+    await expect(frame.getByRole("button", { name: /(collapse|expand) group/ })).toHaveCount(0);
     const width = (await frame.boundingBox())!.width;
     await page.keyboard.press("ControlOrMeta+2");
     expect((await inspect(page)).activeTab).toBe(2);
+    await expect(row2.getByRole("tab")).toHaveCount(2);
     expect((await frame.boundingBox())!.width).toBe(width); // entering the group doesn't change its chip
-    // its ✕ (on hover) on the left, as a tab's; ▾ at the right end
+    // its ✕ (on hover) on the left, as a tab's
     await frame.hover();
-    const toggle = frame.getByRole("button", { name: "collapse group incident" });
     expect((await frame.getByRole("button", { name: "close group incident" }).boundingBox())!.x).toBeLessThan((await chip.boundingBox())!.x + 20);
-    expect((await toggle.boundingBox())!.x).toBeGreaterThan((await chip.boundingBox())!.x + 20);
-    // a click on a row's tab shows it
+    // a click on a row's tab shows it; a click on the chip, the tab used last
     await row2.getByRole("tab").first().click();
     expect((await inspect(page)).activeTab).toBe(1);
-    // ▾ (or ⌥⌘.) collapses: no second row, the chip counts its tabs; a click on the chip only shows the group; ▸ expands it again
-    await toggle.click();
-    await expect(row2).toHaveCount(0);
-    await expect(chip.getByLabel("tabs in the group")).toHaveText("2");
+    await page.keyboard.press("ControlOrMeta+1");
     await chip.click();
-    await expect(row2).toHaveCount(0);
-    await frame.getByRole("button", { name: "expand group incident" }).click();
-    await expect(row2.getByRole("tab")).toHaveCount(2);
-    await page.keyboard.press("Alt+ControlOrMeta+Period");
-    await expect(row2).toHaveCount(0);
-    await page.keyboard.press("Alt+ControlOrMeta+Period");
+    expect((await inspect(page)).activeTab).toBe(1);
     await expect(row2.getByRole("tab")).toHaveCount(2);
     // ⌥⌘I names the group, as a double-click does
     await page.keyboard.press("Alt+ControlOrMeta+I");
@@ -2815,13 +2807,9 @@ test.describe("tab groups", () => {
     await page.keyboard.press("Escape");
     // the group holds the active tab: its keys show
     await chip.click({ button: "right" });
-    const collapse = groupMenu.getByRole("menuitem", { name: /^collapse/ });
-    await expect(collapse).toHaveAttribute("aria-keyshortcuts", "Alt+Meta+.");
-    await collapse.click();
-    await expect(page.locator("[data-tabbar=top] [data-row='2']")).toHaveCount(0);
-    // j/k move, ⏎ runs: the third entry, a new tab in the group
-    await chip.click({ button: "right" });
-    await page.keyboard.press("j");
+    await expect(groupMenu.getByRole("menuitem")).toHaveText([/^rename group…/, /^new tab in group/, /^ungroup/, /^close group/]);
+    await expect(groupMenu.getByRole("menuitem", { name: /^rename group…/ })).toHaveAttribute("aria-keyshortcuts", "Alt+Meta+I");
+    // j/k move, ⏎ runs: the second entry, a new tab in the group
     await page.keyboard.press("j");
     await page.keyboard.press("Enter");
     await expect(groupMenu).toHaveCount(0);
@@ -2871,7 +2859,7 @@ test.describe("tab groups", () => {
     expect((await inspect(page)).tabs.map((t) => t.id)).toEqual([b, c, a]);
   });
 
-  test("side bar (tabs.position: left): a row per tab, a group's below its header; collapsing; back to the top, live", async ({ page }) => {
+  test("side bar (tabs.position: left): a row per tab, a group's below its header; back to the top, live", async ({ page }) => {
     await withGroup(page, true);
     await setPosition(page, "left");
     const side = page.locator("[data-tabbar=side]");
@@ -2900,11 +2888,9 @@ test.describe("tab groups", () => {
     expect(await grouped(page)).toEqual([false, true, true, false]);
     await side.getByRole("button", { name: "new tab in the group" }).click();
     expect(await grouped(page)).toEqual([false, true, true, true, false]);
-    // collapsed: only the header (no + of its own), standing for the active tab in it
-    await side.getByRole("button", { name: "collapse group incident" }).click();
-    await expect(rows).toHaveCount(3);
-    await expect(side.getByRole("button", { name: "new tab in the group" })).toHaveCount(0);
-    await expect(side.getByRole("button", { name: /^group incident/ })).toHaveAttribute("aria-current", "true");
+    // no ▸/▾: a group's tabs are always listed
+    await expect(side.getByRole("button", { name: /(collapse|expand) group/ })).toHaveCount(0);
+    await expect(rows).toHaveCount(6);
     await setPosition(page, "top");
     await expect(side).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^group incident/ })).toBeVisible();

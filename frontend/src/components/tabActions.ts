@@ -23,7 +23,6 @@ export function tabMenuItems(s: S.UIState): TabMenuItem[] {
     if (!g) return [];
     return [
       { label: "rename group…", command: "tab.renameGroup", group: "edit", run: (x) => S.renameGroup(x, id) },
-      { label: g.collapsed ? "expand" : "collapse", command: "tab.toggleGroup", group: "edit", run: (x) => S.toggleGroup(x, id) },
       { label: "new tab in group", command: "tab.new", group: "edit", run: (x) => S.newTab({ ...x, activeTab: S.groupTab(x, id) }, { group: id }) },
       { label: "ungroup", command: "tab.ungroup", group: "group", run: (x) => S.ungroup(x, id) },
       { label: "close group", command: "tab.closeGroup", group: "danger", run: (x) => S.requestCloseGroup(x, id) },
