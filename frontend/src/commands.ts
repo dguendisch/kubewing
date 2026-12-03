@@ -26,6 +26,7 @@ import { zoom } from "./store/config";
 import { clearLocations } from "./store/location";
 import { clusterPickerKeys } from "./components/clusterPickerKeys";
 import { moveTabMenu, runTabMenu } from "./components/tabActions";
+import { newWindow } from "./store/transfer";
 
 /**
  * The single command dispatcher. Keyboard shortcuts, native menu
@@ -85,6 +86,8 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       return setUI(S.newTab);
     case "tab.newTopLevel":
       return setUI((x) => S.newTab(x, {}));
+    case "window.new":
+      return void newWindow();
     case "tab.close":
       return setUI((x) => S.requestCloseTab(x));
     case "tab.next":

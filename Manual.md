@@ -1085,6 +1085,7 @@ Double-click a divider to center it between its two adjacent panes (or pane grou
 |---|---|
 | `⌘T` | new tab (in the current tab's group, if it's in one) |
 | `⌥⌘T` | new tab outside any group |
+| `⌘N` | new window, its tab showing what the current pane shows |
 | `⌘W` | close the tab (asks if it holds more than one pane) |
 | `⌘1`–`⌘8`, `⌘9` | go to that tab or group, `⌘9` to the last |
 | `⌘⇧[` / `⌘⇧]` | previous / next tab (from anywhere, also a shell) |
@@ -1445,7 +1446,7 @@ The most used keys:
 
 | Where | Keys |
 |---|---|
-| Anywhere | `⌘O` open · `⌘⇧O` cluster · `⌥⌘O` shoot ⇄ control plane · `⌘B` star the cluster (table, YAML view) · `⌘T` tab · `⌘D`/`⌘⇧D` split · `⌃T`/`⌃⇧T` local terminal · `⌘W` close tab · `⌘R` list `all` again · `⌘⇧R` reconnect · `⌘,` settings · `⌘⇧,` reload config · `⌘+`/`⌘-`/`⌘0` font size · `?` help |
+| Anywhere | `⌘O` open · `⌘⇧O` cluster · `⌥⌘O` shoot ⇄ control plane · `⌘B` star the cluster (table, YAML view) · `⌘T` tab · `⌘N` window · `⌘D`/`⌘⇧D` split · `⌃T`/`⌃⇧T` local terminal · `⌘W` close tab · `⌘R` list `all` again · `⌘⇧R` reconnect · `⌘,` settings · `⌘⇧,` reload config · `⌘+`/`⌘-`/`⌘0` font size · `?` help |
 | Table | `/` grep (`⇥` labels, CEL) · `h` hide healthy · `o` columns · `m` metrics · `⇧M` requests/limits · `⇧R` record changes · `t` time travel · `⇧↓`/`⇧↑` mark · `Space` mark one · `⌘A` mark all · `a` apply YAML |
 | Row | `⏎` YAML · `e` edit · `d` describe · `⌘J` jump · `v` events (`⇧V` split) · `l` logs · `x` exec · `b` debug · `n` node shell · `f` port-forward · `⇧L` label · `⇧A` annotate · `s` scale · `r` restart · `⌘⌫` delete · `⌘⏎` all actions |
 | YAML view | `⏎` decode (`e` in it: edit it) · `d` diff · `⇧D` describe · `=`/`!` filter by value · `⇧H` field history · `⌘J` / `⌘`-click jump from a field · `b` who set each line · `w` wrap · `f` freeze/unfreeze · `⌘F` find · `⌃←`/`⌃→` fold/unfold |

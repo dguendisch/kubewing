@@ -337,6 +337,26 @@ export async function detachGroup(groupId: string, at?: { x: number; y: number }
   }
 }
 
+/**
+ * ⌘N: a new window, its one tab showing what the focused pane shows (as ⌘T
+ * does here), as big as this window and cascaded from it.
+ */
+export async function newWindow(): Promise<void> {
+  const from = S.focusedPane(useUI.getState());
+  const t = bridge();
+  try {
+    // Go knows the window's frame (WKWebView's screenX/Y don't match it); headless, the page's
+    const own = (await t.windows().catch(() => [])).find((w) => w.name === windowName)?.bounds;
+    const b = own?.w ? own : { x: window.screenX, y: window.screenY, w: window.innerWidth, h: window.innerHeight };
+    const step = 24;
+    const name = await t.openWindow({ x: Math.round(b.x + step), y: Math.round(b.y + step), w: Math.round(b.w), h: Math.round(b.h) });
+    const pane: S.PaneState = { id: from.id, spec: { ...from.spec }, selected: 0 };
+    await t.sendWindow(name, "handoff", { pane, to: { newTab: true } } satisfies Handoff);
+  } catch (e) {
+    setUI((s) => S.updatePane(s, from.id, (p) => ({ ...p, flash: { text: `couldn't open a window: ${String((e as Error).message ?? e)}`, error: true } })));
+  }
+}
+
 /** Messages from other windows: a pane, a tab or a group handed over. */
 export function listenForPanes() {
   onWindowMessage((m) => {

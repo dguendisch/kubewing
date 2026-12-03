@@ -4,7 +4,6 @@ What's not done yet. What works is in the [Manual](Manual.md), how it's built in
 
 ## Next up
 - context menu doesn't need to show elements that are not applicable
-- add cmd+n for new duplicate pane in new tab in new window
 - in viewer/editor: we have "links" (cmd+click) for certain navigateble things, add URL detection to this to be able to follow/click on links from e.g. annotations/labels or status.advertisedAdressess or whereever
 - copy on select also in viewer/editor/logs(?)
 - undo a tab close (cmd+shift+t) like in a browser, also for a tabgroup

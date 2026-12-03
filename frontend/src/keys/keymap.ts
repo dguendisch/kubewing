@@ -41,6 +41,7 @@ export type CommandId =
   | "tab.closeGroup"
   | "tab.moveBack"
   | "tab.moveForward"
+  | "window.new"
   | "filter.focus"
   | "filter.focusLabels"
   | "filter.focusCel"
@@ -195,7 +196,7 @@ export const commandIds: readonly CommandId[] = [
   ...([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n) => `tab.goto${n}` as const),
   ...([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n) => `tab.groupGoto${n}` as const),
   "tab.mruNext", "tab.mruPrev", "tab.switcherCommit", "tab.switcherCancel",
-  "tab.newGroup", "tab.renameGroup", "tab.ungroup", "tab.closeGroup", "tab.moveBack", "tab.moveForward",
+  "tab.newGroup", "tab.renameGroup", "tab.ungroup", "tab.closeGroup", "tab.moveBack", "tab.moveForward", "window.new",
   "filter.focus", "filter.focusLabels", "filter.focusCel", "filter.toggleHealthy", "filter.blur", "filter.fromDetail", "filter.fromDetailNot",
   "row.down", "row.up", "row.pageDown", "row.pageUp", "row.first", "row.last",
   "mark.toggle", "mark.down", "mark.up", "mark.pageDown", "mark.pageUp", "mark.first", "mark.last", "mark.all",
@@ -272,6 +273,8 @@ export const defaultBindings: Binding[] = [
   { key: "Meta+T", command: "tab.new" },
   // ⌘T opens a tab in the current tab's group; this one outside any
   { key: "Alt+Meta+T", command: "tab.newTopLevel" },
+  // as ⌘T, in a window of its own
+  { key: "Meta+N", command: "window.new" },
   // more than one pane in the tab: the dispatcher asks first
   { key: "Meta+W", command: "tab.close" },
   // the macOS tab keys (Safari, Terminal, iTerm); ⌘←/⌘→ are the jump history

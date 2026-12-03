@@ -5205,6 +5205,26 @@ test.describe("object actions", () => {
       });
     }
 
+    test("⌘N opens a new window with a tab showing what the focused pane shows, on its own watch", async ({ page }) => {
+      await openStatic(page);
+      const before = await inspect(page);
+      const from = await focused(page);
+      const popup = page.waitForEvent("popup");
+      await page.keyboard.press("ControlOrMeta+N");
+      const w = await popup;
+      await expect.poll(() => w.evaluate(() => !!(window as unknown as Partial<Kw>).__kw && (window as unknown as Kw).__kw.windowName)).toMatch(/^w\d+$/);
+      await expect.poll(async () => (await inspect(w)).tabs.length).toBe(1);
+      await expect.poll(async () => (await focused(w)).rows.some((r) => r.key === "s-web-1")).toBe(true);
+      const there = await focused(w);
+      expect(there.spec).toEqual(from.spec);
+      expect(there.serverId).toBeTruthy();
+      expect(there.serverId).not.toBe(from.serverId);
+      // this window keeps its tab and watch
+      const after = await inspect(page);
+      expect(after.tabs).toEqual(before.tabs);
+      expect((await focused(page)).serverId).toBe(from.serverId);
+    });
+
     test("navigation history keeps its tables when a pane moves to another window", async ({ page }) => {
       await openStatic(page);
       const original = (await focused(page)).serverId;

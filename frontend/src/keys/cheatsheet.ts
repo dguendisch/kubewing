@@ -85,6 +85,7 @@ const sections: { title: string; rows: Row[] }[] = [
     rows: [
       row("new tab (in the tab's group, if it's in one)", "tab.new"),
       row("new tab outside any group", "tab.newTopLevel"),
+      row("new window, its tab showing what the pane shows", "window.new"),
       row("close tab", "tab.close"),
       row("name the tab (also double-click it; empty = none)", "tab.rename"),
       row("next / previous tab", "tab.next", "tab.prev"),

@@ -7,6 +7,7 @@
 - the delete dialog now offers `kubectl delete`'s cascade (background, the default, foreground or orphan) and force, and, marked with a red warning, removing the object's finalizers first
 - context menus on tabs and groups
 - **cordon, uncordon and drain** nodes from the row menu: cordon or uncordon, whichever the node needs, and a drain dialog with `kubectl drain`'s flags (`--ignore-daemonsets` and `--delete-emptydir-data` on), its progress shown as it goes, which can be hidden while the drain goes on, or stopped
+- `⌘N` opens a new window with a tab showing what the current pane shows, as `⌘T` does for a tab
 
 ### Changed
 - `⌘B` in a pane fills the favorite form with the pane's namespace and resource also when the cluster is already starred or the pane is in the cluster's default namespace
