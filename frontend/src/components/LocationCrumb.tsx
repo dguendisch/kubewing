@@ -148,7 +148,7 @@ function Crumbs({ paneId, parts, context }: { paneId: string; parts: NonNullable
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => switchable && switchPanePlane(paneId)}
             // plane.chip: false keeps the icon, color and switch action without the chip's tint and border
-            className={`shrink-0 leading-4 font-semibold ${planeChip ? "rounded-md border px-1.5" : ""} ${switchable ? "cursor-pointer hover:brightness-125" : "cursor-default"}`}
+            className={`shrink-0 leading-4 font-semibold ${planeChip ? "kw-chip kw-label rounded-md border px-1.5" : ""} ${switchable ? "cursor-pointer hover:brightness-125" : "cursor-default"}`}
             style={planeChip ? { color, borderColor: color, background: `color-mix(in srgb, ${color} 16%, transparent)` } : { color }}
           >
             {/* relative: raised without moving anything else */}
@@ -267,10 +267,11 @@ function chip(rule: SafetyRule, plain?: boolean): CSSProperties {
 
 function CrumbPart({ paneId, crumb, style, landscapeChip = false }: { paneId: string; crumb: Crumb; style: CSSProperties; landscapeChip?: boolean }) {
   const target = crumb.open;
-  const safety = crumb.safety ? `${crumb.plain ? "" : "rounded-md border px-1.5 "}leading-4 font-semibold hover:brightness-125` : "";
+  const safety = crumb.safety ? `kw-label ${crumb.plain ? "" : "kw-chip rounded-md border px-1.5 "}leading-4 font-semibold hover:brightness-125` : "";
   // A safety label replacing the name keeps its own safety.chip setting and color.
   const landscape = landscapeChip && !crumb.safety;
-  const decoration = landscape ? "rounded-md border border-fg-muted bg-fg-muted/16 px-1.5 leading-4" : "";
+  // (no label font: its least width counts the name's letters in ch)
+  const decoration = landscape ? "kw-chip rounded-md border border-fg-muted bg-fg-muted/16 px-1.5 leading-4" : "";
   // Keep room for the minimum letters plus the chip's px-1.5 padding and border.
   const fitted = landscape ? { ...style, minWidth: `calc(${style.minWidth} + 0.75rem + 2px)` } : style;
   if (!target)

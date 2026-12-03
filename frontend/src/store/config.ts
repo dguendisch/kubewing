@@ -4,6 +4,7 @@ import type { Config } from "../transport/types";
 import { DEFAULT_SCROLLBACK, sessions } from "../term/sessions";
 import { DEFAULT_LOG_BUFFER, logBuffers } from "../logs/buffer";
 import { applyFont, zoomFont } from "./font";
+import { applyStyle, resolveStyle, styleTokens, type Style } from "./style";
 
 /** Theme tokens defined in theme.css (without "--color-"); theme files may override these. */
 export const themeTokens = [
@@ -53,18 +54,21 @@ export interface ConfigState {
 export const useConfig = create<ConfigState>(() => ({ bindings: defaultBindings, errors: [], dismissed: false, themeGen: 0 }));
 
 /** Validates and merges a loaded config. Pure. */
-export function resolveConfig(c: Config): Pick<ConfigState, "bindings" | "errors"> & { theme: Record<string, string> } {
+export function resolveConfig(c: Config): Pick<ConfigState, "bindings" | "errors"> & { theme: Record<string, string>; style: Style } {
   const { bindings, errors } = mergeBindings(defaultBindings, c.keybindings);
-  const known = new Set<string>(themeTokens);
+  const colors = new Set<string>(themeTokens);
+  const known = new Set<string>([...themeTokens, ...styleTokens]);
   const theme: Record<string, string> = {};
+  const styled: Record<string, string> = {};
   for (const [k, v] of Object.entries(c.theme)) {
-    if (known.has(k)) theme[k] = v;
-    else errors.push(`themes/${c.config.theme}.yaml: unknown token "${k}" (known: ${themeTokens.join(", ")})`);
+    if (colors.has(k)) theme[k] = v;
+    else if (known.has(k)) styled[k] = v;
+    else errors.push(`themes/${c.config.theme}.yaml: unknown token "${k}" (known: ${[...known].join(", ")})`);
   }
-  return { bindings, errors: [...c.errors, ...errors], theme };
+  return { bindings, errors: [...c.errors, ...errors], theme, style: resolveStyle(styled) };
 }
 
-/** Applies a loaded config: keymap, theme CSS variables, font, error banner. */
+/** Applies a loaded config: keymap, theme CSS variables and style, font, error banner. */
 export function applyConfig(c: Config) {
   const r = resolveConfig(c);
   const style = document.documentElement.style;
@@ -72,6 +76,7 @@ export function applyConfig(c: Config) {
     if (r.theme[t]) style.setProperty(`--color-${t}`, r.theme[t]);
     else style.removeProperty(`--color-${t}`);
   }
+  applyStyle(r.style);
   applyFont(c.config.font, c.config.terminal?.font);
   sessions.setScrollback(c.config.terminal?.scrollback ?? DEFAULT_SCROLLBACK);
   logBuffers.setTarget(c.config.logs?.buffer ?? DEFAULT_LOG_BUFFER);

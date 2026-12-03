@@ -18,9 +18,11 @@ import {
 import "@glideapps/glide-data-grid/dist/index.css";
 import { rowLocators } from "../actions/anchor";
 import { useConfig } from "../store/config";
-import { font, gridHeights, unligate } from "../store/font";
+import { font, fontStack, gridHeights, unligate } from "../store/font";
+import { style, type Style } from "../store/style";
 import { bridge, paneData, useColumns } from "../store/store";
 import { clockRendered, layout, withAlpha, type ColorToken } from "./cells";
+import { barBox, decor, drawMarker, drawReadyBar, textInset } from "./decor";
 import { columnTitle } from "./columns";
 import { drawGauge, metricGauge } from "./gauge";
 import { CellTooltip, type CellTooltipHandle } from "./CellTooltip";
@@ -35,7 +37,9 @@ function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
 }
 
-function gridTheme(): Partial<Theme> {
+function gridTheme(s: Style): Partial<Theme> {
+  // Glide joins headerFontStyle and fontFamily into one font: a trailing comma puts the label font first in the list
+  const header = s.labelFont ? `${fontStack(s.labelFont, "")},` : "";
   return {
     bgCell: token("bg"),
     bgCellMedium: token("bg-elev"),
@@ -52,8 +56,9 @@ function gridTheme(): Partial<Theme> {
     accentLight: withAlpha(token("accent"), 0.18), // not color-mix(): Glide can't blend it, see withAlpha
     fontFamily: font().family,
     baseFontStyle: `${font().size}px`,
-    headerFontStyle: `600 ${font().size - 1}px`,
+    headerFontStyle: `600 ${font().size - 1}px${header ? ` ${header}` : ""}`,
     cellHorizontalPadding: 8,
+    ...(s.corners === "round" ? {} : { roundingRadius: 0 }),
   };
 }
 
@@ -118,11 +123,12 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
   const [, force] = useReducer((x: number) => x + 1, 0);
   // the canvas can't use CSS variables: re-read the tokens whenever the theme changes
   const themeGen = useConfig((s) => s.themeGen);
-  const { theme, colors, heights, ligatures } = useMemo(() => {
+  const { theme, colors, heights, ligatures, look } = useMemo(() => {
     void themeGen;
     const colors: Record<string, string> = {};
     for (const v of [...Object.values(colorVar), "hidden", "match", "accent", "marked", "border", "gauge-low"]) colors[v] = token(v);
-    return { theme: gridTheme(), colors, heights: gridHeights(font().size), ligatures: font().ligatures };
+    const look = style();
+    return { theme: gridTheme(look), colors, heights: gridHeights(font().size), ligatures: font().ligatures, look };
   }, [themeGen]);
 
   // grep highlights: ranges per row, cached by RowData (a new frame brings new objects for changed rows)
@@ -244,9 +250,9 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
         if (!b || clientX < b.x || clientX >= b.x + b.width) continue;
         const r = rowAt(d, row);
         if (!r) return undefined;
-        const l = layout(r, col, d.columns[col], nowOf(d));
+        const l = layout(r, col, d.columns[col], nowOf(d), d.columns);
         const measure = measurer();
-        const x = clientX - textStart(b, measure(l.text), l.align, theme.cellHorizontalPadding ?? 8);
+        const x = clientX - textStart(b, measure(l.text), l.align, textInset(l, look, theme.cellHorizontalPadding ?? 8));
         return { row, col, r, text: l.text, x, measure };
       }
     }
@@ -363,7 +369,8 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
       const rect = ref.current?.getBounds(h.col, h.row);
       if (!rect) return;
       // the drag stays in the cell it started in: x is clamped into it
-      const x = Math.max(rect.x, Math.min(m.clientX, rect.x + rect.width)) - textStart(rect, h.measure(h.text), layout(h.r, h.col, cols[h.col], nowOf(data.current)).align, theme.cellHorizontalPadding ?? 8);
+      const l = layout(h.r, h.col, cols[h.col], nowOf(data.current), cols);
+      const x = Math.max(rect.x, Math.min(m.clientX, rect.x + rect.width)) - textStart(rect, h.measure(h.text), l.align, textInset(l, look, theme.cellHorizontalPadding ?? 8));
       const to = boundaryAt(h.text, x, h.measure);
       setTextSel(serverId, selectIn(h.r, cols, h.col, [Math.min(from, to), Math.max(from, to)]));
     };
@@ -440,6 +447,14 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
     ctx.restore();
   };
 
+  // the theme's glow (style glow) around what's drawn next, until the caller restores the context
+  const glow = (ctx: CanvasRenderingContext2D, color: string, blur: number) => {
+    if (look.glow <= 0) return;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = blur * look.glow;
+  };
+  const selectedRow = d.total ? Math.min(selected, d.total - 1) : -1;
+
   const drawCell: DrawCellCallback = (args, drawContent) => {
     const { ctx, rect, col, row, theme: t } = args;
     const r = rowAt(data.current, row);
@@ -461,21 +476,33 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
       ctx.fillStyle = colors["marked"]!;
       ctx.fillRect(rect.x, rect.y, 3, rect.height);
     }
-    if (l.hiddenMarker) {
-      ctx.fillStyle = colors["hidden"]!;
-      ctx.fillRect(rect.x, rect.y + 3, 3, rect.height - 6);
-    }
-    ctx.fillStyle = colors[colorVar[l.color]]!;
+    const textColor = colors[colorVar[l.color]]!;
+    ctx.fillStyle = textColor;
     ctx.font = `${t.baseFontStyle} ${t.fontFamily}`;
     ctx.textBaseline = "middle";
     const pad = t.cellHorizontalPadding;
     const y = rect.y + rect.height / 2;
     const w = ctx.measureText(l.text).width;
-    const x = l.align === "right" ? rect.x + rect.width - pad - w : rect.x + pad;
+    const x = l.align === "right" ? rect.x + rect.width - pad - w : rect.x + textInset(l, look, pad);
+    const extra = decor(l, look);
     ctx.save();
     ctx.beginPath();
     ctx.rect(rect.x, rect.y, rect.width, rect.height);
     ctx.clip();
+    // selection: edge: the accent at the selected row's left edge, over a mark's; its glow kept to the cell,
+    // as the opaque background wipes only the cell on a repaint
+    if (look.selection === "edge" && col === 0 && row === selectedRow) {
+      ctx.save();
+      glow(ctx, colors["accent"]!, 6);
+      ctx.fillStyle = colors["accent"]!;
+      ctx.fillRect(rect.x, rect.y, 3, rect.height);
+      ctx.restore();
+    }
+    if (l.hiddenMarker) {
+      ctx.fillStyle = colors["hidden"]!;
+      ctx.fillRect(rect.x, rect.y + 3, 3, rect.height - 6);
+      ctx.fillStyle = textColor;
+    }
     const sel = useTextSel.getState()[serverId];
     const selectedText = sel && current(sel, r, data.current.columns) === col;
     const gauge = r && metricGauge(l.text, column, gauges);
@@ -513,9 +540,18 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
       ctx.fillRect(x0, rect.y + 3, ctx.measureText(l.text.slice(s, e)).width, rect.height - 6);
       ctx.restore();
     }
+    ctx.fillStyle = textColor;
+    if (l.color === "bad") glow(ctx, textColor, 8);
+    if (extra.marker) drawMarker(ctx, rect.x + pad + 3, y);
     // canvas text ignores CSS's font-variant-ligatures: off breaks them up (same widths, see unligate)
     ctx.fillText(ligatures ? l.text : unligate(l.text), x, y);
     if (l.strike) ctx.fillRect(x, y, w, 1);
+    const bar = extra.bar && l.ready ? barBox(x + w, rect.x + rect.width, pad) : undefined;
+    if (bar && l.ready) {
+      if (l.strike) ctx.globalAlpha = 0.5;
+      glow(ctx, textColor, 4);
+      drawReadyBar(ctx, bar, y, l.ready, textColor, colors["border"]!);
+    }
     ctx.restore();
     void drawContent;
   };

@@ -2,13 +2,15 @@
 ## [Unreleased]
 
 ### Added
+- **cordon, uncordon and drain** nodes from the row menu: cordon or uncordon, whichever the node needs, and a drain dialog with `kubectl drain`'s flags (`--ignore-daemonsets` and `--delete-emptydir-data` on), its progress shown as it goes, which can be hidden while the drain goes on, or stopped
+- **cyberpunk themes**: `theme: cyberpunk-blue` (cyan on navy) and `theme: cyberpunk-orange` (the default colors), a sci-fi heads-up display with condensed uppercase labels, cut corners, corner brackets, glow, a grid and scanlines, READY as bars and markers before states
+- themes can set more than colors: the labels' font, capitals and letter spacing, square or cut corners, corner brackets, glow, a grid and scanlines over the window, READY as bars, markers before states and an edge on the selected row
+- web addresses in the YAML, describe, decoded values and the editor are links: `⌘`-click opens them in the browser
 - `⌥⌘1`–`⌥⌘9` go to the tabs of the group you're in (`⌥⌘9` to its last), from anywhere, also a shell or the editor
 - `⌥⌘I` names the tab's group
 - the delete dialog now offers `kubectl delete`'s cascade (background, the default, foreground or orphan) and force, and, marked with a red warning, removing the object's finalizers first
 - context menus on tabs and groups
-- **cordon, uncordon and drain** nodes from the row menu: cordon or uncordon, whichever the node needs, and a drain dialog with `kubectl drain`'s flags (`--ignore-daemonsets` and `--delete-emptydir-data` on), its progress shown as it goes, which can be hidden while the drain goes on, or stopped
 - `⌘N` opens a new window with a tab showing what the current pane shows, as `⌘T` does for a tab
-- web addresses in the YAML, describe, decoded values and the editor are links: `⌘`-click opens them in the browser
 
 ### Changed
 - `⌘B` in a pane fills the favorite form with the pane's namespace and resource also when the cluster is already starred or the pane is in the cluster's default namespace

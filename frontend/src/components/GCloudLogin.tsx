@@ -34,7 +34,7 @@ function Login({ request }: { request: GCloudLoginRequest }) {
     onCancel={(e) => { e.preventDefault(); request.cancel(); }}
   >
     <div className="flex max-h-[90vh] flex-col gap-3 p-4">
-      <h2 id="gcloud-login-title" className="shrink-0 font-semibold">Google Cloud sign-in required</h2>
+      <h2 id="gcloud-login-title" className="kw-label shrink-0 font-semibold">Google Cloud sign-in required</h2>
       <p className="shrink-0 text-fg-muted">Sign in with gcloud using the browser or prompts below. Kubewing will retry the cluster connection after a successful login.</p>
       <details className="shrink-0">
         <summary className="cursor-pointer">Connection error</summary>

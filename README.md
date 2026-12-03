@@ -61,6 +61,14 @@ Press **`b` in the YAML view** for a `kubectl blame`-style gutter showing field 
 
 ![Deployment YAML with field ownership in the gutter, including kubectl, the autoscaler and kube-controller-manager](docs/screenshots/blame.png)
 
+### Make it yours
+
+**Themes change more than colors.** Besides the default and `blue`, two built-in cyberpunk themes turn kubewing into a sci-fi heads-up display: condensed uppercase labels, cut corners, corner brackets and a soft glow, READY as bars and markers before states, with a faint grid and scanlines over the window. `cyberpunk-blue` is cyan on navy, `cyberpunk-orange` keeps the default colors.
+
+![The pod table, its YAML and the jump menu in the cyberpunk-blue theme: cyan corner brackets on the focused pane and the menu, uppercase condensed labels, diamond markers before states](docs/screenshots/theme-cyberpunk-blue.png)
+
+Set `theme: cyberpunk-blue` in `config.yaml`, or mix the same style tokens into your own `themes/<name>.yaml` (see [Themes](Manual.md#themes)).
+
 ## Work from the same workspace
 
 - **Logs and shells:** live-filtered pod logs, exec, debug containers and node shells. Open your own shell with `⌃T` / `⌃⇧T`; its kubeconfig follows the pane's context and namespace, ready for `kubectl`, `helm` or your scripts.

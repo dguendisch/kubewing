@@ -82,8 +82,8 @@ function TabItem({ tab, index, active, title, shortcut, side, inGroup }: { tab: 
   const renaming = useUI((s) => s.overlay?.kind === "renameTab" && s.overlay.tabId === tab.id);
   const look = active ? "bg-bg-tab text-fg" : "text-fg-muted group-hover:bg-bg-elev group-hover:text-fg";
   const className = side
-    ? `flex h-6 w-full min-w-0 items-center gap-2 rounded-md pr-6 text-left whitespace-nowrap ${inGroup ? "pl-7" : "pl-2"} ${look} ${dragged ? "opacity-40" : ""}`
-    : `flex h-5 items-center gap-2 rounded-md whitespace-nowrap pr-3 pl-5 ${look} ${dragged ? "opacity-40" : ""}`;
+    ? `kw-tab kw-label flex h-6 w-full min-w-0 items-center gap-2 rounded-md pr-6 text-left whitespace-nowrap ${inGroup ? "pl-7" : "pl-2"} ${look} ${dragged ? "opacity-40" : ""}`
+    : `kw-tab kw-label flex h-5 items-center gap-2 rounded-md whitespace-nowrap pr-3 pl-5 ${look} ${dragged ? "opacity-40" : ""}`;
   const label = side ? <span className="min-w-0 flex-1 truncate">{title}</span> : title;
   const keys = side ? (
     <span className="group-hover:invisible">
@@ -109,7 +109,7 @@ function TabItem({ tab, index, active, title, shortcut, side, inGroup }: { tab: 
   if (renaming)
     return (
       <div className={wrap} style={noDrag} data-entry={inGroup ? undefined : ""} onContextMenu={menu}>
-        <div role="tab" data-tab={tab.id} aria-selected={active} className={className}>
+        <div role="tab" data-tab={tab.id} data-side={side || undefined} aria-selected={active} className={className}>
           <NameField label="tab name" initial={tab.name ?? ""} shown={title} onName={(name) => (s) => S.nameTab(s, tab.id, name)} className={side ? "w-full" : ""} />
           {keys}
         </div>
@@ -122,6 +122,7 @@ function TabItem({ tab, index, active, title, shortcut, side, inGroup }: { tab: 
       <button
         role="tab"
         data-tab={tab.id}
+        data-side={side || undefined}
         aria-selected={active}
         aria-keyshortcuts={shortcut ? `${inGroup ? "Alt+" : ""}Meta+${shortcut}` : undefined}
         title={side ? title : tab.name ? undefined : "double-click to name the tab (⌘⇧I)"}
@@ -169,8 +170,8 @@ function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group
     </button>
   );
   const frame = side
-    ? `group relative flex w-full items-center rounded-md ${lit ? "bg-bg-tab text-fg" : "text-fg-muted hover:bg-bg-elev hover:text-fg"}`
-    : `group relative flex items-center rounded-md border ${lit ? "border-accent/70 bg-bg-tab text-fg" : "border-fg-muted/40 text-fg-muted hover:bg-bg-elev hover:text-fg"}`;
+    ? `kw-label group relative flex w-full items-center rounded-md ${lit ? "bg-bg-tab text-fg" : "text-fg-muted hover:bg-bg-elev hover:text-fg"}`
+    : `kw-chip kw-label group relative flex items-center rounded-md border ${lit ? "border-accent/70 bg-bg-tab text-fg" : "border-fg-muted/40 text-fg-muted hover:bg-bg-elev hover:text-fg"}`;
   const inner = side ? "flex h-6 min-w-0 flex-1 items-center gap-2 pr-6 pl-2 text-left whitespace-nowrap" : "flex h-5 items-center gap-1.5 pr-2 pl-5 whitespace-nowrap";
   const keys = side ? (
     <span className="group-hover:invisible">

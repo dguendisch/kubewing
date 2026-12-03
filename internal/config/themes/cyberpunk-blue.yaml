@@ -1,0 +1,47 @@
+# The built-in "cyberpunk-blue" theme (theme: cyberpunk-blue): a sci-fi heads-up display. Navy with
+# a cyan accent, condensed uppercase labels, cut corners, corner brackets on
+# the focused pane and on menus and dialogs, a soft glow, a faint grid and
+# scanlines over the window, READY as bars and markers before states.
+# A themes/cyberpunk-blue.yaml of your own changes single tokens on top of it.
+bg: "#08111b"
+bg-elev: "#0d1a29"
+bg-tab: "#103247"
+bg-hover: "#16304a"
+border: "#1d3b52"
+fg: "#cfe9f2"
+fg-muted: "#6a90a3"
+accent: "#4ef0ff"
+added: "#5cffa1"
+connected: "#4fd99a"
+deleted: "#ff4d5e"
+changed: "#ffb547"
+ok: "#5cffa1"
+warn: "#ffb547"
+bad: "#ff4d5e"
+gauge-low: "#4ef0ff"
+hidden: "#c08bff"
+describe-key: "#4ef0ff"
+describe-key-alt: "#2a9fb0"
+describe-string: "#9be8b0"
+describe-number: "#c08bff"
+describe-ok: "#5cffa1"
+match: "#2a8fa0"
+marked: "#e879f9"
+prod: "#ff4d5e"
+plane-shoot: "#6ab8ff"
+plane-control: "#b99cff"
+plane-seed: "#e0a060"
+plane-garden: "#6fe0a0"
+shadow: "#000000d0"
+
+font-label: Avenir Next Condensed, DIN Condensed, Arial Narrow, sans-serif
+label-case: upper
+label-tracking: 0.12em
+corners: chamfer
+frame: brackets
+glow: 0.6
+backdrop: grid
+scanlines: true
+ready: bar
+state-marker: diamond
+selection: edge

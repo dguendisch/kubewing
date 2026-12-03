@@ -14,7 +14,7 @@ export function SafetyLabel({ rule, named = true, plain = false }: { rule?: Safe
       // named on its own (pane header, lists); in a heading its text is part of the heading's name
       aria-label={named ? "context label" : undefined}
       title={`safety rule for ${rule.context}${rule.readOnly ? ": read-only" : ""}`}
-      className={`shrink-0 leading-4 font-semibold ${plain ? "" : "rounded-md border px-1.5"}`}
+      className={`kw-label shrink-0 leading-4 font-semibold ${plain ? "" : "kw-chip rounded-md border px-1.5"}`}
       style={plain ? { color } : { color, borderColor: color, background: `color-mix(in srgb, ${color} 16%, transparent)` }}
     >
       {rule.label}

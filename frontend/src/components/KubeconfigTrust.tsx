@@ -34,7 +34,7 @@ function Review({ request }: { request: TrustRequest }) {
       onCancel={(e) => { e.preventDefault(); if (!busy) request.cancel(); }}
     >
       <div className="flex max-h-[85vh] flex-col p-4">
-        <h2 id="kubeconfig-trust-title" className="mb-3 shrink-0 font-semibold">Trust this kubeconfig?</h2>
+        <h2 id="kubeconfig-trust-title" className="kw-label mb-3 shrink-0 font-semibold">Trust this kubeconfig?</h2>
         <p className="mb-3 shrink-0 text-fg-muted">Review the destination and access below before connecting. Trust only configurations from a source you can verify.</p>
         <div className="min-h-0 overflow-y-auto select-text">
           <dl className="mb-3 rounded border-l-2 border-accent bg-accent/5 px-3 py-2">

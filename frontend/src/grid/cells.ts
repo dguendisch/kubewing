@@ -1,5 +1,5 @@
 import type { ColumnInfo, RowData } from "../transport/types";
-import { tone } from "./tones";
+import { tone, type Tone } from "./tones";
 import { columnTitle } from "./columns";
 
 /**
@@ -17,6 +17,10 @@ export interface CellLayout {
   hiddenMarker: boolean;
   strike: boolean;
   align: "left" | "right";
+  /** A state cell's tone (an untyped column, e.g. STATUS): a theme may mark it (state-marker). */
+  state?: Tone;
+  /** READY's "n/m": a theme may draw it as a bar (ready: bar). */
+  ready?: { n: number; of: number };
 }
 
 export function formatAge(iso: string, now: number): string {
@@ -64,9 +68,14 @@ export function layout(row: RowData | undefined, col: number, column: ColumnInfo
   const raw = row.cells[col] ?? "";
   const text = shownText(raw, column, now);
   const numeric = column.type === "number" || column.type === "bytes" || column.type === "restarts";
-  const base: CellLayout = { text, color: "fg", hiddenMarker: false, strike: false, align: numeric ? "right" : "left" };
-  if (row.mark === "deleted") return { ...base, color: "deleted", tint: "deleted", strike: true };
   const t = columns && tone(row.cells, col, columns);
+  const counts = column.name === "READY" ? /^(\d+)\/(\d+)$/.exec(text) : null;
+  const base: CellLayout = {
+    text, color: "fg", hiddenMarker: false, strike: false, align: numeric ? "right" : "left",
+    ...(t && !column.type ? { state: t } : {}),
+    ...(counts && Number(counts[2]) > 0 ? { ready: { n: Number(counts[1]), of: Number(counts[2]) } } : {}),
+  };
+  if (row.mark === "deleted") return { ...base, color: "deleted", tint: "deleted", strike: true };
   const alert = t === "warn" || t === "bad" ? t : undefined;
   if (row.mark === "added") return { ...base, color: alert ?? "added", tint: "added" };
   if (row.changed?.includes(col)) return { ...base, color: alert ?? "changed", tint: "changed" };

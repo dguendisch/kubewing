@@ -3183,6 +3183,36 @@ test.describe("config (a copy of testdata/config)", () => {
     await expect(page.getByRole("alert", { name: "config errors" })).toHaveCount(0);
   });
 
+  test("a theme's style tokens: labels, corners and frames on the document, back to the default without them", async ({ page }) => {
+    await openTape(page);
+    type Kw = { __kw: { config: { getState(): { config: { theme: Record<string, string> } } }; applyConfig(c: object): void } };
+    const apply = (theme: Record<string, string>) =>
+      page.evaluate((t) => {
+        const kw = (window as unknown as Kw).__kw;
+        const c = kw.config.getState().config;
+        kw.applyConfig({ ...c, theme: { ...c.theme, ...t } });
+      }, theme);
+    const look = () =>
+      page.evaluate(() => {
+        const root = document.documentElement;
+        const tab = getComputedStyle(document.querySelector('[role="tab"][aria-selected="true"]')!);
+        const pane = document.querySelector("section[data-pane][data-focused]")!;
+        return {
+          frame: root.getAttribute("data-kw-frame"),
+          corners: root.getAttribute("data-kw-corners"),
+          transform: tab.textTransform,
+          radius: tab.borderTopLeftRadius,
+          clip: tab.clipPath,
+          brackets: getComputedStyle(pane, "::after").backgroundImage.includes("gradient"),
+        };
+      });
+    await apply({ "label-case": "upper", corners: "chamfer", frame: "brackets", glow: "0.5" });
+    await expect.poll(look).toMatchObject({ frame: "brackets", corners: "chamfer", transform: "uppercase", radius: "0px", brackets: true });
+    expect((await look()).clip).toContain("polygon");
+    await apply({ "label-case": "none", corners: "round", frame: "plain", glow: "0" });
+    await expect.poll(look).toMatchObject({ frame: null, corners: null, transform: "none", radius: "6px", clip: "none", brackets: false });
+  });
+
   // the file is the shared fixture: edits are dropped, and only its own text is saved back
   test("⌘, edits config.yaml: the reference beside it, problems while typing, ⌘S saves and applies", async ({ page }) => {
     await ready(page);

@@ -47,7 +47,7 @@ function Sheet() {
   return (
     <div role="dialog" aria-modal="true" aria-label="keyboard shortcuts" className="absolute inset-6 z-40 flex flex-col border border-accent bg-bg-elev shadow-dialog">
       <div className="flex shrink-0 items-center gap-3 border-b border-border px-3 py-1">
-        <h2 className="font-semibold text-fg">keyboard shortcuts</h2>
+        <h2 className="kw-label font-semibold text-fg">keyboard shortcuts</h2>
         {find && <FindBox query={find.query} count={matches.length} active={active < 0 ? -1 : matches.indexOf(active)} />}
       </div>
       <div
@@ -68,7 +68,7 @@ function Sheet() {
             const titleHit = query ? s.title.toLowerCase().includes(query) : false;
             return (
               <section key={s.title} className="mb-4 break-inside-avoid">
-                <h3 className="mb-0.5 border-b border-border text-accent">{highlight(s.title, query)}</h3>
+                <h3 className="kw-label mb-0.5 border-b border-border text-accent">{highlight(s.title, query)}</h3>
                 {s.entries.map((e) => {
                   flat += 1;
                   const isMatch = query ? titleHit || hits(e, s.title, query) : false;

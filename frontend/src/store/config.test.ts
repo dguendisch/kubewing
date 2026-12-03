@@ -18,5 +18,11 @@ describe("resolveConfig", () => {
     expect(r.errors[0]).toBe("config.yaml: boom");
     expect(r.theme).toEqual({});
   });
+  it("keeps style tokens apart from colors", () => {
+    const r = resolveConfig({ ...base, theme: { accent: "#f00", frame: "brackets", glow: "0.5", scanlines: "true" } });
+    expect(r.errors).toEqual([]);
+    expect(r.theme).toEqual({ accent: "#f00" });
+    expect(r.style).toMatchObject({ frame: "brackets", glow: 0.5, scanlines: true, corners: "round" });
+  });
 });
 

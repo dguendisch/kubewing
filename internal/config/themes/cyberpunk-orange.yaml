@@ -1,0 +1,18 @@
+# The built-in "cyberpunk-orange" theme (theme: cyberpunk-orange): cyberpunk-blue's
+# heads-up display in the default theme's colors (dark grey, orange accent),
+# with healthy states in green so the markers before them show.
+# A themes/cyberpunk-orange.yaml of your own changes single tokens on top of it.
+ok: "#72c087"
+shadow: "#000000d0"
+
+font-label: Avenir Next Condensed, DIN Condensed, Arial Narrow, sans-serif
+label-case: upper
+label-tracking: 0.12em
+corners: chamfer
+frame: brackets
+glow: 0.6
+backdrop: grid
+scanlines: true
+ready: bar
+state-marker: diamond
+selection: edge

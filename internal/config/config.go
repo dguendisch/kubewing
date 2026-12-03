@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -390,7 +391,8 @@ type Effective struct {
 	Dir         string    `json:"dir"`
 	Config      Config    `json:"config"`
 	Keybindings []Binding `json:"keybindings"`
-	// Theme maps token names (theme.css without "--color-") to colors.
+	// Theme maps token names (theme.css without "--color-") to colors,
+	// and style tokens (styleTokens) to their values.
 	Theme  map[string]string `json:"theme"`
 	Errors []string          `json:"errors"`
 	// Refs are the field reference rules: refs.yaml's before the built-in
@@ -464,11 +466,36 @@ func builtinTheme(name string) (map[string]string, bool) {
 	if err != nil {
 		return nil, false
 	}
-	var tokens map[string]string
-	if err := yaml.UnmarshalStrict(b, &tokens); err != nil {
+	var raw map[string]any
+	if err := yaml.UnmarshalStrict(b, &raw); err != nil {
 		panic(fmt.Sprintf("built-in theme %s: %v", name, err))
 	}
+	tokens, nested := scalars(raw)
+	if len(nested) > 0 {
+		panic(fmt.Sprintf("built-in theme %s: %v are not single values", name, nested))
+	}
 	return tokens, true
+}
+
+// scalars are a theme file's values as strings: a style token may be a YAML
+// number or boolean (glow: 0.6, scanlines: true). nested: the keys that
+// aren't a single value.
+func scalars(m map[string]any) (tokens map[string]string, nested []string) {
+	tokens = make(map[string]string, len(m))
+	for k, v := range m {
+		switch v := v.(type) {
+		case string:
+			tokens[k] = v
+		case float64:
+			tokens[k] = strconv.FormatFloat(v, 'f', -1, 64)
+		case bool:
+			tokens[k] = strconv.FormatBool(v)
+		default:
+			nested = append(nested, k)
+		}
+	}
+	sort.Strings(nested)
+	return tokens, nested
 }
 
 // Starter is a new config.yaml: Reference with every setting commented
@@ -725,8 +752,12 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 		if missing && !isBuiltin {
 			errf("config.yaml", "theme %q: %s not found (built-in: %s)", t, file, strings.Join(BuiltinThemes(), ", "))
 		} else if !missing {
-			var own map[string]string
-			if read(file, &own) {
+			var raw map[string]any
+			if read(file, &raw) {
+				own, nested := scalars(raw)
+				for _, k := range nested {
+					errf(file, "%s: not a single value", k)
+				}
 				if tokens == nil {
 					tokens = map[string]string{}
 				}
@@ -736,10 +767,14 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 			}
 		}
 		for _, k := range sortedKeys(tokens) {
-			switch v := tokens[k]; {
+			v := tokens[k]
+			style, isStyle := styleTokens[k]
+			switch {
 			case !tokenName.MatchString(k):
 				errf(file, "%q: not a token name", k)
-			case !color.MatchString(v):
+			case isStyle && !style.valid.MatchString(v):
+				errf(file, "%s: %q is not %s", k, v, style.want)
+			case !isStyle && !color.MatchString(v):
 				errf(file, "%s: %q is not a color", k, v)
 			default:
 				e.Theme[k] = v
@@ -753,6 +788,32 @@ var (
 	tokenName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 	color     = regexp.MustCompile(`^(#[0-9a-fA-F]{3,8}|(rgb|rgba|hsl|hsla|oklch)\([^()]*\))$`)
 )
+
+type styleToken struct {
+	valid *regexp.Regexp
+	want  string
+}
+
+func oneOf(values ...string) styleToken {
+	want := strings.Join(values[:len(values)-1], ", ") + " or " + values[len(values)-1]
+	return styleToken{regexp.MustCompile(`^(` + strings.Join(values, "|") + `)$`), want}
+}
+
+// styleTokens are a theme's tokens that aren't colors, with the values they
+// take; the frontend (store/style.ts) applies them. The lint keeps both lists equal.
+var styleTokens = map[string]styleToken{
+	"font-label":     {regexp.MustCompile(`^[A-Za-z0-9 ,'"._-]+$`), "a font family list"},
+	"label-case":     oneOf("none", "upper"),
+	"label-tracking": {regexp.MustCompile(`^(0|[0-9]*\.?[0-9]+em)$`), "a length in em (0.1em)"},
+	"corners":        oneOf("round", "square", "chamfer"),
+	"frame":          oneOf("plain", "brackets"),
+	"glow":           {regexp.MustCompile(`^(0|1|0?\.[0-9]+)$`), "a number from 0 to 1"},
+	"backdrop":       oneOf("none", "grid"),
+	"scanlines":      oneOf("false", "true"),
+	"ready":          oneOf("text", "bar"),
+	"state-marker":   oneOf("none", "diamond"),
+	"selection":      oneOf("fill", "edge"),
+}
 
 func validRule(r ContextRule) error {
 	if r.Match == "" {

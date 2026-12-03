@@ -43,6 +43,12 @@
   --shadow-menu: 0 2px 6px -1px color-mix(in srgb, var(--color-shadow) 60%, transparent), 0 12px 28px -6px var(--color-shadow);
   --shadow-dialog: 0 4px 10px -2px color-mix(in srgb, var(--color-shadow) 60%, transparent), 0 24px 48px -12px var(--color-shadow);
   --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  /* rounding, 0 with a theme's corners: square or chamfer (--kw-round) */
+  --radius: calc(0.25rem * var(--kw-round));
+  --radius-xs: calc(0.125rem * var(--kw-round));
+  --radius-sm: calc(0.25rem * var(--kw-round));
+  --radius-md: calc(0.375rem * var(--kw-round));
+  --radius-lg: calc(0.5rem * var(--kw-round));
   /* UI text smaller than the base size (config.yaml font.size, set by store/font.ts as --kw-font-size) */
   --text-small: calc(var(--kw-font-size) - 1px);
   --text-tiny: calc(var(--kw-font-size) - 2px);
@@ -64,6 +70,100 @@ body {
   overflow: hidden;
 }
 input { user-select: text; }
+
+/* Style tokens (store/style.ts): a theme's look beyond its colors, as CSS variables and data-kw-* attributes
+   on the root. Unset, nothing here changes the default look. */
+:root {
+  --font-label: var(--font-mono);
+  --kw-label-case: none;
+  --kw-label-tracking: normal;
+  --kw-round: 1;
+  --kw-glow: 0;
+}
+:root[data-kw-corners] { --kw-round: 0; }
+
+/* Labels: tabs, chips, dialog and section titles (a utility such as uppercase still wins) */
+@layer components {
+  .kw-label {
+    font-family: var(--font-label);
+    text-transform: var(--kw-label-case);
+    letter-spacing: var(--kw-label-tracking);
+  }
+}
+
+/* corners: chamfer: tabs and chips with two corners cut */
+:root[data-kw-corners="chamfer"] :is(.kw-chip, .kw-tab) {
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+
+/* frame: brackets. Corner brackets on the focused pane and on accented menus and dialogs, in the frame's color
+   (the pane's safety color, else the accent). --kw-bar resolves on each element, so its own --kw-frame counts. */
+:root[data-kw-frame] :is(section[data-pane][data-focused], .border-accent.shadow-menu, .border-accent.shadow-dialog) {
+  --kw-bar: linear-gradient(var(--kw-frame, var(--color-accent)), var(--kw-frame, var(--color-accent)));
+}
+:root:is([data-kw-frame], [data-kw-glow]) section[data-pane][data-focused]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  border-radius: inherit;
+}
+:root[data-kw-frame] section[data-pane][data-focused]::after,
+:root[data-kw-frame] .border-accent:is(.shadow-menu, .shadow-dialog) {
+  background-image: var(--kw-bar), var(--kw-bar), var(--kw-bar), var(--kw-bar), var(--kw-bar), var(--kw-bar), var(--kw-bar), var(--kw-bar);
+  background-position: top left, top left, top right, top right, bottom left, bottom left, bottom right, bottom right;
+  background-size: 14px 2px, 2px 14px, 14px 2px, 2px 14px, 14px 2px, 2px 14px, 14px 2px, 2px 14px;
+  background-repeat: no-repeat;
+}
+:root[data-kw-frame] section[data-pane] header {
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--color-accent) 8%, transparent), transparent 60%);
+}
+:root[data-kw-frame] .kw-tab[aria-selected="true"] {
+  background-image: linear-gradient(color-mix(in srgb, var(--color-accent) 16%, transparent), color-mix(in srgb, var(--color-accent) 4%, transparent));
+  box-shadow: inset 0 -2px 0 var(--color-accent);
+}
+:root[data-kw-frame] .kw-tab[data-side][aria-selected="true"] { box-shadow: inset 2px 0 0 var(--color-accent); }
+
+/* glow: the focused pane's edge, the brackets, accented menus and dialogs, chips, the active tab, the editor's cursor */
+:root[data-kw-glow] section[data-pane][data-focused]::after {
+  box-shadow: inset 0 0 calc(var(--kw-glow) * 20px) color-mix(in srgb, var(--kw-frame, var(--color-accent)) 25%, transparent);
+  filter: drop-shadow(0 0 calc(var(--kw-glow) * 4px) var(--kw-frame, var(--color-accent)));
+}
+:root[data-kw-glow] .border-accent.shadow-menu {
+  box-shadow: var(--shadow-menu), 0 0 calc(var(--kw-glow) * 24px) color-mix(in srgb, var(--color-accent) 25%, transparent);
+}
+:root[data-kw-glow] .border-accent.shadow-dialog {
+  box-shadow: var(--shadow-dialog), 0 0 calc(var(--kw-glow) * 32px) color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+:root[data-kw-glow] :is(.kw-chip, .kw-tab[aria-selected="true"]) {
+  text-shadow: 0 0 calc(var(--kw-glow) * 8px) currentColor;
+}
+:root[data-kw-glow] .monaco-editor .cursor { box-shadow: 0 0 calc(var(--kw-glow) * 8px) var(--color-accent); }
+
+/* selection: edge: the active menu entry's left edge */
+:root[data-kw-selection] [data-active="true"] { box-shadow: inset 3px 0 0 var(--color-accent); }
+
+/* backdrop: grid and scanlines: faint layers over the whole window, never in the pointer's way */
+:root[data-kw-backdrop] body::before,
+:root[data-kw-scanlines] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+}
+:root[data-kw-backdrop] body::before {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--color-accent) 4%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--color-accent) 4%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+:root[data-kw-scanlines] body::after {
+  background-image:
+    repeating-linear-gradient(0deg, color-mix(in srgb, black 14%, transparent) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, transparent 65%, color-mix(in srgb, black 40%, transparent));
+}
 
 /* The macOS window's corner radius (Tahoe: 16px), less the 1px between the window edge and a pane's
    frame, so the frame of a pane in a bottom corner follows the window's curve. Set by the app shell

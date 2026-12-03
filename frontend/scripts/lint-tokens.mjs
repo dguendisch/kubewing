@@ -27,6 +27,12 @@ const defined = [...themeCss.matchAll(/--color-([a-z0-9-]+):/g)].map((m) => m[1]
 const listed = [...readFileSync("src/store/config.ts", "utf8").match(/themeTokens = \[([^\]]*)\]/)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
 if (defined.join() !== listed.join()) bad.push(`src/store/config.ts: themeTokens ${listed} != theme.css tokens ${defined}`);
 
+// styleTokens (store/style.ts) must list exactly the style tokens Go validates (internal/config styleTokens)
+const goStyle = readFileSync("../internal/config/config.go", "utf8").match(/var styleTokens = map\[string\]styleToken\{([\s\S]*?)\n\}/);
+const goNames = goStyle ? [...goStyle[1].matchAll(/^\s*"([a-z-]+)":/gm)].map((m) => m[1]).sort() : [];
+const tsNames = [...readFileSync("src/store/style.ts", "utf8").match(/styleTokens = \[([^\]]*)\]/)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
+if (!goNames.length || goNames.join() !== tsNames.join()) bad.push(`src/store/style.ts: styleTokens ${tsNames} != Go's styleTokens ${goNames}`);
+
 if (bad.length) {
   console.error("theme token lint:\n" + bad.join("\n"));
   process.exit(1);

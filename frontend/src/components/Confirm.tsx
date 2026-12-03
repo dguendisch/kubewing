@@ -122,7 +122,7 @@ function ConfirmBatch() {
         if (ok) dispatch("confirm.accept");
       }}
     >
-      <h2 className="flex items-baseline gap-2">
+      <h2 className="kw-label flex items-baseline gap-2">
         <SafetyLabel rule={b.rule} named={false} />
         <span className="font-semibold text-deleted">{b.kind}?</span>
       </h2>
@@ -189,7 +189,7 @@ function ConfirmDialog() {
         if (ok) dispatch("confirm.accept");
       }}
     >
-      <h2 className="flex items-baseline gap-2">
+      <h2 className="kw-label flex items-baseline gap-2">
         <SafetyLabel rule={p.rule} named={false} />
         <span className="font-semibold text-deleted">{p.action.kind}?</span>
       </h2>
@@ -247,7 +247,7 @@ export function ConfirmCloseTab() {
         dispatch("confirm.accept");
       }}
     >
-      <h2 className="font-semibold text-fg">close tab?</h2>
+      <h2 className="kw-label font-semibold text-fg">close tab?</h2>
       <p className="text-fg">
         {panes > 1 ? `It holds ${panes} panes.` : null}
         {edits ? ` ${edits === 1 ? "An edit" : `${edits} edits`} not applied yet would be lost.` : null}
@@ -278,7 +278,7 @@ export function ConfirmCloseGroup() {
         dispatch("confirm.accept");
       }}
     >
-      <h2 className="font-semibold text-fg">close the group{name ? ` ${name}` : ""}?</h2>
+      <h2 className="kw-label font-semibold text-fg">close the group{name ? ` ${name}` : ""}?</h2>
       <p className="text-fg">
         {`Its ${tabs} tabs close, with ${panes} ${panes === 1 ? "pane" : "panes"}.`}
         {edits ? ` ${edits === 1 ? "An edit" : `${edits} edits`} not applied yet would be lost.` : null}
@@ -305,7 +305,7 @@ export function ConfirmClosePane() {
         dispatch("confirm.accept");
       }}
     >
-      <h2 className="font-semibold text-fg">close pane?</h2>
+      <h2 className="kw-label font-semibold text-fg">close pane?</h2>
       <p className="text-fg">Its edit isn't applied yet and would be lost.</p>
       <button autoFocus type="submit" className="self-start rounded border border-accent px-3 py-0.5 text-accent outline-none focus:bg-accent/15">
         close pane

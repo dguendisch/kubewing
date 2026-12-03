@@ -381,8 +381,13 @@ func TestBadTheme(t *testing.T) {
 }
 
 func TestBuiltinTheme(t *testing.T) {
-	if diff := cmp.Diff([]string{"blue"}, BuiltinThemes()); diff != "" {
+	if diff := cmp.Diff([]string{"blue", "cyberpunk-blue", "cyberpunk-orange"}, BuiltinThemes()); diff != "" {
 		t.Error(diff)
+	}
+	for _, name := range BuiltinThemes() {
+		if got := Load(write(t, map[string]string{"config.yaml": "theme: " + name + "\n"})); len(got.Errors) != 0 {
+			t.Errorf("%s: %v", name, got.Errors)
+		}
 	}
 	blue, _ := builtinTheme("blue")
 	got := Load(write(t, map[string]string{"config.yaml": "theme: blue\n"}))
@@ -413,8 +418,51 @@ func TestBuiltinTheme(t *testing.T) {
 
 	// an unknown name lists the built-in ones
 	got = Load(write(t, map[string]string{"config.yaml": "theme: nope\n"}))
-	if len(got.Errors) != 1 || !strings.Contains(got.Errors[0], "(built-in: blue)") {
+	if len(got.Errors) != 1 || !strings.Contains(got.Errors[0], "(built-in: blue, cyberpunk-blue, cyberpunk-orange)") {
 		t.Errorf("errors: %v", got.Errors)
+	}
+}
+
+// Style tokens take their own values, also as YAML numbers and booleans; a
+// color token still takes only colors.
+func TestThemeStyleTokens(t *testing.T) {
+	got := Load(write(t, map[string]string{
+		"config.yaml": "theme: x\n",
+		"themes/x.yaml": `
+accent: "#4ef0ff"
+font-label: Avenir Next Condensed, "DIN Condensed", sans-serif
+label-case: upper
+label-tracking: 0.12em
+corners: chamfer
+frame: brackets
+glow: 0.6
+scanlines: true
+ready: bar
+selection: wide
+backdrop: 1
+bg: grid
+state-marker: [diamond]
+`,
+	}))
+	want := map[string]string{
+		"accent": "#4ef0ff", "font-label": `Avenir Next Condensed, "DIN Condensed", sans-serif`, "label-case": "upper", "label-tracking": "0.12em",
+		"corners": "chamfer", "frame": "brackets", "glow": "0.6", "scanlines": "true", "ready": "bar",
+	}
+	if diff := cmp.Diff(want, got.Theme); diff != "" {
+		t.Error(diff)
+	}
+	for _, w := range []string{
+		`themes/x.yaml: state-marker: not a single value`,
+		`themes/x.yaml: backdrop: "1" is not none or grid`,
+		`themes/x.yaml: bg: "grid" is not a color`,
+		`themes/x.yaml: selection: "wide" is not fill or edge`,
+	} {
+		if !hasError(got.Errors, w) {
+			t.Errorf("missing error %q in %v", w, got.Errors)
+		}
+	}
+	if len(got.Errors) != 4 {
+		t.Errorf("errors:\n%s", strings.Join(got.Errors, "\n"))
 	}
 }
 

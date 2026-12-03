@@ -88,7 +88,7 @@ function Dialog() {
         if (!installing) close();
       }}
     >
-      <h2 className="shrink-0 border-b border-border px-3 py-1 font-semibold text-fg">{offer ? "what's new" : "check for updates"}</h2>
+      <h2 className="kw-label shrink-0 border-b border-border px-3 py-1 font-semibold text-fg">{offer ? "what's new" : "check for updates"}</h2>
       <div aria-live="polite" className="shrink-0 px-3 pt-2 text-fg">
         {line}
         {st?.installing === "download" ? (

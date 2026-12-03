@@ -138,7 +138,7 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
       {items.map((it, i) => (
         <div key={it.id}>
           {i === 0 || items[i - 1]!.section !== it.section ? (
-            <div role="separator" aria-label={sectionTitle[it.section]} className={`px-3 text-small text-fg-muted uppercase ${i > 0 ? "mt-1 border-t border-border pt-1" : ""}`}>
+            <div role="separator" aria-label={sectionTitle[it.section]} className={`kw-label px-3 text-small text-fg-muted uppercase ${i > 0 ? "mt-1 border-t border-border pt-1" : ""}`}>
               {sectionTitle[it.section]}
             </div>
           ) : null}

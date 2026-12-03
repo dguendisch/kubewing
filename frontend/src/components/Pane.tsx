@@ -133,9 +133,10 @@ export function Pane({ id }: { id: string }) {
     <section
       data-pane={id}
       data-context={pane.context}
+      data-focused={isFocused || undefined}
       aria-label={`pane ${pane.spec.resource}`}
       className={`@container/pane relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden border ${hidden ? "border-dashed" : ""} ${corners} ${isFocused ? "border-accent" : "border-border"}`}
-      style={color && isFocused ? { borderColor: color } : undefined}
+      style={color && isFocused ? ({ borderColor: color, "--kw-frame": color } as React.CSSProperties) : undefined}
       onMouseDown={() => setUI((s) => S.focusPane(s, id))}
       onMouseMove={followMouse ? (e) => hoverFocus(e, id) : undefined}
     >
@@ -442,7 +443,7 @@ export function ResourceName({ pane }: { pane: S.PaneState }) {
   const r = resourceLabel(pane);
   const chip = useConfig((c) => c.config?.config.resource?.chip !== false);
   return (
-    <span aria-label="resource" className={`truncate text-accent ${chip ? "min-w-[calc(3ch+0.75rem+2px)] rounded-md border border-accent bg-accent/16 px-1.5 leading-4" : "min-w-[3ch]"}`}>
+    <span aria-label="resource" className={`truncate text-accent ${chip ? "kw-chip kw-label min-w-[calc(3ch+0.75rem+2px)] rounded-md border border-accent bg-accent/16 px-1.5 leading-4" : "min-w-[3ch]"}`}>
       <span className="font-semibold">{r.name}</span>
       {r.group}
     </span>
@@ -581,7 +582,7 @@ export function Badges({ rule, pane, plain }: { rule?: SafetyRule; pane?: S.Pane
     <>
       {onLandscape ? null : <SafetyLabel rule={rule} plain={plain} />}
       {rule?.readOnly ? (
-        <span aria-label="read-only" title="read-only context: mutations are refused" className="shrink-0 border border-fg-muted px-1 leading-4 text-fg-muted">
+        <span aria-label="read-only" title="read-only context: mutations are refused" className="kw-chip kw-label shrink-0 border border-fg-muted px-1 leading-4 text-fg-muted">
           RO
         </span>
       ) : null}

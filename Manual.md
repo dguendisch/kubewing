@@ -1261,7 +1261,7 @@ A symlinked `config.yaml` or `keybindings.yaml` (dotfiles) is saved where the li
 | `keybindings.yaml` | key overrides |
 | `refs.yaml` | which fields refer to other objects (jumps from the YAML) |
 | `health.yaml` | what "hide healthy" hides, per kind |
-| `themes/<name>.yaml` | theme token overrides |
+| `themes/<name>.yaml` | theme token overrides: colors and style |
 | `favorites.yaml` | starred clusters and their nicknames (`⌘B`, see [Favorites](#favorites-b)); written by kubewing too, keeping your edits |
 | `columns.yaml` | written by kubewing: columns and widths per resource type (edit by hand while kubewing isn't running) |
 | `history.yaml` | written by kubewing: recent debug and node-shell images, the last node shell's settings, recent labels and annotations, the window's size, the side tab bar's width |
@@ -1271,7 +1271,7 @@ A symlinked `config.yaml` or `keybindings.yaml` (dotfiles) is saved where the li
 ### `config.yaml`
 
 ```yaml
-theme: mytheme              # blue (built in) or themes/mytheme.yaml; omit for the default theme
+theme: mytheme              # blue, cyberpunk-blue or cyberpunk-orange (built in) or themes/mytheme.yaml; omit for the default theme
 
 font:
   family: JetBrainsMono Nerd Font   # an installed font or a list ("Fira Code", Menlo); omit for SF Mono
@@ -1432,9 +1432,33 @@ A reload (`⌘⇧,`, or saving in `⌘,`) applies changes at once, to open panes
 
 ### Themes
 
-Two themes are built in: the default one (dark grey with an orange accent) and `blue` (navy with a blue accent); select it with `theme: blue`. Both draw drop shadows below menus and dialogs.
+Four themes are built in: the default one (dark grey with an orange accent), `blue` (navy with a blue accent), `cyberpunk-blue` (a sci-fi heads-up display: navy with a cyan accent, condensed uppercase labels, cut corners, corner brackets and a soft glow, a faint grid and scanlines over the window) and `cyberpunk-orange` (the same display in the default theme's colors); select one with `theme: <name>`, e.g. `theme: cyberpunk-blue`. All draw drop shadows below menus and dialogs.
 
-`themes/<name>.yaml` overrides the tokens in [theme.css](frontend/src/theme.css) (colors such as `bg-tab` (the active tab's button), `prod`, `changed`, `added`, `deleted`, `match`, and the [status colors](#columns) `ok`, `warn`, `bad`, plus `gauge-low` for the lower band of metric gauges); select it with `theme: <name>`. A `themes/blue.yaml` changes single tokens of the built-in blue theme. Describe has its own `describe-key`, `describe-key-alt`, `describe-string`, `describe-number` and `describe-ok` tokens; warning and error colors use `warn` and `bad`. The `shadow` token colors the drop shadow below menus and dialogs; `shadow: "#0000"` turns it off.
+`themes/<name>.yaml` overrides the tokens in [theme.css](frontend/src/theme.css) (colors such as `bg-tab` (the active tab's button), `prod`, `changed`, `added`, `deleted`, `match`, and the [status colors](#columns) `ok`, `warn`, `bad`, plus `gauge-low` for the lower band of metric gauges); select it with `theme: <name>`. A `themes/<name>.yaml` named as a built-in theme (e.g. `themes/blue.yaml`) changes single tokens of it. Describe has its own `describe-key`, `describe-key-alt`, `describe-string`, `describe-number` and `describe-ok` tokens; warning and error colors use `warn` and `bad`. The `shadow` token colors the drop shadow below menus and dialogs; `shadow: "#0000"` turns it off.
+
+Besides colors, a theme sets how things are drawn. Left out, each looks as in the default theme:
+
+| Token | Values | What it does |
+|---|---|---|
+| `font-label` | a font family list | the font of labels: tabs, chips (context label, plane, resource, `RO`), dialog and menu section titles, the table's column headers |
+| `label-case` | `none`, `upper` | `upper`: labels in capitals |
+| `label-tracking` | a length in `em`, e.g. `0.12em` | the space between a label's letters |
+| `corners` | `round`, `square`, `chamfer` | `square`: no rounded corners; `chamfer`: also tabs and chips with two corners cut |
+| `frame` | `plain`, `brackets` | `brackets`: corner brackets on the focused pane (in its context's color) and on menus and dialogs, a tinted pane header, the active tab underlined |
+| `glow` | `0` … `1` | how strongly the focused pane's edge, the brackets, menus and dialogs, chips, the active tab, failed states and the editor's cursor glow |
+| `backdrop` | `none`, `grid` | `grid`: faint grid lines over the window |
+| `scanlines` | `false`, `true` | scanlines and a darkened rim over the window |
+| `ready` | `text`, `bar` | `bar`: a READY cell's `1/2` followed by a bar with one segment per container, the ready ones filled |
+| `state-marker` | `none`, `diamond` | `diamond`: a diamond in the state's color before a state cell (`Running`, `CrashLoopBackOff`, `True` …) |
+| `selection` | `fill`, `edge` | `edge`: an accent bar at the selected row's and the highlighted menu entry's left edge |
+
+```yaml
+# themes/mine.yaml: the default colors, square corners, frames, a soft glow and READY as bars
+corners: square
+frame: brackets
+glow: 0.4
+ready: bar
+```
 
 ---
 
