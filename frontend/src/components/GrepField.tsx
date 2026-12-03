@@ -63,7 +63,7 @@ export const GrepField = forwardRef<HTMLInputElement, Props>(function GrepField(
       data-revert
       onFocus={(e) => { if (!withinFilter?.(e.relatedTarget)) before.current = applied; onFocus(); }}
       onBlur={(e) => { commit(); onBlur(e); }}
-      className={"w-full rounded border border-border bg-bg px-2 py-0.5 text-fg outline-none focus:border-accent " + (held ? "border-dashed" : "")}
+      className={"kw-lcd w-full rounded border border-border bg-bg px-2 py-0.5 text-fg outline-none focus:border-accent " + (held ? "border-dashed" : "")}
     />
     {held && focused ? <div role="status" aria-label="grep draft" className="absolute top-full right-0 z-30 mt-px whitespace-nowrap border border-border bg-bg-elev px-1 text-fg-muted shadow-menu">{held} · ⏎ apply</div> : null}
   </div>;

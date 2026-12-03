@@ -327,7 +327,7 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
   const refs = useFieldRefs(pane);
   return (
     <div role="region" aria-label="object detail" className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 whitespace-nowrap border-b border-border px-2 py-0.5 text-fg-muted" aria-busy={stale || undefined}>
+      <div className="kw-hints flex items-center gap-3 whitespace-nowrap border-b border-border px-2 py-0.5 text-fg-muted" aria-busy={stale || undefined}>
         <span className="shrink-0">
           {describe
             ? diff
@@ -371,7 +371,7 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
         </span>
       </div>
       {diff && !describe && info?.changes?.length ? <Changes changes={info.changes} /> : null}
-      <div className="min-h-0 flex-1">
+      <div className="kw-panel min-h-0 flex-1">
         {describe ? (
           !described ? (
             <div className="p-3">loading…</div>
@@ -459,7 +459,7 @@ function VersionNav({ paneId, info }: { paneId: string; info: DiffInfo }) {
 function Changes({ changes }: { changes: string[] }) {
   const shown = changes.slice(0, 5);
   return (
-    <ul aria-label="changed fields" className="border-b border-border px-2 py-0.5 font-mono text-fg-muted">
+    <ul aria-label="changed fields" className="kw-hints border-b border-border px-2 py-0.5 font-mono text-fg-muted">
       {shown.map((c) => (
         <li key={c} className="truncate" title={c}>
           {c}
@@ -590,7 +590,7 @@ function DecodeView({ pane, o, d, focused }: { pane: S.PaneState; o: S.ObjectVie
 
   return (
     <div role="region" aria-label="decoded value" className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 whitespace-nowrap border-b border-border px-2 py-0.5 text-fg-muted">
+      <div className="kw-hints flex items-center gap-3 whitespace-nowrap border-b border-border px-2 py-0.5 text-fg-muted">
         {loaded ? <Chain paneId={pane.id} data={loaded} toggled={!!d.toggled} /> : <span>decoding…</span>}
         {d.diff && info ? <VersionNav paneId={pane.id} info={info} /> : null}
         {d.diff && loaded ? <DiffNav slot={slot} paneId={pane.id} /> : null}
@@ -598,7 +598,7 @@ function DecodeView({ pane, o, d, focused }: { pane: S.PaneState; o: S.ObjectVie
           {hints}
         </span>
       </div>
-      <div className="min-h-0 flex-1">
+      <div className="kw-panel min-h-0 flex-1">
         {!data ? (
           <div className="p-3">decoding…</div>
         ) : "error" in data ? (
@@ -696,7 +696,7 @@ function EditView({ pane, e, focused, sharedViewState }: { pane: S.PaneState; e:
   const decodeAction: ContextAction[] | undefined = decodeKey && (!top || top.field.language !== "plaintext") ? [{ id: "kubewing.editDecoded", label: "edit decoded value", key: prettyKey(decodeKey), run: () => dispatch("edit.decode") }] : undefined;
   return (
     <div role="region" aria-label="edit object" className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 whitespace-nowrap border-b border-border px-2 py-0.5 text-fg-muted">
+      <div className="kw-hints flex items-center gap-3 whitespace-nowrap border-b border-border px-2 py-0.5 text-fg-muted">
         <span className="text-fg">{e.title}</span>
         <span>{preview ? "preview (server dry run: current → after the edit)" : changed ? "edit (changed)" : "edit"}</span>
         {top && !preview ? <EditLevels pane={pane} levels={levels} /> : null}
@@ -706,7 +706,7 @@ function EditView({ pane, e, focused, sharedViewState }: { pane: S.PaneState; e:
           {hints}
         </span>
       </div>
-      <div className="relative min-h-0 flex-1">
+      <div className="kw-panel relative min-h-0 flex-1">
         {preview ? (
           <Viewer key="edit-preview" label="edit preview" original={preview.prevNorm} value={preview.curNorm} slot={`${pane.id}/edit`} autoFocus={focused} onFocus={focus} />
         ) : (

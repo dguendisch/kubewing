@@ -124,7 +124,7 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
       style={pos ? { left: pos.x, top: pos.y } : undefined}
       onScroll={() => tooltip.current?.hide()}
     >
-      <div className="flex border-b border-border px-3 pb-1 text-fg-muted">
+      <div className="kw-strip flex border-b border-border px-3 pb-1 text-fg-muted">
         <span className="truncate" onMouseMove={(e) => showTooltip(title, e.currentTarget)} onMouseLeave={() => tooltip.current?.leave()}>
           jump from <span className="text-fg">{title}</span>
         </span>

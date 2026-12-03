@@ -3,6 +3,7 @@ import { create } from "zustand";
 import type * as Monaco from "monaco-editor/editor/editor.api.js";
 import { useConfig } from "../store/config";
 import { font } from "../store/font";
+import { style } from "../store/style";
 import { bridge, useUI } from "../store/store";
 import { showBlame, type BlameOf, type BlameState } from "./blame";
 import { changedRange } from "./changed";
@@ -34,7 +35,8 @@ export function defineTheme(m: MonacoApi) {
       })),
     ],
     colors: {
-      "editor.background": c("bg-elev"),
+      // on an LCD panel (style panels: lcd) the editor is the display
+      "editor.background": c(style().panels === "lcd" ? "bg" : "bg-elev"),
       "editor.foreground": c("fg"),
       "editorLineNumber.foreground": c("fg-muted"),
       "editor.selectionBackground": c("bg-hover"),

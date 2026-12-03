@@ -5,7 +5,7 @@ import { fontStack } from "./font";
  * (Go's styleTokens validates their values; the lint keeps both lists
  * equal). Unset, everything looks as without a theme.
  */
-export const styleTokens = ["font-label", "label-case", "label-tracking", "corners", "frame", "glow", "backdrop", "scanlines", "ready", "state-marker", "selection"] as const;
+export const styleTokens = ["font-label", "label-case", "label-tracking", "corners", "frame", "glow", "backdrop", "scanlines", "ready", "state-marker", "selection", "surface", "panels"] as const;
 export type StyleToken = (typeof styleTokens)[number];
 
 export interface Style {
@@ -30,6 +30,10 @@ export interface Style {
   stateMarker: "none" | "diamond";
   /** Edge: an accent bar at the selected row's (and menu entry's) left edge, besides the fill. */
   selection: "fill" | "edge";
+  /** Metal: brushed metal (the metal tokens) on the window, tab bar, pane strips and menu heads; bevelled tabs and buttons; panes as framed modules. */
+  surface: "flat" | "metal";
+  /** Lcd: tables, YAML, shells, logs and fields on inset, glowing displays. */
+  panels: "flat" | "lcd";
 }
 
 export const defaultStyle: Style = {
@@ -43,6 +47,8 @@ export const defaultStyle: Style = {
   ready: "text",
   stateMarker: "none",
   selection: "fill",
+  surface: "flat",
+  panels: "flat",
 };
 
 /** A theme's style tokens over the defaults (Go validated the values). Pure. */
@@ -60,6 +66,8 @@ export function resolveStyle(theme: Partial<Record<string, string>>): Style {
     ready: pick("ready", "ready"),
     stateMarker: pick("state-marker", "stateMarker"),
     selection: pick("selection", "selection"),
+    surface: pick("surface", "surface"),
+    panels: pick("panels", "panels"),
   };
 }
 
@@ -82,6 +90,8 @@ export function styleDom(s: Style): { vars: Record<string, string | undefined>; 
       "data-kw-backdrop": s.backdrop === "grid" ? "grid" : undefined,
       "data-kw-scanlines": s.scanlines ? "" : undefined,
       "data-kw-selection": s.selection === "edge" ? "edge" : undefined,
+      "data-kw-surface": s.surface === "metal" ? "metal" : undefined,
+      "data-kw-panels": s.panels === "lcd" ? "lcd" : undefined,
     },
   };
 }

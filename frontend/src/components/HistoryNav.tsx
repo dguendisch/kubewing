@@ -55,7 +55,7 @@ function HistoryButton({ pane, dir }: { pane: S.PaneState; dir: Dir }) {
       data-history={`${pane.id}:${dir}`}
       title={title}
       disabled={!next}
-      className={`px-1 text-base leading-none ${open ? "bg-bg-hover text-fg" : ""} ${next ? "text-fg hover:bg-bg-hover" : "text-fg-muted opacity-40"}`}
+      className={`kw-button px-1 text-base leading-none ${open ? "bg-bg-hover text-fg" : ""} ${next ? "text-fg hover:bg-bg-hover" : "text-fg-muted opacity-40"}`}
       onMouseDown={(e) => {
         // keep the keyboard focus where it is (table or field); the pane still gets focused (section)
         e.preventDefault();

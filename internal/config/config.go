@@ -813,6 +813,8 @@ var styleTokens = map[string]styleToken{
 	"ready":          oneOf("text", "bar"),
 	"state-marker":   oneOf("none", "diamond"),
 	"selection":      oneOf("fill", "edge"),
+	"surface":        oneOf("flat", "metal"),
+	"panels":         oneOf("flat", "lcd"),
 }
 
 func validRule(r ContextRule) error {

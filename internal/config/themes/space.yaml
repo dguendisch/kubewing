@@ -1,0 +1,45 @@
+# The built-in "space" theme (theme: space): a skinned player's look.
+# Brushed metal around everything (tab bar, the panes' strips, menu heads),
+# bevelled tabs and buttons, panes as framed modules; tables, YAML, shells,
+# logs and fields on inset displays with glowing text; menus in flat
+# grey with a blue highlight.
+# A themes/space.yaml of your own changes single tokens on top of it.
+bg: "#060b11"
+bg-elev: "#2b2c2f"
+bg-tab: "#1d3b5a"
+bg-hover: "#2f6fd6"
+border: "#16232f"
+fg: "#d8e2ec"
+fg-muted: "#8594a3"
+accent: "#5aa9ff"
+added: "#6ef08a"
+connected: "#6ef08a"
+deleted: "#ff5a5a"
+changed: "#ffc46b"
+ok: "#6ef08a"
+warn: "#ffb03a"
+bad: "#ff5a5a"
+gauge-low: "#7cc8ff"
+hidden: "#c9a7ff"
+describe-key: "#8fdcff"
+describe-key-alt: "#5fb0d8"
+describe-string: "#9ef0b4"
+describe-number: "#ffc46b"
+describe-ok: "#6ef08a"
+match: "#2f6fd6"
+marked: "#e879f9"
+prod: "#ff5a5a"
+plane-shoot: "#6ab8ff"
+plane-control: "#b99cff"
+plane-seed: "#e0a060"
+plane-garden: "#6fe0a0"
+shadow: "#000000d0"
+metal: "#2a2e33"
+metal-fg: "#e3e8ee"
+
+font-label: Avenir Next Condensed, Eurostile, Arial Narrow, sans-serif
+label-case: upper
+label-tracking: 0.14em
+glow: 0.5
+surface: metal
+panels: lcd

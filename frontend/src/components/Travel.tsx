@@ -179,7 +179,7 @@ export function RecordButton({ paneId, on, pushRight }: { paneId: string; on: bo
       aria-label="record changes"
       aria-pressed={on}
       title={`${on ? "recording: diff versions ([ / ]) and time-travel (t); click to stop and drop the history" : "record changes: keep this source's changes, for diff versions ([ / ]) and time-travel (t); costs per event"}${key ? ` (${prettyKey(key)})` : ""}`}
-      className={`${pushRight ? "ml-auto" : ""} shrink-0 ${on ? "text-deleted" : "hover:text-fg"}`}
+      className={`kw-button ${pushRight ? "ml-auto" : ""} shrink-0 ${on ? "text-deleted" : "hover:text-fg"}`}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => void toggleRecording(paneId)}
     >

@@ -21,7 +21,7 @@ import { useConfig } from "../store/config";
 import { font, fontStack, gridHeights, unligate } from "../store/font";
 import { style, type Style } from "../store/style";
 import { bridge, paneData, useColumns } from "../store/store";
-import { clockRendered, layout, withAlpha, type ColorToken } from "./cells";
+import { clockRendered, layout, toHex, withAlpha, type ColorToken } from "./cells";
 import { barBox, decor, drawMarker, drawReadyBar, textInset } from "./decor";
 import { columnTitle } from "./columns";
 import { drawGauge, metricGauge } from "./gauge";
@@ -40,16 +40,17 @@ function token(name: string): string {
 function gridTheme(s: Style): Partial<Theme> {
   // Glide joins headerFontStyle and fontFamily into one font: a trailing comma puts the label font first in the list
   const header = s.labelFont ? `${fontStack(s.labelFont, "")},` : "";
+  const metal = s.surface === "metal";
   return {
     bgCell: token("bg"),
     bgCellMedium: token("bg-elev"),
-    bgHeader: token("bg-elev"),
-    bgHeaderHasFocus: token("bg-hover"),
-    bgHeaderHovered: token("bg-hover"),
+    bgHeader: token(metal ? "metal" : "bg-elev"),
+    bgHeaderHasFocus: token(metal ? "metal" : "bg-hover"),
+    bgHeaderHovered: token(metal ? "metal" : "bg-hover"),
     textDark: token("fg"),
     textMedium: token("fg-muted"),
     textLight: token("fg-muted"),
-    textHeader: token("fg-muted"),
+    textHeader: token(metal ? "metal-fg" : "fg-muted"),
     borderColor: token("border"),
     horizontalBorderColor: "transparent",
     accentColor: token("accent"),
@@ -126,7 +127,7 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
   const { theme, colors, heights, ligatures, look } = useMemo(() => {
     void themeGen;
     const colors: Record<string, string> = {};
-    for (const v of [...Object.values(colorVar), "hidden", "match", "accent", "marked", "border", "gauge-low"]) colors[v] = token(v);
+    for (const v of [...Object.values(colorVar), "hidden", "match", "accent", "marked", "border", "gauge-low", "bg", "metal", "metal-fg"]) colors[v] = token(v);
     const look = style();
     return { theme: gridTheme(look), colors, heights: gridHeights(font().size), ligatures: font().ligatures, look };
   }, [themeGen]);
@@ -424,7 +425,22 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
 
   // the sorted column's header: Glide draws it as usual, then a small triangle at its right edge
   const drawHeader: DrawHeaderCallback = (args, drawContent) => {
-    drawContent();
+    // surface: metal: brushed metal under engraved titles
+    if (look.surface === "metal") {
+      const { ctx, rect } = args;
+      const metal = colors["metal"]!;
+      const g = ctx.createLinearGradient(0, rect.y, 0, rect.y + rect.height);
+      g.addColorStop(0, toHex(colors["metal-fg"]!, 0.16, metal));
+      g.addColorStop(0.5, metal);
+      g.addColorStop(1, toHex(colors["bg"]!, 0.6, metal));
+      ctx.save();
+      ctx.fillStyle = g;
+      ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+      ctx.shadowColor = withAlpha(colors["bg"]!, 0.9);
+      ctx.shadowOffsetY = -1;
+      drawContent();
+      ctx.restore();
+    } else drawContent();
     if (!sort || args.column.id?.toUpperCase() !== sort.column.toUpperCase()) return;
     const { ctx, rect } = args;
     const s = 4;
@@ -541,6 +557,11 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
       ctx.restore();
     }
     ctx.fillStyle = textColor;
+    // panels: lcd: every text glows in its color
+    if (look.panels === "lcd") {
+      ctx.shadowColor = withAlpha(textColor, 0.6);
+      ctx.shadowBlur = 6;
+    }
     if (l.color === "bad") glow(ctx, textColor, 8);
     if (extra.marker) drawMarker(ctx, rect.x + pad + 3, y);
     // canvas text ignores CSS's font-variant-ligatures: off breaks them up (same widths, see unligate)

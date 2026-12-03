@@ -186,9 +186,9 @@ export function CellTooltip({ ref, label = "cell details" }: { ref: Ref<CellTool
       }}
       onWheel={(e) => e.stopPropagation()}
     >
-      {tip.interactive && <div className="flex shrink-0 items-center justify-end gap-3 border-b border-border px-3 py-1">
+      {tip.interactive && <div className="kw-cardhead flex shrink-0 items-center justify-end gap-3 border-b border-border px-3 py-1">
         <span role="status" className="text-fg-muted">{copyStatus}</span>
-        <button type="button" className="rounded px-1 hover:bg-bg-hover focus-visible:outline focus-visible:outline-accent" onClick={() => copy(tip.text)}>Copy all</button>
+        <button type="button" className="kw-button rounded px-1 hover:bg-bg-hover focus-visible:outline focus-visible:outline-accent" onClick={() => copy(tip.text)}>Copy all</button>
       </div>}
       <div className={`min-h-0 overflow-auto overscroll-contain px-3 py-2 whitespace-pre-wrap break-words ${tip.interactive ? "select-text cursor-text" : "select-none"}`}>{tip.text}</div>
     </div>,

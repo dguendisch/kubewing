@@ -152,7 +152,7 @@ export function Pane({ id }: { id: string }) {
       ) : pane.term ? (
         <>
           <TermHeader pane={pane} term={pane.term} rule={rule} />
-          <div className="relative min-h-0 flex-1 bg-bg">
+          <div className="kw-panel relative min-h-0 flex-1 bg-bg">
             <FindBar paneId={id} result={findResult} />
             <Terminal
               session={pane.term.session}
@@ -337,7 +337,7 @@ function LogPane({ pane, id, logs, rule }: { pane: S.PaneState; id: string; logs
       {followError ? (
         <div role="alert" className="px-2 text-deleted select-text">{followError}</div>
       ) : null}
-      <div className="relative min-h-0 flex-1 bg-bg">
+      <div className="kw-panel relative min-h-0 flex-1 bg-bg">
         <FindBar paneId={id} result={findResult} kind="logs" />
         <LogView
           session={logs.session}
@@ -607,7 +607,7 @@ function TablePane({
   return (
     <>
       <Header pane={pane} rule={rule} filterField={filterField} />
-      <div className="relative min-h-0 flex-1">
+      <div className="kw-panel relative min-h-0 flex-1">
         {pane.serverId ? (
           <Table
             serverId={pane.serverId}
@@ -717,7 +717,7 @@ function ColumnsButton({ paneId, pushRight }: { paneId: string; pushRight: boole
       type="button"
       aria-label="columns"
       title={`columns: -o wide, custom ones${key ? ` (${prettyKey(key)})` : ""}`}
-      className={`${pushRight ? "ml-auto" : ""} shrink-0 hover:text-fg`}
+      className={`kw-button ${pushRight ? "ml-auto" : ""} shrink-0 hover:text-fg`}
       // keeps the focus where it is: the dialog restores it on close
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => void openColumns(paneId)}
@@ -764,7 +764,7 @@ function Header({ pane, rule, filterField }: { pane: S.PaneState; rule?: SafetyR
     if (cur) void applySpec(pane.id, { ...cur.spec, ...patch });
   };
 
-  const field = "rounded border border-border bg-bg px-2 py-0.5 text-fg outline-none focus:border-accent";
+  const field = "kw-lcd rounded border border-border bg-bg px-2 py-0.5 text-fg outline-none focus:border-accent";
   const { fieldSelector } = pane.spec;
   const st = usePaneStatus(pane.serverId);
   return (
@@ -952,7 +952,7 @@ function StatusLine({ pane }: { pane: S.PaneState }) {
   return (
     <footer role="status" className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-border bg-bg-elev px-2 py-0.5 text-fg-muted" aria-label="pane status">
       {st?.snapshot ? <Listed paneId={pane.id} st={st} /> : <ConnectionStatus pane={pane} st={st} />}
-      <span className="shrink-0 whitespace-nowrap">
+      <span className="kw-lcd shrink-0 whitespace-nowrap">
         {d?.total ?? 0} shown / {st?.objects ?? 0} objects
       </span>
       {st?.marked ? (

@@ -23,7 +23,7 @@ walk("src");
 const themeCss = readFileSync("src/theme.css", "utf8");
 // runtime readers (grid canvas, Monaco, safety colors) need every token emitted
 if (!/@theme static\s*\{/.test(themeCss)) bad.push("src/theme.css: use `@theme static` so unused tokens are still emitted as CSS variables");
-const defined = [...themeCss.matchAll(/--color-([a-z0-9-]+):/g)].map((m) => m[1]).sort();
+const defined = [...(themeCss.match(/@theme static\s*\{([\s\S]*?)\n\}/)?.[1] ?? "").matchAll(/--color-([a-z0-9-]+):/g)].map((m) => m[1]).sort();
 const listed = [...readFileSync("src/store/config.ts", "utf8").match(/themeTokens = \[([^\]]*)\]/)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
 if (defined.join() !== listed.join()) bad.push(`src/store/config.ts: themeTokens ${listed} != theme.css tokens ${defined}`);
 

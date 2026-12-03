@@ -100,7 +100,7 @@ function Menu({ paneId, serverId, rowKey }: { paneId: string; serverId: string; 
       className={`absolute z-40 flex w-80 flex-col border border-accent bg-bg-elev py-1 shadow-menu ${pos ? "" : "top-24 left-1/2 -translate-x-1/2"}`}
       style={pos ? { left: pos.x, top: pos.y } : undefined}
     >
-      <div className="border-b border-border px-3 pb-1 text-fg-muted">
+      <div className="kw-strip border-b border-border px-3 pb-1 text-fg-muted">
         {marked ? (
           <>
             <span className="text-marked">{marked.length} marked</span> · cursor on <span className="text-fg">{row?.name}</span>

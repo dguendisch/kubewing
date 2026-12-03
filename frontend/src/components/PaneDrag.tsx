@@ -324,7 +324,7 @@ export function Grip({ id }: { id: string }) {
         e.stopPropagation();
         startDrag(id, e.nativeEvent);
       }}
-      className={`absolute top-0 left-1/2 z-20 flex h-3 w-12 -translate-x-1/2 cursor-grab items-center justify-center rounded-b bg-bg-hover transition-opacity duration-150 ${visible ? "opacity-100" : "pointer-events-none opacity-0"}`}
+      className={`kw-grip absolute top-0 left-1/2 z-20 flex h-3 w-12 -translate-x-1/2 cursor-grab items-center justify-center rounded-b bg-bg-hover transition-opacity duration-150 ${visible ? "opacity-100" : "pointer-events-none opacity-0"}`}
     >
       <span aria-hidden className="h-0.5 w-6 rounded-full bg-fg-muted" />
     </button>

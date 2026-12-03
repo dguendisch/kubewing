@@ -37,6 +37,8 @@ export const themeTokens = [
   "plane-control",
   "plane-seed",
   "plane-garden",
+  "metal",
+  "metal-fg",
   "shadow",
 ] as const;
 
