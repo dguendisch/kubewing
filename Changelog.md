@@ -8,6 +8,7 @@
 - context menus on tabs and groups
 - **cordon, uncordon and drain** nodes from the row menu: cordon or uncordon, whichever the node needs, and a drain dialog with `kubectl drain`'s flags (`--ignore-daemonsets` and `--delete-emptydir-data` on), its progress shown as it goes, which can be hidden while the drain goes on, or stopped
 - `⌘N` opens a new window with a tab showing what the current pane shows, as `⌘T` does for a tab
+- web addresses in the YAML, describe, decoded values and the editor are links: `⌘`-click opens them in the browser
 
 ### Changed
 - `⌘B` in a pane fills the favorite form with the pane's namespace and resource also when the cluster is already starred or the pane is in the cluster's default namespace

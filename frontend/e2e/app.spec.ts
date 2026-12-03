@@ -4501,6 +4501,38 @@ test.describe("decode (⏎ in the YAML)", () => {
     expect((await inspect(page)).focus).toBe("table");
   });
 
+  test("⌘-click on a URL in the YAML opens it in the browser; a plain click only moves the cursor", async ({ page }) => {
+    type W = { __opened: string[]; __kw: { bridge(): { openURL(u: string): Promise<void> } } };
+    await openSecrets(page);
+    const dialog = await yamlOf(page, "managedresource-vpn");
+    await dialog.locator(".view-line", { hasText: "data.yaml.br:" }).click();
+    await page.keyboard.press("Enter");
+    const dec = decoded(page);
+    await dec.locator(".view-line", { hasText: "kubeconfig:" }).click();
+    await page.keyboard.press("Enter");
+    const link = dec.locator(".view-line", { hasText: "server: https://api.shoot.example.com" }).locator(".detected-link").first();
+    await expect(link).toBeVisible();
+    await expect(link).toHaveCSS("text-decoration-style", "dashed");
+    await page.evaluate(() => {
+      const w = window as unknown as W;
+      w.__opened = [];
+      w.__kw.bridge().openURL = async (u) => void w.__opened.push(u);
+    });
+    const opened = () => page.evaluate(() => (window as unknown as W).__opened);
+    // by the mouse: with ⌘ held, Monaco re-renders the link's span (the active link), detaching a locator's
+    const box = (await link.boundingBox())!;
+    await link.click();
+    await page.keyboard.down("ControlOrMeta");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.keyboard.up("ControlOrMeta");
+    await expect.poll(opened).toHaveLength(1);
+    expect((await opened())[0]).toMatch(/^https:\/\/api\.shoot\.example\.com\/?$/);
+    // still the decoded value: the webview didn't navigate
+    await expect(dec.locator(".view-lines")).toContainText("server: https://api.shoot.example.com");
+  });
+
   test.describe("editing decoded values (⌘E in the editor)", () => {
     const editor = (page: Page) => page.getByRole("region", { name: "edit object" });
     const levels = (page: Page) => page.getByRole("navigation", { name: "edit levels" });

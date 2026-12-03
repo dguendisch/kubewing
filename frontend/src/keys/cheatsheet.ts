@@ -188,7 +188,7 @@ const sections: { title: string; rows: Row[] }[] = [
       row("toggle diff", "detail.toggleDiff"),
       row("re-run describe", "detail.refresh"),
       rowIn("detail", "edit YAML", "object.edit"),
-      rowIn("detail", "jump: what the field at the cursor refers to, then namespace / owner / owned (⌘-click a marked value: straight there)", "object.jump"),
+      rowIn("detail", "jump: what the field at the cursor refers to, then namespace / owner / owned (⌘-click a marked value: straight there; ⌘-click a URL: opens it in the browser)", "object.jump"),
       rowIn("detail", "events of the object", "object.events"),
       rowIn("detail", "events of the object in a split to the right", "object.eventsSplit"),
       row("wrap long lines on / off", "detail.toggleWrap"),

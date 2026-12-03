@@ -76,6 +76,9 @@ input { user-select: text; }
 .kw-ref-hand .view-lines { cursor: pointer; }
 .kw-ref-hand .kw-ref { text-decoration-style: solid; color: var(--color-match); }
 
+/* A URL (Monaco's link detector): dashed; more specific than Monaco's own rule, which loads later */
+.monaco-editor .view-lines .detected-link, .monaco-editor .view-lines .detected-link-active { text-decoration-style: dashed; }
+
 /* The blame (blame.ts): each line's field manager in the line-number gutter, dimmed, left-aligned, cut with an ellipsis */
 .kw-blame .margin-view-overlays .line-numbers { text-align: left; padding-left: 6px; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.7; font-size: var(--text-small); cursor: help; }
 .kw-blame .margin-view-overlays .line-numbers.active-line-number { opacity: 1; }

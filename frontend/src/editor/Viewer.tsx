@@ -41,6 +41,7 @@ export function defineTheme(m: MonacoApi) {
       "editorWidget.background": c("bg"),
       "editorWidget.border": c("border"),
       "focusBorder": c("accent"),
+      "editorLink.activeForeground": c("match"),
       "diffEditor.insertedTextBackground": `${c("added")}33`,
       "diffEditor.removedTextBackground": `${c("deleted")}33`,
       "diffEditor.insertedLineBackground": `${c("added")}1a`,
