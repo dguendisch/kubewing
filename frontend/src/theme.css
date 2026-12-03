@@ -101,7 +101,7 @@ input { user-select: text; }
 
 /* frame: brackets. Corner brackets on the focused pane and on accented menus and dialogs, in the frame's color
    (the pane's safety color, else the accent). --kw-bar resolves on each element, so its own --kw-frame counts. */
-:root[data-kw-frame] :is(section[data-pane][data-focused], .border-accent.shadow-menu, .border-accent.shadow-dialog) {
+:root[data-kw-frame] :is(section[data-pane][data-focused], .border-accent.shadow-menu, .border-accent.shadow-dialog, div[data-hover-card]) {
   --kw-bar: linear-gradient(var(--kw-frame, var(--color-accent)), var(--kw-frame, var(--color-accent)));
 }
 :root:is([data-kw-frame], [data-kw-glow]) section[data-pane][data-focused]::after {
@@ -113,11 +113,21 @@ input { user-select: text; }
   border-radius: inherit;
 }
 :root[data-kw-frame] section[data-pane][data-focused]::after,
-:root[data-kw-frame] .border-accent:is(.shadow-menu, .shadow-dialog) {
+:root[data-kw-frame] .border-accent:is(.shadow-menu, .shadow-dialog),
+:root[data-kw-frame] div[data-hover-card] {
   background-image: var(--kw-bar), var(--kw-bar), var(--kw-bar), var(--kw-bar), var(--kw-bar), var(--kw-bar), var(--kw-bar), var(--kw-bar);
   background-position: top left, top left, top right, top right, bottom left, bottom left, bottom right, bottom right;
   background-size: 14px 2px, 2px 14px, 14px 2px, 2px 14px, 14px 2px, 2px 14px, 14px 2px, 2px 14px;
   background-repeat: no-repeat;
+}
+/* hover cards (a cell's full text, details): bracketed like menus, their head tinted like a pane header */
+:root[data-kw-frame] div[data-hover-card] { border-color: color-mix(in srgb, var(--color-accent) 45%, transparent); }
+:root[data-kw-frame] .kw-cardhead {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-accent) 10%, transparent), transparent 70%);
+  border-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
+}
+:root[data-kw-frame][data-kw-glow] div[data-hover-card] {
+  box-shadow: var(--shadow-dialog), 0 0 calc(var(--kw-glow) * 24px) color-mix(in srgb, var(--color-accent) 22%, transparent);
 }
 :root[data-kw-frame] section[data-pane] header {
   background-image: linear-gradient(90deg, color-mix(in srgb, var(--color-accent) 8%, transparent), transparent 60%);
