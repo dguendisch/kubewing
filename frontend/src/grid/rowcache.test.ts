@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyFrame, emptyPane, nowOf, rowAt } from "./rowcache";
+import { applyFrame, emptyPane, followCursor, nowOf, rowAt } from "./rowcache";
 
 const cols = [{ name: "NAME" }];
 
@@ -42,5 +42,30 @@ describe("applyFrame", () => {
     expect(nowOf(past)).toBe(Date.parse(at));
     const live = applyFrame(past, { seq: 2, total: 0, offset: 0, order: [], status: { synced: true, objects: 0 } });
     expect(Math.abs(nowOf(live) - Date.now())).toBeLessThan(1000);
+  });
+});
+
+describe("followCursor", () => {
+  const frame = (order: string[], offset = 0, total = order.length) => applyFrame(emptyPane(), { seq: 1, total, offset, order });
+  const prev = frame(["a", "b", "c"]);
+
+  it("stays on its row as rows come, go and move", () => {
+    expect(followCursor(prev, frame(["new", "a", "b", "c"]), 1, "b")).toEqual({ selected: 2 });
+    expect(followCursor(prev, frame(["b", "c"]), 1, "b")).toEqual({ selected: 0 });
+    expect(followCursor(prev, frame(["c", "a", "b"]), 1, "b")).toEqual({ selected: 2 });
+    expect(followCursor(prev, frame(["x", "b", "y"], 10, 20), 1, "b")).toEqual({ selected: 11 });
+    expect(followCursor(prev, frame(["a", "b", "c", "d"]), 1, "b")).toEqual({});
+  });
+
+  it("asks Go once its row left the window, unless the selection was out of it already", () => {
+    expect(followCursor(prev, frame(["a", "c"]), 1, "b")).toEqual({ lookup: true });
+    expect(followCursor(prev, frame(["x", "y"], 0, 9), 2, "c")).toEqual({ lookup: true });
+    expect(followCursor(frame(["a", "b"], 0, 50), frame(["a", "x"], 0, 50), 40, "far")).toEqual({});
+  });
+
+  it("takes the row at the index while unknown; holds while null", () => {
+    expect(followCursor(emptyPane(), prev, 1, undefined)).toEqual({ cursor: "b" });
+    expect(followCursor(emptyPane(), prev, 7, undefined)).toEqual({});
+    expect(followCursor(prev, frame(["new", "a", "b"]), 1, null)).toEqual({});
   });
 });

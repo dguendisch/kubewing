@@ -1301,6 +1301,23 @@ test("keyed diff: restart is a changed cell, recreate is remove + add", async ({
   ]);
 });
 
+test("the selection stays on its pod while rows come and go above it", async ({ page }) => {
+  await openTape(page);
+  await page.keyboard.press("g");
+  await page.keyboard.press("j");
+  await page.keyboard.press("j");
+  const selectedKey = async () => {
+    const p = await focused(page);
+    return p.rows[p.selected]?.key;
+  };
+  expect(await selectedKey()).toBe("e-api-1");
+  // selected before the recreate at 3s, which adds a tombstone and a new pod above it
+  expect((await focused(page)).rows.map((r) => r.key)).not.toContain("e-api-0-b");
+  await afterTapeSteps(page);
+  await expect.poll(selectedKey).toBe("e-api-1");
+  expect((await focused(page)).selected).toBe(3);
+});
+
 test("cmd+shift+d / cmd+d split, ctrl+d closes, focus stays valid", async ({ page }) => {
   await openTape(page);
   // swapped vs. iTerm: ⌘⇧D side by side, ⌘D stacked

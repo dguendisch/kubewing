@@ -91,7 +91,7 @@ export function Pane({ id }: { id: string }) {
       const p = useUI.getState().panes[follow];
       if (!p?.serverId) return;
       const x = paneData.get(p.serverId);
-      const key = x.order[p.selected - x.offset];
+      const key = p.cursor || x.order[p.selected - x.offset];
       if (key) setUI((s) => S.followTo(s, id, key));
     };
     look();

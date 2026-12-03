@@ -61,6 +61,8 @@ export interface PaneState {
   opening?: boolean;
   error?: string;
   selected: number;
+  /** The selected row's key: the selection stays on that object as rows come, go and move (store.ts keeps selected in step). Undefined until a frame shows the row; null while a spec change is applied (the rows shown are the old order's). */
+  cursor?: string | null;
   /** The row (key) a range of marked rows extends from (⇧↓, ⇧-click); set by the last toggle or the first extend. */
   markAnchor?: string;
   /** Navigation history (⌘J jumps, ⌘O to a new source), as in a browser: the views before (⌘←) and, after going back, after (⌘→) this one; newest last. */

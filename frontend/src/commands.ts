@@ -1664,6 +1664,8 @@ export function markExtend(pane: S.PaneState, to: number | "first" | "last" | { 
 function selectedKey(pane: S.PaneState): string | undefined {
   if (!pane.serverId || pane.term || pane.logs) return undefined;
   if (pane.object) return pane.object.key;
+  // the row selected, even while a frame has moved it and its index is still being looked up
+  if (pane.cursor) return pane.cursor;
   const d = paneData.get(pane.serverId);
   return d.order[pane.selected - d.offset];
 }
@@ -2048,6 +2050,8 @@ export async function applySpec(paneId: string, spec: S.PaneSpec, keepReselect =
       spec,
       error: undefined,
       selected: 0,
+      // frames until Go applied the spec still show the old order: the top row is the new order's
+      cursor: keep ? null : undefined,
       reselect: keepReselect ? q.reselect : undefined,
       serverId: keep ? q.serverId : undefined,
       leased: undefined,
@@ -2060,7 +2064,11 @@ export async function applySpec(paneId: string, spec: S.PaneSpec, keepReselect =
   );
   try {
     if (keep) {
-      await bridge().update(p.serverId!, S.pipelineYAML(spec));
+      try {
+        await bridge().update(p.serverId!, S.pipelineYAML(spec));
+      } finally {
+        setUI((x) => S.updatePane(x, paneId, (q) => (q.cursor === null && q.spec === spec ? { ...q, cursor: undefined } : q)));
+      }
       return;
     }
     const res = await bridge().open(S.pipelineYAML(spec));

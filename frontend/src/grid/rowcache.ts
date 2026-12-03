@@ -45,6 +45,27 @@ export function rowAt(p: PaneData, index: number): RowData | undefined {
   return k === undefined ? undefined : p.rows.get(k);
 }
 
+/** Key at absolute index, or undefined when outside the window. */
+export const keyAt = (p: PaneData, index: number): string | undefined => p.order[index - p.offset];
+
+/**
+ * Where a selection goes as a frame moves rows: it stays on its row (cursor,
+ * a key), not at its index. cursor undefined: not known yet, taken from the
+ * row at the index; null: held (the index alone counts). lookup: the row left
+ * the window (moved far, or gone), only Go knows where it is.
+ */
+export function followCursor(prev: PaneData, next: PaneData, selected: number, cursor: string | null | undefined): { selected?: number; cursor?: string; lookup?: true } {
+  if (cursor === null) return {};
+  const at = keyAt(next, selected);
+  if (cursor === undefined) return at ? { cursor: at } : {};
+  if (at === cursor) return {};
+  const i = next.order.indexOf(cursor);
+  if (i >= 0) return { selected: next.offset + i };
+  // scrolled away from the selection: nothing on screen to tell where it went
+  if (at === undefined && keyAt(prev, selected) !== cursor) return {};
+  return { lookup: true };
+}
+
 /** What age cells count from: the moment shown while in the past (time travel), else now. */
 export function nowOf(p: PaneData): number {
   return p.status.at ? Date.parse(p.status.at) : Date.now();

@@ -16,6 +16,7 @@
 - collapsing tab groups: a group's tabs are always shown
 
 ### Fixed
+- the selected row no longer slips to another object when objects are added, removed or re-sorted above it
 - the row menu (`⌘⏎`, right-click), the jump menu and the copy-cell(s) picker now close on a click elsewhere
 
 ## [1.1.0] - 2026-12-01

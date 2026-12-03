@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { Transport } from "../transport/types";
-import { applyFrame, emptyPane, type PaneData } from "../grid/rowcache";
+import { applyFrame, emptyPane, followCursor, keyAt, type PaneData } from "../grid/rowcache";
 import { b64decode, sessions } from "../term/sessions";
 import type { ContextList, PortForward, TypeView } from "../transport/types";
 import { menuSpec } from "../keys/appMenu";
@@ -8,7 +8,7 @@ import type { Binding } from "../keys/keymap";
 import { applyConfig, useConfig } from "./config";
 import { clearRules } from "./rules";
 import { clearLocations } from "./location";
-import { checkFollow, contextNamespace, emptyState, initialState, pickClusterState, logsEnded, logsFollowing, orphanedEdits, orphanedServerPanes, orphanedSessions, paneFocus, sessionEnded, tidyGroups, touchTab, type UIState } from "./state";
+import { checkFollow, contextNamespace, emptyState, initialState, pickClusterState, logsEnded, logsFollowing, orphanedEdits, orphanedServerPanes, orphanedSessions, paneFocus, sessionEnded, tidyGroups, touchTab, updatePane, type UIState } from "./state";
 import { logBuffers } from "../logs/buffer";
 import { useUpdate } from "../update/update";
 import { earlyExits, forgetSeq, handedOff, receivedSeq } from "./streams";
@@ -25,12 +25,54 @@ export const useUI = create<UIState>(() => (isMainWindow ? initialState() : { ..
 export const useContexts = create<{ list?: ContextList }>(() => ({}));
 
 /** All UI updates go through here; tidyGroups keeps the tab groups in step with the tabs, touchTab the MRU tab order, checkFollow the object views following a table. */
-export const setUI = (f: (s: UIState) => UIState) =>
-  useUI.setState((s) => {
-    const next = f(s);
-    // a window between panes (its pane on the way, or its last one gone as it closes) has nothing to keep in sync
-    return next.tabs.length === 0 ? next : paneFocus(touchTab(checkFollow(tidyGroups(next))));
-  }, true);
+export const setUI = (f: (s: UIState) => UIState) => useUI.setState((s) => settle(trackCursors(s, f(s))), true);
+
+// a window between panes (its pane on the way, or its last one gone as it closes) has nothing to keep in sync
+const settle = (next: UIState) => (next.tabs.length === 0 ? next : paneFocus(touchTab(checkFollow(tidyGroups(next)))));
+
+/** Another row selected (keys, clicks, a reselect): the cursor becomes the key shown there. */
+function trackCursors(prev: UIState, next: UIState): UIState {
+  let out = next;
+  for (const q of Object.values(next.panes)) {
+    const p = prev.panes[q.id];
+    if (q.cursor === null || (p && p.selected === q.selected && p.serverId === q.serverId)) continue;
+    const key = q.serverId ? keyAt(paneData.get(q.serverId), q.selected) : undefined;
+    if (key !== q.cursor) out = updatePane(out, q.id, (x) => ({ ...x, cursor: key }));
+  }
+  return out;
+}
+
+/** A frame moved rows: each selection on it goes where its row went (by setState: the cursor itself stays). */
+function followCursors(serverId: string, prev: PaneData, next: PaneData) {
+  for (const p of Object.values(useUI.getState().panes)) {
+    if (p.serverId !== serverId || p.leased) continue;
+    const m = followCursor(prev, next, p.selected, p.cursor);
+    if (m.lookup) lookupCursor(p.id, serverId, p.cursor!);
+    else if (m.selected !== undefined || m.cursor !== undefined) useUI.setState((s) => settle(updatePane(s, p.id, (x) => ({ ...x, ...m }))), true);
+  }
+}
+
+const lookups = new Map<string, string>();
+
+/** The selected row left the window: Go knows its index, or that it's gone (deleted, filtered out), leaving the row now at its place selected. */
+function lookupCursor(paneId: string, serverId: string, key: string) {
+  if (lookups.get(paneId) === key) return;
+  lookups.set(paneId, key);
+  bridge()
+    .rowIndex(serverId, key)
+    .then((i) =>
+      useUI.setState((s) => {
+        const q = s.panes[paneId];
+        if (q?.serverId !== serverId || q.cursor !== key) return s; // moved on meanwhile
+        if (i >= 0) return settle(updatePane(s, paneId, (x) => ({ ...x, selected: i })));
+        const d = paneData.get(serverId);
+        const selected = Math.max(0, Math.min(q.selected, d.total - 1));
+        return settle(updatePane(s, paneId, (x) => ({ ...x, selected, cursor: keyAt(d, selected) })));
+      }, true),
+    )
+    .catch(() => {})
+    .finally(() => lookups.get(paneId) === key && lookups.delete(paneId));
+}
 
 type Listener = (d: PaneData) => void;
 
@@ -43,8 +85,11 @@ class PaneDataStore {
   }
 
   apply(serverId: string, f: Parameters<typeof applyFrame>[1]) {
-    const next = applyFrame(this.get(serverId), f);
+    const prev = this.get(serverId);
+    const next = applyFrame(prev, f);
     this.data.set(serverId, next);
+    // before the listeners: a split following the table reads the moved selection
+    if (next !== prev) followCursors(serverId, prev, next);
     this.listeners.get(serverId)?.forEach((l) => l(next));
   }
 
