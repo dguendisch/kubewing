@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>kubewing concept: resource navigation, sci-fi RPG HUD</title>
+<style>
+  :root {
+    --bg0: #05090f;
+    --bg1: #0a1420;
+    --bg2: #0e1c2c;
+    --line: #1d3b52;
+    --cyan: #4ef0ff;
+    --cyan-dim: #2a8fa0;
+    --amber: #ffb547;
+    --amber-dim: #8a5a1c;
+    --red: #ff4d5e;
+    --green: #5cffa1;
+    --violet: #c08bff;
+    --text: #cfe9f2;
+    --dim: #5f8597;
+    --mono: "SF Mono", Menlo, ui-monospace, monospace;
+    --hud: "DIN Condensed", "Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1280px; height: 720px; overflow: hidden; }
+  body {
+    position: relative;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font: 12px/1 var(--mono);
+    color: var(--text);
+    background:
+      radial-gradient(ellipse 70% 60% at 30% 40%, rgba(78, 240, 255, .07), transparent 70%),
+      radial-gradient(ellipse 50% 50% at 85% 90%, rgba(255, 181, 71, .05), transparent 70%),
+      linear-gradient(rgba(78, 240, 255, .035) 1px, transparent 1px) 0 0 / 24px 24px,
+      linear-gradient(90deg, rgba(78, 240, 255, .035) 1px, transparent 1px) 0 0 / 24px 24px,
+      var(--bg0);
+  }
+  /* CRT scanlines + vignette */
+  body::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      repeating-linear-gradient(0deg, rgba(0, 0, 0, .18) 0 1px, transparent 1px 3px),
+      radial-gradient(ellipse at center, transparent 60%, rgba(0, 0, 0, .55));
+    z-index: 100;
+  }
+  .hud { font-family: var(--hud); text-transform: uppercase; letter-spacing: .16em; }
+  .glow { text-shadow: 0 0 6px currentColor; }
+
+  /* corner brackets on any framed element */
+  .frame { position: relative; border: 1px solid var(--line); background: linear-gradient(180deg, rgba(14, 28, 44, .92), rgba(8, 16, 26, .92)); }
+  .frame::before {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    pointer-events: none;
+    --c: var(--bc, var(--cyan));
+    --l: 14px;
+    background:
+      linear-gradient(var(--c), var(--c)) top left / var(--l) 2px no-repeat,
+      linear-gradient(var(--c), var(--c)) top left / 2px var(--l) no-repeat,
+      linear-gradient(var(--c), var(--c)) top right / var(--l) 2px no-repeat,
+      linear-gradient(var(--c), var(--c)) top right / 2px var(--l) no-repeat,
+      linear-gradient(var(--c), var(--c)) bottom left / var(--l) 2px no-repeat,
+      linear-gradient(var(--c), var(--c)) bottom left / 2px var(--l) no-repeat,
+      linear-gradient(var(--c), var(--c)) bottom right / var(--l) 2px no-repeat,
+      linear-gradient(var(--c), var(--c)) bottom right / 2px var(--l) no-repeat;
+    filter: drop-shadow(0 0 3px var(--c));
+  }
+  .active { border-color: var(--cyan-dim); box-shadow: 0 0 18px rgba(78, 240, 255, .12), inset 0 0 30px rgba(78, 240, 255, .04); }
+
+  /* key prompts like a controller button legend */
+  .key {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 17px; height: 15px; padding: 0 4px;
+    border: 1px solid currentColor; border-radius: 3px;
+    font: 10px/1 var(--mono); color: var(--cyan);
+    box-shadow: 0 0 4px rgba(78, 240, 255, .4);
+  }
+  .key.a { color: var(--amber); box-shadow: 0 0 4px rgba(255, 181, 71, .4); }
+
+  .chip {
+    display: inline-flex; align-items: center; height: 18px; padding: 0 8px;
+    font: 13px/1 var(--hud); letter-spacing: .14em; text-transform: uppercase;
+    clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  }
+  .chip.sector { background: rgba(92, 255, 161, .15); color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
+  .chip.kind { background: rgba(255, 181, 71, .16); color: var(--amber); }
+
+  /* ── top bar ── */
+  .top { height: 34px; display: flex; align-items: center; gap: 10px; }
+  .logo { display: flex; align-items: center; gap: 8px; padding-right: 10px; color: var(--cyan); font-size: 17px; }
+  .logo svg { filter: drop-shadow(0 0 4px var(--cyan)); }
+  .tab {
+    display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 16px 0 14px;
+    background: linear-gradient(180deg, rgba(78, 240, 255, .2), rgba(78, 240, 255, .05));
+    border-bottom: 2px solid var(--cyan);
+    clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+    font-size: 15px; color: var(--text);
+  }
+  .tab .n { color: var(--dim); font: 10px var(--mono); letter-spacing: 0; }
+  .tab.ghost { background: rgba(78, 240, 255, .05); border-bottom-color: var(--line); color: var(--dim); padding: 0 12px; }
+  .top .spacer { flex: 1; }
+  .meter { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 13px; }
+  .meter .bars { display: flex; gap: 2px; }
+  .meter .bars i { width: 3px; height: 10px; background: var(--green); box-shadow: 0 0 4px var(--green); }
+  .meter .bars i.off { background: var(--line); box-shadow: none; }
+
+  /* ── panes ── */
+  .main { flex: 1; display: grid; grid-template-columns: 642px 1fr; gap: 10px; min-height: 0; }
+  .pane { display: flex; flex-direction: column; min-height: 0; }
+  .phead {
+    height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(90deg, rgba(78, 240, 255, .08), transparent 60%);
+  }
+  .phead .nav { color: var(--cyan); font-size: 14px; letter-spacing: 4px; }
+  .phead .nav b { color: var(--dim); font-weight: normal; }
+  .phead .ctx { color: var(--dim); }
+  .phead .obj { color: var(--text); }
+  .phead .spacer { flex: 1; }
+  .toggle { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 13px; }
+  .toggle i { width: 10px; height: 10px; border: 1px solid var(--dim); transform: rotate(45deg); }
+
+  .filters { display: flex; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  .field { flex: 1; height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid var(--line); background: rgba(0, 0, 0, .3); color: var(--dim); }
+  .field.cel { flex: 0 0 170px; }
+
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th {
+    height: 24px; text-align: left; padding: 0 10px; color: var(--cyan-dim);
+    font: 13px var(--hud); letter-spacing: .18em; font-weight: normal;
+    border-bottom: 1px solid var(--line);
+  }
+  td { height: 26px; padding: 0 10px; white-space: nowrap; border-bottom: 1px solid rgba(29, 59, 82, .35); }
+  tr.sel td { background: rgba(255, 181, 71, .14); color: #fff; }
+  tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--amber); }
+  tr.sel td:first-child::before { content: "▸ "; color: var(--amber); }
+
+  .hp { display: flex; align-items: center; gap: 8px; }
+  .hp .bar { width: 52px; height: 7px; border: 1px solid var(--green); padding: 1px; }
+  .hp .bar i { display: block; height: 100%; background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .hp.down .bar { border-color: var(--amber); }
+  .hp.down .bar i { width: 0; }
+  .hp.down { color: var(--amber); }
+  .hp.crit .bar { border-color: var(--red); }
+  .hp.crit .bar i { width: 0; }
+  .hp.crit { color: var(--red); }
+
+  .st { display: inline-flex; align-items: center; gap: 6px; }
+  .st::before { content: ""; width: 6px; height: 6px; transform: rotate(45deg); background: var(--green); box-shadow: 0 0 5px var(--green); }
+  .st.crit { color: var(--red); }
+  .st.crit::before { background: var(--red); box-shadow: 0 0 6px var(--red); }
+  .st.warn { color: var(--amber); }
+  .st.warn::before { background: none; border: 1px solid var(--amber); }
+  .rs { color: var(--dim); }
+  .rs.crit { color: var(--red); }
+
+  .pfoot {
+    margin-top: auto; height: 28px; display: flex; align-items: center; gap: 14px; padding: 0 12px;
+    border-top: 1px solid var(--line); color: var(--dim); font-size: 13px;
+  }
+  .pfoot .ok { color: var(--green); }
+  .pfoot .spacer { flex: 1; }
+  .rows { flex: 1; position: relative; min-height: 0; }
+
+  /* ── warp (jump) menu ── */
+  .warp {
+    --bc: var(--amber);
+    position: absolute; top: 32px; left: 8px; width: 404px; z-index: 5;
+    border-color: var(--amber-dim);
+    background: linear-gradient(180deg, rgba(26, 20, 10, .97), rgba(10, 12, 16, .97));
+    box-shadow: 0 0 0 1px rgba(255, 181, 71, .15), 0 0 30px rgba(255, 181, 71, .18), 0 18px 40px rgba(0, 0, 0, .7);
+  }
+  .warp .title {
+    display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px;
+    border-bottom: 1px solid var(--amber-dim);
+    background: repeating-linear-gradient(135deg, rgba(255, 181, 71, .08) 0 6px, transparent 6px 12px);
+  }
+  .warp .title .h { color: var(--amber); font-size: 16px; }
+  .warp .title .from { color: var(--text); }
+  .warp .title .spacer { flex: 1; }
+  .warp .title .lg { display: flex; align-items: center; gap: 4px; color: var(--dim); font: 12px var(--hud); letter-spacing: .14em; }
+  .sec { padding: 4px 0 2px; border-bottom: 1px solid rgba(138, 90, 28, .35); }
+  .sec:last-child { border-bottom: 0; }
+  .sec .sh { display: flex; align-items: baseline; gap: 8px; padding: 0 12px 2px; }
+  .sec .sh .hud { color: var(--amber); font-size: 13px; opacity: .85; }
+  .sec .sh small { color: var(--dim); font-size: 10px; }
+  .item { position: relative; display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 12px 0 14px; }
+  .item .k { color: var(--amber); }
+  .item .ic { width: 14px; text-align: center; color: var(--amber); }
+  .item .spacer { flex: 1; }
+  .item .tag { color: var(--dim); font: 12px var(--hud); letter-spacing: .14em; text-transform: uppercase; }
+  .item.on { background: linear-gradient(90deg, rgba(255, 181, 71, .28), rgba(255, 181, 71, .06)); }
+  .item.on::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+  .item.on .tag { color: var(--amber); }
+  .chain { position: relative; }
+  .chain::after { content: ""; position: absolute; left: 20px; top: 16px; height: 13px; width: 1px; background: var(--amber-dim); }
+  .badge { min-width: 20px; height: 16px; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; color: #1a1206; background: var(--amber); font-size: 10px; clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
+  .scan { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--cyan); border-radius: 50%; position: relative; box-shadow: 0 0 5px var(--cyan); }
+  .scan::after { content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 1px; background: var(--cyan); transform-origin: 0 0; transform: rotate(-40deg); }
+
+  /* ── dossier ── */
+  .hints { height: 26px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--dim); font: 12px var(--hud); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
+  .hints .cur { color: var(--cyan); }
+  .hints span { display: inline-flex; align-items: center; gap: 5px; }
+
+  .card { display: grid; grid-template-columns: 96px 1fr 214px; gap: 14px; padding: 12px 14px; border-bottom: 1px solid var(--line); background: linear-gradient(90deg, rgba(78, 240, 255, .06), transparent 70%); }
+  .portrait { position: relative; width: 96px; height: 106px; }
+  .portrait .hex {
+    position: absolute; inset: 0;
+    clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+    background: var(--cyan);
+  }
+  .portrait .hex.in { inset: 2px; background: radial-gradient(circle at 50% 40%, #12384a, #061018 75%); display: flex; align-items: center; justify-content: center; }
+  .portrait .lvl { position: absolute; bottom: -2px; left: 50%; transform: translateX(-50%); padding: 2px 8px; background: var(--bg0); border: 1px solid var(--cyan); color: var(--cyan); font-size: 12px; }
+  .who .name { font: 26px/1 var(--hud); letter-spacing: .06em; color: #fff; text-shadow: 0 0 10px rgba(78, 240, 255, .5); }
+  .who .cls { margin-top: 6px; color: var(--cyan); font: 13px var(--hud); letter-spacing: .16em; text-transform: uppercase; }
+  .who .cls b { color: var(--dim); font-weight: normal; }
+  .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+  .tags span { padding: 3px 6px; border: 1px solid var(--line); background: rgba(78, 240, 255, .06); font-size: 11px; color: var(--text); }
+  .tags span b { color: var(--cyan-dim); font-weight: normal; }
+  .who .loc { margin-top: 10px; display: flex; gap: 14px; color: var(--dim); font-size: 11px; }
+  .who .loc em { font-style: normal; color: var(--text); }
+  .stats { display: flex; flex-direction: column; gap: 7px; }
+  .stat { display: grid; grid-template-columns: 44px 1fr 52px; align-items: center; gap: 8px; font-size: 11px; }
+  .stat .l { color: var(--cyan-dim); font: 12px var(--hud); letter-spacing: .14em; }
+  .stat .seg { display: flex; gap: 2px; }
+  .stat .seg i { flex: 1; height: 8px; background: var(--line); }
+  .stat .seg i.f { background: var(--cyan); box-shadow: 0 0 5px var(--cyan); }
+  .stat .seg.m i.f { background: var(--violet); box-shadow: 0 0 5px var(--violet); }
+  .stat .seg.g i.f { background: var(--green); box-shadow: 0 0 5px var(--green); }
+  .stat .v { text-align: right; color: var(--text); }
+  .ports { display: flex; gap: 6px; margin-top: 2px; }
+  .ports span { flex: 1; padding: 4px 6px; border: 1px solid var(--line); font-size: 11px; }
+  .ports b { color: var(--amber); font-weight: normal; }
+
+  .yaml { flex: 1; overflow: hidden; padding: 8px 0; font-size: 12.5px; position: relative; }
+  .yaml .ln { height: 19px; line-height: 19px; white-space: pre; }
+  .yaml .no { display: inline-block; width: 46px; padding-right: 14px; text-align: right; color: #2f5468; }
+  .yaml .ln.cur { background: rgba(78, 240, 255, .07); }
+  .yaml .ln.cur .no { color: var(--cyan); }
+  .yaml .kk { color: var(--cyan); }
+  .yaml .s { color: #9be8b0; }
+  .yaml .q { color: var(--amber); }
+  .yaml .b { color: var(--violet); }
+  .yaml .p { color: var(--dim); }
+  .yaml .lnk { color: #9be8b0; text-decoration: underline dotted var(--amber); text-underline-offset: 3px; }
+  .yaml .mark { background: rgba(255, 181, 71, .25); box-shadow: 0 0 0 1px rgba(255, 181, 71, .5); }
+  .yaml .caret { display: inline-block; width: 7px; height: 14px; background: var(--cyan); box-shadow: 0 0 6px var(--cyan); vertical-align: -2px; margin-right: 1px; }
+  .yaml::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 40px; background: linear-gradient(transparent, rgba(8, 16, 26, .95)); }
+  .scrollbar { position: absolute; right: 4px; top: 10px; bottom: 10px; width: 3px; background: var(--line); }
+  .scrollbar i { position: absolute; top: 0; height: 38%; left: 0; right: 0; background: var(--cyan-dim); box-shadow: 0 0 5px var(--cyan); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="logo hud glow">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 2 L18 10 L10 18 L2 10 Z"/><path d="M10 6 L14 10 L10 14 L6 10 Z" fill="currentColor"/></svg>
+    kubewing
+  </div>
+  <div class="tab hud">Dev <span style="color:var(--dim)">//</span> Pods <span style="color:var(--dim)">//</span> Shop <span class="n">⌘1</span></div>
+  <div class="tab ghost hud">+</div>
+  <div class="spacer"></div>
+  <div class="meter hud">uplink <span class="bars"><i></i><i></i><i></i><i></i><i class="off"></i></span></div>
+  <div class="meter hud"><span class="key">?</span> codex</div>
+</header>
+
+<main class="main">
+
+  <!-- ── unit roster ── -->
+  <section class="pane frame active">
+    <div class="phead">
+      <span class="nav">← <b>→</b></span>
+      <span class="chip sector">Dev</span>
+      <span class="ctx">tape-dev</span>
+      <span class="chip kind">Pods</span>
+      <span class="ctx">-n</span><span class="obj">shop</span>
+      <span class="spacer"></span>
+      <span class="toggle hud"><i></i> hide healthy</span>
+    </div>
+    <div class="filters">
+      <div class="field">⌕ <span>filter units…</span></div>
+      <div class="field cel"><span class="key">⇥</span> cel</div>
+    </div>
+    <div class="rows">
+      <table>
+        <colgroup><col style="width:236px"><col style="width:118px"><col style="width:178px"><col></colgroup>
+        <thead><tr><th>Unit</th><th>Ready</th><th>Status</th><th>Restarts</th></tr></thead>
+        <tbody>
+          <tr><td>api-5c8b-a</td><td><span class="hp"><span class="bar"><i></i></span>1/1</span></td><td><span class="st">Running</span></td><td class="rs">0</td></tr>
+          <tr><td>api-5c8b-b</td><td><span class="hp"><span class="bar"><i></i></span>1/1</span></td><td><span class="st">Running</span></td><td class="rs">0</td></tr>
+          <tr><td>cache-0</td><td><span class="hp"><span class="bar"><i></i></span>1/1</span></td><td><span class="st">Running</span></td><td class="rs">0</td></tr>
+          <tr><td>cache-1</td><td><span class="hp"><span class="bar"><i></i></span>1/1</span></td><td><span class="st">Running</span></td><td class="rs">0</td></tr>
+          <tr><td>cart-6f2a-a</td><td><span class="hp"><span class="bar"><i></i></span>1/1</span></td><td><span class="st">Running</span></td><td class="rs">0</td></tr>
+          <tr><td>cart-6f2a-b</td><td><span class="hp"><span class="bar"><i></i></span>1/1</span></td><td><span class="st">Running</span></td><td class="rs">0</td></tr>
+          <tr><td>checkout-9e1c-a</td><td><span class="hp"><span class="bar"><i></i></span>1/1</span></td><td><span class="st">Running</span></td><td class="rs">0</td></tr>
+          <tr><td>checkout-9e1c-b</td><td><span class="hp crit"><span class="bar"><i></i></span>0/1</span></td><td><span class="st crit glow">CrashLoopBackOff</span></td><td class="rs crit">↻ 14</td></tr>
+          <tr><td>db-0</td><td><span class="hp"><span class="bar"><i></i></span>1/1</span></td><td><span class="st">Running</span></td><td class="rs">0</td></tr>
+          <tr><td>db-1</td><td><span class="hp"><span class="bar"><i></i></span>1/1</span></td><td><span class="st">Running</span></td><td class="rs">0</td></tr>
+          <tr><td>search-3b7d-a</td><td><span class="hp"><span class="bar"><i></i></span>1/1</span></td><td><span class="st">Running</span></td><td class="rs">0</td></tr>
+          <tr><td>web-7d9f-a</td><td><span class="hp"><span class="bar"><i></i></span>1/1</span></td><td><span class="st">Running</span></td><td class="rs">0</td></tr>
+          <tr class="sel"><td>web-7d9f-b</td><td><span class="hp"><span class="bar"><i></i></span>1/1</span></td><td><span class="st">Running</span></td><td class="rs">0</td></tr>
+          <tr><td>web-7d9f-c</td><td><span class="hp"><span class="bar"><i></i></span>1/1</span></td><td><span class="st">Running</span></td><td class="rs">0</td></tr>
+          <tr><td>web-7d9f-d</td><td><span class="hp"><span class="bar"><i></i></span>1/1</span></td><td><span class="st">Running</span></td><td class="rs">0</td></tr>
+          <tr><td>worker-7d9f-a</td><td><span class="hp"><span class="bar"><i></i></span>1/1</span></td><td><span class="st">Running</span></td><td class="rs">0</td></tr>
+          <tr><td>worker-7d9f-b</td><td><span class="hp"><span class="bar"><i></i></span>1/1</span></td><td><span class="st">Running</span></td><td class="rs">0</td></tr>
+          <tr><td>worker-7d9f-c</td><td><span class="hp down"><span class="bar"><i></i></span>0/1</span></td><td><span class="st warn">Pending</span></td><td class="rs">0</td></tr>
+        </tbody>
+      </table>
+
+      <!-- warp = jump menu (⌘J) -->
+      <div class="warp frame">
+        <div class="title">
+          <span class="h hud glow">◈ Warp</span>
+          <span class="from">pod web-7d9f-b</span>
+          <span class="spacer"></span>
+          <span class="lg"><span class="key a">⏎</span> here</span>
+          <span class="lg"><span class="key a">⇧⏎</span> split</span>
+        </div>
+        <div class="sec">
+          <div class="sh"><span class="hud">Sector</span><small>namespace</small></div>
+          <div class="item"><span class="ic">⬡</span><span class="k">namespace</span> object shop</div>
+          <div class="item"><span class="ic">⬢</span><span class="k">everything</span> in shop</div>
+        </div>
+        <div class="sec">
+          <div class="sh"><span class="hud">Chain of command</span><small>owners</small></div>
+          <div class="chain">
+            <div class="item on"><span class="ic">◆</span><span class="k">replicaset</span> web-7d9f<span class="spacer"></span><span class="tag">controller</span></div>
+            <div class="item"><span class="ic">◇</span><span class="k">deployment</span> web<span class="spacer"></span><span class="tag">controller</span></div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="sh"><span class="hud">Squad</span><small>owned</small></div>
+          <div class="item"><span class="ic"><span class="scan"></span></span>scan for owned…<span class="spacer"></span><span class="tag">in shop</span></div>
+        </div>
+        <div class="sec">
+          <div class="sh"><span class="hud">Links</span><small>references</small></div>
+          <div class="item"><span class="ic">⌖</span><span class="k">node</span> node-2</div>
+        </div>
+        <div class="sec">
+          <div class="sh"><span class="hud">Intel</span><small>events</small></div>
+          <div class="item"><span class="ic">✦</span><span class="k">events</span><span class="spacer"></span><span class="badge">2</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="pfoot hud">
+      <span class="ok glow">●</span> uplink stable
+      <span>18 / 18 units in range</span>
+      <span class="spacer"></span>
+      <span>▮▮ record changes</span>
+      <span>▦ columns</span>
+    </div>
+  </section>
+
+  <!-- ── unit dossier ── -->
+  <section class="pane frame" style="--bc: var(--cyan-dim)">
+    <div class="phead">
+      <span class="chip sector">Dev</span>
+      <span class="ctx">tape-dev</span>
+      <span class="chip kind">Pods</span>
+      <span class="ctx">-n</span><span class="obj">shop</span>
+      <span class="obj">web-7d9f-b</span>
+      <span class="spacer"></span>
+      <span class="toggle hud"><i></i> follow</span>
+    </div>
+    <div class="hints">
+      <span class="cur">Dossier · yaml</span>
+      <span><span class="key">⏎</span> decode</span>
+      <span><span class="key">⇧⏎</span> split</span>
+      <span><span class="key">D</span> diff</span>
+      <span><span class="key">⇧D</span> describe</span>
+      <span><span class="key">F</span> freeze</span>
+    </div>
+
+    <div class="card">
+      <div class="portrait">
+        <div class="hex"></div>
+        <div class="hex in">
+          <svg width="46" height="46" viewBox="0 0 46 46" fill="none" stroke="#4ef0ff" stroke-width="1.5" style="filter:drop-shadow(0 0 4px #4ef0ff)">
+            <path d="M23 4 L40 13 L40 33 L23 42 L6 33 L6 13 Z"/>
+            <path d="M6 13 L23 22 L40 13 M23 22 L23 42"/>
+            <circle cx="23" cy="22" r="3" fill="#4ef0ff"/>
+          </svg>
+        </div>
+        <div class="lvl hud">pod</div>
+      </div>
+      <div class="who">
+        <div class="name">web-7d9f-b</div>
+        <div class="cls">Pod <b>·</b> v1 <b>·</b> age 5d</div>
+        <div class="tags">
+          <span><b>app:</b> web</span>
+          <span><b>environment:</b> demo</span>
+          <span><b>tier:</b> frontend</span>
+        </div>
+        <div class="loc"><span>NODE <em>node-2</em></span><span>OWNER <em>rs/web-7d9f</em></span></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><span class="l">HP</span><span class="seg g"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i></span><span class="v">1/1</span></div>
+        <div class="stat"><span class="l">CPU</span><span class="seg"><i class="f"></i><i class="f"></i><i class="f"></i><i></i><i></i><i></i><i></i><i></i></span><span class="v">lim 1</span></div>
+        <div class="stat"><span class="l">MEM</span><span class="seg m"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i></i><i></i><i></i></span><span class="v">512Mi</span></div>
+        <div class="stat"><span class="l">RST</span><span class="seg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="v">0</span></div>
+        <div class="ports"><span><b>8080</b> http</span><span><b>9090</b> metrics</span></div>
+      </div>
+    </div>
+
+    <div class="yaml">
+      <div class="ln cur"><span class="no">1</span><span class="caret"></span><span class="kk">apiVersion</span><span class="p">: </span><span class="s">v1</span></div>
+      <div class="ln"><span class="no">2</span><span class="kk">kind</span><span class="p">: </span><span class="s">Pod</span></div>
+      <div class="ln"><span class="no">3</span><span class="kk">metadata</span><span class="p">:</span></div>
+      <div class="ln"><span class="no">4</span>  <span class="kk">creationTimestamp</span><span class="p">: </span><span class="q">"2026-11-28T10:29:26Z"</span></div>
+      <div class="ln"><span class="no">5</span>  <span class="kk">labels</span><span class="p">:</span></div>
+      <div class="ln"><span class="no">6</span>    <span class="kk">app</span><span class="p">: </span><span class="s">web</span></div>
+      <div class="ln"><span class="no">7</span>    <span class="kk">environment</span><span class="p">: </span><span class="s">demo</span></div>
+      <div class="ln"><span class="no">8</span>    <span class="kk">tier</span><span class="p">: </span><span class="s">frontend</span></div>
+      <div class="ln"><span class="no">9</span>  <span class="kk">name</span><span class="p">: </span><span class="s">web-7d9f-b</span></div>
+      <div class="ln"><span class="no">10</span>  <span class="kk">namespace</span><span class="p">: </span><span class="s">shop</span></div>
+      <div class="ln"><span class="no">11</span>  <span class="kk">ownerReferences</span><span class="p">:</span></div>
+      <div class="ln"><span class="no">12</span>  <span class="p">- </span><span class="kk mark">apiVersion</span><span class="p">: </span><span class="s">apps/v1</span></div>
+      <div class="ln"><span class="no">13</span>    <span class="kk">controller</span><span class="p">: </span><span class="b">true</span></div>
+      <div class="ln"><span class="no">14</span>    <span class="kk">kind</span><span class="p">: </span><span class="s">ReplicaSet</span></div>
+      <div class="ln"><span class="no">15</span>    <span class="kk">name</span><span class="p">: </span><span class="lnk">web-7d9f</span></div>
+      <div class="ln"><span class="no">16</span>    <span class="kk">uid</span><span class="p">: </span><span class="s">rr-web-7d9f</span></div>
+      <div class="ln"><span class="no">17</span>  <span class="kk">uid</span><span class="p">: </span><span class="s">rp-web-b</span></div>
+      <div class="ln"><span class="no">18</span><span class="kk">spec</span><span class="p">:</span></div>
+      <div class="ln"><span class="no">19</span>  <span class="kk">containers</span><span class="p">:</span></div>
+      <div class="ln"><span class="no">20</span>  <span class="p">- </span><span class="kk">image</span><span class="p">: </span><span class="s">ghcr.io/example/web:2.4.1</span></div>
+      <div class="ln"><span class="no">21</span>    <span class="kk">name</span><span class="p">: </span><span class="s">app</span></div>
+      <div class="scrollbar"><i></i></div>
+    </div>
+  </section>
+
+</main>
+</body>
+</html>
