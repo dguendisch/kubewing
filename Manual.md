@@ -1453,6 +1453,7 @@ Besides colors, a theme sets how things are drawn. Left out, each looks as in th
 | `selection` | `fill`, `edge` | `edge`: an accent bar at the selected row's and the highlighted menu entry's left edge |
 | `surface` | `flat`, `metal` | `metal`: brushed metal (`metal`, `metal-fg`) on the window, the tab bar, the panes' header and status lines and the menus' heads; bevelled tabs and pane buttons; a grooved handle for moving a pane; the panes as framed modules apart from each other; menus and dialogs with `metal-fg` text |
 | `panels` | `flat`, `lcd` | `lcd`: tables, YAML, shells, logs, filter fields, the status line's count, chips, the panes' checkboxes and hover cards (a cell's full text, details) on inset displays, their text glowing in its color |
+| `dim` | `false`, `true` | `true`: the window dims behind an open dialog (`⌘O`, `⌘⇧O`, settings, the cheat sheet, confirmations …), not behind menus |
 
 ```yaml
 # themes/mine.yaml: the default colors, square corners, frames, a soft glow and READY as bars

@@ -5,7 +5,7 @@ import { fontStack } from "./font";
  * (Go's styleTokens validates their values; the lint keeps both lists
  * equal). Unset, everything looks as without a theme.
  */
-export const styleTokens = ["font-label", "label-case", "label-tracking", "corners", "frame", "glow", "backdrop", "scanlines", "ready", "state-marker", "selection", "surface", "panels"] as const;
+export const styleTokens = ["font-label", "label-case", "label-tracking", "corners", "frame", "glow", "backdrop", "scanlines", "ready", "state-marker", "selection", "surface", "panels", "dim"] as const;
 export type StyleToken = (typeof styleTokens)[number];
 
 export interface Style {
@@ -34,6 +34,8 @@ export interface Style {
   surface: "flat" | "metal";
   /** Lcd: tables, YAML, shells, logs and fields on inset, glowing displays. */
   panels: "flat" | "lcd";
+  /** The window dims behind an open dialog (not menus or hover cards). */
+  dim: boolean;
 }
 
 export const defaultStyle: Style = {
@@ -49,6 +51,7 @@ export const defaultStyle: Style = {
   selection: "fill",
   surface: "flat",
   panels: "flat",
+  dim: false,
 };
 
 /** A theme's style tokens over the defaults (Go validated the values). Pure. */
@@ -68,6 +71,7 @@ export function resolveStyle(theme: Partial<Record<string, string>>): Style {
     selection: pick("selection", "selection"),
     surface: pick("surface", "surface"),
     panels: pick("panels", "panels"),
+    dim: theme.dim === "true",
   };
 }
 
@@ -92,6 +96,7 @@ export function styleDom(s: Style): { vars: Record<string, string | undefined>; 
       "data-kw-selection": s.selection === "edge" ? "edge" : undefined,
       "data-kw-surface": s.surface === "metal" ? "metal" : undefined,
       "data-kw-panels": s.panels === "lcd" ? "lcd" : undefined,
+      "data-kw-dim": s.dim ? "" : undefined,
     },
   };
 }

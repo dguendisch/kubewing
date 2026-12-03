@@ -65,9 +65,9 @@ Press **`b` in the YAML view** for a `kubectl blame`-style gutter showing field 
 
 **Themes change more than colors.** Besides the default and `blue`, two built-in cyberpunk themes turn kubewing into a sci-fi heads-up display: condensed uppercase labels, cut corners, corner brackets and a soft glow, READY as bars and markers before states, with a faint grid and scanlines over the window. `cyberpunk-blue` is cyan on navy, `cyberpunk-orange` keeps the default colors. `space` goes for a skinned player instead: brushed metal around the panes and glowing displays inside.
 
-![The pod table, its YAML and the jump menu in the cyberpunk-blue theme: cyan corner brackets on the focused pane and the menu, uppercase condensed labels, diamond markers before states](docs/screenshots/theme-cyberpunk-blue.png)
+![The pod table, its YAML and the jump menu twice: in front in the space theme, with brushed-metal chrome around glowing displays; behind in the cyberpunk-blue theme, with cyan corner brackets, uppercase condensed labels and diamond markers before states](docs/screenshots/themes.png)
 
-Set `theme: cyberpunk-blue` in `config.yaml`, or mix the same style tokens into your own `themes/<name>.yaml` (see [Themes](Manual.md#themes)).
+Set `theme: space` or `theme: cyberpunk-blue` in `config.yaml`, or mix the same style tokens into your own `themes/<name>.yaml` (see [Themes](Manual.md#themes)).
 
 ## Work from the same workspace
 

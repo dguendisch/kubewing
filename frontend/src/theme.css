@@ -132,7 +132,26 @@ input { user-select: text; }
 :root[data-kw-frame] section[data-pane] header {
   background-image: linear-gradient(90deg, color-mix(in srgb, var(--color-accent) 8%, transparent), transparent 60%);
 }
-:root[data-kw-frame] .kw-tab[aria-selected="true"] {
+/* frame: brackets: checkboxes as HUD toggles, an accent outline lit inside when checked */
+:root[data-kw-frame] input[type="checkbox"] {
+  appearance: none;
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 55%, transparent);
+  border-radius: calc(2px * var(--kw-round));
+  background: color-mix(in srgb, var(--color-accent) 7%, transparent);
+  cursor: pointer;
+}
+:root[data-kw-frame] input[type="checkbox"]:hover:not(:disabled) { border-color: var(--color-accent); }
+:root[data-kw-frame] input[type="checkbox"]:checked {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  box-shadow: inset 0 0 0 2px var(--color-bg), 0 0 calc(var(--kw-glow) * 8px) var(--color-accent);
+}
+:root[data-kw-frame] input[type="checkbox"]:focus-visible { outline: 1px solid var(--color-accent); outline-offset: 2px; }
+:root[data-kw-frame] input[type="checkbox"]:disabled { opacity: 0.4; cursor: default; }
+:root[data-kw-frame] .kw-tab:is([aria-selected="true"], [data-lit]) {
   background-image: linear-gradient(color-mix(in srgb, var(--color-accent) 16%, transparent), color-mix(in srgb, var(--color-accent) 4%, transparent));
   box-shadow: inset 0 -2px 0 var(--color-accent);
 }
@@ -149,7 +168,7 @@ input { user-select: text; }
 :root[data-kw-glow] .border-accent.shadow-dialog {
   box-shadow: var(--shadow-dialog), 0 0 calc(var(--kw-glow) * 32px) color-mix(in srgb, var(--color-accent) 22%, transparent);
 }
-:root[data-kw-glow] :is(.kw-chip, .kw-tab[aria-selected="true"]) {
+:root[data-kw-glow] :is(.kw-chip, .kw-tab[aria-selected="true"], .kw-tab[data-lit]) {
   text-shadow: 0 0 calc(var(--kw-glow) * 8px) currentColor;
 }
 :root[data-kw-glow] .monaco-editor .cursor { box-shadow: 0 0 calc(var(--kw-glow) * 8px) var(--color-accent); }
@@ -181,7 +200,7 @@ input { user-select: text; }
 /* surface: metal. Brushed metal (--color-metal) on the window, the tab bar, the panes' header and status strips and menu heads,
    with its own text color (--color-metal-fg); tabs and pane buttons bevelled; panes as framed modules apart from each other */
 :root[data-kw-surface] {
-  --kw-brush: repeating-linear-gradient(90deg, color-mix(in srgb, var(--color-metal-fg) 3%, transparent) 0 1px, transparent 1px 3px);
+  --kw-brush: repeating-linear-gradient(0deg, color-mix(in srgb, var(--color-metal-fg) 3%, transparent) 0 1px, transparent 1px 3px);
   --kw-metal: linear-gradient(180deg,
     color-mix(in srgb, var(--color-metal) 88%, var(--color-metal-fg)) 0%,
     color-mix(in srgb, var(--color-metal) 96%, var(--color-metal-fg)) 14%,
@@ -191,6 +210,19 @@ input { user-select: text; }
   --kw-engraved: 0 -1px 0 color-mix(in srgb, black 70%, transparent);
 }
 :root[data-kw-surface] body { background: var(--kw-brush), var(--kw-metal), var(--color-metal); background-attachment: fixed; }
+/* deeper drop shadows below menus and dialogs, to lift them off the dark metal and displays */
+:root[data-kw-surface] {
+  --shadow-menu: 0 0 0 1px var(--color-shadow), 0 4px 10px var(--color-shadow), 0 14px 30px 2px var(--color-shadow);
+  --shadow-dialog: 0 0 0 1px var(--color-shadow), 0 6px 14px var(--color-shadow), 0 20px 44px 6px var(--color-shadow);
+}
+:root[data-kw-surface] .shadow-menu { box-shadow: var(--shadow-menu); }
+:root[data-kw-surface] .shadow-dialog { box-shadow: var(--shadow-dialog); }
+/* dim: the window dims behind an open dialog (not menus, hover cards or native dialogs, which have their own backdrop):
+   a window-wide shadow of the dialog itself, so it goes with the dialog; clicks pass through as before.
+   It replaces the dialog's shadow, so the glow is repeated here */
+:root[data-kw-dim] .shadow-dialog:not([data-hover-card], dialog) {
+  box-shadow: var(--shadow-dialog), 0 0 calc(var(--kw-glow) * 32px) color-mix(in srgb, var(--color-accent) 22%, transparent), 0 0 0 100vmax color-mix(in srgb, black 45%, transparent);
+}
 :root[data-kw-surface] :is(nav[data-tabbar], aside[data-tabbar]) { background: transparent; }
 :root[data-kw-surface] .kw-dock { --dv-group-view-background-color: transparent; }
 :root[data-kw-surface] section[data-pane] {
@@ -212,6 +244,19 @@ input { user-select: text; }
 :root[data-kw-surface] section[data-pane] :is(header, footer, .kw-hints) { background: transparent; }
 /* menu entries that don't apply: well below the light muted text of metal menus (their key hints) */
 :root[data-kw-surface] [role="menuitem"][aria-disabled="true"] { --color-fg-muted: color-mix(in srgb, var(--color-metal-fg) 35%, var(--color-bg-elev)); }
+/* selected rows (bg-hover: the tree's, tables', menus' active entry): accent and muted text lighter, readable on the highlight */
+:root[data-kw-surface] .bg-bg-hover {
+  --color-fg: color-mix(in srgb, var(--color-metal-fg) 25%, white);
+  --color-accent: color-mix(in srgb, var(--kw-accent) 40%, white);
+  --color-fg-muted: color-mix(in srgb, var(--color-metal-fg) 80%, var(--color-bg-hover));
+}
+:root { --kw-accent: var(--color-accent); }
+/* menus' and dialog lists' entries (⌘⇧O's clusters) inset from the edges: the highlighted one a rounded bar */
+:root[data-kw-surface] :is(.shadow-menu, .shadow-dialog) :is([role="menuitem"], [role="option"]) {
+  margin-inline: 5px;
+  width: calc(100% - 10px);
+  border-radius: calc(5px * var(--kw-round));
+}
 :root[data-kw-surface] :is(section[data-pane] :is(header, footer, .kw-hints), .kw-strip) { text-shadow: var(--kw-engraved); }
 :root[data-kw-surface] section[data-pane] :is(header, footer, .kw-hints):not(.border-accent) { border-color: color-mix(in srgb, black 45%, transparent); }
 :root[data-kw-surface] .kw-strip {
@@ -230,14 +275,38 @@ input { user-select: text; }
   box-shadow: var(--kw-bevel), 0 0 0 1px color-mix(in srgb, black 85%, transparent), 0 1px 2px color-mix(in srgb, black 55%, transparent);
   text-shadow: var(--kw-engraved);
 }
-:root[data-kw-surface] .kw-tab { color: var(--color-metal-fg); border-radius: calc(6px * var(--kw-round)); }
+:root[data-kw-surface] .kw-tab { color: var(--color-metal-fg); border-color: transparent; border-radius: calc(6px * var(--kw-round)); }
 :root[data-kw-surface] .kw-button { padding-inline: 7px; }
 :root[data-kw-surface] :is(.kw-tab, .kw-button):hover { filter: brightness(1.15); }
-:root[data-kw-surface] .kw-tab[aria-selected="true"] {
-  color: color-mix(in srgb, var(--color-accent) 45%, white);
-  background: linear-gradient(color-mix(in srgb, var(--color-bg) 70%, var(--color-accent)), var(--color-bg));
-  box-shadow: inset 0 0 6px color-mix(in srgb, var(--color-accent) 35%, transparent), 0 0 0 1px color-mix(in srgb, black 85%, transparent), 0 0 8px color-mix(in srgb, var(--color-accent) 35%, transparent);
-  text-shadow: 0 0 6px var(--color-accent);
+/* tabs (and a group, lit when it holds the active tab) as the pane buttons tell usable from not:
+   the active one a raised, light button, the others recessed and dimmer */
+:root[data-kw-surface] .kw-tab:not([aria-selected="true"], [data-lit]) {
+  color: color-mix(in srgb, var(--color-metal-fg) 62%, var(--color-metal));
+  background: linear-gradient(color-mix(in srgb, var(--color-metal) 92%, black), color-mix(in srgb, var(--color-metal) 74%, black));
+  box-shadow: inset 0 1px 3px color-mix(in srgb, black 50%, transparent), 0 0 0 1px color-mix(in srgb, black 80%, transparent), 0 1px 0 color-mix(in srgb, white 7%, transparent);
+}
+:root[data-kw-surface] .kw-tab:is([aria-selected="true"], [data-lit]) {
+  color: color-mix(in srgb, var(--color-metal-fg) 30%, white);
+  background: linear-gradient(color-mix(in srgb, var(--color-metal) 55%, var(--color-metal-fg)), color-mix(in srgb, var(--color-metal) 82%, var(--color-metal-fg)) 50%, color-mix(in srgb, var(--color-metal) 90%, black));
+  box-shadow: var(--kw-bevel), 0 0 0 1px color-mix(in srgb, black 85%, transparent), 0 1px 3px color-mix(in srgb, black 60%, transparent), 0 0 8px color-mix(in srgb, var(--color-accent) 30%, transparent);
+  text-shadow: var(--kw-engraved);
+}
+/* the group holding the active tab: a small glow under its bottom edge */
+:root[data-kw-surface] .kw-tab[data-group-item][data-lit] {
+  box-shadow: var(--kw-bevel), 0 0 0 1px color-mix(in srgb, black 85%, transparent), 0 1px 3px color-mix(in srgb, black 60%, transparent), 0 0 8px color-mix(in srgb, var(--color-accent) 30%, transparent), 0 3px 4px -2px var(--color-accent);
+}
+/* an inactive group a shade darker than an inactive tab */
+:root[data-kw-surface] .kw-tab[data-group-item]:not([data-lit]) {
+  color: color-mix(in srgb, var(--color-metal-fg) 56%, var(--color-metal));
+  background: linear-gradient(color-mix(in srgb, var(--color-metal) 85%, black), color-mix(in srgb, var(--color-metal) 66%, black));
+}
+/* a group's tab count: a small display, the number glowing in the accent */
+:root[data-kw-surface] .kw-badge {
+  color: color-mix(in srgb, var(--color-accent) 70%, white);
+  background: var(--color-bg);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, black 80%, transparent), 0 1px 0 color-mix(in srgb, white 10%, transparent);
+  text-shadow: 0 0 6px color-mix(in srgb, var(--color-accent) 70%, transparent);
+  font-weight: 600;
 }
 
 /* panels: lcd. Tables, YAML, shells, logs, filter fields, readouts and chips as inset displays with glowing text

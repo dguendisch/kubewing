@@ -154,7 +154,7 @@ function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group
   // the side bar lists the active tab under its header, which stays plain
   const lit = holdsActive && !side;
   const count_ = (
-    <span aria-label="tabs in the group" className="rounded bg-fg/10 px-1 text-small text-fg-muted">
+    <span aria-label="tabs in the group" className="kw-badge rounded bg-fg/10 px-1 text-small text-fg-muted">
       {count}
     </span>
   );
@@ -170,9 +170,10 @@ function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group
     </button>
   );
   const frame = side
-    ? `kw-label group relative flex w-full items-center rounded-md ${lit ? "bg-bg-tab text-fg" : "text-fg-muted hover:bg-bg-elev hover:text-fg"}`
-    : `kw-chip kw-label group relative flex items-center rounded-md border ${lit ? "border-accent/70 bg-bg-tab text-fg" : "border-fg-muted/40 text-fg-muted hover:bg-bg-elev hover:text-fg"}`;
-  const inner = side ? "flex h-6 min-w-0 flex-1 items-center gap-2 pr-6 pl-2 text-left whitespace-nowrap" : "flex h-5 items-center gap-1.5 pr-2 pl-5 whitespace-nowrap";
+    ? `group relative flex w-full items-center rounded-md ${lit ? "bg-bg-tab text-fg" : "text-fg-muted hover:bg-bg-elev hover:text-fg"}`
+    : `kw-tab group relative flex items-center rounded-md border ${lit ? "border-accent/70 bg-bg-tab text-fg" : "border-fg-muted/40 text-fg-muted hover:bg-bg-elev hover:text-fg"}`;
+  // the label class on the button itself: buttons don't inherit text-transform (preflight)
+  const inner = side ? "kw-label flex h-6 min-w-0 flex-1 items-center gap-2 pr-6 pl-2 text-left whitespace-nowrap" : "kw-label flex h-5 items-center gap-1.5 pr-2 pl-5 whitespace-nowrap";
   const keys = side ? (
     <span className="group-hover:invisible">
       <Shortcut n={shortcut} />
@@ -181,7 +182,7 @@ function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group
     <Shortcut n={shortcut} />
   );
   return (
-    <div className={`${frame} ${dragged ? "opacity-40" : ""}`} style={noDrag} data-entry="" data-group-item={group.id} onContextMenu={menuOn({ groupId: group.id })}>
+    <div className={`${frame} ${dragged ? "opacity-40" : ""}`} style={noDrag} data-entry="" data-group-item={group.id} data-lit={lit || undefined} onContextMenu={menuOn({ groupId: group.id })}>
       {renaming ? (
         <div data-group={group.id} className={inner}>
           <NameField label="group name" initial={group.name ?? ""} shown={title} onName={(name) => (s) => S.nameGroup(s, group.id, name)} className={side ? "w-full" : ""} />

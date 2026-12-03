@@ -45,3 +45,4 @@ scanlines: true
 ready: bar
 state-marker: diamond
 selection: edge
+dim: true

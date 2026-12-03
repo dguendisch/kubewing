@@ -33,7 +33,7 @@ plane-shoot: "#6ab8ff"
 plane-control: "#b99cff"
 plane-seed: "#e0a060"
 plane-garden: "#6fe0a0"
-shadow: "#000000d0"
+shadow: "#000000f2"
 metal: "#2a2e33"
 metal-fg: "#e3e8ee"
 
@@ -43,3 +43,4 @@ label-tracking: 0.14em
 glow: 0.5
 surface: metal
 panels: lcd
+dim: true

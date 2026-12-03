@@ -23,8 +23,9 @@ describe("style", () => {
       selection: "edge",
       surface: "metal",
       panels: "lcd",
+      dim: "true",
     });
-    expect(s).toMatchObject({ corners: "chamfer", glow: 0.6, scanlines: true, ready: "bar", stateMarker: "diamond", selection: "edge", surface: "metal", panels: "lcd" });
+    expect(s).toMatchObject({ corners: "chamfer", glow: 0.6, scanlines: true, ready: "bar", stateMarker: "diamond", selection: "edge", surface: "metal", panels: "lcd", dim: true });
     expect(styleDom(s)).toEqual({
       vars: {
         "--font-label": '"Avenir Next Condensed", "DIN Condensed", sans-serif, var(--font-mono)',
@@ -41,6 +42,7 @@ describe("style", () => {
         "data-kw-selection": "edge",
         "data-kw-surface": "metal",
         "data-kw-panels": "lcd",
+        "data-kw-dim": "",
       },
     });
   });

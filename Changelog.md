@@ -5,7 +5,7 @@
 - **cordon, uncordon and drain** nodes from the row menu: cordon or uncordon, whichever the node needs, and a drain dialog with `kubectl drain`'s flags (`--ignore-daemonsets` and `--delete-emptydir-data` on), its progress shown as it goes, which can be hidden while the drain goes on, or stopped
 - **`space` theme** (`theme: space`): brushed metal around the panes, bevelled tabs and buttons, tables, YAML, shells and logs on dark displays with glowing text
 - **cyberpunk themes**: `theme: cyberpunk-blue` (cyan on navy) and `theme: cyberpunk-orange` (the default colors), a sci-fi heads-up display with condensed uppercase labels, cut corners, corner brackets, glow, a grid and scanlines, READY as bars and markers before states
-- themes can set more than colors: the labels' font, capitals and letter spacing, square or cut corners, corner brackets, glow, a grid and scanlines over the window, READY as bars, markers before states, an edge on the selected row, brushed metal surfaces and display-like panels
+- themes can set more than colors: the labels' font, capitals and letter spacing, square or cut corners, corner brackets, glow, a grid and scanlines over the window, READY as bars, markers before states, an edge on the selected row, brushed metal surfaces, display-like panels and a dimmed window behind dialogs
 - web addresses in the YAML, describe, decoded values and the editor are links: `⌘`-click opens them in the browser
 - `⌥⌘1`–`⌥⌘9` go to the tabs of the group you're in (`⌥⌘9` to its last), from anywhere, also a shell or the editor
 - `⌥⌘I` names the tab's group

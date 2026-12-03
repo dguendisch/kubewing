@@ -815,6 +815,7 @@ var styleTokens = map[string]styleToken{
 	"selection":      oneOf("fill", "edge"),
 	"surface":        oneOf("flat", "metal"),
 	"panels":         oneOf("flat", "lcd"),
+	"dim":            oneOf("false", "true"),
 }
 
 func validRule(r ContextRule) error {
