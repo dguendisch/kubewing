@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>kubewing concept: resource navigation, chrome &amp; LCD skin</title>
+<style>
+  :root {
+    --lcd: #060b11;
+    --lcd-2: #0a1520;
+    --on: #7cc8ff;
+    --on-hi: #d4ecff;
+    --on-dim: #3c6f99;
+    --key: #8fdcff;
+    --str: #9ef0b4;
+    --num: #ffc46b;
+    --red: #ff5a5a;
+    --amber: #ffb03a;
+    --green: #6ef08a;
+    --sel: #2f6fd6;
+    --grey: #2b2c2f;
+    --grey-2: #36373b;
+    --muted: #9b9ca1;
+    --ui: -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    --hud: "Eurostile", "DIN Condensed", "Avenir Next Condensed", "Arial Narrow", sans-serif;
+    --mono: "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1280px; height: 720px; overflow: hidden; }
+  body { background: #0b0c0e; padding: 6px; font: 12px/1.2 var(--ui); color: #e6e6e6; }
+
+  /* brushed chrome, bevels, grooves */
+  .metal {
+    background:
+      repeating-linear-gradient(90deg, rgba(255,255,255,.022) 0 1px, transparent 1px 3px),
+      linear-gradient(180deg, #6d757f 0%, #4b5159 16%, #3b4047 55%, #2d3137 100%);
+  }
+  .bevel { box-shadow: inset 0 1px 0 rgba(255,255,255,.38), inset 0 -1px 0 rgba(0,0,0,.55), 0 0 0 1px #0d0f12, 0 2px 3px rgba(0,0,0,.6); }
+  .groove { height: 5px; flex: 1; border-radius: 2px; background: repeating-linear-gradient(0deg, rgba(0,0,0,.5) 0 1px, rgba(255,255,255,.13) 1px 2px); }
+  .engraved { font: 700 11px var(--hud); letter-spacing: .2em; text-transform: uppercase; color: #e9edf2; text-shadow: 0 -1px 0 #000, 0 1px 0 rgba(255,255,255,.15); }
+  .pill {
+    height: 19px; padding: 0 9px; border-radius: 10px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+    font: 700 10px var(--hud); letter-spacing: .14em; text-transform: uppercase; color: #e5e9ee;
+    background: linear-gradient(#6f7781, #3d434a 55%, #30353b);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 0 0 1px #0b0c0e, 0 1px 2px rgba(0,0,0,.6);
+  }
+  .pill.lit { color: var(--on-hi); background: linear-gradient(#1d3b5a, #0c1a29); text-shadow: 0 0 6px var(--on); box-shadow: inset 0 0 6px rgba(124,200,255,.35), 0 0 0 1px #0b0c0e, 0 0 8px rgba(124,200,255,.35); }
+  .pill .k { font: 600 10px var(--ui); letter-spacing: 0; color: #c8d6e4; }
+  .round { width: 19px; padding: 0; justify-content: center; }
+  .led { width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #d9ffe3, var(--green) 45%, #155a26 80%); box-shadow: 0 0 6px var(--green); }
+  .led.red { background: radial-gradient(circle at 35% 30%, #ffd6d6, var(--red) 45%, #5a1515 80%); box-shadow: 0 0 6px var(--red); }
+  .led.off { background: radial-gradient(circle at 35% 30%, #777, #333 55%, #111); box-shadow: inset 0 -1px 1px #000; }
+
+  /* LCD surfaces */
+  .lcd {
+    position: relative; background: linear-gradient(180deg, var(--lcd-2), var(--lcd));
+    border: 1px solid #000; border-radius: 5px;
+    box-shadow: inset 0 0 14px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.14);
+  }
+  .lcd::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+    background: radial-gradient(circle, transparent .7px, rgba(0,0,0,.28) 1.1px) 0 0 / 2px 2px, linear-gradient(172deg, rgba(255,255,255,.07), transparent 35%); }
+  .glow { text-shadow: 0 0 6px rgba(124,200,255,.7); }
+
+  .window { height: 100%; border-radius: 12px; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 6px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.4), inset 0 0 0 1px #1b1e22, 0 0 0 1px #000; }
+  .title { height: 22px; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 -1px 1px rgba(0,0,0,.5), 0 0 0 1px rgba(0,0,0,.4); }
+
+  /* tab bar */
+  .tabs { display: flex; align-items: center; gap: 6px; height: 24px; }
+  .tabs .pill { height: 21px; font-size: 11px; padding: 0 12px; }
+  .chip-red { padding: 0 5px; border-radius: 3px; background: rgba(255,90,90,.18); color: var(--red); box-shadow: 0 0 0 1px var(--red); text-shadow: 0 0 5px var(--red); }
+
+  /* panes */
+  .main { flex: 1; display: grid; grid-template-columns: 632px 1fr; gap: 8px; min-height: 0; position: relative; }
+  .pane { border-radius: 8px; padding: 0 6px 6px; display: flex; flex-direction: column; gap: 5px; min-height: 0; }
+  .pane.focused { box-shadow: inset 0 1px 0 rgba(255,255,255,.38), 0 0 0 1px #0d0f12, 0 0 0 2px rgba(124,200,255,.55), 0 0 14px rgba(124,200,255,.25); }
+  .strip { height: 26px; display: flex; align-items: center; gap: 6px; }
+  .crumb { height: 19px; padding: 0 8px; border-radius: 4px; display: inline-flex; align-items: center; font: 600 11.5px var(--ui); color: var(--on); }
+  .crumb.dev { color: var(--green); text-shadow: 0 0 6px rgba(110,240,138,.7); font: 700 11px var(--hud); letter-spacing: .14em; }
+  .crumb.kind { color: var(--amber); text-shadow: 0 0 6px rgba(255,176,58,.6); font: 700 11px var(--hud); letter-spacing: .14em; }
+  .plain { color: #cfd6de; font-size: 11.5px; text-shadow: 0 -1px 0 #000; }
+  .spacer { flex: 1; }
+  .check { display: inline-flex; align-items: center; gap: 5px; color: #cfd6de; font-size: 11px; text-shadow: 0 -1px 0 #000; }
+  .cb { width: 12px; height: 12px; border-radius: 3px; background: #4a4b50; box-shadow: inset 0 1px 2px #000, 0 1px 0 rgba(255,255,255,.12); }
+
+  .filters { display: flex; gap: 6px; }
+  .field { height: 21px; border-radius: 11px; padding: 0 10px; display: flex; align-items: center; gap: 6px; color: var(--on-dim); font-size: 11.5px; flex: 4; }
+  .field.s { flex: 3; }
+
+  /* table on an LCD */
+  .table { flex: 1; overflow: hidden; }
+  .thead { display: grid; grid-template-columns: 210px 84px 160px 1fr 52px; height: 22px; align-items: center; padding: 0 10px; border-radius: 4px 4px 0 0;
+    background: linear-gradient(#4d545c, #2e3238); box-shadow: inset 0 1px 0 rgba(255,255,255,.25); border-bottom: 1px solid #000; }
+  .thead span { font: 700 10px var(--hud); letter-spacing: .18em; color: #dfe4ea; text-shadow: 0 -1px 0 #000; }
+  .tr { display: grid; grid-template-columns: 210px 84px 160px 1fr 52px; height: 21.5px; align-items: center; padding: 0 10px; color: var(--on); font: 12px var(--ui); white-space: nowrap; }
+  .tr .r { text-align: right; }
+  .tr .dim { color: var(--on-dim); }
+  .tr.sel { background: linear-gradient(90deg, rgba(47,111,214,.55), rgba(47,111,214,.25)); color: #fff; box-shadow: inset 0 0 0 1px rgba(124,200,255,.6); text-shadow: 0 0 6px rgba(124,200,255,.8); }
+  .tr.sel .dim { color: #cfe6ff; }
+  .tr.bad { color: var(--red); text-shadow: 0 0 6px rgba(255,90,90,.6); }
+  .tr.warn .s, .tr.warn .rd { color: var(--amber); text-shadow: 0 0 6px rgba(255,176,58,.5); }
+  .ok { color: var(--green); text-shadow: 0 0 5px rgba(110,240,138,.5); }
+
+  .foot { height: 24px; display: flex; align-items: center; gap: 7px; }
+  .readout { height: 19px; padding: 0 10px; border-radius: 10px; display: inline-flex; align-items: center; gap: 8px; font: 700 10px var(--hud); letter-spacing: .16em; color: var(--on); }
+
+  /* YAML on an LCD */
+  .yaml { flex: 1; padding: 6px 0; font: 12px/19px var(--mono); overflow: hidden; }
+  .ln { display: block; white-space: pre; color: #cfe6ff; }
+  .ln .no { display: inline-block; width: 40px; padding-right: 12px; text-align: right; color: var(--on-dim); }
+  .ln.cur { background: rgba(124,200,255,.09); }
+  .ln.cur .no { color: var(--on-hi); }
+  .kk { color: var(--key); text-shadow: 0 0 5px rgba(143,220,255,.55); }
+  .s2 { color: var(--str); text-shadow: 0 0 5px rgba(158,240,180,.45); }
+  .q { color: var(--num); text-shadow: 0 0 5px rgba(255,196,107,.45); }
+  .b { color: #c9a7ff; text-shadow: 0 0 5px rgba(201,167,255,.45); }
+  .p { color: var(--on-dim); }
+  .ref { text-decoration: underline dotted var(--on); text-underline-offset: 3px; }
+  .caret { display: inline-block; width: 7px; height: 14px; background: var(--on-hi); box-shadow: 0 0 6px var(--on); vertical-align: -2px; }
+
+  /* jump menu: Logic-like popover */
+  .jump {
+    position: absolute; left: 14px; top: 64px; width: 400px; z-index: 5;
+    background: rgba(40,41,44,.98); border-radius: 9px; overflow: hidden;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.9), inset 0 0 0 1px rgba(255,255,255,.08), 0 18px 40px rgba(0,0,0,.65), 0 0 22px rgba(124,200,255,.18);
+  }
+  .jump .head { height: 26px; display: flex; align-items: center; gap: 8px; padding: 0 8px; }
+  .jump .head .t { white-space: nowrap; }
+  .jump .keys { display: flex; gap: 5px; margin-left: auto; }
+  .jump .body { padding: 2px 6px 4px; }
+  .sec { padding: 3px 8px 1px; font: 600 10px var(--ui); color: var(--muted); letter-spacing: .02em; }
+  .it { height: 20px; border-radius: 5px; display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12.5px; color: #e8e8e8; }
+  .it .ty { color: #7fb4ff; }
+  .it .det { margin-left: auto; color: var(--muted); font-size: 11.5px; }
+  .it.on { background: var(--sel); color: #fff; }
+  .it.on .ty, .it.on .det { color: #dce8ff; }
+  .badge { min-width: 18px; height: 16px; padding: 0 5px; border-radius: 8px; display: inline-grid; place-items: center; background: #d33a3a; color: #fff; font: 600 10px var(--ui); }
+  .sep { height: 1px; margin: 2px 4px; background: #1d1e20; box-shadow: 0 1px 0 rgba(255,255,255,.05); }
+</style>
+</head>
+<body>
+<div class="window metal">
+
+  <div class="title">
+    <span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
+    <div class="groove"></div><span class="engraved" style="letter-spacing:.32em">kubewing</span><div class="groove"></div>
+    <span class="pill round">?</span>
+  </div>
+
+  <div class="tabs">
+    <span class="pill lit">dev · pods · shop <span class="k">⌘1</span></span>
+    <span class="pill">garden · shoots <span class="k">⌘2</span></span>
+    <span class="pill"><span class="chip-red">PROD</span> nodes <span class="k">⌘3</span></span>
+    <span class="pill round">+</span>
+    <div class="groove" style="margin-left:6px"></div>
+  </div>
+
+  <div class="main">
+    <!-- table pane -->
+    <section class="pane metal focused">
+      <div class="strip">
+        <span class="pill round">←</span><span class="pill round" style="opacity:.55">→</span>
+        <span class="crumb dev lcd">DEV</span>
+        <span class="plain">tape-dev</span>
+        <span class="crumb kind lcd">PODS</span>
+        <span class="plain">-n shop</span>
+        <span class="spacer"></span>
+        <span class="check"><span class="cb"></span>hide healthy</span>
+      </div>
+      <div class="filters">
+        <span class="field lcd">⌕ grep</span>
+        <span class="field s lcd">⇥ labels</span>
+        <span class="field s lcd">⇥ cel</span>
+      </div>
+      <div class="table lcd">
+        <div class="thead"><span>Name</span><span>Ready</span><span>Status</span><span style="text-align:right">Restarts</span><span style="text-align:right">Age</span></div>
+        <div id="rows"></div>
+      </div>
+      <div class="foot">
+        <span class="readout lcd"><span class="led"></span><span class="glow">SYNCED · 18 OBJECTS</span></span>
+        <span class="spacer"></span>
+        <span class="pill"><span class="led off"></span>record changes</span>
+        <span class="pill">▦ columns</span>
+      </div>
+    </section>
+
+    <!-- YAML split -->
+    <section class="pane metal">
+      <div class="strip">
+        <span class="crumb dev lcd">DEV</span>
+        <span class="plain">tape-dev</span>
+        <span class="crumb kind lcd">PODS</span>
+        <span class="plain">-n shop</span>
+        <span class="plain" style="color:#fff">web-7d9f-b</span>
+        <span class="spacer"></span>
+        <span class="check"><span class="cb"></span>follow</span>
+      </div>
+      <div class="filters" style="gap:5px">
+        <span class="pill lit">yaml</span>
+        <span class="pill"><span class="k">⏎</span>decode</span>
+        <span class="pill"><span class="k">⇧⏎</span>split</span>
+        <span class="pill"><span class="k">D</span>diff</span>
+        <span class="pill"><span class="k">⇧D</span>describe</span>
+        <span class="pill"><span class="k">B</span>blame</span>
+        <span class="pill"><span class="k">F</span>freeze</span>
+      </div>
+      <div class="yaml lcd">
+        <span class="ln cur"><span class="no">1</span><span class="caret"></span><span class="kk">apiVersion</span><span class="p">: </span><span class="s2">v1</span></span>
+        <span class="ln"><span class="no">2</span><span class="kk">kind</span><span class="p">: </span><span class="s2">Pod</span></span>
+        <span class="ln"><span class="no">3</span><span class="kk">metadata</span><span class="p">:</span></span>
+        <span class="ln"><span class="no">4</span>  <span class="kk">creationTimestamp</span><span class="p">: </span><span class="q">"2026-11-28T10:29:26Z"</span></span>
+        <span class="ln"><span class="no">5</span>  <span class="kk">labels</span><span class="p">:</span></span>
+        <span class="ln"><span class="no">6</span>    <span class="kk">app</span><span class="p">: </span><span class="s2">web</span></span>
+        <span class="ln"><span class="no">7</span>    <span class="kk">environment</span><span class="p">: </span><span class="s2">demo</span></span>
+        <span class="ln"><span class="no">8</span>    <span class="kk">tier</span><span class="p">: </span><span class="s2">frontend</span></span>
+        <span class="ln"><span class="no">9</span>  <span class="kk">name</span><span class="p">: </span><span class="s2">web-7d9f-b</span></span>
+        <span class="ln"><span class="no">10</span>  <span class="kk">namespace</span><span class="p">: </span><span class="s2">shop</span></span>
+        <span class="ln"><span class="no">11</span>  <span class="kk">ownerReferences</span><span class="p">:</span></span>
+        <span class="ln"><span class="no">12</span>  <span class="p">- </span><span class="kk">apiVersion</span><span class="p">: </span><span class="s2">apps/v1</span></span>
+        <span class="ln"><span class="no">13</span>    <span class="kk">controller</span><span class="p">: </span><span class="b">true</span></span>
+        <span class="ln"><span class="no">14</span>    <span class="kk">kind</span><span class="p">: </span><span class="s2">ReplicaSet</span></span>
+        <span class="ln"><span class="no">15</span>    <span class="kk">name</span><span class="p">: </span><span class="s2 ref">web-7d9f</span></span>
+        <span class="ln"><span class="no">16</span>    <span class="kk">uid</span><span class="p">: </span><span class="s2">rr-web-7d9f</span></span>
+        <span class="ln"><span class="no">17</span>  <span class="kk">uid</span><span class="p">: </span><span class="s2">rp-web-b</span></span>
+        <span class="ln"><span class="no">18</span><span class="kk">spec</span><span class="p">:</span></span>
+        <span class="ln"><span class="no">19</span>  <span class="kk">containers</span><span class="p">:</span></span>
+        <span class="ln"><span class="no">20</span>  <span class="p">- </span><span class="kk">image</span><span class="p">: </span><span class="s2">ghcr.io/example/web:2.4.1</span></span>
+        <span class="ln"><span class="no">21</span>    <span class="kk">name</span><span class="p">: </span><span class="s2">app</span></span>
+        <span class="ln"><span class="no">22</span>    <span class="kk">ports</span><span class="p">:</span></span>
+        <span class="ln"><span class="no">23</span>    <span class="p">- </span><span class="kk">containerPort</span><span class="p">: </span><span class="q">8080</span></span>
+        <span class="ln"><span class="no">24</span>      <span class="kk">name</span><span class="p">: </span><span class="s2">http</span></span>
+        <span class="ln"><span class="no">25</span>  <span class="kk">nodeName</span><span class="p">: </span><span class="s2 ref">node-2</span></span>
+        <span class="ln"><span class="no">26</span><span class="kk">status</span><span class="p">:</span></span>
+        <span class="ln"><span class="no">27</span>  <span class="kk">phase</span><span class="p">: </span><span class="s2">Running</span></span>
+      </div>
+      <div class="foot">
+        <span class="readout lcd"><span class="glow">LN 1 · COL 1 · 34 LINES</span></span>
+        <span class="spacer"></span>
+        <span class="pill">⌘J jump</span>
+      </div>
+    </section>
+
+    <!-- jump menu -->
+    <div class="jump">
+      <div class="head metal">
+        <span class="engraved t">jump from <span style="color:#fff">pod web-7d9f-b</span></span>
+        <span class="keys"><span class="pill"><span class="k">⏎</span>here</span><span class="pill"><span class="k">⇧⏎</span>split</span><span class="pill"><span class="k">⌘⏎</span>tab</span></span>
+      </div>
+      <div class="body">
+        <div class="sec">Namespace</div>
+        <div class="it"><span class="ty">namespace</span> object shop</div>
+        <div class="it"><span class="ty">everything</span> in shop</div>
+        <div class="sep"></div>
+        <div class="sec">Owners</div>
+        <div class="it on"><span class="ty">replicaset</span> web-7d9f<span class="det">controller</span></div>
+        <div class="it" style="padding-left:20px">↑ <span class="ty">deployment</span> web<span class="det">controller</span></div>
+        <div class="sep"></div>
+        <div class="sec">Owned</div>
+        <div class="it">scan for owned…<span class="det">in shop</span></div>
+        <div class="sep"></div>
+        <div class="sec">References</div>
+        <div class="it"><span class="ty">node</span> node-2</div>
+        <div class="sep"></div>
+        <div class="sec">Events</div>
+        <div class="it"><span class="ty">events</span><span class="det"><span class="badge">2</span></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const pods = [
+    ["api-5c8b-a", "1/1", "Running", "0", "5d"], ["api-5c8b-b", "1/1", "Running", "0", "5d"], ["cache-0", "1/1", "Running", "0", "12d"], ["cache-1", "1/1", "Running", "0", "12d"],
+    ["cart-6f2a-a", "1/1", "Running", "0", "3d"], ["cart-6f2a-b", "1/1", "Running", "0", "3d"], ["checkout-9e1c-a", "1/1", "Running", "0", "1d"], ["checkout-9e1c-b", "0/1", "CrashLoopBackOff", "14 (2m ago)", "1d"],
+    ["db-0", "1/1", "Running", "0", "40d"], ["db-1", "1/1", "Running", "0", "40d"], ["search-3b7d-a", "1/1", "Running", "0", "8d"], ["web-7d9f-a", "1/1", "Running", "0", "5d"],
+    ["web-7d9f-b", "1/1", "Running", "0", "5d"], ["web-7d9f-c", "1/1", "Running", "0", "5d"], ["web-7d9f-d", "1/1", "Running", "0", "5d"], ["worker-7d9f-a", "1/1", "Running", "0", "2d"],
+    ["worker-7d9f-b", "1/1", "Running", "0", "2d"], ["worker-7d9f-c", "0/1", "Pending", "0", "4m"],
+  ];
+  document.getElementById("rows").innerHTML = pods.map(([n, r, s, x, a]) => {
+    const cls = n === "web-7d9f-b" ? "sel" : s === "CrashLoopBackOff" ? "bad" : s === "Pending" ? "warn" : "";
+    const st = s === "Running" && cls !== "sel" ? `<span class="ok">${s}</span>` : s;
+    return `<div class="tr ${cls}"><span>${n}</span><span class="rd">${r}</span><span class="s">${st}</span><span class="r dim">${x}</span><span class="r dim">${a}</span></div>`;
+  }).join("");
+</script>
+</body>
+</html>

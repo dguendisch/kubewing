@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>kubewing concept: resource navigation, media player skin</title>
+<style>
+  :root {
+    --lcd: #0b1622;
+    --lcd-on: #8fdcff;
+    --lcd-dim: rgba(143, 220, 255, .12);
+    --lcd-mid: rgba(143, 220, 255, .45);
+    --red: #ff4b4b;
+    --amber: #ffb03a;
+    --green: #6ef08a;
+    --chrome-hi: #9aa3ad;
+    --chrome: #5b636d;
+    --chrome-lo: #2a2f36;
+    --panel: #2b2c2f;
+    --panel-2: #323337;
+    --row: #3a3b3f;
+    --row-alt: #36373b;
+    --txt: #e6e6e6;
+    --muted: #9b9ca1;
+    --blue-sel: #4f8ff7;
+    --ui: -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    --hud: "Eurostile", "DIN Condensed", "Avenir Next Condensed", "Arial Narrow", sans-serif;
+    --mono: "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1280px; height: 720px; overflow: hidden; }
+  body { background: #0d0e10; font: 12px/1.2 var(--ui); color: var(--txt); padding: 6px; }
+
+  /* brushed chrome */
+  .metal {
+    background:
+      repeating-linear-gradient(90deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px),
+      linear-gradient(180deg, #6b737d 0%, #4a5058 18%, #3a3f46 60%, #2c3036 100%);
+  }
+  .bevel { box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(0,0,0,.5), 0 1px 2px rgba(0,0,0,.6); }
+  .sunken { box-shadow: inset 0 2px 4px rgba(0,0,0,.8), inset 0 -1px 0 rgba(255,255,255,.12); }
+
+  .window { height: 100%; border-radius: 12px; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 6px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.4), inset 0 0 0 1px #1b1e22, 0 0 0 1px #000; }
+
+  /* title bar */
+  .title { height: 24px; display: flex; align-items: center; gap: 8px; }
+  .title .grip { flex: 1; height: 6px; background: repeating-linear-gradient(0deg, rgba(0,0,0,.45) 0 1px, rgba(255,255,255,.12) 1px 2px); border-radius: 2px; }
+  .title .name { font: 700 13px var(--hud); letter-spacing: .28em; color: #e9edf2; text-shadow: 0 -1px 0 #000, 0 1px 0 rgba(255,255,255,.2); }
+  .tbtn { width: 20px; height: 14px; border-radius: 4px; background: linear-gradient(#8a929c, #4a5058); display: grid; place-items: center; font: 700 9px var(--ui); color: #111; }
+
+  /* deck: LCD + transport */
+  .deck { display: grid; grid-template-columns: 1fr 250px; gap: 8px; }
+  .lcd {
+    position: relative; height: 102px; border-radius: 8px; padding: 8px 12px; overflow: hidden;
+    background: radial-gradient(ellipse at 30% 0%, #16304a, var(--lcd) 70%);
+    border: 1px solid #000; box-shadow: inset 0 0 18px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.18);
+    color: var(--lcd-on); font-family: var(--mono);
+  }
+  /* dot-matrix and glass */
+  .lcd::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(circle, transparent .7px, rgba(0,0,0,.35) 1.1px) 0 0 / 2px 2px,
+      linear-gradient(170deg, rgba(255,255,255,.10), transparent 40%); }
+  .glow { text-shadow: 0 0 6px rgba(143,220,255,.8), 0 0 1px #fff; }
+  .marquee { font: 700 15px var(--hud); letter-spacing: .22em; white-space: nowrap; }
+  .lcd .row { display: flex; align-items: flex-end; gap: 18px; margin-top: 8px; }
+  .tag { padding: 1px 4px; font: 700 10px var(--hud); letter-spacing: .14em; color: var(--lcd); background: var(--lcd-on); box-shadow: 0 0 8px rgba(143,220,255,.7); }
+  .tag.off { background: none; color: var(--lcd-dim); box-shadow: none; outline: 1px solid var(--lcd-dim); }
+  .seg { display: inline-flex; gap: 4px; filter: drop-shadow(0 0 4px rgba(143,220,255,.75)); }
+  .unit { font: 700 9px var(--hud); letter-spacing: .2em; color: var(--lcd-mid); }
+  .ind { display: grid; grid-template-columns: auto auto auto; gap: 3px 14px; font: 700 11px var(--hud); letter-spacing: .14em; }
+  .ind .off { color: var(--lcd-dim); text-shadow: none; }
+  .ind .red { color: var(--red); text-shadow: 0 0 6px var(--red); }
+  .spectrum { margin-left: auto; display: flex; align-items: flex-end; gap: 2px; height: 46px; }
+  .spectrum i { width: 6px; background: linear-gradient(to top, #2d7fb0, var(--lcd-on)); box-shadow: 0 0 5px rgba(143,220,255,.6); }
+  .spectrum i.r { background: linear-gradient(to top, #a52a2a, var(--red)); box-shadow: 0 0 6px var(--red); }
+  .spectrum i.a { background: linear-gradient(to top, #8a5a10, var(--amber)); box-shadow: 0 0 6px var(--amber); }
+  .spec-cap { position: absolute; right: 12px; top: 12px; }
+
+  .side { display: flex; flex-direction: column; gap: 6px; }
+  .knobs { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 8px; border-radius: 8px; height: 56px; }
+  .vol { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  .slider { position: relative; height: 8px; border-radius: 4px; background: #15181c; }
+  .slider b { position: absolute; left: 0; top: 2px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #6a1414, var(--red)); }
+  .slider s { position: absolute; top: -4px; width: 26px; height: 16px; border-radius: 4px; background: linear-gradient(#d6dbe1, #7a828c); box-shadow: 0 1px 2px #000, inset 0 1px 0 #fff; }
+  .slider s::after { content: ""; position: absolute; left: 6px; right: 6px; top: 7px; height: 2px; background: #555; }
+  .lbl { font: 700 9px var(--hud); letter-spacing: .2em; color: #c9ced6; text-shadow: 0 1px 0 #000; }
+  .led { width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #c9f0ff, #2a8fd0 45%, #0c2b45 75%); box-shadow: 0 0 8px rgba(80,180,255,.8), inset 0 -1px 2px #000; }
+  .led.dark { background: radial-gradient(circle at 35% 30%, #777, #333 50%, #111 80%); box-shadow: inset 0 -1px 2px #000, 0 1px 0 rgba(255,255,255,.15); }
+  .ledgrp { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+
+  /* transport */
+  .transport { display: flex; align-items: center; gap: 6px; }
+  .seek { flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 0 4px; }
+  .seek .caps { display: flex; justify-content: space-between; }
+  .btn {
+    height: 30px; min-width: 50px; border-radius: 7px; display: grid; place-items: center; padding: 0 10px;
+    background: linear-gradient(#5d646d, #2f343a 55%, #24282d); color: #e8ecf0; font: 700 14px var(--ui);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 0 0 1px #0b0c0e, 0 2px 3px rgba(0,0,0,.7);
+  }
+  .btn.play { color: var(--green); text-shadow: 0 0 8px var(--green); position: relative; }
+  .btn.play::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -6px; height: 3px; border-radius: 2px; background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .btn.rec { color: var(--red); text-shadow: 0 0 8px var(--red); }
+  .btn small { display: block; font: 700 7px var(--hud); letter-spacing: .18em; color: #aab; margin-top: -3px; }
+
+  /* main: playlist | inspector | tracks */
+  .main { flex: 1; display: grid; grid-template-columns: 430px 262px 1fr; gap: 8px; min-height: 0; }
+  .module { border-radius: 8px; padding: 0 6px 6px; display: flex; flex-direction: column; min-height: 0; }
+  .mhead { height: 22px; display: flex; align-items: center; gap: 6px; }
+  .mhead .t { font: 700 11px var(--hud); letter-spacing: .22em; color: #eef2f6; text-shadow: 0 -1px 0 #000; }
+  .mhead .grip { flex: 1; height: 5px; background: repeating-linear-gradient(0deg, rgba(0,0,0,.45) 0 1px, rgba(255,255,255,.12) 1px 2px); }
+
+  /* playlist */
+  .playlist { flex: 1; border-radius: 4px; background: #05080c; border: 1px solid #000; padding: 4px 0; overflow: hidden; position: relative; }
+  .pl { display: grid; grid-template-columns: 30px 1fr 70px 120px 36px; align-items: center; height: 21.5px; padding: 0 18px 0 6px; font: 12.5px var(--ui); color: #63b6ff; }
+  .pl .n { color: #3c78b0; }
+  .pl .st { font-size: 11px; }
+  .pl .age { text-align: right; color: #4b8fca; }
+  .pl.sel { background: linear-gradient(90deg, #1d4a78, #102a46); color: #fff; box-shadow: inset 0 0 0 1px #3d8be0; }
+  .pl.sel .n, .pl.sel .age { color: #cfe6ff; }
+  .pl.bad { color: #ff6a6a; }
+  .pl.warn { color: var(--amber); }
+  .bars { display: inline-flex; gap: 2px; }
+  .bars i { width: 14px; height: 5px; background: #63b6ff; box-shadow: 0 0 4px #63b6ff; }
+  .bad .bars i { background: none; outline: 1px solid #ff6a6a; box-shadow: none; }
+  .warn .bars i { background: none; outline: 1px solid var(--amber); box-shadow: none; }
+  .scrollthumb { position: absolute; right: 3px; top: 6px; width: 6px; height: 120px; border-radius: 3px; background: linear-gradient(90deg, #8a929c, #4a5058); }
+  .plfoot { display: flex; gap: 5px; align-items: center; margin-top: 6px; }
+  .pbtn { height: 18px; padding: 0 9px; border-radius: 9px; display: grid; place-items: center; font: 700 9px var(--hud); letter-spacing: .14em; color: #e5e9ee; background: linear-gradient(#6b737d, #353a41); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 0 0 1px #0b0c0e; }
+  .mini-lcd { flex: 1; height: 18px; border-radius: 9px; background: #05080c; border: 1px solid #000; display: grid; place-items: center; font: 700 10px var(--hud); letter-spacing: .18em; color: var(--lcd-on); text-shadow: 0 0 5px rgba(143,220,255,.8); }
+
+  /* inspector (Logic-like) */
+  .inspector { flex: 1; background: var(--panel); border-radius: 4px; border: 1px solid #111; overflow: hidden; }
+  .ihead { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; background: #26272a; border-bottom: 1px solid #1a1b1d; font: 600 12.5px var(--ui); }
+  .ihead .k { color: var(--muted); font-weight: 400; }
+  .ir { display: grid; grid-template-columns: 92px 1fr 12px; gap: 8px; align-items: center; height: 19px; padding: 0 8px; font-size: 11.5px; }
+  .ir .l { text-align: right; color: var(--muted); }
+  .ir .v { color: var(--txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ir .s { color: var(--muted); font-size: 9px; text-align: center; }
+  .cb { display: inline-block; width: 11px; height: 11px; border-radius: 2px; background: #4a4b50; box-shadow: inset 0 1px 1px #000; vertical-align: -1px; }
+  .cb.on { background: var(--blue-sel); box-shadow: none; position: relative; }
+  .cb.on::after { content: "✓"; position: absolute; left: 1px; top: -3px; font-size: 10px; color: #fff; }
+  .more { padding: 4px 10px; color: var(--muted); font-size: 11px; }
+  .ok { color: var(--green); }
+
+  /* tracks (Logic-like) */
+  .tracks { flex: 1; background: var(--panel); border-radius: 4px; border: 1px solid #111; overflow: hidden; display: flex; flex-direction: column; }
+  .tbar { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; background: #26272a; border-bottom: 1px solid #1a1b1d; }
+  .menu { height: 20px; padding: 0 8px; border-radius: 5px; background: #3b3c40; display: flex; align-items: center; gap: 5px; font-size: 12px; color: #ddd; }
+  .menu::after { content: "⌄"; color: var(--muted); font-size: 11px; margin-top: -4px; }
+  .tbar .from { margin-left: auto; font-size: 11px; color: var(--muted); }
+  .tbar .from b { color: var(--txt); font-weight: 600; }
+  .tr { display: grid; grid-template-columns: 24px 44px 1fr; height: 48px; border-bottom: 1px solid #222326; background: var(--row); }
+  .tr:nth-child(even) { background: var(--row-alt); }
+  .tr .num { display: grid; place-items: center; background: #2f3034; color: var(--muted); font-size: 12px; }
+  .tr.sel .num { background: #3f5f8a; color: #fff; }
+  .tr.sel { background: linear-gradient(90deg, #4d5157, #45484d); box-shadow: inset 0 0 0 1px #6a8fc2; }
+  .tr.cur .num { background: #555; color: #fff; }
+  .ico { margin: 6px 4px; border-radius: 6px; display: grid; place-items: center; font-size: 20px; background: linear-gradient(#55575c, #3a3b3f); box-shadow: inset 0 1px 0 rgba(255,255,255,.15); }
+  .ico.dep { color: #7fb4ff; } .ico.rs { color: #a8c6ff; } .ico.pod { color: #8fdcff; } .ico.ctr { color: #c4c4c4; }
+  .ico.node { color: #ffd25a; } .ico.ns { color: #9fe39a; } .ico.ev { color: var(--amber); } .ico.scan { color: #8fdcff; }
+  .tbody { padding: 4px 8px 0 4px; min-width: 0; }
+  .tname { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; white-space: nowrap; }
+  .tname .kind { color: var(--muted); font-size: 11px; }
+  .tname .tag2 { margin-left: auto; font: 700 9px var(--hud); letter-spacing: .14em; color: var(--muted); }
+  .tr.sel .tname .tag2 { color: #a9c8f2; }
+  .tctl { display: flex; align-items: center; gap: 4px; margin-top: 5px; }
+  .ms { width: 18px; height: 16px; border-radius: 3px; display: grid; place-items: center; font: 600 10px var(--ui); background: #57595e; color: #eee; box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
+  .ms.on { background: #d33a3a; color: #fff; }
+  .ms.y { background: #3f6fb7; }
+  .fader { flex: 1; height: 8px; margin: 0 8px; border-radius: 4px; background: #1e1f22; position: relative; box-shadow: inset 0 1px 2px #000; }
+  .fader i { position: absolute; top: -3px; width: 18px; height: 14px; border-radius: 7px; background: linear-gradient(#cfd2d6, #8e9399); box-shadow: 0 1px 2px #000; }
+  .fader.na { opacity: .35; }
+  .knob { width: 22px; height: 22px; border-radius: 50%; position: relative;
+    background: conic-gradient(from 225deg, var(--kc, #5fd17a) 0 var(--kv, 30%), #222 var(--kv, 30%) 75%, transparent 75%); }
+  .knob::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #8b8e93, #3c3e42 70%); box-shadow: 0 1px 2px #000; }
+  .indent1 .tname { padding-left: 12px; } .indent2 .tname { padding-left: 24px; }
+  .chev { color: var(--muted); margin-right: 2px; }
+  .tracks .hint { margin-top: auto; height: 24px; display: flex; align-items: center; gap: 12px; padding: 0 10px; background: #26272a; border-top: 1px solid #1a1b1d; font-size: 11px; color: var(--muted); }
+  .kbd { display: inline-grid; place-items: center; min-width: 18px; height: 15px; padding: 0 4px; border-radius: 3px; background: #45464b; color: #eee; font-size: 10px; margin-right: 3px; }
+
+  /* footer strip */
+  .foot { height: 22px; display: flex; gap: 8px; align-items: center; }
+  .foot .mini-lcd { justify-content: start; padding: 0 12px; display: flex; }
+</style>
+</head>
+<body>
+<div class="window metal">
+
+  <div class="title">
+    <div class="tbtn">≡</div>
+    <div class="grip"></div>
+    <div class="name">KUBEWING</div>
+    <div class="grip"></div>
+    <div class="tbtn">▁</div><div class="tbtn">▲</div><div class="tbtn">✕</div>
+  </div>
+
+  <div class="deck">
+    <div>
+      <div class="lcd">
+        <div class="marquee glow">DEV ◆ TAPE-DEV ▸ PODS -N SHOP ▸ WEB-7D9F-B ▸ RUNNING ON NODE-2</div>
+        <div class="row">
+          <div style="display:flex;flex-direction:column;gap:5px">
+            <span class="tag">LIVE</span>
+            <span class="tag off">TRAVEL</span>
+          </div>
+          <div>
+            <span class="seg" data-v="18"></span>
+            <div class="unit" style="display:flex;justify-content:space-between;margin-top:3px"><span>OBJECTS</span></div>
+          </div>
+          <div>
+            <span class="seg" data-v="05" data-small="1"></span>
+            <div class="unit" style="margin-top:3px">AGE · D</div>
+          </div>
+          <div class="ind glow">
+            <span>SYNCED</span><span class="off">FOLLOW</span><span>CPU: 1.42</span>
+            <span class="red">● REC</span><span class="off">HIDE HEALTHY</span><span>MEM: 3.1 GI</span>
+            <span>WATCH: 0.4S</span><span class="off">FROZEN</span><span>NS: SHOP</span>
+          </div>
+          <div class="spectrum" id="spectrum"></div>
+        </div>
+        <div class="unit spec-cap">CPU · PER POD</div>
+      </div>
+
+      <div class="transport" style="margin-top:8px">
+        <div class="btn">⏮<small>BACK</small></div>
+        <div class="btn play">▶<small>LIVE</small></div>
+        <div class="btn">❚❚<small>FREEZE</small></div>
+        <div class="btn rec">●<small>REC</small></div>
+        <div class="btn">⏭<small>FWD</small></div>
+        <div class="seek">
+          <div class="caps"><span class="lbl">TIME TRAVEL</span><span class="lbl">−12M · · · · · · · · · · · · · · · · · NOW</span></div>
+          <div class="slider"><b style="width:100%"></b><s style="left:calc(100% - 26px)"></s></div>
+        </div>
+        <div class="btn">⏏<small>OPEN</small></div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="knobs metal bevel" style="border-radius:8px">
+        <div class="vol">
+          <span class="lbl">ZOOM</span>
+          <div class="slider"><b style="width:46%"></b><s style="left:40%"></s></div>
+        </div>
+        <div class="ledgrp"><div class="led"></div><span class="lbl">1</span></div>
+        <div class="ledgrp"><div class="led dark"></div><span class="lbl">2</span></div>
+        <div class="ledgrp"><div class="led dark"></div><span class="lbl">3</span></div>
+      </div>
+      <div class="knobs metal bevel" style="border-radius:8px">
+        <div class="vol">
+          <span class="lbl">SPLIT · YAML ⟷ TABLE</span>
+          <div class="slider"><b style="width:55%"></b><s style="left:50%"></s></div>
+        </div>
+        <div class="btn" style="min-width:40px;height:26px;font-size:11px">⇧⏎</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="main">
+    <!-- playlist: the pod table -->
+    <section class="module metal bevel">
+      <div class="mhead"><div class="tbtn">≡</div><span class="t">PLAYLIST · PODS</span><div class="grip"></div><div class="tbtn">▁</div><div class="tbtn">✕</div></div>
+      <div class="playlist" id="playlist"><div class="scrollthumb"></div></div>
+      <div class="plfoot">
+        <span class="pbtn">GREP</span><span class="pbtn">LBL</span><span class="pbtn">CEL</span><span class="pbtn">COLS</span>
+        <span class="mini-lcd">13 / 18 · 1 CRASH · 1 PEND</span>
+      </div>
+    </section>
+
+    <!-- inspector: the object -->
+    <section class="module metal bevel">
+      <div class="mhead"><span class="t">INSPECTOR</span><div class="grip"></div></div>
+      <div class="inspector">
+        <div class="ihead"><span class="chev">⌄</span><span class="k">Pod:</span> web-7d9f-b</div>
+        <div class="ir"><span class="l">Namespace:</span><span class="v">shop</span><span class="s">⌃⌄</span></div>
+        <div class="ir"><span class="l">Phase:</span><span class="v ok">Running</span><span></span></div>
+        <div class="ir"><span class="l">Ready:</span><span class="v">1/1</span><span></span></div>
+        <div class="ir"><span class="l">Restarts:</span><span class="v">0</span><span></span></div>
+        <div class="ir"><span class="l">Node:</span><span class="v">node-2</span><span class="s">⌃⌄</span></div>
+        <div class="ir"><span class="l">Controlled by:</span><span class="v">ReplicaSet web-7d9f</span><span class="s">⌃⌄</span></div>
+        <div class="ir"><span class="l">QoS Class:</span><span class="v">Burstable</span><span></span></div>
+        <div class="ir"><span class="l">Created:</span><span class="v">2026-11-28 10:29</span><span></span></div>
+        <div class="ir"><span class="l">Labels:</span><span class="v">app=web · tier=frontend</span><span></span></div>
+        <div class="ir"><span class="l">Follow:</span><span class="v"><span class="cb"></span></span><span></span></div>
+        <div class="more">› More</div>
+        <div class="ihead"><span class="chev">⌄</span><span class="k">Container:</span> app</div>
+        <div class="ir"><span class="l">Image:</span><span class="v">ghcr.io/example/web:2.4.1</span><span></span></div>
+        <div class="ir"><span class="l">Ports:</span><span class="v">8080 http · 9090 metrics</span><span></span></div>
+        <div class="ir"><span class="l">CPU Req / Lim:</span><span class="v">250m · 1</span><span class="s">⌃⌄</span></div>
+        <div class="ir"><span class="l">Mem Req / Lim:</span><span class="v">256Mi · 512Mi</span><span class="s">⌃⌄</span></div>
+        <div class="ir"><span class="l">Liveness:</span><span class="v"><span class="cb on"></span></span><span></span></div>
+        <div class="ir"><span class="l">Readiness:</span><span class="v"><span class="cb on"></span></span><span></span></div>
+        <div class="more">› YAML  ·  Describe  ·  Blame</div>
+      </div>
+    </section>
+
+    <!-- tracks: the jump menu -->
+    <section class="module metal bevel">
+      <div class="mhead"><span class="t">JUMP · ⌘J</span><div class="grip"></div><div class="tbtn">▁</div><div class="tbtn">✕</div></div>
+      <div class="tracks">
+        <div class="tbar">
+          <span class="menu">Owners</span><span class="menu">Owned</span><span class="menu">Links</span>
+          <span class="from">from <b>pod web-7d9f-b</b></span>
+        </div>
+        <div class="tr"><div class="num">1</div><div class="ico dep">⬢</div>
+          <div class="tbody"><div class="tname"><span class="chev">⌄</span>web <span class="kind">deployment</span><span class="tag2">CONTROLLER</span></div>
+          <div class="tctl"><span class="ms y">Y</span><span class="ms">L</span><span class="ms">S</span><div class="fader"><i style="left:62%"></i></div><div class="knob" style="--kv:42%"></div></div></div></div>
+        <div class="tr sel indent1"><div class="num">2</div><div class="ico rs">◆</div>
+          <div class="tbody"><div class="tname">web-7d9f <span class="kind">replicaset</span><span class="tag2">CONTROLLER</span></div>
+          <div class="tctl"><span class="ms y">Y</span><span class="ms">L</span><span class="ms">S</span><div class="fader"><i style="left:58%"></i></div><div class="knob" style="--kv:40%"></div></div></div></div>
+        <div class="tr cur indent2"><div class="num">3</div><div class="ico pod">◉</div>
+          <div class="tbody"><div class="tname">web-7d9f-b <span class="kind">pod · you are here</span></div>
+          <div class="tctl"><span class="ms y">Y</span><span class="ms">L</span><span class="ms on">S</span><div class="fader"><i style="left:34%"></i></div><div class="knob" style="--kv:22%"></div></div></div></div>
+        <div class="tr"><div class="num">4</div><div class="ico scan">◎</div>
+          <div class="tbody"><div class="tname">scan for owned… <span class="kind">in shop</span></div>
+          <div class="tctl"><span class="ms">⏎</span><div class="fader na"><i style="left:0"></i></div><div class="knob" style="--kv:0%"></div></div></div></div>
+        <div class="tr"><div class="num">5</div><div class="ico node">⌖</div>
+          <div class="tbody"><div class="tname">node-2 <span class="kind">node</span></div>
+          <div class="tctl"><span class="ms y">Y</span><span class="ms">L</span><span class="ms">S</span><div class="fader"><i style="left:71%"></i></div><div class="knob" style="--kv:55%;--kc:#ffb03a"></div></div></div></div>
+        <div class="tr"><div class="num">6</div><div class="ico ns">⬡</div>
+          <div class="tbody"><div class="tname">shop <span class="kind">namespace · everything in it</span></div>
+          <div class="tctl"><span class="ms y">Y</span><span class="ms">⏎</span><div class="fader na"><i style="left:0"></i></div><div class="knob" style="--kv:0%"></div></div></div></div>
+        <div class="tr"><div class="num">7</div><div class="ico ev">✦</div>
+          <div class="tbody"><div class="tname">events <span class="kind">2 warnings</span><span class="tag2" style="color:var(--amber)">● 2</span></div>
+          <div class="tctl"><span class="ms y">Y</span><span class="ms">⏎</span><div class="fader na"><i style="left:0"></i></div><div class="knob" style="--kv:0%"></div></div></div></div>
+        <div class="hint"><span><span class="kbd">⏎</span>here</span><span><span class="kbd">⇧⏎</span>split</span><span><span class="kbd">⌘⏎</span>tab</span><span style="margin-left:auto">Y yaml · L logs · S shell · fader CPU · knob memory</span></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="foot">
+    <span class="pbtn">PL</span><span class="pbtn">EQ</span><span class="pbtn">OPT</span>
+    <span class="mini-lcd">⌘O OPEN · ⌘J JUMP · ⇧R RECORD · T TRAVEL · ? CHEAT SHEET</span>
+    <span class="mini-lcd" style="flex:0 0 220px;justify-content:center">0013 / 0018 · 05D 06H</span>
+  </div>
+</div>
+
+<script>
+  // seven-segment digits as SVG
+  const segs = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abcdfg" };
+  const shape = { a: "2,0 14,0 11,3 5,3", b: "16,1 16,13 13,11 13,4", c: "16,15 16,27 13,24 13,17", d: "2,28 14,28 11,25 5,25", e: "0,15 3,17 3,24 0,27", f: "0,1 3,4 3,11 0,13", g: "2,14 5,12.5 11,12.5 14,14 11,15.5 5,15.5" };
+  for (const el of document.querySelectorAll(".seg")) {
+    const small = el.dataset.small;
+    const [w, h] = small ? [16, 28] : [26, 46];
+    el.innerHTML = [...el.dataset.v].map((d) =>
+      `<svg width="${w}" height="${h}" viewBox="-1 -1 18 30">${Object.entries(shape).map(([k, p]) =>
+        `<polygon points="${p}" fill="${segs[d].includes(k) ? "#8fdcff" : "rgba(143,220,255,.08)"}"/>`).join("")}</svg>`).join("");
+  }
+  // CPU per pod
+  const cpu = [22, 18, 9, 11, 30, 26, 14, 4, 12, 13, 8, 20, 34, 19, 17, 28, 25, 0];
+  document.getElementById("spectrum").innerHTML = cpu.map((v, i) => `<i class="${i === 7 ? "r" : i === 17 ? "a" : ""}" style="height:${Math.max(3, v * 1.3)}px"></i>`).join("");
+  // pods as a playlist
+  const pods = [
+    ["api-5c8b-a", "Running", "1/1", "5d"], ["api-5c8b-b", "Running", "1/1", "5d"], ["cache-0", "Running", "1/1", "12d"], ["cache-1", "Running", "1/1", "12d"],
+    ["cart-6f2a-a", "Running", "1/1", "3d"], ["cart-6f2a-b", "Running", "1/1", "3d"], ["checkout-9e1c-a", "Running", "1/1", "1d"], ["checkout-9e1c-b", "CrashLoopBackOff", "0/1", "1d"],
+    ["db-0", "Running", "1/1", "40d"], ["db-1", "Running", "1/1", "40d"], ["search-3b7d-a", "Running", "1/1", "8d"], ["web-7d9f-a", "Running", "1/1", "5d"],
+    ["web-7d9f-b", "Running", "1/1", "5d"], ["web-7d9f-c", "Running", "1/1", "5d"], ["web-7d9f-d", "Running", "1/1", "5d"], ["worker-7d9f-a", "Running", "1/1", "2d"],
+    ["worker-7d9f-b", "Running", "1/1", "2d"], ["worker-7d9f-c", "Pending", "0/1", "4m"],
+  ];
+  document.getElementById("playlist").insertAdjacentHTML("beforeend", pods.map(([n, s, r, a], i) => {
+    const cls = n === "web-7d9f-b" ? "sel" : s === "CrashLoopBackOff" ? "bad" : s === "Pending" ? "warn" : "";
+    return `<div class="pl ${cls}"><span class="n">${String(i + 1).padStart(2, "0")}.</span><span>${n}</span><span><span class="bars"><i></i></span> ${r}</span><span class="st">${s}</span><span class="age">${a}</span></div>`;
+  }).join(""));
+</script>
+</body>
+</html>
