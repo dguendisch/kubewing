@@ -1785,6 +1785,11 @@ export async function runJump(index: number, where: S.ClusterTarget) {
   const item = useJump.getState().items[index];
   if (!item || !jumpable(item)) return;
   if (item.scan) return void useJump.getState().scan?.();
+  if (item.toggle) return void useJump.getState().toggleLinks?.();
+  if (item.url) {
+    setUI(S.closeOverlay);
+    return void bridge().openURL(item.url).catch(() => {});
+  }
   const pane = useUI.getState().panes[o.pane];
   if (!pane) return;
   if (item.relationships) return void openRelationships(pane.id, o.key, where);

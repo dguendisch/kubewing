@@ -42,6 +42,8 @@ type Relations struct {
 	ScanAll bool `json:"scanAll,omitempty"`
 	// Clusters: a Gardener shoot's or seed's clusters (a garden's rows).
 	Clusters []ClusterJump `json:"clusters,omitempty"`
+	// Observability: ObservabilityLinks has a shoot's to list (a shoot's row, or a pane on a shoot).
+	Observability bool `json:"observability,omitempty"`
 }
 
 // relationTypes is implemented by openers that know the resource types the
@@ -130,6 +132,7 @@ func (s *Service) Relations(paneID, key string) (Relations, error) {
 		out.ScanAll = obj.GetNamespace() == ""
 	}
 	out.Clusters = s.clusterJumps(ctx, cluster, obj, kind, res.GVR.Group)
+	out.Observability = s.observable(cluster, p.Source.Namespace, obj, kind, res.GVR.Group)
 	return out, nil
 }
 

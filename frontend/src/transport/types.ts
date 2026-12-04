@@ -862,6 +862,27 @@ export interface Relations {
   scanAll?: boolean;
   /** A Gardener shoot's or seed's clusters (rows of a garden). */
   clusters?: ClusterJump[];
+  /** observabilityLinks has a shoot's to list (a shoot's row, or any row of a pane on a shoot). */
+  observability?: boolean;
+}
+
+/** Mirrors gardener.Dashboard: an observability UI among a shoot's ("Prometheus") or its managed seed's ("Seed Prometheus") advertised addresses. */
+export interface ObservabilityLink {
+  label: string;
+  url: string;
+}
+
+/** Mirrors bridge.ObservabilityGroup: one cluster's links (a namespaced shoot's, the shoot's, its seed's); note says why it has none. */
+export interface ObservabilityGroup {
+  label: string;
+  of: string;
+  links: ObservabilityLink[];
+  note?: string;
+}
+
+/** Mirrors bridge.ObservabilityLinksResult. */
+export interface ObservabilityLinks {
+  groups: ObservabilityGroup[];
 }
 
 /** Mirrors bridge.ClusterJump: ⌘J to a shoot, its control plane or a seed, opened as a ⌘⇧O pick (resolved only when chosen). */
@@ -1322,6 +1343,8 @@ export interface Transport {
   eventsTarget(pane: string, key: string): Promise<JumpTarget>;
   /** Every resource type with objects owned by the row (lists all types: explicit only). */
   ownedScan(pane: string, key: string): Promise<OwnedScan>;
+  /** The observability UIs of the row's shoot or the pane's (may connect to the garden: asked for on request). */
+  observabilityLinks(pane: string, key: string): Promise<ObservabilityLinks>;
   /** kubectl describe output for a row (read-only; no token); diffed against the previous look. */
   describe(pane: string, key: string): Promise<DescribeResult>;
   /** Starts a prepared exec; container "" = the pod's default. */

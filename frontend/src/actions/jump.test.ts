@@ -182,6 +182,55 @@ describe("jump menu clusters", () => {
   });
 });
 
+describe("jump menu observability links", () => {
+  const shoot: Relations = {
+    kind: "Shoot", name: "bar", namespace: "garden-foo", observability: true,
+    items: [
+      { id: "ns:object", section: "namespace", label: "namespace object garden-foo", target: { resource: "namespaces" } },
+      { id: "events", section: "events", label: "events", count: 0, target: { resource: "events" } },
+    ],
+    clusters: [{ id: "cluster:shoot", label: "shoot bar", entry: { used: "", from: "jump", rule: { context: "", confirm: [] }, garden: "live", shoot: "bar" } }],
+  };
+  const pod: Relations = { kind: "Pod", name: "p", namespace: "shop", observability: true, items: [
+    { id: "ns:object", section: "namespace", label: "namespace object shop", target: { resource: "namespaces" } },
+    { id: "owner:rs", section: "owner", label: "replicaset r", depth: 1, target: { resource: "replicasets" } },
+  ] };
+  const links = { groups: [
+    { label: "Namespaced Shoot links", of: "shoot foo/gone", links: [], note: "shoot foo/gone: not found" },
+    { label: "Shoot links", of: "shoot foo/bar", links: [{ label: "Prometheus", url: "https://prometheus-foo--bar.ingress.example/graph" }] },
+    { label: "Seed links", of: "seed loam", links: [{ label: "Plutono", url: "https://plutono.seed.example" }] },
+  ] };
+
+  it("one entry at the bottom, after the events, before the relationship tree; open, a subsection per cluster: its header, then its links indented", () => {
+    const sections = allJumpItems(shoot).map((i) => i.section);
+    expect(sections.slice(-3)).toEqual(["events", "links", "relationships"]);
+    const closed = jumpItems(shoot);
+    const at = closed.findIndex((i) => i.toggle);
+    expect(view(closed)[at]).toBe("Observability Links | ▸ |  | 0");
+    expect(view(jumpItems(shoot, { linksLoading: true }))[at]).toBe("Observability Links | looking up… |  | 0");
+    const open = jumpItems(shoot, { linksOpen: true, links });
+    expect(view(open).slice(at, at + 6)).toEqual([
+      "Observability Links | ▾ |  | 0",
+      "Namespaced Shoot links |  | shoot foo/gone: not found | 1",
+      "Shoot links |  | shoot foo/bar | 1",
+      "Prometheus https://prometheus-foo--bar.ingress.example/graph |  |  | 2",
+      "Seed links |  | seed loam | 1",
+      "Plutono https://plutono.seed.example |  |  | 2",
+    ]);
+    expect(open.slice(at + 1, at + 6).map((i) => !!i.header)).toEqual([true, true, false, true, false]);
+    expect(open[at + 3]!.type).toBe("Prometheus");
+    expect(open[at + 3]!.url).toBe(links.groups[1]!.links[0]!.url);
+    expect(jumpItems(shoot, { linksError: "forbidden" })[at]!.note).toBe("forbidden");
+    expect(jumpItems({ ...shoot, observability: undefined }).some((i) => i.section === "links")).toBe(false);
+  });
+
+  it("the highlight doesn't start on them", () => {
+    expect(firstJumpable(jumpItems(shoot))).toBe(0);
+    const items = jumpItems(pod);
+    expect(items[firstJumpable(items)]!.section).not.toBe("links");
+  });
+});
+
 it("offers the relationship pane independently of target and scan entries", () => {
   const items = allJumpItems({ kind: "Pod", name: "p", items: [] });
   const item = items.find((i) => i.relationships)!;

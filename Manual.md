@@ -734,6 +734,7 @@ Text applied is the new baseline. Text not applied yet is marked **● unsaved**
 | **owned** | what the row runs, counted: deployments → replica sets and pods; replica sets, stateful sets, daemon sets, jobs → pods; cron jobs → jobs; nodes → their pods; namespaces → their pods; a custom resource with a scale subresource → the pods its selector selects. **scan for owned…** finds anything else (e.g. a CRD owning config maps) by listing every resource type's metadata in the namespace; it runs only on request |
 | **references** | service → pods matching its selector in its namespace (selectorless and ExternalName services have no pod matches); pod → the claims its volumes use, each followed by its bound volume, and their volume attachments; stateful set → its claims (every ordinal, so claims left by a scale-down count too), their volumes and attachments; claim → volume ("not bound" while pending) → attachments; volume → claim and attachments; volume attachment → volume and node. Then every other object the row names in a field (see [Jumping from a field](#jumping-from-a-field-in-the-yaml)): a pod's node, service account, secrets and config maps, a binding's role, a shoot's seed … Each is looked up: one that doesn't exist is listed as **missing**; the same object named in several fields is listed once, with how often (`secret db 2×`) |
 | **events** | the row's events (see below) |
+| **links** | **Observability Links** on a shoot row, on any row of a pane on a shoot or its control plane, and on a seed's rows in a shoot's control plane namespace (see below) |
 | **explore** | **Relationship tree…**, an expandable tree rooted at this object |
 
 Each entry starts with its resource type (**replicaset** web-7d4, **pods** in shop, **seed** soil), set apart from the name in the same color as the resource in a pane's header.
@@ -747,6 +748,12 @@ Each entry starts with its resource type (**replicaset** web-7d4, **pods** in sh
 - Picking an entry resolves the destination in the garden, which may ask you to log in; the entry says **resolving…** meanwhile. An error (no access, a seed without a login secret) shows on the entry, and the menu stays open.
 - The garden is one of gardenctl's (see [Gardener targets](#opening-a-cluster-o)): opened with `⌘⇧O`, or from any kubeconfig whose context points at the same API server.
 - `⌥⌘O` switches a shoot or control plane opened this way, as one opened with `⌘⇧O`. Opened clusters are remembered in `⌘⇧O`'s list.
+
+**Observability Links.** On a shoot row, and on any row of a pane on a shoot or its control plane, `⌘J` offers **Observability Links**. `⏎` (or a click) opens it in place, in subsections: **Shoot links** (the shoot, named after it) lists the shoot's dashboards, each its name followed by its link: **Plutono**, **VictoriaLogs** and **Prometheus**, the shoot's advertised addresses that name them. A shoot running on a managed seed also has **Seed links**, with that seed's. `⏎` on a link opens it in your browser and closes the menu; `⏎` on **Observability Links** again closes it.
+
+- On a pane on a shoot, opening the entry reads the shoot in its garden, which may ask you to log in; the entry says **looking up…** meanwhile, and an error stays on it (`⏎` tries again).
+- On a seed's cluster (a managed seed's shoot, or a seed), a row in a shoot's control plane namespace (`shoot--<project>--<name>`), or any row of a pane on one, lists that shoot's links first, under **Namespaced Shoot links**. On a control plane opened as one (`⌘J`, `⌘⇧O`), that shoot's links are under **Shoot links**.
+- The seed's links need read access to the garden's managed seeds. A subsection without links says why on its header: the seed isn't a managed seed, it couldn't be read (e.g. forbidden), or the cluster advertises none.
 
 ### Relationship tree
 

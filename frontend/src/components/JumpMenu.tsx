@@ -16,6 +16,8 @@ import { usePressAway } from "./usePressAway";
  * new tab. The owned scan (any kind owned by this UID) runs only on request.
  * A Gardener row of a garden first lists its clusters (shoot, control plane,
  * seed), opened as a ⌘⇧O pick: resolved only when chosen, ⌘⏎ in a new tab.
+ * Observability Links (a shoot's row, any row on a shoot) opens in place:
+ * its links listed below it, looked up the first time; a link opens in the browser.
  */
 export function JumpMenu() {
   const overlay = useUI((s) => s.overlay);
@@ -35,7 +37,7 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
   const el = useRef<HTMLDivElement>(null);
   const tooltip = useRef<CellTooltipHandle>(null);
   usePressAway(el, "jump");
-  const { rel, items, scanning, resolving } = useJump();
+  const { rel, items, scanning, resolving, linksOpen, linksLoading } = useJump();
   const [error, setError] = useState<string>();
   const bindings = useConfig((s) => s.bindings);
   const showTooltip = (text: string, source: HTMLElement) => tooltip.current?.show(text, source.getBoundingClientRect());
@@ -68,8 +70,9 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
         ([r, f, m]) => {
           if (!live) return;
           const scan = () => runScan(serverId, rowKey, select);
+          const toggleLinks = () => runToggleLinks(serverId, rowKey, select);
           const next = jumpItems(r, { field: f, managers: m });
-          useJump.setState({ rel: r, field: f, managers: m, items: next, scan }, true);
+          useJump.setState({ rel: r, field: f, managers: m, items: next, scan, toggleLinks }, true);
           select(next);
         },
         (e) => live && setError(String((e as Error)?.message ?? e)),
@@ -119,7 +122,7 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
       ref={el}
       role="menu"
       aria-label={`jump from ${rel?.name ?? "…"}`}
-      aria-busy={(!rel && !error) || scanning || !!resolving || undefined}
+      aria-busy={(!rel && !error) || scanning || !!resolving || linksLoading || undefined}
       className={`absolute z-40 flex max-h-[80vh] w-96 flex-col overflow-y-auto border border-accent bg-bg-elev py-1 shadow-menu ${pos ? "" : "top-24 left-1/2 -translate-x-1/2"}`}
       style={pos ? { left: pos.x, top: pos.y } : undefined}
       onScroll={() => tooltip.current?.hide()}
@@ -145,6 +148,7 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
           <button
             role="menuitem"
             aria-disabled={it.disabled ? true : undefined}
+            aria-expanded={it.toggle ? !!linksOpen : undefined}
             data-active={i === index || undefined}
             className={`flex w-full items-baseline gap-2 py-0.5 pr-3 text-left ${i === index ? "bg-bg-hover" : ""} ${it.disabled ? "text-fg-muted" : "text-fg"}`}
             style={{ paddingLeft: `${0.75 + (it.indent ?? 0) * 0.75}rem` }}
@@ -157,8 +161,8 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
             onBlur={() => tooltip.current?.leave()}
             onClick={(e) => void runJump(i, e.shiftKey ? "pane" : e.metaKey ? "tab" : "here")}
           >
-            <span className="truncate">
-              {it.indent ? "↑ " : ""}
+            <span className={it.header ? "shrink-0" : "truncate"}>
+              {it.indent && it.section === "owner" ? "↑ " : ""}
               <Label label={it.label} type={it.type} muted={!!it.disabled} />
             </span>
             {it.disabled ? <span className="truncate text-small">· {it.disabled}</span> : null}
@@ -186,6 +190,38 @@ function Label({ label, type, muted }: { label: string; type?: string; muted: bo
       {label.slice(type.length)}
     </>
   );
+}
+
+/**
+ * Observability Links: ⏎ opens its links below it (looked up the first
+ * time, the highlight on the first) and closes them again; an error stays
+ * on the entry, ⏎ tries again.
+ */
+function runToggleLinks(serverId: string, rowKey: string, select: (items: ReturnType<typeof jumpItems>, keepId?: string) => void) {
+  const st = useJump.getState();
+  if (!st.rel || st.linksLoading) return;
+  const update = (patch: Partial<typeof st>) => {
+    const cur = { ...useJump.getState(), ...patch };
+    const items = jumpItems(cur.rel!, cur);
+    useJump.setState({ ...patch, items });
+    return items;
+  };
+  const opened = (items: ReturnType<typeof jumpItems>) => select(items, items.find((i) => i.url)?.id ?? "links");
+  if (st.linksOpen) return void select(update({ linksOpen: false }), "links");
+  if (st.links) return void opened(update({ linksOpen: true }));
+  select(update({ linksLoading: true, linksError: undefined }), "links");
+  bridge()
+    .observabilityLinks(serverId, rowKey)
+    .then(
+      (links) => {
+        if (useJump.getState().rel !== st.rel) return; // menu closed or moved on
+        opened(update({ linksLoading: false, linksOpen: true, links }));
+      },
+      (e) => {
+        if (useJump.getState().rel !== st.rel) return;
+        select(update({ linksLoading: false, linksError: String((e as Error)?.message ?? e) }), "links");
+      },
+    );
 }
 
 /**

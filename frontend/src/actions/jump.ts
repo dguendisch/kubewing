@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { ClusterEntry, OwnedScan, Relation, Relations } from "../transport/types";
+import type { ClusterEntry, ObservabilityLinks, OwnedScan, Relation, Relations } from "../transport/types";
 
 /**
  * The jump menu (⌘J): where a row leads, as Go computed it (see
@@ -7,8 +7,10 @@ import type { ClusterEntry, OwnedScan, Relation, Relations } from "../transport/
  * applies it in place (⌘← goes back), in a split (⇧⏎) or in a new tab (⌘⏎).
  * A cluster entry (a Gardener shoot's, control plane's, seed's) carries a ⌘⇧O entry instead,
  * opened as a pick there: here, in a split or (⌘⏎) in a new tab.
+ * A shoot's row, or any row of a pane on a shoot, has the submenu Observability Links:
+ * ⏎ opens it (looked up then), a link opens in the browser.
  */
-export type JumpSection = Relation["section"] | "clusters" | "manager" | "relationships";
+export type JumpSection = Relation["section"] | "clusters" | "links" | "manager" | "relationships";
 
 export interface JumpItem {
   id: string;
@@ -32,9 +34,15 @@ export interface JumpItem {
   cluster?: ClusterEntry;
   /** Explicitly search for a field manager's controller / pods. */
   managers?: string[];
+  /** The Observability Links entry: ⏎ opens or closes its links. */
+  toggle?: boolean;
+  /** A link to open in the browser. */
+  url?: string;
+  /** A subsection's header: its label shown whole, then what it's of (or why it's empty). */
+  header?: boolean;
 }
 
-export const sectionTitle: Record<JumpSection, string> = { field: "at the cursor", clusters: "clusters", namespace: "namespace", owner: "owners", owned: "owned", reference: "references", events: "events", candidate: "possible controllers / pods", manager: "field managers", relationships: "explore" };
+export const sectionTitle: Record<JumpSection, string> = { field: "at the cursor", clusters: "clusters", links: "links", namespace: "namespace", owner: "owners", owned: "owned", reference: "references", events: "events", candidate: "possible controllers / pods", manager: "field managers", relationships: "explore" };
 
 /** State of the open jump menu (read by the dispatcher for ⏎ / j / k). */
 export interface JumpState {
@@ -54,6 +62,13 @@ export interface JumpState {
   /** A cluster entry being resolved (its id), or why one couldn't be. */
   resolving?: string;
   clusterError?: { id: string; message: string };
+  /** The Observability Links submenu: open, being looked up, its links (once looked up), or why they couldn't be. */
+  linksOpen?: boolean;
+  linksLoading?: boolean;
+  links?: ObservabilityLinks;
+  linksError?: string;
+  /** Opens or closes the submenu (looking its links up the first time); set by the open menu. */
+  toggleLinks?: () => void;
 }
 
 export const useJump = create<JumpState>(() => ({ items: [] }));
@@ -70,7 +85,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
  * the scan found (kinds already listed aren't repeated). References and
  * events follow the owned section, scan entries included.
  */
-export function jumpItems(rel: Relations, scan: Pick<JumpState, "scanning" | "scanned" | "scanError" | "scanAsked" | "field" | "resolving" | "clusterError" | "managers"> = {}): JumpItem[] {
+export function jumpItems(rel: Relations, scan: Pick<JumpState, "scanning" | "scanned" | "scanError" | "scanAsked" | "field" | "resolving" | "clusterError" | "managers" | "linksOpen" | "linksLoading" | "links" | "linksError"> = {}): JumpItem[] {
   const field: JumpItem[] = (scan.field ?? []).map((r) => ({
     id: r.id,
     section: "field",
@@ -92,6 +107,7 @@ export function jumpItems(rel: Relations, scan: Pick<JumpState, "scanning" | "sc
     disabled: c.entry.disabled,
     note: scan.clusterError?.id === c.id ? scan.clusterError.message : undefined,
   }));
+  const links = observabilityItems(rel, scan);
   const out: JumpItem[] = [];
   const refs: JumpItem[] = [];
   const events: JumpItem[] = [];
@@ -144,14 +160,26 @@ export function jumpItems(rel: Relations, scan: Pick<JumpState, "scanning" | "sc
   // after the owned scan's entries
   const managers: JumpItem[] = (scan.managers ?? []).map((m) => ({ id: `manager:${m}`, section: "manager", label: `find controller / pods for ${m}…`, managers: [m] }));
   const explore: JumpItem[] = rel.candidates ? [] : [{ id: "relationships", section: "relationships", label: "Relationship tree…", relationships: true }];
-  return [...field, ...managers, ...clusters, ...out, ...refs, ...events, ...explore];
+  return [...field, ...managers, ...clusters, ...out, ...refs, ...events, ...links, ...explore];
 }
 
-/** The first entry that can be run (the highlight's start: the field section's, a cluster, else past the namespace), or 0. */
+/** The Observability Links entry and, open, a subsection per cluster below it: its header, then its links (each its name, then its URL). */
+function observabilityItems(rel: Relations, s: Pick<JumpState, "linksOpen" | "linksLoading" | "links" | "linksError">): JumpItem[] {
+  if (!rel.observability) return [];
+  const out: JumpItem[] = [{ id: "links", section: "links", label: "Observability Links", toggle: true, detail: s.linksLoading ? "looking up…" : s.linksOpen ? "▾" : "▸", note: s.linksError }];
+  if (!s.linksOpen || !s.links) return out;
+  s.links.groups.forEach((g, gi) => {
+    out.push({ id: `links:${gi}`, section: "links", label: g.label, disabled: g.note ?? g.of, header: true, indent: 1 });
+    out.push(...g.links.map((l, i) => ({ id: `link:${gi}:${i}`, section: "links" as const, label: `${l.label} ${l.url}`, type: l.label, url: l.url, indent: 2 })));
+  });
+  return out;
+}
+
+/** The first entry that can be run (the highlight's start: the field section's, a cluster, else past the namespace and the links), or 0. */
 export function firstJumpable(items: JumpItem[]): number {
   const f = items.findIndex((x) => jumpable(x) && (x.section === "field" || x.section === "clusters" || x.section === "manager"));
   if (f >= 0) return f;
-  const i = items.findIndex((x) => jumpable(x) && !x.scan && x.section !== "namespace");
+  const i = items.findIndex((x) => jumpable(x) && !x.scan && x.section !== "namespace" && x.section !== "links");
   if (i >= 0) return i;
   const j = items.findIndex(jumpable);
   return j >= 0 ? j : 0;

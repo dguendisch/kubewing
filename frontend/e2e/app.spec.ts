@@ -10210,6 +10210,112 @@ test.describe("⌘⇧O: open a cluster", () => {
     await expect(options(page).first()).toContainText(/seed loam.*tape-garden/);
     await page.keyboard.press("Escape");
   });
+
+  test("⌘J's Observability Links: a shoot's UIs and its managed seed's, on its row and on any row of the shoot; a link opens in the browser", async ({ page }) => {
+    type W = { __opened: string[]; __kw: { bridge(): { openURL(u: string): Promise<void> } } };
+    const jump = page.getByRole("menu", { name: /^jump from/ });
+    const toggle = jump.getByRole("menuitem", { name: /^Observability Links/ });
+    const list = async (resource: string, n: number) => {
+      await page.keyboard.press("ControlOrMeta+O");
+      await page.getByRole("combobox", { name: "resource" }).fill(resource);
+      await page.keyboard.press("Enter");
+      await expect.poll(async () => { const p = await focused(page); return p.spec.resource === resource && p.status?.synced ? p.total : -1; }).toBe(n);
+    };
+    const select = async (key: string) => {
+      const rows = (await focused(page)).rows;
+      await page.keyboard.press("g");
+      for (let i = 0; i < rows.findIndex((r) => r.key === key); i++) await page.keyboard.press("j");
+    };
+    await ready(page);
+    await page.evaluate(() => {
+      const w = window as unknown as W;
+      w.__opened = [];
+      w.__kw.bridge().openURL = async (u) => void w.__opened.push(u);
+    });
+    const opened = () => page.evaluate(() => (window as unknown as W).__opened);
+    await page.keyboard.press("ControlOrMeta+Shift+O");
+    await page.getByRole("combobox", { name: "cluster" }).fill("tape-garden");
+    await options(page).filter({ has: page.getByText("tape-garden", { exact: true }) }).first().click();
+    await expect(page.getByRole("combobox", { name: "resource" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await list("shoots", 3);
+
+    // a shoot row: at the bottom, after the events, before the relationship tree, closed; ⏎ opens it, the highlight on the first link
+    await select("shoot-baz");
+    await page.keyboard.press("ControlOrMeta+J");
+    await expect(jump.getByRole("menuitem").nth(-2)).toHaveText(/^Observability Links/);
+    await expect(jump.getByRole("menuitem").nth(-3)).toHaveText(/^events/);
+    await expect(jump.getByRole("menuitem").last()).toHaveText(/^Relationship tree/);
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(jump.locator("[data-active]")).toContainText("shoot baz");
+    await page.keyboard.press("k");
+    await page.keyboard.press("k");
+    await expect(jump.locator("[data-active]")).toHaveText(/^Observability Links/);
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const links = jump.getByRole("menuitem").filter({ hasText: /\.tape\.example$/ });
+    await expect(links).toHaveText([
+      /^Plutono https:\/\/plutono-foo--baz/,
+      /^VictoriaLogs https:\/\/victoria-logs-foo--baz/,
+      /^Prometheus https:\/\/prometheus-foo--baz/,
+      /^Plutono https:\/\/plutono-garden--loam/,
+      /^Prometheus https:\/\/prometheus-garden--loam/,
+    ]);
+    await expect(links.first().locator("[data-part=type]")).toHaveText("Plutono");
+    await expect(jump.getByRole("menuitem", { name: /^Shoot links/ })).toContainText("shoot foo/baz");
+    await expect(jump.getByRole("menuitem", { name: /^Seed links/ })).toContainText("seed loam");
+    await expect(jump.locator("[data-active]")).toHaveText(/^Plutono/);
+    // ⏎ again on the entry closes it
+    await page.keyboard.press("k");
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(links).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("j");
+    await expect(jump.locator("[data-active]")).toHaveText(/^VictoriaLogs/);
+    await page.keyboard.press("Enter");
+    await expect(jump).toHaveCount(0);
+    expect(await opened()).toEqual(["https://victoria-logs-foo--baz.ingress.loam.tape.example"]);
+    expect((await focused(page)).spec).toMatchObject({ resource: "shoots" });
+
+    // any row of a pane on the shoot: the same links, read in the garden
+    await page.keyboard.press("ControlOrMeta+J");
+    await jump.getByRole("menuitem", { name: /^shoot baz/ }).click();
+    await expect.poll(async () => (await focused(page)).spec).toMatchObject({ resource: "", context: expect.stringMatching(/\/tape-garden\/shoot--foo--baz$/) });
+    await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => { const p = await focused(page); return p.spec.resource === "e2e-static" && p.status?.synced; }).toBe(true);
+    await page.keyboard.press("ControlOrMeta+J");
+    await expect(jump.getByRole("separator", { name: "links" })).toBeVisible();
+    await expect(jump.locator("[data-active]")).not.toHaveText(/^Observability Links/);
+    await toggle.click();
+    await expect(links).toHaveCount(5);
+    await links.filter({ hasText: /prometheus-garden--loam/ }).click();
+    await expect(jump).toHaveCount(0);
+    expect(await opened()).toEqual(["https://victoria-logs-foo--baz.ingress.loam.tape.example", "https://prometheus-garden--loam.ingress.soil.tape.example"]);
+
+    // the managed seed's shoot (seed loam's cluster) on baz's control plane namespace: baz's links first, as namespaced
+    await page.keyboard.press("ControlOrMeta+Shift+O");
+    await page.getByRole("combobox", { name: "cluster" }).fill("https://dashboard.tape.example/namespace/garden/shoots/loam");
+    await expect(options(page)).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
+    await page.getByRole("combobox", { name: "namespace" }).fill("shoot--foo--baz");
+    await page.getByRole("combobox", { name: "resource" }).press("Enter");
+    await expect.poll(async () => { const p = await focused(page); const spec = p.spec as { context?: string; namespace?: string }; return spec.namespace === "shoot--foo--baz" && /shoot--garden--loam$/.test(spec.context ?? "") && p.status?.synced; }).toBe(true);
+    await page.keyboard.press("ControlOrMeta+J");
+    await toggle.click();
+    await expect(links).toHaveText([
+      /^Plutono https:\/\/plutono-foo--baz/,
+      /^VictoriaLogs https:\/\/victoria-logs-foo--baz/,
+      /^Prometheus https:\/\/prometheus-foo--baz/,
+      /^Plutono https:\/\/plutono-garden--loam/,
+      /^Prometheus https:\/\/prometheus-garden--loam/,
+    ]);
+    await expect(jump.getByRole("menuitem", { name: /^Namespaced Shoot links/ })).toContainText("shoot foo/baz");
+    await expect(jump.getByRole("menuitem", { name: /^Seed links/ })).toContainText("seed soil isn't a managed seed");
+    await page.keyboard.press("Escape");
+  });
 });
 
 // e2e-batch, by name: b-del-0, b-del-1, b-pod-0, b-pod-1, b-scale-0, b-scale-1. Deletes and

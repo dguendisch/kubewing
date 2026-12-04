@@ -129,14 +129,8 @@ func (r *Resolver) Resolve(ctx context.Context, t Target) (Opened, error) {
 		}
 		return Opened{Cluster: cluster, Target: t, Seed: seed}, nil
 	}
-	if t.Project != "" && t.Namespace == "" {
-		p, err := r.Lookup.GetObject(ctx, garden, projects, "", t.Project)
-		if err != nil {
-			return Opened{}, fmt.Errorf("project %s: %w", t.Project, err)
-		}
-		if t.Namespace, _, _ = unstructured.NestedString(p.Object, "spec", "namespace"); t.Namespace == "" {
-			return Opened{}, fmt.Errorf("project %s has no namespace yet", t.Project)
-		}
+	if err := r.projectNamespace(ctx, garden, &t); err != nil {
+		return Opened{}, err
 	}
 	if t.Shoot == "" {
 		// the garden, or a project of it
@@ -162,6 +156,21 @@ func (r *Resolver) Resolve(ctx context.Context, t Target) (Opened, error) {
 	ref := r.register("shoot:"+g.Identity+"/"+t.Namespace+"/"+t.Shoot+"/"+level, raw)
 	seedName, _, _ := unstructured.NestedString(shoot.Object, "spec", "seedName")
 	return Opened{Cluster: source.JoinCluster(ref, ctxName), Target: t, Seed: Seed{Name: seedName}, IsSeed: r.managedSeedOf(ctx, garden, shoot)}, nil
+}
+
+// projectNamespace sets a target's namespace from its project, looked up.
+func (r *Resolver) projectNamespace(ctx context.Context, garden string, t *Target) error {
+	if t.Project == "" || t.Namespace != "" {
+		return nil
+	}
+	p, err := r.Lookup.GetObject(ctx, garden, projects, "", t.Project)
+	if err != nil {
+		return fmt.Errorf("project %s: %w", t.Project, err)
+	}
+	if t.Namespace, _, _ = unstructured.NestedString(p.Object, "spec", "namespace"); t.Namespace == "" {
+		return fmt.Errorf("project %s has no namespace yet", t.Project)
+	}
+	return nil
 }
 
 // managedSeedOf is the managed seed a shoot of project garden is ("" = none,

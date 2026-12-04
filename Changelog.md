@@ -9,6 +9,7 @@
 - web addresses in the YAML, describe, decoded values and the editor are links: `⌘`-click opens them in the browser
 - `⌥⌘1`–`⌥⌘9` go to the tabs of the group you're in (`⌥⌘9` to its last), from anywhere, also a shell or the editor
 - `⌥⌘I` names the tab's group
+- **Observability Links** in `⌘J` on a shoot, or on any row of a pane on a shoot: its Plutono, VictoriaLogs and Prometheus, and its managed seed's, opened in the browser
 - the delete dialog now offers `kubectl delete`'s cascade (background, the default, foreground or orphan) and force, and, marked with a red warning, removing the object's finalizers first
 - context menus on tabs and groups
 - `⌘N` opens a new window with a tab showing what the current pane shows, as `⌘T` does for a tab

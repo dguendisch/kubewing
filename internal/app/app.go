@@ -234,6 +234,9 @@ func (a *App) EventsTarget(pane, key string) (relations.Target, error) {
 func (a *App) OwnedScan(pane, key string) (bridge.OwnedScanResult, error) {
 	return a.svc.OwnedScan(pane, key)
 }
+func (a *App) ObservabilityLinks(pane, key string) (bridge.ObservabilityLinksResult, error) {
+	return a.svc.ObservabilityLinks(pane, key)
+}
 func (a *App) ExecStart(ctx context.Context, token, container string, cols, rows int) (bridge.ExecResult, error) {
 	return a.svc.ExecStartIn(ctx, token, container, cols, rows)
 }

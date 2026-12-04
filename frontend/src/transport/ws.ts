@@ -145,6 +145,7 @@ export function wsTransport(url: string): Transport {
     managerRelations: (p, k, m) => call("ManagerRelations", p, k, m),
     fieldRelations: (p, t, l) => call("FieldRelations", p, t, l),
     ownedScan: (p, k) => call("OwnedScan", p, k),
+    observabilityLinks: (p, k) => call("ObservabilityLinks", p, k),
     eventsTarget: (p, k) => call("EventsTarget", p, k),
     describe: (p, k) => call("Describe", p, k),
     execStart: (t, c, cols, rows) => call("ExecStart", t, c, cols, rows),

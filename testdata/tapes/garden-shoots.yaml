@@ -1,7 +1,8 @@
 # Gardener objects for the clusters dialog (⌘⇧O) and ⌘J's clusters: a
 # garden's shoots, its projects and the shoots' CA config maps, looked up by
 # gardener.Resolver. bar's seed soil isn't in the garden (its control plane
-# fails); baz's seed loam is the managed seed of shoot garden/loam.
+# fails); baz's seed loam is the managed seed of shoot garden/loam. baz and
+# loam advertise observability UIs (⌘J's Observability Links).
 lookupOnly: true
 pipeline:
   source: {resource: shoots}
@@ -24,7 +25,11 @@ initial:
       spec: {seedName: loam, kubernetes: {version: "1.33.1"}}
       status:
         technicalID: shoot--foo--baz
-        advertisedAddresses: [{name: external, url: "https://api.baz.foo.tape.example"}]
+        advertisedAddresses:
+          - {name: external, url: "https://api.baz.foo.tape.example"}
+          - {name: prometheus, url: "https://prometheus-foo--baz.ingress.loam.tape.example"}
+          - {name: plutono, url: "https://plutono-foo--baz.ingress.loam.tape.example"}
+          - {name: logs, url: "https://victoria-logs-foo--baz.ingress.loam.tape.example"}
     cells: [baz]
   - object:
       apiVersion: core.gardener.cloud/v1beta1
@@ -33,5 +38,8 @@ initial:
       spec: {seedName: soil, kubernetes: {version: "1.33.1"}}
       status:
         technicalID: shoot--garden--loam
-        advertisedAddresses: [{name: external, url: "https://api.loam.garden.tape.example"}]
+        advertisedAddresses:
+          - {name: external, url: "https://api.loam.garden.tape.example"}
+          - {name: prometheus, url: "https://prometheus-garden--loam.ingress.soil.tape.example"}
+          - {name: plutono, url: "https://plutono-garden--loam.ingress.soil.tape.example"}
     cells: [loam]
