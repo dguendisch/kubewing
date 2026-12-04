@@ -579,6 +579,8 @@ Live updates keep the find popup focused, with its search text and selection int
 
 The YAML viewer and editor initially collapse `kubectl.kubernetes.io/last-applied-configuration` when it spans a foldable block. You can unfold it normally; your folding choices stay with the open object when switching between viewer and editor, returning from an edit preview, and during updates and typing.
 
+**Copy on select** (`editor.copyOnSelect: true` in `config.yaml`, off by default): selecting text with the mouse copies it when you release the button, as `terminal.copyOnSelect` does in shells and logs: drag over it, double-click a word, triple-click a line or `⌥`-drag a column. It works in the YAML, diff (both sides), describe and decoded-value views and in the editor. Selecting with the keyboard, clicking the line numbers or blame names and find's matches leave the clipboard alone.
+
 ### Who set this? `b`
 
 `b` in the YAML view shows **who set each line**, like [kubectl-blame](https://github.com/knight42/kubectl-blame): beside the YAML, in place of the line numbers, the field manager that owns the field there and how long ago it last wrote (`kube-controller-manager 3d`, `helm 5h`). It's dimmed and read-only, only there to look at.
@@ -1305,6 +1307,9 @@ opsPod:                     # node shell defaults (until a pod ran; then the las
   chroot: false
   hostRoot: true
   hostNetwork: true
+
+editor:                     # YAML, diff, describe and decoded-value views and the editor
+  copyOnSelect: false       # true: selecting with the mouse copies, as terminal.copyOnSelect in shells and logs
 
 terminal:
   font:                     # shell and log output; omitted fields inherit font above

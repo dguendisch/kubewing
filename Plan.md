@@ -3,8 +3,8 @@
 What's not done yet. What works is in the [Manual](Manual.md), how it's built in [Architecture.md](Architecture.md), developer related topics are in [Development](Development.md). A finished item leaves this file and goes into the manual (if user facing) or readme (if huge/important enough) or development or architecture.
 
 ## Next up
+- I can jump word wise with cmd+left/right in the editor, what would be the best place to also support this with opt+left/right? (in Iterm I had configured this via special keys in a profile)
 - context menu doesn't need to show elements that are not applicable
-- copy on select also in viewer/editor/logs(?)
 - undo a tab close (cmd+shift+t) like in a browser, also for a tabgroup
 - container selector inside log viewer
 - wrap toggle in log viewer

@@ -7,6 +7,7 @@ import { style } from "../store/style";
 import { bridge, useUI } from "../store/store";
 import { showBlame, type BlameOf, type BlameState } from "./blame";
 import { changedRange } from "./changed";
+import { copyOnSelect } from "./copyOnSelect";
 import { changeIndex } from "./diffnav";
 import { claimFocus } from "./focus";
 import { loadMonaco, type MonacoApi } from "./load";
@@ -321,6 +322,7 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
           if (fields) cur.text = value;
         };
         const acts = addActions(ed, contextActions);
+        const uncopy = copyOnSelect(m, ed);
         const marked = liveRefs && markRefs(m, ed, liveRefs);
         marked?.update(live.current.value);
         const swapped = swap.current;
@@ -331,6 +333,7 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
         };
         setBlaming.current?.();
         dispose = () => {
+          uncopy();
           marked?.dispose();
           blamed.current?.dispose();
           blamed.current = single.current = undefined;
@@ -359,6 +362,7 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
           cur.place = () => placeOf(mod);
         }
         const acts = addActions(mod, contextActions);
+        const uncopy = [copyOnSelect(m, mod), copyOnSelect(m, ed.getOriginalEditor())];
         // first line of each change on the modified side (a pure deletion: the line after it)
         const starts = () => (ed.getLineChanges() ?? []).map((c) => c.modifiedStartLineNumber || c.modifiedEndLineNumber + 1);
         const go = (t: "next" | "previous") => ed.goToDiff(t);
@@ -398,6 +402,7 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
             marked.update(value);
           };
         dispose = () => {
+          uncopy.forEach((u) => u());
           marked?.dispose();
           if (viewState) viewState.state = ed.saveViewState();
           if (cur.text === b.getValue()) cur.text = cur.at = cur.place = cur.selected = undefined;

@@ -4,6 +4,7 @@ import { useConfig } from "../store/config";
 import { useUI } from "../store/store";
 import { showBlame, type BlameOf, type BlameState } from "./blame";
 import { changedRange } from "./changed";
+import { copyOnSelect } from "./copyOnSelect";
 import { claimFocus } from "./focus";
 import { loadMonaco } from "./load";
 import { foldLastAppliedConfiguration } from "./yamlFolding";
@@ -121,7 +122,9 @@ export function Editor({ initial, value, language = "yaml", colorDecorators = fa
       ed.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyD, () => ed.trigger("keyboard", "editor.action.deleteLines", null));
       setBlaming.current?.();
       const acts = addActions(ed, contextActions);
+      const uncopy = copyOnSelect(m, ed);
       dispose = () => {
+        uncopy();
         for (const a of acts) a.dispose();
         blamed.current?.dispose();
         blamed.current = undefined;

@@ -281,6 +281,16 @@ func TestCopyOnSelectConfig(t *testing.T) {
 	}
 }
 
+// editor.copyOnSelect: off unless set, independent of terminal.copyOnSelect.
+func TestEditorCopyOnSelectConfig(t *testing.T) {
+	if Load(write(t, map[string]string{"config.yaml": "terminal: {copyOnSelect: true}\n"})).Config.Editor.CopyOnSelect {
+		t.Error("unset: want off")
+	}
+	if !Load(write(t, map[string]string{"config.yaml": "editor: {copyOnSelect: true}\n"})).Config.Editor.CopyOnSelect {
+		t.Error("editor.copyOnSelect: true not applied")
+	}
+}
+
 // terminal.pasteOnRightClick: off unless set.
 func TestPasteOnRightClickConfig(t *testing.T) {
 	if Load(write(t, map[string]string{"config.yaml": "theme: default\n"})).Config.Terminal.PasteOnRightClick {

@@ -7365,6 +7365,39 @@ test.describe("object actions", () => {
     await expect(page.locator('[data-viewer="single"]')).toHaveAttribute("data-wrap", "true");
     await page.keyboard.press("Escape");
   });
+
+  test("editor.copyOnSelect: off by default, on a mouse selection in the YAML copies when released, a gutter click doesn't", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+    const setEditorCopyOnSelect = (on: boolean) =>
+      page.evaluate((on) => {
+        const c = (window as unknown as { __kw: { config: { setState(f: (s: { config?: { config: { editor?: object } } }) => object): void } } }).__kw.config;
+        c.setState((s) => ({ config: { ...s.config!, config: { ...s.config!.config, editor: { ...s.config!.config.editor, copyOnSelect: on } } } }));
+      }, on);
+    await openStatic(page);
+    await select(page, "s-cfg");
+    await page.keyboard.press("Enter");
+    const viewer = page.locator('[data-viewer="single"]');
+    const line = viewer.locator(".view-line", { hasText: "namespace: shop" }).first();
+    await expect(line).toBeVisible();
+    await page.evaluate(() => navigator.clipboard.writeText("before"));
+    // off: selecting copies nothing
+    await line.click({ clickCount: 3 });
+    await page.waitForTimeout(200);
+    expect(await clipboard()).toBe("before");
+    // on (a reloaded config applies to the open view): a triple-click copies the line
+    await setEditorCopyOnSelect(true);
+    await line.click({ clickCount: 3 });
+    await expect.poll(clipboard).toMatch(/^\s*namespace: shop\n?$/);
+    // a line-number click selects the line in Monaco but doesn't copy
+    await page.evaluate(() => navigator.clipboard.writeText("before"));
+    await viewer.locator(".line-numbers").first().click();
+    await page.waitForTimeout(200);
+    expect(await clipboard()).toBe("before");
+    // the view keeps its keys
+    expect((await inspect(page)).focus).toBe("detail");
+    await setEditorCopyOnSelect(false);
+  });
 });
 
 test.describe("blame (b)", () => {

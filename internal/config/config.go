@@ -60,6 +60,7 @@ type Config struct {
 	Landscape Landscape     `json:"landscape"`
 	Debug     Debug         `json:"debug"`
 	OpsPod    OpsPod        `json:"opsPod"`
+	Editor    Editor        `json:"editor"`
 	Terminal  Terminal      `json:"terminal"`
 	Logs      Logs          `json:"logs"`
 	Metrics   Metrics       `json:"metrics"`
@@ -286,6 +287,13 @@ func (o OpsPod) Settings() OpsPodSettings {
 	}
 	s.HostRoot = s.HostRoot || s.Chroot // chroot needs the mount
 	return s
+}
+
+// Editor configures the text views: YAML, diff, describe, decoded values and the editor.
+type Editor struct {
+	// CopyOnSelect copies a mouse selection to the clipboard as the button is
+	// released, as Terminal.CopyOnSelect does in shells and logs.
+	CopyOnSelect bool `json:"copyOnSelect,omitempty"`
 }
 
 // TerminalFont overrides the family and size for shell and log output.
@@ -660,6 +668,7 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 		}
 		e.Config.Terminal.CopyOnSelect = c.Terminal.CopyOnSelect
 		e.Config.Terminal.PasteOnRightClick = c.Terminal.PasteOnRightClick
+		e.Config.Editor = c.Editor
 		for _, f := range []struct {
 			name     string
 			val      int

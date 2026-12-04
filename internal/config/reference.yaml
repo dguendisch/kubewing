@@ -69,6 +69,9 @@ opsPod:                     # node shells (n): until a pod ran, then the last us
   hostRoot: true            # the node's / mounted at /host
   hostNetwork: true         # the node's network namespace
 
+editor:                     # YAML, diff, describe and decoded-value views and the editor
+  copyOnSelect: false       # true: selecting with the mouse copies, as terminal.copyOnSelect in shells and logs
+
 terminal:
   font:                     # shell and log output; omitted fields inherit font above
     family: Menlo           # an installed monospace font or a list; empty: inherit font.family

@@ -12,27 +12,42 @@ const enabled = () => !!useConfig.getState().config?.config.terminal?.copyOnSele
  * Returns the cleanup.
  */
 export function copyOnSelect(t: Emulator, el: HTMLElement): () => void {
+  const r = copyOnRelease(() => (t.hasSelection() ? t.getSelection() : ""), enabled);
+  const down = (e: MouseEvent) => r.press(e.button === 0);
+  el.addEventListener("mousedown", down);
+  return () => {
+    el.removeEventListener("mousedown", down);
+    r.dispose();
+  };
+}
+
+/**
+ * Copies selected() when the left button is released after press(true), if enabled() then.
+ * Shared by terminals and Monaco views (editor.copyOnSelect).
+ */
+export function copyOnRelease(selected: () => string, enabled: () => boolean): { press(left: boolean): void; dispose(): void } {
   let pressed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const down = (e: MouseEvent) => {
-    pressed = e.button === 0;
-  };
-  // on the window: a drag may end outside the pane (terminal keeps selecting then too)
-  const up = (e: MouseEvent) => {
+  // on the window, captured: a drag may end outside the pane (the selection goes on then too),
+  // and pointerup, as Monaco captures the pointer and cancels the mouse events
+  const up = (e: PointerEvent) => {
     if (!pressed || e.button !== 0) return;
     pressed = false;
     if (!enabled()) return;
-    // after terminal's own mouseup handler has finished the selection
+    // after the view's own handlers have finished the selection
     timer = setTimeout(() => {
-      const text = t.hasSelection() ? t.getSelection() : "";
+      const text = selected();
       if (text) bridge().copyText(text).catch(() => {});
     });
   };
-  el.addEventListener("mousedown", down);
-  window.addEventListener("mouseup", up);
-  return () => {
-    clearTimeout(timer);
-    el.removeEventListener("mousedown", down);
-    window.removeEventListener("mouseup", up);
+  window.addEventListener("pointerup", up, true);
+  return {
+    press: (left) => {
+      pressed = left;
+    },
+    dispose: () => {
+      clearTimeout(timer);
+      window.removeEventListener("pointerup", up, true);
+    },
   };
 }

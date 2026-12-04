@@ -12,6 +12,7 @@
 - the delete dialog now offers `kubectl delete`'s cascade (background, the default, foreground or orphan) and force, and, marked with a red warning, removing the object's finalizers first
 - context menus on tabs and groups
 - `⌘N` opens a new window with a tab showing what the current pane shows, as `⌘T` does for a tab
+- copy on select in the YAML, diff, describe and decoded-value views and the editor (`editor.copyOnSelect: true` in `config.yaml`)
 
 ### Changed
 - `⌘B` in a pane fills the favorite form with the pane's namespace and resource also when the cluster is already starred or the pane is in the cluster's default namespace
