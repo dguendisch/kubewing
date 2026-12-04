@@ -317,6 +317,54 @@ func TestContainersAndNoFollow(t *testing.T) {
 	}
 }
 
+// SetContainers takes a container out of a running tail (its stream
+// Excluded) and back in: it resumes after its last line, not from the tail;
+// a container never followed starts with the tail.
+func TestSetContainers(t *testing.T) {
+	fa := newFakeActor()
+	fa.follow = true
+	fa.streams["p/app"] = []string{"a1"}
+	fa.streams["p/side"] = []string{"s1"}
+	sink := &recordSink{}
+	tl := New(context.Background(), fa, Options{Tail: 10, Containers: []string{"app"}}, sink)
+	defer func() { tl.Close(); tl.Wait() }()
+	pods := source.Event{Type: source.Relist, Items: []source.Item{item(pod("u1", "ns", "p", map[string]bool{"app": true, "side": true}, ""))}}
+	tl.Apply(pods)
+	eventually(t, func() bool { return slices.Equal(sink.texts(), []string{"a1"}) }, "app only")
+	state := func(c string) StreamState {
+		for _, s := range tl.Streams() {
+			if s.Container == c {
+				return s.State
+			}
+		}
+		return ""
+	}
+
+	tl.SetContainers([]string{"side"})
+	tl.Apply(pods)
+	eventually(t, func() bool { return slices.Contains(sink.texts(), "s1") }, "side added")
+	if state("app") != Excluded || state("side") != Following {
+		t.Fatalf("streams = %+v, want app excluded, side following", tl.Streams())
+	}
+	fa.mu.Lock()
+	fa.streams["p/app"] = []string{"a1", "a2"}
+	side := fa.calls[len(fa.calls)-1].opts
+	fa.mu.Unlock()
+	if side.TailLines == nil || *side.TailLines != 10 {
+		t.Errorf("a new container's options = %+v, want the tail", side)
+	}
+
+	tl.SetContainers(nil)
+	tl.Apply(pods)
+	eventually(t, func() bool { return slices.Contains(sink.texts(), "a2") }, "app back")
+	if got := sink.texts(); len(got) != 3 || got[0] != "a1" || slices.Contains(got[1:], "a1") {
+		t.Errorf("app repeated its history: %v", got)
+	}
+	if state("app") != Following || state("side") != Following {
+		t.Errorf("streams = %+v, want both following", tl.Streams())
+	}
+}
+
 // Since starts streams that long ago (rounded up to seconds); Whole reads
 // them from the start: neither passes a tail.
 func TestSinceAndWhole(t *testing.T) {

@@ -299,6 +299,9 @@ func (a *App) LogsStart(ctx context.Context, pane, key, scope string, o bridge.L
 	return a.svc.LogsStartIn(ctx, pane, key, scope, o)
 }
 func (a *App) LogsFollow(id string, follow bool) error { return a.svc.LogsFollow(id, follow) }
+func (a *App) LogsContainers(id string, containers []string) error {
+	return a.svc.LogsContainers(id, containers)
+}
 
 // Windows (panes detached into windows of their own, see bridge/windows.go).
 

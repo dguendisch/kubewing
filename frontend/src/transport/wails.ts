@@ -115,6 +115,7 @@ export function wailsTransport(): Transport {
     logsTargets: (p, k, scope) => call("LogsTargets", p, k, scope),
     logsStart: (p, k, scope, o) => call("LogsStart", p, k, scope, o),
     logsFollow: (id, follow) => call("LogsFollow", id, follow),
+    logsContainers: (id, containers) => call("LogsContainers", id, containers),
     copyText: async (t) => void (await Clipboard.SetText(t)),
     pasteText: () => Clipboard.Text(),
     config: () => call("Config"),

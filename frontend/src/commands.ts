@@ -325,6 +325,11 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
     case "logs.toggleFollow":
       if (!opts.repeat && pane.logs && !pane.logs.previous) logFollowControls.get(pane.logs.session)?.(!pane.logs.follow);
       return;
+    case "logs.toggleWrap":
+      return setUI((x) => S.toggleLogWrap(x, pane.id));
+    case "logs.containers":
+      if (!pane.logs) return;
+      return setUI((x) => S.openOverlay(x, { kind: "logContainers", pane: pane.id }));
     case "logs.clear":
       if (pane.logs) logBuffers.clear(pane.logs.session);
       return;
@@ -344,6 +349,8 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
     case "logs.pageUp":
     case "logs.top":
     case "logs.bottom":
+    case "logs.scrollLeft":
+    case "logs.scrollRight":
       if (pane.logs) scrollers.get(pane.logs.session)?.(cmd.slice(5) as LogScroll);
       return;
     case "view.columns":
@@ -547,11 +554,29 @@ function closeEditor(s: S.UIState, paneId: string): S.UIState {
 /** Per terminal/log session: steps to the next/previous find match (registered by the open terminal). */
 export const finders = new Map<string, (dir: "next" | "prev") => void>();
 
-export type LogScroll = "lineDown" | "lineUp" | "pageDown" | "pageUp" | "top" | "bottom";
+export type LogScroll = "lineDown" | "lineUp" | "pageDown" | "pageUp" | "top" | "bottom" | "scrollLeft" | "scrollRight";
 /** Per log session: scrolls its view (registered by the open terminal). */
 export const scrollers = new Map<string, (to: LogScroll) => void>();
 /** Per log session: shares the checkbox's pending state and errors with its shortcut. */
 export const logFollowControls = new Map<string, (follow: boolean) => void>();
+
+/**
+ * The log pane's container picker: shows just these containers at once
+ * (undefined = all) and has Go follow them; a refused change goes back.
+ * Returns the error to show, if any.
+ */
+export async function pickLogContainers(paneId: string, containers: string[] | undefined): Promise<string | undefined> {
+  const logs = useUI.getState().panes[paneId]?.logs;
+  if (!logs || containers === logs.containers) return;
+  const before = logs.containers;
+  setUI((x) => S.setLogContainers(x, paneId, containers));
+  try {
+    await bridge().logsContainers(logs.session, containers ?? []);
+  } catch (e) {
+    setUI((x) => (x.panes[paneId]?.logs?.containers === containers ? S.setLogContainers(x, paneId, before) : x));
+    return errorText(e);
+  }
+}
 
 /**
  * l / ⌥L: the log dialog for a row's pods, or with rows marked for theirs
@@ -577,7 +602,7 @@ export async function startLogs(paneId: string, key: string | undefined, scope: 
   if (!pane?.serverId) return "the pane is gone";
   try {
     const r = await bridge().logsStart(pane.serverId, key ?? "", scope, opts);
-    const logs: S.Logs = { session: r.session, title: r.title, context: r.context, filter: "", timestamps, follow: opts.follow, previous: opts.previous, prefix: true };
+    const logs: S.Logs = { session: r.session, title: r.title, context: r.context, filter: "", timestamps, wrap: true, containers: opts.containers, follow: opts.follow, previous: opts.previous, prefix: true };
     setUI((x) => S.openLogs(x, logs, pane.id));
   } catch (e) {
     return errorText(e);
@@ -597,7 +622,7 @@ export async function startLogPanes(paneId: string, key: string | undefined, sco
   const logs: S.Logs[] = [];
   const failed: string[] = [];
   out.forEach((o, i) => {
-    if (o.status === "fulfilled") logs.push({ session: o.value.session, title: o.value.title, context: o.value.context, filter: "", timestamps, follow: opts.follow, previous: opts.previous, prefix: true });
+    if (o.status === "fulfilled") logs.push({ session: o.value.session, title: o.value.title, context: o.value.context, filter: "", timestamps, wrap: true, containers: opts.containers, follow: opts.follow, previous: opts.previous, prefix: true });
     else failed.push(`${pods[i]!.name}: ${errorText(o.reason)}`);
   });
   if (logs.length) setUI((x) => S.openLogPanes(x, logs, newTab ? `logs ×${logs.length}` : undefined, pane.id));

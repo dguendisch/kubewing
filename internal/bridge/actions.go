@@ -270,8 +270,8 @@ type session struct {
 	input     chan []byte
 	resize    chan source.TerminalSize
 	cancel    context.CancelFunc
-	logFollow chan logFollowRequest
-	logDone   <-chan struct{}
+	logControl chan logControl
+	logDone    <-chan struct{}
 
 	mu     sync.Mutex
 	closed bool

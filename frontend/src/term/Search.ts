@@ -50,7 +50,7 @@ export class Search {
   private scan(reveal: boolean) {
     const t = this.terminal;
     const old = this.matches[this.index];
-    this.matches = searchRows((function* () { for (let i = 0; i < t.length; i++) yield t.getRow(i); })(), this.query, this.opts);
+    this.matches = searchRows((function* () { for (let i = 0; i < t.length; i++) yield t.textRow(i); })(), this.query, this.opts);
     this.index = old ? this.matches.findIndex((m) => m.start.row === old.start.row && m.start.col === old.start.col) : -1;
     if (this.index < 0 && this.matches.length) {
       this.index = this.matches.findIndex((m) => m.start.row >= t.viewportY);
@@ -63,6 +63,7 @@ export class Search {
     if (reveal && active) {
       const t = this.terminal;
       if (active.start.row < t.viewportY || active.end.row >= t.viewportY + t.rows) t.scrollToLine(active.start.row);
+      t.view?.reveal(active.start.col, active.end.col);
     }
     this.terminal.setHighlights(this.matches.map((m, i) => ({ ...m, active: i === this.index })));
     this.results.fire({ resultIndex: this.matches.length === LIMIT ? -1 : this.index, resultCount: this.matches.length });

@@ -15,6 +15,8 @@ type Listener = () => void;
 interface Buf {
   lines: LogLine[];
   streams: LogStream[];
+  /** The container names of the tail's pods (followed or not), as Go last sent them. */
+  containers: string[];
   dropped: number;
   /** Sequence bumped on every change, so a pane knows to re-render. */
   seq: number;
@@ -51,7 +53,7 @@ class LogBuffers {
   private buf(id: string): Buf {
     let b = this.bufs.get(id);
     if (!b) {
-      b = { lines: [], streams: [], dropped: 0, seq: 0 };
+      b = { lines: [], streams: [], containers: [], dropped: 0, seq: 0 };
       this.bufs.set(id, b);
     }
     return b;
@@ -71,6 +73,14 @@ class LogBuffers {
   setStreams(id: string, streams: LogStream[]) {
     const b = this.buf(id);
     b.streams = streams;
+    b.seq++;
+    this.emit(id);
+  }
+
+  /** Replaces the container names (Go sends them when they change). */
+  setContainers(id: string, containers: string[]) {
+    const b = this.buf(id);
+    b.containers = containers;
     b.seq++;
     this.emit(id);
   }
@@ -106,12 +116,13 @@ class LogBuffers {
    * A pane came from another window: its backlog there goes before what
    * already arrived here (after the move), its streams unless newer ones came.
    */
-  prepend(id: string, from: { lines: LogLine[]; streams: LogStream[]; dropped: number }) {
+  prepend(id: string, from: { lines: LogLine[]; streams: LogStream[]; containers?: string[]; dropped: number }) {
     const b = this.buf(id);
     const fresh = b.seq > 0;
     b.lines = [...from.lines, ...b.lines];
     this.compact(b);
     if (!fresh || b.streams.length === 0) b.streams = from.streams;
+    if (!fresh || b.containers.length === 0) b.containers = from.containers ?? [];
     b.dropped += from.dropped;
     b.seq++;
     this.emit(id);

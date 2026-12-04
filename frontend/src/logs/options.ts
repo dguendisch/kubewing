@@ -46,6 +46,23 @@ export function toggleAllContainers(f: LogForm): LogForm {
   return { ...f, picked: f.picked.length === f.containers.length ? [] : [...f.containers] };
 }
 
+/** What a log pane's container picker lists: its pods' containers, then picked ones its pods don't have (any more). */
+export function containerChoices(available: string[], picked: string[] | undefined): string[] {
+  return [...available, ...(picked ?? []).filter((c) => !available.includes(c))];
+}
+
+/**
+ * Toggles a container of a running tail (picked undefined = all, those of
+ * later pods too). Unchecking one of all names the others; checking every
+ * one is all again, as in the dialog. The last one checked stays.
+ */
+export function togglePicked(choices: string[], picked: string[] | undefined, name: string): string[] | undefined {
+  const now = picked ?? choices;
+  const next = now.includes(name) ? now.filter((c) => c !== name) : choices.filter((c) => c === name || now.includes(c));
+  if (!next.length) return picked;
+  return choices.every((c) => next.includes(c)) ? undefined : next;
+}
+
 // a Go duration, as kubectl's --since: units h, m, s (combinable, "1h30m"), decimals allowed
 const duration = /^(\d+(\.\d+)?(h|m|s|ms))+$/;
 

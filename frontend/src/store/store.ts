@@ -143,6 +143,7 @@ export function connect(t: Transport) {
       setUI((x) => logsFollowing(x, p.id, p.follow!));
     }
     if (p.streams) logBuffers.setStreams(p.id, p.streams);
+    if (p.containers) logBuffers.setContainers(p.id, p.containers);
     if (p.lines?.length || p.dropped) logBuffers.pushLines(p.id, p.lines ?? [], p.dropped);
     if (p.exit !== undefined && p.exit !== "") {
       if (sessionHere(p.id)) setUI((x) => logsEnded(x, p.id, p.exit!));

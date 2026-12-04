@@ -1125,7 +1125,7 @@ export interface LogStream {
   container: string;
   /** Stable per-pod color index (0…5). */
   color: number;
-  state: "following" | "ended" | "limited";
+  state: "following" | "ended" | "limited" | "excluded";
 }
 
 /** Mirrors bridge.LogsPayload: a log session's stream set and/or line batch. */
@@ -1134,6 +1134,8 @@ export interface LogsPayload {
   /** As SessionPayload.seq. */
   seq?: number;
   streams?: LogStream[];
+  /** The container names of the tail's current pods, followed or not; sent when they change. */
+  containers?: string[];
   lines?: LogLine[];
   /** Lines dropped since the last event (batch overflow). */
   dropped?: number;
@@ -1398,6 +1400,8 @@ export interface Transport {
   logsStart(pane: string, key: string, scope: LogsScope, opts: LogsOptions): Promise<LogsResult>;
   /** Pause/resume incoming logs, preserving the session and its history. */
   logsFollow(id: string, follow: boolean): Promise<void>;
+  /** The containers a log session follows; empty = all, those of pods that come later too. */
+  logsContainers(id: string, containers: string[]): Promise<void>;
   /** Puts text on the system clipboard. */
   copyText(text: string): Promise<void>;
   /** The system clipboard's text. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LogLine, LogStream } from "../transport/types";
-import { filterTerms, fitLabel, highlight, lineMatches, MAX_PREFIX_WIDTH, renderLines, streamLabels } from "./render";
+import { cutLine, filterTerms, fitLabel, highlight, lineMatches, lineRow, MAX_PREFIX_WIDTH, renderLines, streamLabels } from "./render";
 
 const streams: LogStream[] = [
   { id: "p1/app", pod: "api-0", namespace: "shop", container: "app", color: 0, state: "following" },
@@ -113,5 +113,55 @@ describe("renderLines prefix", () => {
     const two = [st("a", "etcd-0", "etcd"), st("b", "etcd-0", "backup-restore")];
     const out = renderLines([line("a", "x"), line("b", "y")], { prefix: true, timestamps: false, terms: [], streams: two }).map((l) => plain(l));
     expect(out).toEqual(["etcd           x", "backup-restore y"]);
+  });
+});
+
+describe("picked containers", () => {
+  const two = [st("a", "etcd-0", "etcd"), st("b", "etcd-0", "backup-restore")];
+  it("hides the lines of the others, their markers too, and prefixes only what's shown", () => {
+    const lines = [line("a", "x"), line("b", "y"), line("b", "— stream ended —"), line("unknown", "z")];
+    const out = renderLines(lines, { prefix: true, timestamps: false, terms: [], streams: two, containers: ["etcd"] }).map((l) => plain(l));
+    // one stream left: no prefix
+    expect(out).toEqual(["x", "z"]);
+  });
+});
+
+describe("lineRow", () => {
+  it("is the whole line's text without escapes, each unit at its terminal column", () => {
+    expect(lineRow("\x1b[32mab\x1b[0m界c\td")).toEqual({ text: "ab界c\td", columns: [0, 1, 2, 4, 5, 8, 9], wrapped: false });
+  });
+});
+
+describe("cutLine", () => {
+  const cut = (line: string, cols: number, from?: number) => cutLine(line, cols, from).text;
+  it("leaves a line that fits, cuts a longer one with … at the edge", () => {
+    expect(cut("abcde", 5)).toBe("abcde");
+    expect(plain(cut("abcdef", 5))).toBe("abcd…");
+    expect(cutLine("abcdef", 5).width).toBe(6);
+  });
+  it("counts escapes as nothing, wide characters as two, tabs to the next stop", () => {
+    const colored = "\x1b[32mpod\x1b[0m \x1b[7mhit\x1b[0m";
+    expect(cut(colored, 7)).toBe(colored);
+    expect(plain(cut(colored, 6))).toBe("pod h…");
+    expect(cut("ab界", 4)).toBe("ab界");
+    expect(plain(cut("ab界x", 4))).toBe("ab…");
+    expect(cut("a\tb", 9)).toBe("a\tb");
+    expect(plain(cut("a\tbc", 9))).toBe("a\t…");
+    expect(cut("e\u0301".repeat(3), 3)).toBe("e\u0301".repeat(3));
+  });
+  it("scrolled, shows the columns from there with … where the line goes on, the colors carried", () => {
+    expect(plain(cut("0123456789", 5, 3))).toBe("…456…");
+    expect(plain(cut("0123456789", 5, 5))).toBe("…6789");
+    expect(cut("\x1b[32m0123456789", 5, 5)).toBe("\x1b[2m…\x1b[0m\x1b[32m6789");
+    // a tab left of the view became spaces; a wide character across the edge, a blank
+    expect(plain(cut("a\tbcdefghij", 5, 4))).toBe("…   …");
+    expect(plain(cut("a界bcd", 4, 1))).toBe("… b…");
+    expect(plain(cut("short", 10, 8))).toBe("");
+  });
+  it("cuts rendered lines to the width asked for, measuring them whole", () => {
+    const widths: number[] = [];
+    const out = renderLines([line("p1/app", "x".repeat(30))], { prefix: false, timestamps: false, terms: [], streams, cut: 10 }, (_, w) => widths.push(w));
+    expect(plain(out[0]!)).toBe("x".repeat(9) + "…");
+    expect(widths).toEqual([30]);
   });
 });

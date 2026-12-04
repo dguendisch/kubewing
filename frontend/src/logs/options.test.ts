@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkLogForm, initialLogForm, maxLogPanes, parseHistory, perPodUnavailable, toggleAllContainers, toggleContainer } from "./options";
+import { checkLogForm, containerChoices, initialLogForm, maxLogPanes, parseHistory, perPodUnavailable, toggleAllContainers, toggleContainer, togglePicked } from "./options";
 
 describe("log dialog form", () => {
   it("defaults to every container, the configured tail, following", () => {
@@ -49,5 +49,25 @@ describe("log dialog form", () => {
 
   it("no containers known yet (no pods): nothing to pick, the tail still starts", () => {
     expect(checkLogForm(initialLogForm([], 100))).toEqual({ tail: 100, containers: undefined, follow: true });
+  });
+});
+
+describe("log pane container picker", () => {
+  it("lists the pods' containers, then picked ones no pod has now", () => {
+    expect(containerChoices(["app", "proxy"], undefined)).toEqual(["app", "proxy"]);
+    expect(containerChoices(["app"], ["gone", "app"])).toEqual(["app", "gone"]);
+  });
+
+  it("unchecking one of all names the rest; checking every one is all again; the last stays", () => {
+    const all = ["app", "proxy", "init"];
+    let picked = togglePicked(all, undefined, "proxy");
+    expect(picked).toEqual(["app", "init"]);
+    picked = togglePicked(all, picked, "init");
+    expect(picked).toEqual(["app"]);
+    expect(togglePicked(all, picked, "app")).toBe(picked);
+    picked = togglePicked(all, picked, "init");
+    expect(picked).toEqual(["app", "init"]);
+    expect(togglePicked(all, picked, "proxy")).toBeUndefined();
+    expect(togglePicked(["app"], undefined, "app")).toBeUndefined();
   });
 });

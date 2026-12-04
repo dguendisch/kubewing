@@ -487,3 +487,18 @@ input { user-select: text; }
   border-radius: 4px;
   background: color-mix(in srgb, var(--color-fg-muted) 45%, transparent);
 }
+.kw-terminal-hscrollbar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(100% - 12px);
+  height: 12px;
+  cursor: default;
+}
+.kw-terminal-hscrollbar > div {
+  position: absolute;
+  bottom: 2px;
+  height: 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-fg-muted) 45%, transparent);
+}

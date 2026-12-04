@@ -45,6 +45,7 @@ const (
 	Following StreamState = "following" // connected (or reconnecting)
 	Ended     StreamState = "ended"     // the container is gone, or its pod deleted
 	Limited   StreamState = "limited"   // not followed: the stream cap is reached
+	Excluded  StreamState = "excluded"  // not followed: its container was taken out of the tail
 )
 
 // Stream is one followed container, reported whenever the set changes.
@@ -177,7 +178,9 @@ func (t *Tailer) Pause() {
 	t.mu.Lock()
 	for _, f := range t.followers {
 		f.cancel = nil
-		f.stream.State = Ended
+		if f.stream.State != Excluded {
+			f.stream.State = Ended
+		}
 	}
 	streams := t.snapshotLocked()
 	t.mu.Unlock()
@@ -192,6 +195,16 @@ func (t *Tailer) Resume(ev source.Event) {
 	t.opts.NoFollow = false
 	t.mu.Unlock()
 	t.Apply(ev)
+}
+
+// SetContainers changes which containers are followed (nil = all), from
+// the next Apply on: a container left out stops (its stream Excluded, its
+// cursor kept), one added starts with the tail's history, or resumes after
+// its last line if it was followed before.
+func (t *Tailer) SetContainers(names []string) {
+	t.mu.Lock()
+	t.opts.Containers = names
+	t.mu.Unlock()
 }
 
 // Close stops every follower.
@@ -246,15 +259,32 @@ func (t *Tailer) reconcilePod(obj *unstructured.Unstructured) {
 		return
 	}
 	for _, c := range cs {
-		if !c.loggable(t.opts.Previous) || len(t.opts.Containers) > 0 && !slices.Contains(t.opts.Containers, c.name) {
+		if !c.loggable(t.opts.Previous) {
 			continue
 		}
 		id := uid + "/" + c.name
+		if len(t.opts.Containers) > 0 && !slices.Contains(t.opts.Containers, c.name) {
+			if f, ok := t.followers[id]; ok {
+				seen[id] = true
+				if f.stream.State != Excluded {
+					if f.cancel != nil {
+						f.cancel()
+						f.cancel = nil
+					}
+					f.stream.State = Excluded
+					changed = true
+				}
+			}
+			continue
+		}
 		seen[id] = true
 		if f, ok := t.followers[id]; ok {
 			if f.cancel == nil {
 				if len(t.active()) < t.opts.MaxStreams {
 					t.followers[id] = t.startFollower(id, uid, ns, pod, c.name, c.running && !deleting, c.hasPrevious)
+					changed = true
+				} else if f.stream.State == Excluded {
+					f.stream.State = Limited
 					changed = true
 				}
 				continue
@@ -462,12 +492,12 @@ func (t *Tailer) stopMissing(keep map[string]bool) {
 	}
 }
 
-// active lists the followers that still hold a stream (not ended). Must be
-// called with t.mu held.
+// active lists the followers that still hold a stream (not ended, not
+// excluded). Must be called with t.mu held.
 func (t *Tailer) active() []*follower {
 	var out []*follower
 	for _, f := range t.followers {
-		if f.stream.State != Ended {
+		if f.stream.State != Ended && f.stream.State != Excluded && f.stream.State != Limited {
 			out = append(out, f)
 		}
 	}

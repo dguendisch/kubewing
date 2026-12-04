@@ -175,6 +175,7 @@ export function wsTransport(url: string): Transport {
     logsTargets: (p, k, scope) => call("LogsTargets", p, k, scope),
     logsStart: (p, k, scope, o) => call("LogsStart", p, k, scope, o),
     logsFollow: (id, follow) => call("LogsFollow", id, follow),
+    logsContainers: (id, containers) => call("LogsContainers", id, containers),
     // browser/test build: the page's clipboard
     copyText: (t) => navigator.clipboard.writeText(t),
     pasteText: () => navigator.clipboard.readText(),

@@ -4,6 +4,7 @@
  * terms highlighted. Pure, so it is unit-tested without a terminal.
  */
 import type { LogLine, LogStream } from "../transport/types";
+import type { TextRow } from "../term/Emulator";
 import { grepRanges, matchGrep, parseGrep, type GrepTerm } from "../components/grep";
 
 /** the 16-color ANSI palette indices a pod's color cycles through (see logs.palette). */
@@ -48,6 +49,100 @@ export interface RenderOptions {
   terms: GrepTerm[];
   /** The stream set, to resolve a line's pod/container and color. */
   streams: LogStream[];
+  /** The containers shown; undefined = all. */
+  containers?: string[];
+  /** Cut lines to this many terminal columns (no wrapping); undefined = wrap. */
+  cut?: number;
+  /** With cut: the first column shown (scrolled horizontally). */
+  from?: number;
+}
+
+/** Whether a stream's lines show: its container is one picked (an unknown stream shows). */
+export function streamShown(s: LogStream | undefined, containers: string[] | undefined): boolean {
+  return !s || !containers || containers.includes(s.container);
+}
+
+// East Asian wide and fullwidth ranges: two terminal columns each
+const WIDE = /[\u1100-\u115f\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]|\p{Emoji_Presentation}/u;
+const ZERO = /[\p{M}\u200b-\u200f\u2060]/u;
+// CSI (colors, the highlight), OSC (ended by BEL or ST) or a two-byte escape
+const ESCAPE = /^\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[\s\S]?)/;
+
+/** The columns a character takes in the terminal at column col (a tab goes to the next stop of 8). */
+function charWidth(ch: string, col: number): number {
+  if (ch === "\t") return 8 - (col % 8);
+  const cp = ch.codePointAt(0)!;
+  if (cp < 0x20 || (cp >= 0x7f && cp < 0xa0) || ZERO.test(ch)) return 0;
+  return WIDE.test(ch) ? 2 : 1;
+}
+
+/**
+ * Cuts a rendered line (its escapes included) to the cols terminal columns
+ * from column from on, with a dimmed "…" where it goes on past either edge;
+ * width is the whole line's. Widths are estimated as a terminal does: wide
+ * CJK and emoji take two, marks and escapes none. Escapes left of the view
+ * are kept (the colors carry on); tabs there are spaces (the stops moved).
+ */
+export function cutLine(line: string, cols: number, from = 0): { text: string; width: number } {
+  if (cols < 2) return { text: line, width: 0 };
+  const start = from > 0 ? from + 1 : 0; // scrolled, a "…" takes the first column
+  const end = from + cols;
+  let out = "";
+  let col = 0;
+  let at = -1; // where the right "…" goes, once the text reaches end - 1
+  let cut = false;
+  for (let i = 0; i < line.length; ) {
+    const cp = line.codePointAt(i)!;
+    if (cp === 0x1b) {
+      const esc = ESCAPE.exec(line.slice(i, i + 256))![0];
+      if (!cut) out += esc;
+      i += esc.length;
+      continue;
+    }
+    const n = cp > 0xffff ? 2 : 1;
+    const ch = cp >= 0x20 && cp < 0x7f ? "" : String.fromCodePoint(cp);
+    const w = ch ? charWidth(ch, col) : 1;
+    if (!cut) {
+      if (col < start) {
+        // a wide character across the left edge leaves its visible part blank
+        if (col + w > start) out += " ".repeat(col + w - start);
+      } else {
+        if (at < 0 && col + w > end - 1) at = out.length;
+        if (col + w > end) cut = true;
+        else out += ch === "\t" && from > 0 ? " ".repeat(w) : line.slice(i, i + n);
+      }
+    }
+    col += w;
+    i += n;
+  }
+  const lead = from > 0 && col > from ? DIM + "…" + RESET : "";
+  return { text: cut ? lead + out.slice(0, at) + RESET + DIM + "…" + RESET : lead + out, width: col };
+}
+
+/**
+ * A rendered line as find and copy see it, uncut: its text without escapes,
+ * and the terminal column each UTF-16 unit starts at (then the line's end),
+ * widths as cutLine counts them.
+ */
+export function lineRow(line: string): TextRow {
+  let text = "";
+  const columns: number[] = [];
+  let col = 0;
+  for (let i = 0; i < line.length; ) {
+    const cp = line.codePointAt(i)!;
+    if (cp === 0x1b) {
+      i += ESCAPE.exec(line.slice(i, i + 256))![0].length;
+      continue;
+    }
+    const n = cp > 0xffff ? 2 : 1;
+    const w = cp >= 0x20 && cp < 0x7f ? 1 : charWidth(String.fromCodePoint(cp), col);
+    text += line.slice(i, i + n);
+    for (let k = 0; k < n; k++) columns.push(col);
+    col += w;
+    i += n;
+  }
+  columns.push(col);
+  return { text, columns, wrapped: false };
 }
 
 /** Widest the prefix column gets; longer labels are cut in the middle. */
@@ -93,14 +188,17 @@ export function fitLabel(label: string, width: number): string {
 /**
  * Renders the matching lines to terminal CRLF-terminated strings. A marker line
  * (no timestamp, bracketed "— … —") is shown dimmed and never filtered out,
- * so "stream ended" / "reconnecting" stay visible.
+ * so "stream ended" / "reconnecting" stay visible. With cut, measure gets
+ * each rendered line uncut and its whole width.
  */
-export function renderLines(lines: LogLine[], o: RenderOptions): string[] {
+export function renderLines(lines: LogLine[], o: RenderOptions, measure?: (line: string, width: number) => void): string[] {
   const byId = new Map(o.streams.map((s) => [s.id, s]));
-  const { labels, width } = streamLabels(o.streams);
+  // the prefix tells apart only the streams shown
+  const { labels, width } = streamLabels(o.containers ? o.streams.filter((s) => streamShown(s, o.containers)) : o.streams);
   const out: string[] = [];
   for (const l of lines) {
     const s = byId.get(l.stream);
+    if (!streamShown(s, o.containers)) continue;
     const marker = l.text.startsWith("—");
     // the filter matches the full pod and container, also where the prefix leaves them out
     if (!marker && !lineMatches(lineParts(s, l.stream, l.text), o.terms)) continue;
@@ -111,6 +209,11 @@ export function renderLines(lines: LogLine[], o: RenderOptions): string[] {
     }
     if (o.timestamps && l.ts) line += DIM + l.ts + RESET + " ";
     line += marker ? DIM + l.text + RESET : highlight(l.text, o.terms);
+    if (o.cut) {
+      const c = cutLine(line, o.cut, o.from);
+      measure?.(line, c.width);
+      line = c.text;
+    }
     out.push(line + "\r\n");
   }
   return out;

@@ -1,0 +1,39 @@
+# Log tail tape with several containers per pod (the log pane's container
+# selector): mc-0 runs app and proxy, mc-1 app only. Lines carry the pod and
+# container ("%c" as in e2e-pod-logs); proxy's last line is long, to show
+# wrapping in the log pane.
+filter: true
+pipeline:
+  source: {resource: e2e-sidecar-logs, namespace: shop}
+columns:
+  - {name: Name, type: string, priority: 0}
+  - {name: Status, type: string, priority: 0}
+initial:
+  - object:
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: mc-0
+        namespace: shop
+        uid: mc-0
+        labels: {app: mc}
+        creationTimestamp: "2026-01-01T10:00:00Z"
+        annotations:
+          kubewing.test/logs: "mc-0 %c starting\nmc-0 %c ready\nmc-0 %c long line: one two three four five six seven eight nine ten, one two three four five six seven eight nine ten, one two three four five six seven eight nine ten, one two three four five six seven eight nine ten, one two three four five six seven eight nine ten, one two three four five six seven eight nine ten END"
+      spec: {containers: [{name: app}, {name: proxy}]}
+      status: {phase: Running, containerStatuses: [{name: app, ready: true, state: {running: {}}}, {name: proxy, ready: true, state: {running: {}}}]}
+    cells: [mc-0, Running]
+  - object:
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: mc-1
+        namespace: shop
+        uid: mc-1
+        labels: {app: mc}
+        creationTimestamp: "2026-01-01T10:00:00Z"
+        annotations:
+          kubewing.test/logs: "mc-1 %c starting"
+      spec: {containers: [{name: app}]}
+      status: {phase: Running, containerStatuses: [{name: app, ready: true, state: {running: {}}}]}
+    cells: [mc-1, Running]

@@ -79,6 +79,15 @@ export class Emulator {
   private lastDragScroll = 0;
   private highlights: Highlight[] = [];
   private overlayKey = "";
+  /** Horizontal wheel/trackpad scrolling, in columns; unset, it's ignored. */
+  onScrollX?: (columns: number) => void;
+  /**
+   * Rows wider than the terminal (log lines not wrapped, cut to a window from
+   * column from): find and copy read each row's whole text, matches are drawn
+   * shifted by from, and reveal brings columns into view. Unset, rows are the cells.
+   */
+  view?: { from: number; row(row: number): TextRow | undefined; reveal(start: number, end: number): void };
+  private wheelX = 0;
   private data = new EventEmitter<string>();
   private resized = new EventEmitter<{ cols: number; rows: number }>();
   private changed = new EventEmitter<void>();
@@ -93,6 +102,11 @@ export class Emulator {
   get length() { return this.historyLength + this.rows; }
   get atBottom() { return this.viewportY >= this.historyLength; }
   getRow(row: number) { return readRow(this.wasmTerm!, row + this.nativeHistory - this.historyLength); }
+  /** A row as find and copy see it: its whole line with a view, else its cells. */
+  textRow(row: number): TextRow {
+    if (!this.view) return this.getRow(row);
+    return this.view.row(row) ?? { text: "", columns: [0], wrapped: false };
+  }
   text(start = 0, end = this.length) {
     return Array.from({ length: end - start }, (_, i) => this.getRow(start + i).text).join("\n").trimEnd();
   }
@@ -189,6 +203,14 @@ export class Emulator {
     this.canvas.addEventListener("contextmenu", (e) => { if (this.hasMouseTracking() && !e.shiftKey) e.preventDefault(); }, { signal });
     this.element.addEventListener("wheel", (e) => {
       e.preventDefault();
+      if (this.onScrollX && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        // trackpads send pixels: whole columns, the rest carried to the next event
+        this.wheelX += e.deltaMode === 0 ? e.deltaX / this.renderer!.getMetrics().width : e.deltaX;
+        const n = Math.trunc(this.wheelX);
+        this.wheelX -= n;
+        if (n) this.onScrollX(n);
+        return;
+      }
       if (this.hasMouseTracking() && !e.shiftKey) this.reportMouse(e, "wheel");
       else if (this.wasmTerm!.isAlternateScreen() && this.wasmTerm!.getMode(1007) && !e.shiftKey) {
         const prefix = this.wasmTerm!.getMode(1) ? "\x1bO" : "\x1b[";
@@ -368,8 +390,13 @@ export class Emulator {
     if (!s) return "";
     let result = "";
     for (let row = s.start.row; row <= s.end.row; row++) {
-      const line = this.getRow(row);
-      const start = s.block || row === s.start.row ? s.start.col : 0, end = s.block || row === s.end.row ? s.end.col : this.cols;
+      const line = this.textRow(row);
+      let start = s.block || row === s.start.row ? s.start.col : 0, end = s.block || row === s.end.row ? s.end.col : this.cols;
+      if (this.view) {
+        // a selection to an edge of the view takes the line on past that edge
+        start = start <= 0 ? 0 : start + this.view.from;
+        end = end >= this.cols ? Infinity : end + this.view.from;
+      }
       result += line.text.split("").filter((_, i) => line.columns[i]! >= start && line.columns[i]! < end).join("");
       if (row < s.end.row && (s.block || !line.wrapped)) result += "\n";
     }
@@ -427,7 +454,9 @@ export class Emulator {
   private drawHighlights() {
     const m = this.renderer!.getMetrics();
     const selection = this.selection();
-    const visible = [...this.highlights.map((s) => ({ ...s, selection: false, block: false })), ...(selection ? [{ ...selection, selection: true }] : [])]
+    const shift = this.view?.from ?? 0;
+    const shifted = (p: Position) => ({ row: p.row, col: p.col - shift });
+    const visible = [...this.highlights.map((s) => ({ ...s, start: shifted(s.start), end: shifted(s.end), selection: false, block: false })), ...(selection ? [{ ...selection, selection: true }] : [])]
       .filter((s) => s.end.row >= this.viewportY && s.start.row < this.viewportY + this.rows);
     const key = JSON.stringify([visible, this.viewportY, this.cols, m]);
     if (key === this.overlayKey) return;
@@ -435,7 +464,8 @@ export class Emulator {
     this.overlay!.replaceChildren();
     for (const s of visible) {
       for (let row = Math.max(s.start.row, this.viewportY); row <= Math.min(s.end.row, this.viewportY + this.rows - 1); row++) {
-        const start = s.block || row === s.start.row ? s.start.col : 0, end = s.block || row === s.end.row ? s.end.col : this.cols;
+        const start = Math.max(0, s.block || row === s.start.row ? s.start.col : 0), end = Math.min(this.cols, s.block || row === s.end.row ? s.end.col : this.cols);
+        if (end <= start) continue;
         const div = document.createElement("div");
         div.className = s.selection ? "kw-terminal-selection" : s.active ? "kw-terminal-match active" : "kw-terminal-match";
         Object.assign(div.style, { left: start * m.width + "px", top: (row - this.viewportY) * m.height + "px", width: (end - start) * m.width + "px", height: m.height + "px" });

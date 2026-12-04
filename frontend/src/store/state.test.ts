@@ -785,7 +785,7 @@ describe("tab groups", () => {
     expect(s.tabs.map((t) => [t.id, t.group])).toEqual([["t1", undefined], ["t2", g], ["t5", g], ["t4", undefined]]);
     expect(S.activeTab(s).id).toBe("t5");
     // the other ways of opening a tab follow the same rule
-    s = apply(s, (x) => S.openLogPanes(x, [{ session: "l1", title: "logs", filter: "", timestamps: false, follow: true, prefix: false, context: "" }], "logs"));
+    s = apply(s, (x) => S.openLogPanes(x, [{ session: "l1", title: "logs", filter: "", timestamps: false, wrap: true, follow: true, prefix: false, context: "" }], "logs"));
     expect(S.activeTab(s).group).toBe(g);
     expect(at(s, S.activeTab(s).id)).toBe(3);
     // a launch from a terminal is no tab's neighbour
@@ -1131,7 +1131,7 @@ describe("terminal panes", () => {
 });
 
 describe("log panes", () => {
-  const logs = (id: string): S.Logs => ({ session: id, title: "api-0", context: "kind", filter: "", timestamps: false, follow: true, prefix: true });
+  const logs = (id: string): S.Logs => ({ session: id, title: "api-0", context: "kind", filter: "", timestamps: false, wrap: true, follow: true, prefix: true });
 
   it("open below the source pane with logs focus", () => {
     let s = apply(S.initialState(), (x) => S.openLogs(x, logs("s1")));
@@ -1143,6 +1143,8 @@ describe("log panes", () => {
     s = apply(s, (x) => ({ ...x, focus: "logsfilter" as const }));
     expect(S.setLogFilter(s, "v2", "oom").panes.v2!.logs?.filter).toBe("oom");
     expect(S.toggleLogTimestamps(s, "v2").panes.v2!.logs?.timestamps).toBe(true);
+    expect(S.toggleLogWrap(s, "v2").panes.v2!.logs?.wrap).toBe(false);
+    expect(S.setLogContainers(s, "v2", ["app"]).panes.v2!.logs?.containers).toEqual(["app"]);
   });
 
   it("a log session ending keeps its pane, marked ended (logs never auto-close)", () => {
@@ -1776,7 +1778,7 @@ describe("debug containers in a tab of their own", () => {
 });
 
 describe("a log pane per pod", () => {
-  const logs = (session: string) => ({ session, title: session, context: "kind", filter: "", timestamps: false, follow: true, prefix: true });
+  const logs = (session: string) => ({ session, title: session, context: "kind", filter: "", timestamps: false, wrap: true, follow: true, prefix: true });
 
   it("stacks panes below a pane: it keeps half, the new ones share the rest", () => {
     expect(stackBelow(leaf("a"), "a", ["x", "y"])).toEqual({ type: "split", dir: "column", children: [leaf("a"), leaf("x"), leaf("y")], sizes: [2, 1, 1] });

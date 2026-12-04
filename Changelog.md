@@ -15,6 +15,8 @@
 - `⌘N` opens a new window with a tab showing what the current pane shows, as `⌘T` does for a tab
 - copy on select in the YAML, diff, describe and decoded-value views and the editor (`editor.copyOnSelect: true` in `config.yaml`)
 - `⌥←`/`⌥→` jump a word back/forward and `⌥⌫` deletes a word in shells, as in Ghostty or resp. configured iTerm
+- a log pane's **containers** button (`c`) allows to customize followed containers after log start
+- `w` in a log pane turns line wrapping off and on
 
 ### Changed
 - the row menu (`⌘⏎`, right-click) lists only what the row's kind has (no exec on a config map, no cordon on a pod); entries unavailable just now (a paused deployment, a deleted object) are still shown, disabled with why

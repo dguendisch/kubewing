@@ -14,9 +14,9 @@ type Inspect = {
   selected?: string;
   activeTab: number;
   tabs: { id: string; name?: string; focused: string; layout: unknown }[];
-  panes: Record<string, { spec: { resource: string; grep: string; filter: string; labelSelector?: string; sort?: string }; serverId?: string; total: number; selected: number; type?: string; view?: { columns?: { name: string; path?: string; expr?: string }[]; widths?: Record<string, number> }; columns: string[]; rows: { key: string; cells: string[]; mark?: string; changed?: number[]; marked?: boolean }[]; status?: { synced: boolean; at?: string; recording?: boolean; marked?: number }; textSel?: { key: string; column: string; text: string; start: number; end: number; age?: boolean }; logs?: { session: string; title: string; filter: string; timestamps: boolean; follow: boolean; exited?: string } }>;
+  panes: Record<string, { spec: { resource: string; grep: string; filter: string; labelSelector?: string; sort?: string }; serverId?: string; total: number; selected: number; type?: string; view?: { columns?: { name: string; path?: string; expr?: string }[]; widths?: Record<string, number> }; columns: string[]; rows: { key: string; cells: string[]; mark?: string; changed?: number[]; marked?: boolean }[]; status?: { synced: boolean; at?: string; recording?: boolean; marked?: number }; textSel?: { key: string; column: string; text: string; start: number; end: number; age?: boolean }; logs?: { session: string; title: string; filter: string; timestamps: boolean; wrap: boolean; containers?: string[]; follow: boolean; exited?: string } }>;
   terminals: Record<string, { screen: string; selection: string; rows: number; cols: number; cellHeight: number; viewportY: number; fontSize: number; fontFamily: string }>;
-  logs?: Record<string, { lines: number; streams: { pod: string; container: string; state: string }[]; dropped: number; screen: string; viewportY: number; length: number; rows: number; cellHeight: number; fontSize: number; fontFamily: string }>;
+  logs?: Record<string, { lines: number; streams: { pod: string; container: string; state: string }[]; containers: string[]; dropped: number; screen: string; selection: string; viewportY: number; length: number; rows: number; cols: number; cellHeight: number; fontSize: number; fontFamily: string }>;
 };
 
 const inspect = (page: Page) => page.evaluate(() => (window as unknown as { __kw: { inspect(): Inspect } }).__kw.inspect());
@@ -9285,6 +9285,94 @@ test.describe("logs", () => {
     await page.keyboard.press("f");
     await expect(page.getByRole("dialog", { name: "port-forward" })).toBeVisible();
     await expect(follow).toBeChecked();
+  });
+
+  test("c picks the containers of a running tail: one taken out hides and stops, one added joins; w cuts long lines", async ({ page }) => {
+    await openTape(page, "e2e-sidecar-logs", 2);
+    await select(page, "mc-0");
+    await page.keyboard.press("l");
+    const dialog = page.getByRole("dialog", { name: "logs" });
+    await expect(dialog.getByRole("textbox", { name: "history" })).toBeFocused();
+    await dialog.getByRole("checkbox", { name: "proxy" }).uncheck();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeHidden();
+    const pane = async () => Object.values((await inspect(page)).panes).find((p) => p.logs)!;
+    await expect.poll(() => screen(page)).toContain("mc-0 app ready");
+    expect(await screen(page)).not.toContain("proxy");
+    expect((await pane()).logs!.containers).toEqual(["app"]);
+    const session = (await pane()).logs!.session;
+    const button = page.getByRole("button", { name: "containers" });
+    await expect(button).toContainText("containers: app");
+
+    // c: the tail's containers checked; proxy joins with its history
+    await page.keyboard.press("c");
+    const picker = page.getByRole("dialog", { name: "containers" });
+    await expect(picker.getByRole("checkbox", { name: "all containers" })).toBeFocused();
+    await expect(picker.getByRole("checkbox", { name: "app" })).toBeChecked();
+    await expect(picker.getByRole("checkbox", { name: "proxy" })).not.toBeChecked();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(picker.getByRole("checkbox", { name: "proxy" })).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect.poll(() => screen(page)).toContain("mc-0 proxy ready");
+    expect((await pane()).logs!.containers).toBeUndefined();
+    await expect(button).toContainText("containers: all");
+    // one pod's two containers: their names tell the lines apart
+    expect(await screen(page)).toMatch(/^app\s+mc-0 app starting/m);
+
+    // app out: its lines hide at once, its stream stops
+    await picker.getByRole("checkbox", { name: "app" }).uncheck();
+    await expect.poll(() => screen(page)).not.toContain("mc-0 app");
+    await expect.poll(async () => (await inspect(page)).logs![session]!.streams.find((s) => s.container === "app")?.state).toBe("excluded");
+    await page.keyboard.press("Escape");
+    await expect(picker).toBeHidden();
+    await expect.poll(async () => (await inspect(page)).focus).toBe("logs");
+    const status = page.getByRole("status", { name: "logs status" });
+    await expect(status).toContainText("1 container in 1 pod");
+    await expect(button).toContainText("containers: proxy");
+
+    // w: long lines cut at the pane's edge with …, whole again on w
+    const joined = async () => (await screen(page)).replace(/\n/g, "");
+    await expect.poll(joined).toContain("ten END");
+    await page.keyboard.press("w");
+    await expect(status).toContainText("wrap off");
+    await expect.poll(joined).not.toContain("END");
+    const s = (await inspect(page)).logs![session]!;
+    const long = s.screen.split("\n").find((l) => l.includes("long line"))!;
+    expect(long.endsWith("…")).toBe(true);
+    expect(long.length).toBeLessThanOrEqual(s.cols);
+    // copy takes the whole line, not just the columns shown
+    const canvas = page.locator("[data-logview] canvas").first();
+    const box = (await canvas.boundingBox())!;
+    const cell = (await canvas.evaluate((el) => el.clientHeight)) / s.rows;
+    const row = s.screen.split("\n").indexOf(long);
+    await page.mouse.click(box.x + 20, box.y + cell * (row + 0.5), { clickCount: 3 });
+    await expect.poll(async () => (await inspect(page)).logs![session]!.selection).toMatch(/^mc-0 proxy long line: .* ten END$/);
+    // so does find: a match past the edge scrolls into view
+    const hbar = page.getByRole("scrollbar", { name: "scroll sideways" });
+    await expect(hbar).toHaveAttribute("aria-valuenow", "0");
+    await page.keyboard.press("Meta+f");
+    const find = page.getByRole("search", { name: "find in terminal" });
+    await find.getByRole("textbox", { name: "find" }).fill("ten END");
+    await expect(find.getByLabel("matches")).toHaveText("1 of 1");
+    await expect(hbar).not.toHaveAttribute("aria-valuenow", "0");
+    await expect.poll(joined).toContain("ten END");
+    await expect(page.locator("[data-logview] .kw-terminal-match.active").first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect.poll(async () => (await inspect(page)).focus).toBe("logs");
+    for (let i = 0; i < 60; i++) await page.keyboard.press("ArrowLeft");
+    await expect(hbar).toHaveAttribute("aria-valuenow", "0");
+    // sideways: → shows the rest of the long lines, a scrollbar says where
+    await expect(hbar).toBeVisible();
+    for (let i = 0; i < 60; i++) await page.keyboard.press("ArrowRight");
+    await expect.poll(async () => (await screen(page)).split("\n").find((l) => l.includes("END")) ?? "").toMatch(/^….*ten END$/);
+    expect(Number(await hbar.getAttribute("aria-valuenow"))).toBe(Number(await hbar.getAttribute("aria-valuemax")));
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(joined).not.toContain("END");
+    await page.keyboard.press("w");
+    await expect(status).toContainText("wrap on");
+    await expect.poll(joined).toContain("ten END");
+    await expect(hbar).toBeHidden();
   });
 
   test("closing the pane ends the session", async ({ page }) => {

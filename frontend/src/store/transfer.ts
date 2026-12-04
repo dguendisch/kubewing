@@ -27,7 +27,7 @@ export interface PaneHandoff {
   pane: S.PaneState;
   /** A shell's transcript (base64 chunks; the exit, if it ended). */
   transcript?: { data?: string; exit?: string | number }[];
-  logs?: { lines: LogLine[]; streams: LogStream[]; dropped: number };
+  logs?: { lines: LogLine[]; streams: LogStream[]; containers?: string[]; dropped: number };
   timeline?: Timeline;
 }
 
@@ -93,7 +93,7 @@ async function handOver(paneIds: string[], target: string, send: (panes: PaneHan
     if (pane.term) h.transcript = sessions.snapshot(pane.term.session).map((c) => (c instanceof Uint8Array ? { data: encode(c) } : { exit: c.exit }));
     if (pane.logs) {
       const b = logBuffers.get(pane.logs.session);
-      h.logs = { lines: b.lines, streams: b.streams, dropped: b.dropped };
+      h.logs = { lines: b.lines, streams: b.streams, containers: b.containers, dropped: b.dropped };
     }
     if (pane.serverId) h.timeline = useTimelines.getState().byPane[pane.serverId];
     return h;

@@ -947,6 +947,8 @@ The log pane opens below.
 |---|---|
 | `/` | live filter: fzf-like as the table's grep, matched against pod, container and text; hides non-matching lines (past ones too) and highlights matches; its text comes selected (typing replaces it); `⏎` or `Esc` goes back to the lines |
 | `t` | RFC 3339 timestamps on / off |
+| `w` | wrap long lines on / off; off, a line longer than the pane is cut at its edge with `…`, and the pane scrolls sideways: `←` / `→`, a horizontal swipe or `⇧`-wheel, or the scrollbar at the bottom; find and copying still see whole lines (a match past the edge scrolls into view) |
+| `c` | pick the containers (see below) |
 | `⌘K` | clear the retained log history |
 | `⌘F` | find (next/previous, case, whole word, regex) in the lines shown, also straight from the filter field |
 | `↑` / `↓`, `PgUp` / `PgDn` | scroll a line / a page |
@@ -954,11 +956,13 @@ The log pane opens below.
 | `⏎` | back to the latest line |
 | `⌃D` / `⌃⇧D` | close the pane |
 
+**Containers.** The header's **containers** button (or `c`) lists the containers of the tail's pods, checked as the tail was started. A change applies at once: an unchecked container's lines disappear from the pane (past ones too) and it is no longer followed; a checked one starts with the history the tail was started with, or, if it was followed before, carries on after its last line, its earlier lines shown again. **all** follows every container, also those of pods that come later. `Space` toggles, `↑` / `↓` move, `Esc` or `⏎` closes the list. Without follow, a container checked is read once; while paused, the change applies when follow is turned on again.
+
 Each pane retains its fetched history and new lines together, including lines hidden by the filter. `logs.buffer` sets the retained target (default 50 000): history grows to twice that size, then discards the oldest lines to return to the target. With the defaults, it grows to 100 000 lines, then keeps the newest 50 000. All retained lines stay available for scrolling, filtering and search. Removing old history in batches keeps busy panes appending smoothly between these occasional rebuilds.
 
 With `terminal.copyOnSelect: true`, selecting text with the mouse copies it as you release the button (see [Shells](#13-shells-exec-debug-containers-node-shells-local-terminals)).
 
-Scrolled up, new lines don't move the view. The status line shows **following** (green) while lines stream in, **not following** (grey) once nothing is followed (**previous instance** for a tail of the previous instances), then shown/total lines, container and pod counts, any dropped or limited streams, and whether **timestamps** are on or off with the key that toggles them (`t`).
+Scrolled up, new lines don't move the view. The status line shows **following** (green) while lines stream in, **not following** (grey) once nothing is followed (**previous instance** for a tail of the previous instances), then shown/total lines, container and pod counts, any dropped or limited streams, and whether **timestamps** and **wrap** are on or off with the keys that toggle them (`t`, `w`).
 
 ---
 

@@ -11,12 +11,30 @@ const options = { filter: "", timestamps: false, prefix: false };
 function setup() {
   logBuffers.setStreams(id, [stream]);
   const updates = new LogUpdates();
-  return (o = options) => updates.next(logBuffers.get(id), o);
+  return (o: Parameters<LogUpdates["next"]>[1] = options) => {
+    const { reset, text } = updates.next(logBuffers.get(id), o);
+    return { reset, text };
+  };
 }
 
 afterEach(() => {
   logBuffers.drop(id);
   logBuffers.setTarget(DEFAULT_LOG_BUFFER);
+});
+
+describe("not wrapping", () => {
+  it("keeps the widest line's width across appends; a scroll sideways rebuilds", () => {
+    logBuffers.setStreams(id, [stream]);
+    const updates = new LogUpdates();
+    const cut = { ...options, cut: 5 };
+    logBuffers.pushLines(id, [line("0123456789"), line("ab")]);
+    expect(updates.next(logBuffers.get(id), cut)).toMatchObject({ reset: true, widest: 10 });
+    logBuffers.pushLines(id, [line("abc")]);
+    expect(updates.next(logBuffers.get(id), cut)).toMatchObject({ reset: false, text: "abc\r\n", widest: 10 });
+    const scrolled = updates.next(logBuffers.get(id), { ...cut, from: 5 });
+    expect(scrolled).toMatchObject({ reset: true, widest: 10 });
+    expect(scrolled.text).toContain("6789");
+  });
 });
 
 describe("log updates", () => {

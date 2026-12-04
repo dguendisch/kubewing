@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -471,6 +472,130 @@ func TestLogsPanePerPod(t *testing.T) {
 	})
 	if contains(texts, "api-0") || len(streams) != 1 {
 		t.Errorf("only worker-0: texts=%v streams=%+v", texts, streams)
+	}
+	svc.SessionClose(r.Session)
+}
+
+// sidecarSetup is logsSetup on e2e-sidecar-logs: mc-0 runs app and proxy, mc-1 app.
+func sidecarSetup(t *testing.T) (*Service, *eventLog, OpenResult) {
+	t.Helper()
+	tp, err := tape.Load("../../testdata/tapes/e2e-sidecar-logs.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	op := &tape.Opener{Tapes: map[string]*tape.Tape{"e2e-sidecar-logs": tp}, Speed: 50}
+	cfg := config.Defaults("")
+	log := &eventLog{events: map[string][]any{}}
+	svc := New(source.NewRegistry(op), log, Options{Actor: op, Config: &cfg})
+	t.Cleanup(svc.Shutdown)
+	res, err := svc.Open("source: {resource: e2e-sidecar-logs, namespace: shop}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { svc.Close(res.Pane) })
+	svc.SetViewport(res.Pane, 0, 10)
+	waitRow(t, log, res.Pane, "mc-1", func(view.RowData) bool { return true })
+	return svc, log, res
+}
+
+// logExtras is what else a session sent: the latest container names, and how many exits.
+func logExtras(log *eventLog, id string) (containers []string, exits int) {
+	for _, e := range log.get(LogsEvent) {
+		if p := e.(LogsPayload); p.ID == id {
+			if p.Containers != nil {
+				containers = p.Containers
+			}
+			if p.Exit != "" {
+				exits++
+			}
+		}
+	}
+	return
+}
+
+// A running tail changes its containers: one taken out stops, one added
+// starts with the tail's history, one back resumes without repeating its
+// lines. The session reports every container its pods have.
+func TestLogsContainers(t *testing.T) {
+	svc, log, res := sidecarSetup(t)
+	r, err := svc.LogsStart(res.Pane, "", LogsPane, LogsOptions{Follow: true, Containers: []string{"app"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitLogs(t, log, r.Session, func(texts []string, _ []logs.Stream) bool {
+		return contains(texts, "mc-0 app ready") && contains(texts, "mc-1 app starting")
+	})
+	if names, _ := logExtras(log, r.Session); !slices.Equal(names, []string{"app", "proxy"}) {
+		t.Errorf("containers = %v, want app and proxy", names)
+	}
+	state := func(streams []logs.Stream, container string, want logs.StreamState) bool {
+		n := 0
+		for _, s := range streams {
+			if s.Container == container {
+				if s.State != want {
+					return false
+				}
+				n++
+			}
+		}
+		return n > 0
+	}
+
+	if err := svc.LogsContainers(r.Session, []string{"proxy"}); err != nil {
+		t.Fatal(err)
+	}
+	waitLogs(t, log, r.Session, func(texts []string, st []logs.Stream) bool {
+		return contains(texts, "mc-0 proxy ready") && state(st, "app", logs.Excluded) && state(st, "proxy", logs.Following)
+	})
+
+	if err := svc.LogsContainers(r.Session, nil); err != nil {
+		t.Fatal(err)
+	}
+	texts, _ := waitLogs(t, log, r.Session, func(_ []string, st []logs.Stream) bool {
+		return state(st, "app", logs.Following) && state(st, "proxy", logs.Following)
+	})
+	n := 0
+	for _, s := range texts {
+		if s == "mc-0 app starting" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("app's history repeated: %v", texts)
+	}
+	svc.SessionClose(r.Session)
+	if err := svc.LogsContainers(r.Session, nil); err == nil {
+		t.Error("a closed session changed its containers")
+	}
+}
+
+// Without follow, an added container is read once too, and the read ends again.
+func TestLogsContainersReadOnce(t *testing.T) {
+	svc, log, res := sidecarSetup(t)
+	r, err := svc.LogsStart(res.Pane, "mc-0", LogsRow, LogsOptions{Containers: []string{"app"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitLogs(t, log, r.Session, func(texts []string, _ []logs.Stream) bool { return contains(texts, "mc-0 app ready") })
+	deadline := time.Now().Add(3 * time.Second)
+	for _, exits := logExtras(log, r.Session); exits < 1; _, exits = logExtras(log, r.Session) {
+		if time.Now().After(deadline) {
+			t.Fatal("the first read never ended")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := svc.LogsContainers(r.Session, []string{"app", "proxy"}); err != nil {
+		t.Fatal(err)
+	}
+	texts, _ := waitLogs(t, log, r.Session, func(texts []string, _ []logs.Stream) bool { return contains(texts, "mc-0 proxy ready") })
+	if contains(texts, "mc-1") {
+		t.Errorf("a pod row's tail read another pod: %v", texts)
+	}
+	for _, exits := logExtras(log, r.Session); exits < 2; _, exits = logExtras(log, r.Session) {
+		if time.Now().After(deadline) {
+			t.Fatal("the second read never ended")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	svc.SessionClose(r.Session)
 }

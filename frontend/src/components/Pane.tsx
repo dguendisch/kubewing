@@ -1,6 +1,6 @@
 import { RelationshipPane } from "../relationships/RelationshipPane";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { applySpec, logFollowControls, markExtend, markToggle, moveColumn, openColumns, refresh } from "../commands";
+import { applySpec, logFollowControls, markExtend, markToggle, moveColumn, openColumns, pickLogContainers, refresh } from "../commands";
 import { RecordButton, TravelBadge, TravelBar, useKey, usePaneStatus } from "./Travel";
 import { Table } from "../grid/Table";
 import { CellTooltip, type CellTooltipHandle } from "../grid/CellTooltip";
@@ -18,6 +18,8 @@ import { FindBar } from "../term/FindBar";
 import { b64encode } from "../term/sessions";
 import { LogView } from "../logs/LogView";
 import { useLogStatus } from "../logs/useLogStatus";
+import { containerChoices, togglePicked } from "../logs/options";
+import { usePressAway } from "./usePressAway";
 import { DraftField } from "./DraftField";
 import { HistoryButtons } from "./HistoryNav";
 import { Grip } from "./PaneDrag";
@@ -293,7 +295,8 @@ function LogPane({ pane, id, logs, rule }: { pane: S.PaneState; id: string; logs
   const viewFocused = useUI((s) => focused && s.focus === "logs");
   const filterFocused = useUI((s) => focused && s.focus === "logsfilter");
   const [findResult, setFindResult] = useState<{ index: number; count: number }>();
-  const st = useLogStatus(logs.session, logs.filter);
+  const st = useLogStatus(logs.session, logs.filter, logs.containers);
+  const pickingContainers = useUI((s) => s.overlay?.kind === "logContainers" && s.overlay.pane === id);
   const [pendingFollow, setPendingFollow] = useState<boolean>();
   const [followError, setFollowError] = useState<string>();
   const followKey = useConfig((c) => c.bindings.find((b) => b.command === "logs.toggleFollow")?.key);
@@ -332,6 +335,7 @@ function LogPane({ pane, id, logs, rule }: { pane: S.PaneState; id: string; logs
           follow
           {followKey ? <span aria-hidden="true" className="text-small">{prettyKey(followKey)}</span> : null}
         </label>
+        <LogContainers paneId={id} picked={logs.containers} available={st.containers} open={pickingContainers} />
         <LogFilter paneId={id} value={logs.filter} focused={filterFocused} shown={st.shown} total={st.total} />
         {logs.exited !== undefined ? <LogEnded /> : null}
       </header>
@@ -346,6 +350,8 @@ function LogPane({ pane, id, logs, rule }: { pane: S.PaneState; id: string; logs
           filter={logs.filter}
           timestamps={logs.timestamps}
           prefix={logs.prefix}
+          wrap={logs.wrap}
+          containers={logs.containers}
           find={logs.find}
           onFindResult={setFindResult}
           onFocus={() => setUI((s) => S.focusPane(s, id))}
@@ -353,14 +359,15 @@ function LogPane({ pane, id, logs, rule }: { pane: S.PaneState; id: string; logs
       </div>
       <footer role="status" aria-label="logs status" className="flex items-center gap-3 border-t border-border bg-bg-elev px-2 py-0.5 text-small text-fg-muted">
         <LogFollowing follow={logs.follow} previous={!!logs.previous} live={logs.exited === undefined && st.following > 0} />
-        <span>{logs.filter ? `${st.shown.toLocaleString()} / ${st.total.toLocaleString()} lines` : `${st.total.toLocaleString()} lines`}</span>
+        <span>{logs.filter || logs.containers ? `${st.shown.toLocaleString()} / ${st.total.toLocaleString()} lines` : `${st.total.toLocaleString()} lines`}</span>
         <span>
           {st.following} container{st.following === 1 ? "" : "s"} in {st.pods} pod{st.pods === 1 ? "" : "s"}
         </span>
         {st.ended ? <span>{st.ended} ended</span> : null}
         {st.limited ? <span className="text-changed">{st.limited} not followed (limit)</span> : null}
         {st.dropped ? <span className="text-deleted">{st.dropped.toLocaleString()} dropped</span> : null}
-        <TimestampsHint on={logs.timestamps} />
+        <ToggleHint name="timestamps" command="logs.toggleTimestamps" on={logs.timestamps} />
+        <ToggleHint name="wrap" command="logs.toggleWrap" on={logs.wrap} />
       </footer>
     </>
   );
@@ -394,14 +401,94 @@ function LogEnded() {
   return <span className="text-deleted">ended{key ? ` · ${prettyKey(key)} closes` : ""}</span>;
 }
 
-/** Timestamps on/off, with the key that toggles them (keybindings.yaml may change it); dimmed while off. */
-function TimestampsHint({ on }: { on: boolean }) {
-  const key = useConfig((c) => c.bindings.find((b) => b.command === "logs.toggleTimestamps")?.key);
+/** A log pane option on/off, with the key that toggles it (keybindings.yaml may change it); dimmed while off. */
+function ToggleHint({ name, command, on }: { name: string; command: "logs.toggleTimestamps" | "logs.toggleWrap"; on: boolean }) {
+  const key = useConfig((c) => c.bindings.find((b) => b.command === command)?.key);
   const hint = key ? ` (${prettyKey(key)})` : "";
   return (
-    <span className={on ? undefined : "opacity-50"} title={`timestamps ${on ? "on" : "off"}${hint}`}>
-      timestamps {on ? "on" : "off"}
+    <span className={on ? undefined : "opacity-50"} title={`${name} ${on ? "on" : "off"}${hint}`}>
+      {name} {on ? "on" : "off"}
       {hint}
+    </span>
+  );
+}
+
+/**
+ * The containers a log pane follows: a button naming them and, below it (c),
+ * a checkbox each. A change applies at once: an unchecked container's lines
+ * hide and it stops; a checked one starts (Go follows it). Space toggles,
+ * ↑/↓ move, Esc or ⏎ close.
+ */
+function LogContainers({ paneId, picked, available, open }: { paneId: string; picked?: string[]; available: string[]; open: boolean }) {
+  const key = useConfig((c) => c.bindings.find((b) => b.command === "logs.containers")?.key);
+  const box = useRef<HTMLSpanElement>(null);
+  const [error, setError] = useState<string>();
+  usePressAway(box, "logContainers", open);
+  useEffect(() => {
+    if (open) box.current?.querySelector<HTMLInputElement>("[role=dialog] input")?.focus();
+    else setError(undefined);
+  }, [open]);
+  const choices = containerChoices(available, picked);
+  const checked = picked ?? choices;
+  const label = !picked ? "all" : picked.length <= 2 ? picked.join(", ") : `${picked.length} of ${choices.length}`;
+  const pick = (next: string[] | undefined) => {
+    setError(undefined);
+    void pickLogContainers(paneId, next).then(setError);
+  };
+  const move = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape" || e.key === "Enter") {
+      e.preventDefault();
+      setUI(S.closeOverlay);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const boxes = [...e.currentTarget.querySelectorAll<HTMLInputElement>("input")];
+      const i = boxes.indexOf(document.activeElement as HTMLInputElement);
+      boxes[(i + (e.key === "ArrowDown" ? 1 : boxes.length - 1)) % boxes.length]?.focus();
+    }
+  };
+  return (
+    <span ref={box} className="relative shrink-0">
+      <button
+        type="button"
+        aria-label="containers"
+        aria-expanded={open}
+        title="the containers followed and shown"
+        onClick={() => setUI((s) => (open ? S.closeOverlay(s) : S.openOverlay(S.focusPane(S.closeOverlay(s), paneId), { kind: "logContainers", pane: paneId })))}
+        className={`flex items-center gap-1 rounded border px-1.5 text-fg-muted hover:border-accent ${open ? "border-accent" : "border-border"}`}
+      >
+        containers: <span className="max-w-48 truncate text-fg">{label}</span> ▾
+        {key ? <span aria-hidden="true" className="text-small">{prettyKey(key)}</span> : null}
+      </button>
+      {open ? (
+        <div role="dialog" aria-label="containers" onKeyDown={move} className="absolute top-full left-0 z-30 mt-1 flex min-w-48 flex-col gap-1 border border-accent bg-bg-elev p-2 shadow-menu">
+          <label className="flex items-center gap-1.5 text-fg-muted">
+            <input
+              type="checkbox"
+              aria-label="all containers"
+              checked={!picked}
+              ref={(el) => {
+                if (el) el.indeterminate = !!picked;
+              }}
+              onChange={() => pick(undefined)}
+              className="accent-accent"
+            />
+            all <span className="text-small">(of pods that come later too)</span>
+          </label>
+          {choices.map((c) => (
+            <label key={c} className="flex items-center gap-1.5 text-fg">
+              <input type="checkbox" checked={checked.includes(c)} onChange={() => pick(togglePicked(choices, picked, c))} className="accent-accent" />
+              {c}
+              {available.includes(c) ? null : <span className="text-small text-fg-muted">no pod has it now</span>}
+            </label>
+          ))}
+          {error ? (
+            <div role="alert" className="text-deleted select-text">
+              {error}
+            </div>
+          ) : null}
+          <span className="text-small text-fg-muted">space toggles · esc closes</span>
+        </div>
+      ) : null}
     </span>
   );
 }

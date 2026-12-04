@@ -1,0 +1,38 @@
+--- frame 0
+{
+  "seq": 1,
+  "columns": [
+    {
+      "name": "NAME"
+    },
+    {
+      "name": "STATUS"
+    }
+  ],
+  "total": 2,
+  "offset": 0,
+  "order": [
+    "mc-0",
+    "mc-1"
+  ],
+  "rows": [
+    {
+      "key": "mc-0",
+      "cells": [
+        "mc-0",
+        "Running"
+      ]
+    },
+    {
+      "key": "mc-1",
+      "cells": [
+        "mc-1",
+        "Running"
+      ]
+    }
+  ],
+  "status": {
+    "synced": true,
+    "objects": 2
+  }
+}

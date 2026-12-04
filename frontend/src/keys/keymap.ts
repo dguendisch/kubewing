@@ -142,6 +142,8 @@ export type CommandId =
   | "logs.blurFilter"
   | "logs.toggleTimestamps"
   | "logs.toggleFollow"
+  | "logs.toggleWrap"
+  | "logs.containers"
   | "logs.clear"
   | "logs.find"
   | "logs.findNext"
@@ -153,6 +155,8 @@ export type CommandId =
   | "logs.pageUp"
   | "logs.top"
   | "logs.bottom"
+  | "logs.scrollLeft"
+  | "logs.scrollRight"
   | "portforward.list"
   | "portforward.stop"
   | "confirm.accept"
@@ -204,8 +208,8 @@ export const commandIds: readonly CommandId[] = [
   "source.open", "cluster.open", "cluster.otherPlane", "cluster.favorite", "config.reload", "config.edit", "config.editKeys", "source.reconnect", "source.connection", "source.refresh",
   "object.delete", "object.diff", "object.copyName", "table.copy", "table.clearSelection", "object.copyCell", "object.menu", "object.jump", "object.relationships", "object.relationshipsSplit", "object.rbac", "object.rbacSplit", "object.access", "object.accessSplit", "view.checkAccess", "relationships.expand", "relationships.collapse", "relationships.root", "relationships.table", "object.events", "object.eventsSplit", "menu.run", "menu.runSplit", "menu.runTab", "history.back", "history.forward", "object.describe", "object.describeSplit", "object.exec", "object.edit", "object.editSplit", "object.debug", "object.opsPod", "terminal.splitDown", "terminal.splitRight", "object.portForward", "object.label", "object.annotate", "object.scale", "object.restart", "object.cordon", "object.drain", "object.logs", "view.logs",
   "rbac.tree", "rbac.root", "rbac.rootSplit", "rbac.rootTab", "rbac.openTab", "rbac.toggleClusterWide",
-  "logs.focusFilter", "logs.blurFilter", "logs.toggleTimestamps", "logs.toggleFollow", "logs.clear", "logs.find", "logs.findNext", "logs.findPrev", "logs.findClose",
-  "logs.lineDown", "logs.lineUp", "logs.pageDown", "logs.pageUp", "logs.top", "logs.bottom",
+  "logs.focusFilter", "logs.blurFilter", "logs.toggleTimestamps", "logs.toggleFollow", "logs.toggleWrap", "logs.containers", "logs.clear", "logs.find", "logs.findNext", "logs.findPrev", "logs.findClose",
+  "logs.lineDown", "logs.lineUp", "logs.pageDown", "logs.pageUp", "logs.top", "logs.bottom", "logs.scrollLeft", "logs.scrollRight",
   "portforward.list", "portforward.stop", "confirm.accept", "confirm.cancel", "help.toggle", "help.find", "help.findNext", "help.findPrev", "help.findClose", "update.check", "edit.submit", "edit.back", "edit.decode", "apply.open", "apply.force",
   "term.find", "term.findNext", "term.findPrev", "term.findClose",
   "view.columns", "view.toggleMetrics", "view.toggleAllocation", "view.zoomIn", "view.zoomOut", "view.zoomReset", "history.toggleRecording",
@@ -472,6 +476,8 @@ export const defaultBindings: Binding[] = [
   { key: "Enter", command: "logs.blurFilter", when: ["logsfilter"] },
   { key: "T", command: "logs.toggleTimestamps", when: ["logs"] },
   { key: "F", command: "logs.toggleFollow", when: ["logs"] },
+  { key: "W", command: "logs.toggleWrap", when: ["logs"] },
+  { key: "C", command: "logs.containers", when: ["logs"] },
   { key: "Meta+K", command: "logs.clear", when: ["logs"] },
   { key: "Meta+F", command: "logs.find", when: ["logs", "logsfilter", "logsfind"] },
   { key: "Meta+G", command: "logs.findNext", when: ["logs", "logsfilter", "logsfind"] },
@@ -489,6 +495,9 @@ export const defaultBindings: Binding[] = [
   { key: "End", command: "logs.bottom", when: ["logs"] },
   { key: "Alt+ArrowDown", command: "logs.bottom", when: ["logs"] },
   { key: "Enter", command: "logs.bottom", when: ["logs"] },
+  // sideways, while long lines aren't wrapped
+  { key: "ArrowLeft", command: "logs.scrollLeft", when: ["logs"] },
+  { key: "ArrowRight", command: "logs.scrollRight", when: ["logs"] },
   { key: "Alt+Meta+P", command: "portforward.list" },
   // the same keys as the running forwards in the f dialog: ↑/↓ pick, x or ⌫ stops
   { key: "X", command: "portforward.stop", when: ["forwards"] },

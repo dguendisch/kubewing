@@ -37,6 +37,9 @@ type LogsPayload struct {
 	Seq int64 `json:"seq"`
 	// Streams, when set, is the full current stream set (replaces the client's).
 	Streams []logs.Stream `json:"streams,omitempty"`
+	// Containers, when set, are the container names of the tail's current
+	// pods (whether followed or not), sent when they change.
+	Containers []string `json:"containers,omitempty"`
 	// Lines is a batch of log lines in arrival order.
 	Lines []logs.Line `json:"lines,omitempty"`
 	// Dropped counts lines dropped since the last event (batch overflow).
@@ -465,7 +468,7 @@ func (s *Service) LogsStartIn(callCtx context.Context, paneID, key, scope string
 		subs = append(subs, sub)
 	}
 
-	id := s.startLogSession(windowOf(callCtx), func(ctx context.Context, sink *logSink, controls <-chan logFollowRequest) {
+	id := s.startLogSession(windowOf(callCtx), func(ctx context.Context, sink *logSink, controls <-chan logControl) {
 		// Closing the session or its watch stops the feeders too. Paused sessions
 		// keep the current pod set so resuming includes pods that appeared meanwhile.
 		ctx, cancel := context.WithCancel(ctx)
@@ -501,20 +504,41 @@ func (s *Service) LogsStartIn(callCtx context.Context, paneID, key, scope string
 		listed := make([]bool, len(sets))
 		pending := len(sets) // sources whose first list hasn't come yet
 		following := !opts.NoFollow
+		// paused by the user: every follower stopped until resumed (unlike a read without follow)
+		paused := false
 		started := false
 		var readDone <-chan struct{}
+		// a read without follow: done once every follower started so far is
+		readOnce := func() {
+			done := make(chan struct{})
+			readDone = done
+			go func() { t.Wait(); close(done) }()
+		}
+		var containers []string
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-readDone:
 				readDone = nil
-				if opts.Previous {
-					return
-				}
 				sink.flush()
 				sink.emit(LogsPayload{Exit: "0"})
 			case req := <-controls:
+				if req.containers != nil {
+					// paused: the change applies on resume
+					t.SetContainers(*req.containers)
+					if started && pending == 0 && !paused {
+						if !following && readDone != nil {
+							<-readDone // Wait isn't reentrant: the running read ends first
+						}
+						t.Apply(mergePods(sets))
+						if !following {
+							readOnce()
+						}
+					}
+					req.done <- nil
+					continue
+				}
 				if opts.Previous {
 					req.done <- fmt.Errorf("the previous instance's logs cannot be followed")
 					continue
@@ -526,6 +550,7 @@ func (s *Service) LogsStartIn(callCtx context.Context, paneID, key, scope string
 					}
 					readDone = nil
 					following = req.follow
+					paused = !following
 					started = true
 					if following {
 						ev := source.Event{Type: source.Relist}
@@ -552,24 +577,37 @@ func (s *Service) LogsStartIn(callCtx context.Context, paneID, key, scope string
 				if pending > 0 {
 					continue // start once every source has listed: no pod is dropped as missing meanwhile
 				}
+				pods := mergePods(sets)
+				if names := containerNames(pods.Items); !slices.Equal(names, containers) {
+					containers = names
+					sink.Containers(names)
+				}
 				if !following {
 					if started {
 						continue
 					}
 					// not following: the pods of the first lists, each read once
-					t.Apply(mergePods(sets))
+					t.Apply(pods)
 					started = true
-					done := make(chan struct{})
-					readDone = done
-					go func() { t.Wait(); close(done) }()
+					readOnce()
 					continue
 				}
 				started = true
-				t.Apply(mergePods(sets))
+				t.Apply(pods)
 			}
 		}
 	})
 	return LogsResult{Session: id, Context: ctxName, Title: g.title}, nil
+}
+
+// containerNames lists the containers of a tail's pods in a stable order:
+// the pods by namespace and name, each one's containers in spec order.
+func containerNames(pods []source.Item) []string {
+	sorted := slices.Clone(pods)
+	slices.SortFunc(sorted, func(a, b source.Item) int {
+		return cmp.Or(cmp.Compare(a.Object.GetNamespace(), b.Object.GetNamespace()), cmp.Compare(a.Object.GetName(), b.Object.GetName()))
+	})
+	return logs.ContainerNames(sorted)
 }
 
 // tailOptions turns the dialog's choices into tailer options; tail is the
@@ -689,6 +727,8 @@ type logSink struct {
 	// streams holds the latest set until the next flush (only the newest matters)
 	streams    []logs.Stream
 	hasStreams bool
+	// containers holds the latest container names until the next flush
+	containers []string
 	dropped    int
 	timer      *time.Timer
 	done       bool
@@ -718,6 +758,17 @@ func (k *logSink) Streams(st []logs.Stream) {
 	k.arm()
 }
 
+// Containers queues the tail's container names for the next flush.
+func (k *logSink) Containers(names []string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.done {
+		return
+	}
+	k.containers = names
+	k.arm()
+}
+
 // arm schedules a flush if none is pending. Must hold k.mu.
 func (k *logSink) arm() {
 	if k.timer == nil {
@@ -731,12 +782,12 @@ func (k *logSink) flush() {
 		k.timer.Stop()
 		k.timer = nil
 	}
-	p := LogsPayload{Lines: k.lines, Dropped: k.dropped}
+	p := LogsPayload{Lines: k.lines, Dropped: k.dropped, Containers: k.containers}
 	if k.hasStreams {
 		p.Streams = k.streams
 	}
-	k.lines, k.dropped, k.hasStreams, k.streams = nil, 0, false, nil
-	empty := len(p.Lines) == 0 && p.Streams == nil && p.Dropped == 0
+	k.lines, k.dropped, k.hasStreams, k.streams, k.containers = nil, 0, false, nil, nil
+	empty := len(p.Lines) == 0 && p.Streams == nil && p.Dropped == 0 && p.Containers == nil
 	k.mu.Unlock()
 	if !empty {
 		k.emit(p)
@@ -754,13 +805,13 @@ func (k *logSink) close() {
 // startLogSession registers a log session (no TTY: only a cancel) and runs
 // run in the background, wiring its sink to LogsEvents. SessionClose and
 // Shutdown cancel it, like an exec session.
-func (s *Service) startLogSession(window string, run func(context.Context, *logSink, <-chan logFollowRequest)) string {
+func (s *Service) startLogSession(window string, run func(context.Context, *logSink, <-chan logControl)) string {
 	s.mu.Lock()
 	s.next++
 	id := fmt.Sprintf("s%d", s.next)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	ss := &session{id: id, cancel: cancel, logFollow: make(chan logFollowRequest), logDone: done}
+	ss := &session{id: id, cancel: cancel, logControl: make(chan logControl), logDone: done}
 	s.sessions[id] = ss
 	s.mu.Unlock()
 	s.win.Own(id, window) // before its first lines
@@ -773,7 +824,7 @@ func (s *Service) startLogSession(window string, run func(context.Context, *logS
 	go func() {
 		defer s.running.Done()
 		defer close(done)
-		run(ctx, sink, ss.logFollow)
+		run(ctx, sink, ss.logControl)
 		sink.close()
 		s.endSession(ss)
 		exit := exitText(ctx, nil)
@@ -783,23 +834,44 @@ func (s *Service) startLogSession(window string, run func(context.Context, *logS
 	return id
 }
 
-type logFollowRequest struct {
-	follow bool
-	done   chan error
+// logControl is a request to a running log session: pause or resume
+// (follow), or, with containers set, the containers it follows.
+type logControl struct {
+	follow     bool
+	containers *[]string
+	done       chan error
 }
 
 // LogsFollow pauses or resumes a log session without discarding its history.
 func (s *Service) LogsFollow(id string, follow bool) error {
+	return s.controlLogs(id, logControl{follow: follow})
+}
+
+// LogsContainers changes the containers a log session follows (empty = all,
+// those of pods that come later too): one left out stops, one added starts
+// with the session's history choice, or after its last line if it was
+// followed before. A paused session applies it on resume.
+func (s *Service) LogsContainers(id string, containers []string) error {
+	var names []string
+	for _, c := range containers {
+		if c = strings.TrimSpace(c); c != "" && !slices.Contains(names, c) {
+			names = append(names, c)
+		}
+	}
+	return s.controlLogs(id, logControl{containers: &names})
+}
+
+func (s *Service) controlLogs(id string, req logControl) error {
 	ss, err := s.session(id)
 	if err != nil {
 		return err
 	}
-	if ss.logFollow == nil {
+	if ss.logControl == nil {
 		return fmt.Errorf("session %s is not a log session", id)
 	}
-	req := logFollowRequest{follow: follow, done: make(chan error, 1)}
+	req.done = make(chan error, 1)
 	select {
-	case ss.logFollow <- req:
+	case ss.logControl <- req:
 	case <-ss.logDone:
 		return fmt.Errorf("log session ended")
 	}

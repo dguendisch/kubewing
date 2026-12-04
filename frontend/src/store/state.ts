@@ -190,6 +190,10 @@ export interface Logs {
   filter: string;
   /** Show the RFC 3339 timestamp per line. */
   timestamps: boolean;
+  /** Wrap long lines; off, they're cut at the pane's edge. */
+  wrap: boolean;
+  /** The containers followed and shown; undefined = all, those of pods that come later too. */
+  containers?: string[];
   /** Follow new lines; false while paused or after a read without follow. */
   follow: boolean;
   /** The previous, terminated instance's logs (kubectl logs -p), read once. */
@@ -282,10 +286,11 @@ export interface Overlay {
    *  renameGroup: the name field of a tab group (groupId), in place;
    *  closeGroup: closing a group of several tabs (groupId);
    *  logs: containers, history and follow of a log tail, before it starts;
+   *  logContainers: the containers a log pane follows, below its button;
    *  update: the release notes of a new version;
    *  config: config.yaml in an editor (⌘,), the reference beside it;
    *  tabMenu: a right-clicked tab's (tabId) or group's (groupId) actions. */
-  kind: "open" | "clusters" | "confirm" | "portforward" | "forwards" | "menu" | "relationshipMenu" | "help" | "closeTab" | "closePane" | "closeGroup" | "container" | "debug" | "meta" | "drain" | "opspod" | "jump" | "history" | "connection" | "error" | "columns" | "cells" | "field" | "renameTab" | "renamePane" | "renameGroup" | "logs" | "update" | "config" | "tabMenu";
+  kind: "open" | "clusters" | "confirm" | "portforward" | "forwards" | "menu" | "relationshipMenu" | "help" | "closeTab" | "closePane" | "closeGroup" | "container" | "debug" | "meta" | "drain" | "opspod" | "jump" | "history" | "connection" | "error" | "columns" | "cells" | "field" | "renameTab" | "renamePane" | "renameGroup" | "logs" | "logContainers" | "update" | "config" | "tabMenu";
   /** history: which one. */
   dir?: "back" | "forward";
   /** error: which status message. */
@@ -727,6 +732,16 @@ export function setLogFilter(s: UIState, paneId: string, filter: string): UIStat
 /** Toggles a log pane's timestamps. */
 export function toggleLogTimestamps(s: UIState, paneId: string): UIState {
   return updatePane(s, paneId, (p) => (p.logs ? { ...p, logs: { ...p.logs, timestamps: !p.logs.timestamps } } : p));
+}
+
+/** Toggles a log pane's line wrapping. */
+export function toggleLogWrap(s: UIState, paneId: string): UIState {
+  return updatePane(s, paneId, (p) => (p.logs ? { ...p, logs: { ...p.logs, wrap: !p.logs.wrap } } : p));
+}
+
+/** The containers a log pane follows and shows (undefined = all). */
+export function setLogContainers(s: UIState, paneId: string, containers: string[] | undefined): UIState {
+  return updatePane(s, paneId, (p) => (p.logs ? { ...p, logs: { ...p.logs, containers } } : p));
 }
 
 /** ⌘F in a log pane: opens its find bar and focuses the field. */
@@ -1677,6 +1692,8 @@ const overlayFocus: Record<Overlay["kind"], FocusContext> = {
   renamePane: "dialog",
   renameGroup: "dialog",
   logs: "dialog",
+  // checkboxes: Space toggles, Esc and ⏎ close, handled in the popup
+  logContainers: "dialog",
   // the release notes: Esc and its buttons, handled in the dialog
   update: "dialog",
   // a YAML editor in a dialog: its keys are Monaco's, Esc and ⌘S the dialog's
