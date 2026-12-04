@@ -132,8 +132,8 @@ input { user-select: text; }
 :root[data-kw-frame] section[data-pane] header {
   background-image: linear-gradient(90deg, color-mix(in srgb, var(--color-accent) 8%, transparent), transparent 60%);
 }
-/* frame: brackets: checkboxes as HUD toggles, an accent outline lit inside when checked */
-:root[data-kw-frame] input[type="checkbox"] {
+/* frame: brackets: checkboxes and radios (round) as HUD toggles, an accent outline lit inside when checked */
+:root[data-kw-frame] input:is([type="checkbox"], [type="radio"]) {
   appearance: none;
   flex-shrink: 0;
   width: 12px;
@@ -143,14 +143,15 @@ input { user-select: text; }
   background: color-mix(in srgb, var(--color-accent) 7%, transparent);
   cursor: pointer;
 }
-:root[data-kw-frame] input[type="checkbox"]:hover:not(:disabled) { border-color: var(--color-accent); }
-:root[data-kw-frame] input[type="checkbox"]:checked {
+:root[data-kw-frame] input[type="radio"] { border-radius: 50%; }
+:root[data-kw-frame] input:is([type="checkbox"], [type="radio"]):hover:not(:disabled) { border-color: var(--color-accent); }
+:root[data-kw-frame] input:is([type="checkbox"], [type="radio"]):checked {
   border-color: var(--color-accent);
   background: var(--color-accent);
   box-shadow: inset 0 0 0 2px var(--color-bg), 0 0 calc(var(--kw-glow) * 8px) var(--color-accent);
 }
-:root[data-kw-frame] input[type="checkbox"]:focus-visible { outline: 1px solid var(--color-accent); outline-offset: 2px; }
-:root[data-kw-frame] input[type="checkbox"]:disabled { opacity: 0.4; cursor: default; }
+:root[data-kw-frame] input:is([type="checkbox"], [type="radio"]):focus-visible { outline: 1px solid var(--color-accent); outline-offset: 2px; }
+:root[data-kw-frame] input:is([type="checkbox"], [type="radio"]):disabled { opacity: 0.4; cursor: default; }
 :root[data-kw-frame] :is(.kw-tab:is([aria-selected="true"], [data-lit]), .kw-button[data-lit]) {
   background-image: linear-gradient(color-mix(in srgb, var(--color-accent) 16%, transparent), color-mix(in srgb, var(--color-accent) 4%, transparent));
   box-shadow: inset 0 -2px 0 var(--color-accent);
@@ -389,6 +390,30 @@ input { user-select: text; }
   width: 22px;
   border-radius: 0;
   background: repeating-linear-gradient(0deg, color-mix(in srgb, black 55%, transparent) 0 1px, color-mix(in srgb, white 18%, transparent) 1px 2px);
+}
+
+/* frame: brackets: the pane's move handle: a lit plate with accent bracket ticks at its lower corners
+   and a glowing 4×2 dot grid */
+:root[data-kw-frame] .kw-grip {
+  --kw-grip: var(--color-accent);
+  --kw-tick: linear-gradient(var(--kw-grip), var(--kw-grip));
+  --kw-plate: color-mix(in srgb, var(--kw-grip) 10%, var(--color-bg-hover));
+  width: 40px;
+  height: 13px;
+  border-radius: 0;
+  background:
+    var(--kw-tick) left bottom / 7px 1px no-repeat,
+    var(--kw-tick) left bottom / 1px 7px no-repeat,
+    var(--kw-tick) right bottom / 7px 1px no-repeat,
+    var(--kw-tick) right bottom / 1px 7px no-repeat,
+    var(--kw-plate);
+}
+:root[data-kw-frame] .kw-grip:hover { --kw-plate: color-mix(in srgb, var(--kw-grip) 22%, var(--color-bg-hover)); }
+:root[data-kw-frame] .kw-grip > span {
+  width: 16px;
+  height: 8px;
+  border-radius: 0;
+  background: radial-gradient(circle, var(--kw-grip) 0 1px, color-mix(in srgb, var(--kw-grip) 30%, transparent) 1.3px, transparent 2px) 0 0 / 4px 4px;
 }
 
 /* The macOS window's corner radius (Tahoe: 16px), less the 1px between the window edge and a pane's
