@@ -9,10 +9,10 @@ import * as S from "../store/state";
 import { usePressAway } from "./usePressAway";
 
 /**
- * ⌘⏎ / right-click: every operation on the selected row, generated from
- * actions/registry.ts with shortcuts from the live keymap (and, as a hint,
- * the key of the split variant). Disabled entries say why. ⏎ runs, ⇧⏎ runs
- * in a split, j/k or arrows move, Esc or a press elsewhere closes.
+ * ⌘⏎ / right-click: the operations the selected row's kind has, generated
+ * from actions/registry.ts with shortcuts from the live keymap (and, as a
+ * hint, the key of the split variant). Disabled entries say why. ⏎ runs, ⇧⏎
+ * runs in a split, j/k or arrows move, Esc or a press elsewhere closes.
  */
 export function ContextMenu() {
   const overlay = useUI((s) => s.overlay);

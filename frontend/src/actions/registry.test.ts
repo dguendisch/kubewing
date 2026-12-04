@@ -12,9 +12,10 @@ const ro: SafetyRule = { context: "prod", label: "PROD", readOnly: true, confirm
 const byCmd = (items: ReturnType<typeof menuFor>) => Object.fromEntries(items.map((i) => [i.command, i]));
 
 describe("row actions menu", () => {
-  it("a pod offers everything but scale, restart and the node actions, with its table shortcuts", () => {
+  it("a pod leaves out scale, restart and the node actions; the rest come with its table shortcuts", () => {
     const m = byCmd(menuFor(pod, undefined));
-    expect(Object.values(m).filter((i) => i.disabled).map((i) => i.command)).toEqual(["object.scale", "object.restart", "object.cordon", "object.drain"]);
+    expect(Object.values(m).filter((i) => i.disabled).map((i) => i.command)).toEqual([]);
+    for (const c of ["object.scale", "object.restart", "object.cordon", "object.drain"]) expect(m[c]).toBeUndefined();
     expect(m["object.label"]!.shortcut).toBe("⇧L");
     expect(m["object.annotate"]!.shortcut).toBe("⇧A");
     expect(m["object.describe"]!.shortcut).toBe("d");
@@ -26,21 +27,21 @@ describe("row actions menu", () => {
     expect(m["detail.open"]!.shortcut).toBe("⏎");
   });
 
-  it("explains why entries are unavailable", () => {
+  it("leaves out what the kind doesn't have, explains what's unavailable now", () => {
     const m = byCmd(menuFor(cm, undefined));
-    expect(m["object.exec"]!.disabled).toBe("needs a pod, not configmap");
-    expect(m["object.logs"]!.disabled).toBe("no pods to tail");
-    expect(m["object.portForward"]!.disabled).toBe("needs a pod or service, not configmap");
+    expect(Object.keys(m)).toEqual([
+      "detail.open", "object.edit", "object.describe", "object.events", "object.diff", "object.copyName", "object.copyCell",
+      "object.relationships", "object.access", "object.jump", "object.label", "object.annotate", "object.delete",
+    ]);
     // a service forwards to one of its pods
     const svc = byCmd(menuFor({ key: "s1", kind: "Service", name: "web", namespace: "shop", service: true }, undefined));
     expect(svc["object.portForward"]!.disabled).toBeUndefined();
-    expect(svc["object.exec"]!.disabled).toBe("needs a pod, not service");
-    expect(m["object.opsPod"]!.disabled).toBe("needs a node or pod, not configmap");
-    // a node row: everything pod-only is off, the ops pod is on
+    expect(svc["object.exec"]).toBeUndefined();
+    // a node row: everything pod-only is out, the ops pod is in
     const node = byCmd(menuFor({ key: "n1", kind: "Node", name: "n1" }, undefined));
     expect(node["object.opsPod"]!.disabled).toBeUndefined();
     expect(node["object.opsPod"]!.shortcut).toBe("n");
-    expect(node["object.exec"]!.disabled).toBe("needs a pod, not node");
+    expect(node["object.exec"]).toBeUndefined();
     expect(m["object.diff"]!.disabled).toBe("no change seen yet");
     expect(m["object.describe"]!.disabled).toBeUndefined();
 
@@ -50,16 +51,14 @@ describe("row actions menu", () => {
     expect(gone["detail.open"]!.disabled).toBeUndefined(); // the last state is still viewable
     expect(gone["object.events"]!.disabled).toBeUndefined(); // events outlive their object
 
-    expect(m["object.scale"]!).toMatchObject({ label: "scale…", disabled: "configmap has no replicas" });
-    const deploy = byCmd(menuFor({ key: "d1", kind: "Deployment", name: "web", namespace: "shop", replicas: 3 }, undefined));
+    const deploy = byCmd(menuFor({ key: "d1", kind: "Deployment", name: "web", namespace: "shop", replicas: 3, rollout: true }, undefined));
     expect(deploy["object.scale"]).toMatchObject({ label: "scale… (3)", shortcut: "s", disabled: undefined });
     expect(byCmd(menuFor({ key: "d1", kind: "Deployment", name: "web", replicas: 0 }, ro))["object.scale"]!.disabled).toBe("read-only context");
 
-    // Go says why a row can't be restarted (kind, paused); without a reason it can
-    expect(m["object.restart"]!.disabled).toBe("configmap can't be restarted");
+    // the kind rolls, Go says why not now (paused)
     expect(deploy["object.restart"]).toMatchObject({ label: "rollout restart…", shortcut: "r", disabled: undefined });
-    expect(byCmd(menuFor({ key: "d2", kind: "Deployment", name: "web", restart: "deployment is paused" }, undefined))["object.restart"]!.disabled).toBe("deployment is paused");
-    expect(byCmd(menuFor({ key: "d1", kind: "Deployment", name: "web" }, ro))["object.restart"]!.disabled).toBe("read-only context");
+    expect(byCmd(menuFor({ key: "d2", kind: "Deployment", name: "web", rollout: true, restart: "deployment is paused" }, undefined))["object.restart"]!.disabled).toBe("deployment is paused");
+    expect(byCmd(menuFor({ key: "d1", kind: "Deployment", name: "web", rollout: true }, ro))["object.restart"]!.disabled).toBe("read-only context");
 
     const prod = byCmd(menuFor(pod, ro));
     expect(prod["object.delete"]!.disabled).toBe("read-only context");
@@ -108,8 +107,8 @@ describe("row actions menu", () => {
     expect(node["object.drain"]).toMatchObject({ label: "drain…", disabled: undefined });
     expect(byCmd(menuFor({ key: "n1", kind: "Node", name: "n1", node: true, cordoned: true }, undefined))["object.cordon"]!.label).toBe("uncordon");
     const m = byCmd(menuFor(cm, undefined));
-    expect(m["object.cordon"]!.disabled).toBe("needs a node, not configmap");
-    expect(m["object.drain"]!.disabled).toBe("needs a node, not configmap");
+    expect(m["object.cordon"]).toBeUndefined();
+    expect(m["object.drain"]).toBeUndefined();
     const prod = byCmd(menuFor({ key: "n1", kind: "Node", name: "n1", node: true }, ro));
     expect(prod["object.cordon"]!.disabled).toBe("read-only context");
     expect(prod["object.drain"]!.disabled).toBe("read-only context");
@@ -140,14 +139,18 @@ describe("row actions menu with marked rows", () => {
     expect(m["object.copyCell"]).toMatchObject({ label: "copy cells of 3…", multi: true });
     // the cursor row is a config map, but two marked rows are pods
     expect(m["object.debug"]).toMatchObject({ label: "debug containers in 2 pods…", disabled: undefined });
-    expect(m["object.scale"]!.disabled).toBe("none of the 3 marked fits");
-    expect(m["object.restart"]!.disabled).toBe("none of the 3 marked fits");
+    // neither the cursor row's kind nor a marked row has them
+    expect(m["object.scale"]).toBeUndefined();
+    expect(m["object.restart"]).toBeUndefined();
+    // the cursor row's kind has it, no marked row fits: shown, disabled
+    const deploy: RowInfo = { key: "d1", kind: "Deployment", name: "web", replicas: 3, rollout: true };
+    expect(byCmd(menuFor(deploy, undefined, defaultBindings, marked))["object.scale"]!.disabled).toBe("none of the 3 marked fits");
     // logs: one tail over the marked rows with pods (the config map has none)
     expect(m["object.logs"]).toMatchObject({ label: "logs of 2…", multi: true, disabled: undefined });
     const workloads = byCmd(menuFor(cm, undefined, defaultBindings, [...marked, { key: "d1", kind: "Deployment", name: "web" }, { key: "s1", kind: "StatefulSet", name: "db" }]));
     expect(workloads["object.restart"]).toMatchObject({ label: "rollout restart 2…", multi: true, disabled: undefined });
-    // single-row actions keep the cursor row's availability
-    expect(m["object.exec"]).toMatchObject({ multi: false, disabled: "needs a pod, not configmap" });
+    // single-row actions follow the cursor row
+    expect(m["object.exec"]).toBeUndefined();
     expect(m["object.describe"]).toMatchObject({ multi: false, disabled: undefined });
   });
 

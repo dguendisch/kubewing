@@ -191,7 +191,7 @@ func TestRestart(t *testing.T) {
 	svc.SetViewport(res.Pane, 0, 10)
 	waitRow(t, log, res.Pane, "d-web", func(view.RowData) bool { return true })
 
-	if info, err := svc.RowInfo(res.Pane, "d-web"); err != nil || info.Restart != "" {
+	if info, err := svc.RowInfo(res.Pane, "d-web"); err != nil || info.Restart != "" || !info.Rollout {
 		t.Fatalf("a deployment can be restarted: %+v %v", info, err)
 	}
 	if err := svc.Restart("forged"); err == nil {
@@ -245,6 +245,9 @@ func TestRestartNeedsAWorkload(t *testing.T) {
 	waitRow(t, log, res.Pane, "s-web-1", func(view.RowData) bool { return true })
 	if _, err := svc.Prepare(safety.Restart, res.Pane, "s-web-1"); err == nil || err.Error() != "restart: pod can't be restarted" {
 		t.Errorf("prepare restart on a pod: %v", err)
+	}
+	if info, err := svc.RowInfo(res.Pane, "s-web-1"); err != nil || info.Rollout {
+		t.Errorf("a pod's kind doesn't roll: %+v %v", info, err)
 	}
 }
 

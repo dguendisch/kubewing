@@ -433,7 +433,7 @@ Some actions work on many rows at once: copy name, label, annotate, scale, rollo
 
 Marked rows have a blue tint and a bar on their left edge, and the status line counts them (**3 marked**). Only live rows that are shown can be marked: a mark goes away when a filter hides its row or the object is deleted, so an action never hits a row you can't see. Opening another resource or namespace starts with no marks.
 
-With rows marked, the multi actions act on them, not on the cursor row (unless it's marked too); everything else (YAML, edit, describe, exec, jump …) stays on the cursor row. The row menu (`⌘⏎`) shows which: its header reads **3 marked · cursor on web-0**, the multi entries say how many they act on (**delete 3…**), the others name the cursor row. A multi action that fits only some of the marked rows (scale: workloads; rollout restart: deployments, stateful sets, daemon sets; debug: pods) skips the others and says so; if it fits none, the entry is disabled. A right-click on a row that isn't marked clears the marks first, so the menu is for that row alone.
+With rows marked, the multi actions act on them, not on the cursor row (unless it's marked too); everything else (YAML, edit, describe, exec, jump …) stays on the cursor row. The row menu (`⌘⏎`) shows which: its header reads **3 marked · cursor on web-0**, the multi entries say how many they act on (**delete 3…**), the others name the cursor row. A multi action that fits only some of the marked rows (scale: workloads; rollout restart: deployments, stateful sets, daemon sets; debug: pods) skips the others and says so; if it fits none, the entry is disabled (or left out, when the cursor row's kind doesn't have it either). A right-click on a row that isn't marked clears the marks first, so the menu is for that row alone.
 
 - **Copy name** copies the names, a line each.
 - **Copy cell(s)** (`⌘⇧C`) copies a column of every marked row, a line each, or the whole rows (see [Selecting and copying](#selecting-and-copying)).
@@ -844,7 +844,7 @@ Each pane keeps a history, as a browser does. Jumps and `⌘O` to a new source a
 
 ### The row menu: `⌘⏎`
 
-`⌘⏎` or a right-click on a row lists every operation on it, with its shortcut from the live keymap. The entries come in groups: viewing and copying (YAML, edit, describe, events, diff, copy), then navigation (relationship tree, RBAC and jump to), then shells, port-forward and logs, then changes (label, annotate, scale, rollout restart, and on nodes cordon or uncordon and drain), and delete last. Unavailable entries say why ("needs a pod", "read-only context", "no change seen yet"). `j`/`k` move (wrapping around), `⏎` runs, `Esc` or a click elsewhere closes. View YAML, edit YAML, describe and events show their split key too (`⇧⏎`, `⇧E`, `⇧D`, `⇧V`), and `⇧⏎` on the entry runs the split variant.
+`⌘⏎` or a right-click on a row lists the operations its kind has, with their shortcuts from the live keymap: exec only on pods, scale only on workloads, cordon only on nodes, and so on. The entries come in groups: viewing and copying (YAML, edit, describe, events, diff, copy), then navigation (relationship tree, RBAC and jump to), then shells, port-forward and logs, then changes (label, annotate, scale, rollout restart, and on nodes cordon or uncordon and drain), and delete last. Entries unavailable just now are disabled and say why ("read-only context", "deployment is paused", "no change seen yet"); the shortcut of an operation the row doesn't have says why in the status line. The menu bar's **Object** menu keeps its entries whatever the row. `j`/`k` move (wrapping around), `⏎` runs, `Esc` or a click elsewhere closes. View YAML, edit YAML, describe and events show their split key too (`⇧⏎`, `⇧E`, `⇧D`, `⇧V`), and `⇧⏎` on the entry runs the split variant.
 
 | Key | Action |
 |---|---|
@@ -882,11 +882,11 @@ With rows marked, copy name, copy cell(s), label, annotate, scale, rollout resta
 
 ### Scale
 
-`s` scales a workload (deployment, stateful set, replica set, a custom resource with a scale subresource), as `kubectl scale --replicas` does. The dialog is prefilled with the current replicas, selected, so typing replaces them. Rows without replicas have the entry disabled.
+`s` scales a workload (deployment, stateful set, replica set, a custom resource with a scale subresource), as `kubectl scale --replicas` does. The dialog is prefilled with the current replicas, selected, so typing replaces them. Rows without replicas don't have the entry.
 
 ### Rollout restart
 
-`r` restarts a deployment, stateful set or daemon set, as `kubectl rollout restart` does: it stamps the pod template with the current time (the `kubectl.kubernetes.io/restartedAt` annotation), so the workload replaces its pods one by one, following its update strategy. It always asks first, since every pod is replaced. A paused deployment can't be restarted (resume it first), and other kinds have the entry disabled.
+`r` restarts a deployment, stateful set or daemon set, as `kubectl rollout restart` does: it stamps the pod template with the current time (the `kubectl.kubernetes.io/restartedAt` annotation), so the workload replaces its pods one by one, following its update strategy. It always asks first, since every pod is replaced. A paused deployment can't be restarted (resume it first; the entry says so), and other kinds don't have the entry.
 
 ### Cordon, uncordon, drain
 

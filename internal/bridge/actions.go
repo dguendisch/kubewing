@@ -137,6 +137,9 @@ type RowInfo struct {
 	// Restart: why kubectl rollout restart doesn't apply ("" = it does:
 	// an unpaused deployment, a stateful set or a daemon set).
 	Restart string `json:"restart,omitempty"`
+	// Rollout: the kind is one rollout restart knows (Restart may still say
+	// why not now, e.g. a paused deployment).
+	Rollout bool `json:"rollout,omitempty"`
 	// Node is true for v1 Nodes (cordon, drain); Cordoned is its spec.unschedulable.
 	Node     bool `json:"node,omitempty"`
 	Cordoned bool `json:"cordoned,omitempty"`
@@ -191,7 +194,7 @@ func (s *Service) RowInfo(paneID, key string) (RowInfo, error) {
 	info.Logs = info.Pod || podChild(r.item.Object) != nil
 	info.RBAC = rbacKind(r.item.Object.GetAPIVersion(), info.Kind)
 	info.Replicas = replicas(r.item.Object)
-	info.Restart = restartable(r)
+	info.Restart, info.Rollout = restartable(r), rolls(r)
 	if r.isNode() {
 		info.Node, info.Cordoned = true, cordoned(r.item.Object)
 	}

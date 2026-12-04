@@ -6095,7 +6095,7 @@ test.describe("object actions", () => {
     // the context menu offers it on node rows
     await page.keyboard.press("ControlOrMeta+Enter");
     await expect(menu(page).getByRole("menuitem", { name: "node shell… n" })).toBeEnabled();
-    await expect(menu(page).getByRole("menuitem", { name: /exec shell/ })).toBeDisabled();
+    await expect(menu(page).getByRole("menuitem", { name: /exec shell/ })).toHaveCount(0);
     await menu(page).getByRole("menuitem", { name: "node shell… n" }).click();
     const dialog = page.getByRole("dialog", { name: "node shell" });
     await expect(dialog).toContainText("of tape-dev");
@@ -7600,7 +7600,7 @@ test.describe("context menu (⌘⏎, right-click)", () => {
   }
   const menu = (page: Page) => page.getByRole("menu");
 
-  test("⌘⏎ lists every row action with its shortcut; ⏎ runs the highlighted one", async ({ page }) => {
+  test("⌘⏎ lists the row's actions with their shortcuts; ⏎ runs the highlighted one", async ({ page }) => {
     await openStatic(page);
     await select(page, "s-web-1");
     await page.keyboard.press("ControlOrMeta+Enter");
@@ -7628,10 +7628,6 @@ test.describe("context menu (⌘⏎, right-click)", () => {
         - separator
         - menuitem "label… ⇧L"
         - menuitem "annotate… ⇧A"
-        - menuitem /^scale…/
-        - menuitem /^rollout restart…/
-        - menuitem "cordon · needs a node, not pod" [disabled]
-        - menuitem "drain… · needs a node, not pod" [disabled]
         - separator
         - menuitem "delete… ⌘⌫"
     `);
@@ -7745,12 +7741,12 @@ test.describe("context menu (⌘⏎, right-click)", () => {
     expect((await focused(page)).selected).toBe(sel);
   });
 
-  test("non-pods and read-only contexts get disabled entries with the reason", async ({ page }) => {
+  test("entries the kind doesn't have are left out; read-only contexts disable with the reason", async ({ page }) => {
     await openStatic(page, "tape-prod");
     await select(page, "s-cfg");
     await page.keyboard.press("ControlOrMeta+Enter");
-    await expect(menu(page).getByRole("menuitem", { name: /exec shell/ })).toHaveAttribute("aria-disabled", "true");
-    await expect(menu(page).getByRole("menuitem", { name: /exec shell/ })).toContainText("needs a pod, not configmap");
+    await expect(menu(page).getByRole("menuitem", { name: /describe/ })).toBeVisible();
+    await expect(menu(page).getByRole("menuitem", { name: /exec shell|port-forward|scale|cordon/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await select(page, "s-web-1");
     await page.keyboard.press("ControlOrMeta+Enter");

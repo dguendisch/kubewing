@@ -928,6 +928,8 @@ export interface RowInfo {
   replicas?: number;
   /** Why kubectl rollout restart doesn't apply; undefined = it does (an unpaused deployment, a stateful set, a daemon set). */
   restart?: string;
+  /** The kind is one rollout restart knows (an apps/v1 deployment, stateful set or daemon set), even if restart says why not now. */
+  rollout?: boolean;
   /** A v1 Node (cordon, drain); cordoned: its spec.unschedulable. */
   node?: boolean;
   cordoned?: boolean;

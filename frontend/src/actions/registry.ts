@@ -11,15 +11,17 @@ import { rbacLabel } from "../relationships/rbac";
  * to are in the jump menu instead (jump to…), except events, which also
  * gets an entry of its own.
  *
- * `available` only drives the display: Go re-checks everything (safety
- * policy, object identity) when the command runs.
+ * `applies` and `available` only drive the display: Go re-checks everything
+ * (safety policy, object identity) when the command runs.
  */
 export interface RowAction {
   command: CommandId;
   /** Or per row (the diff says how many changes it steps through). */
   label: string | ((row: RowInfo) => string);
   group: "view" | "navigate" | "connect" | "modify" | "danger";
-  /** true, or why the action is unavailable for this row. */
+  /** Whether the row's kind has it at all (exec on a pod); false hides the entry. Default: every kind. */
+  applies?: (row: RowInfo) => boolean;
+  /** true, or why it's unavailable for this row now (deleted, paused …): shown disabled. */
   available: (row: RowInfo, rule: SafetyRule | undefined) => true | string;
   /** Mutations: refused on read-only contexts. */
   mutates?: boolean;
@@ -32,12 +34,7 @@ export interface RowAction {
 }
 
 const live = (r: RowInfo) => (r.deleted ? "deleted" : true);
-const onNode = (r: RowInfo) => (r.deleted ? "deleted" : r.pod || r.kind === "Node" ? true : `needs a node or pod, not ${r.kind.toLowerCase()}`);
-const pod = (r: RowInfo) => (r.deleted ? "deleted" : r.pod ? true : `needs a pod, not ${r.kind.toLowerCase()}`);
-const forwardable = (r: RowInfo) => (r.deleted ? "deleted" : r.pod || r.service ? true : `needs a pod or service, not ${r.kind.toLowerCase()}`);
-const scalable = (r: RowInfo) => (r.deleted ? "deleted" : r.replicas !== undefined ? true : `${r.kind.toLowerCase()} has no replicas`);
 const restartable = (r: RowInfo) => (r.deleted ? "deleted" : r.restart ?? true);
-const node = (r: RowInfo) => (r.deleted ? "deleted" : r.node ? true : `needs a node, not ${r.kind.toLowerCase()}`);
 
 export const rowActions: RowAction[] = [
   { command: "detail.open", label: "view YAML", group: "view", available: () => true, split: "detail.openSplit" },
@@ -56,30 +53,27 @@ export const rowActions: RowAction[] = [
   { command: "object.copyCell", label: "copy cell(s)…", group: "view", available: () => true, multi: true, multiLabel: (n) => `copy cells of ${n}…` },
   // read-only and metadata only: also on tombstones (the last state still has its owners)
   { command: "object.relationships", label: "relationship tree…", group: "navigate", available: () => true, split: "object.relationshipsSplit" },
-  { command: "object.rbac", label: (r) => rbacLabel(r.kind) + "…", group: "navigate", available: (r) => r.rbac ? true : "needs a pod, service account, role or cluster role", split: "object.rbacSplit" },
+  { command: "object.rbac", label: (r) => rbacLabel(r.kind) + "…", group: "navigate", applies: (r) => !!r.rbac, available: () => true, split: "object.rbacSplit" },
   { command: "object.access", label: "check access…", group: "navigate", available: () => true, split: "object.accessSplit" },
   { command: "object.jump", label: "jump to…", group: "navigate", available: () => true },
-  { command: "object.exec", label: "exec shell", group: "connect", available: pod, mutates: true },
-  { command: "object.debug", label: "debug container…", group: "connect", available: pod, mutates: true, multi: (r) => r.kind === "Pod", multiLabel: (n) => `debug containers in ${n} pods…` },
-  { command: "object.opsPod", label: "node shell…", group: "connect", available: onNode, mutates: true },
-  { command: "object.portForward", label: "port-forward…", group: "connect", available: forwardable },
-  {
-    command: "object.logs", label: "logs…", group: "connect", available: (r) => (r.deleted ? "deleted" : r.logs ? true : "no pods to tail"),
-    multi: (r) => !!r.logs, multiLabel: (n) => `logs of ${n}…`,
-  },
+  { command: "object.exec", label: "exec shell", group: "connect", applies: (r) => !!r.pod, available: live, mutates: true },
+  { command: "object.debug", label: "debug container…", group: "connect", applies: (r) => !!r.pod, available: live, mutates: true, multi: (r) => r.kind === "Pod", multiLabel: (n) => `debug containers in ${n} pods…` },
+  { command: "object.opsPod", label: "node shell…", group: "connect", applies: (r) => !!r.pod || r.kind === "Node", available: live, mutates: true },
+  { command: "object.portForward", label: "port-forward…", group: "connect", applies: (r) => !!r.pod || !!r.service, available: live },
+  { command: "object.logs", label: "logs…", group: "connect", applies: (r) => !!r.logs, available: live, multi: (r) => !!r.logs, multiLabel: (n) => `logs of ${n}…` },
   { command: "object.label", label: "label…", group: "modify", available: live, mutates: true, multi: true, multiLabel: (n) => `label ${n}…` },
   { command: "object.annotate", label: "annotate…", group: "modify", available: live, mutates: true, multi: true, multiLabel: (n) => `annotate ${n}…` },
   {
-    command: "object.scale", label: (r) => (r.replicas !== undefined ? `scale… (${r.replicas})` : "scale…"), group: "modify", available: scalable, mutates: true,
-    multi: (r) => r.replicas !== undefined, multiLabel: (n) => `scale ${n}…`,
+    command: "object.scale", label: (r) => (r.replicas !== undefined ? `scale… (${r.replicas})` : "scale…"), group: "modify",
+    applies: (r) => r.replicas !== undefined, available: live, mutates: true, multi: (r) => r.replicas !== undefined, multiLabel: (n) => `scale ${n}…`,
   },
   {
-    command: "object.restart", label: "rollout restart…", group: "modify", available: restartable, mutates: true,
+    command: "object.restart", label: "rollout restart…", group: "modify", applies: (r) => !!r.rollout, available: restartable, mutates: true,
     multi: (r) => !r.restart, multiLabel: (n) => `rollout restart ${n}…`,
   },
   // one entry: what the node needs (cordoned: uncordon)
-  { command: "object.cordon", label: (r) => (r.cordoned ? "uncordon" : "cordon"), group: "modify", available: node, mutates: true },
-  { command: "object.drain", label: "drain…", group: "modify", available: node, mutates: true },
+  { command: "object.cordon", label: (r) => (r.cordoned ? "uncordon" : "cordon"), group: "modify", applies: (r) => !!r.node, available: live, mutates: true },
+  { command: "object.drain", label: "drain…", group: "modify", applies: (r) => !!r.node, available: live, mutates: true },
   { command: "object.delete", label: "delete…", group: "danger", available: live, mutates: true, multi: true, multiLabel: (n) => `delete ${n}…` },
 ];
 
@@ -104,12 +98,14 @@ export const useMenu = create<{ items: MenuItem[]; row?: RowInfo; marked?: Marke
 /**
  * The menu for one row, or with rows marked (marked: them) for those: a
  * multi action applies to the marked rows it fits (none: disabled, with
- * why), the others to the cursor row. Pure.
+ * why), the others to the cursor row. Entries the row's kind doesn't have
+ * are left out (multi ones only when no marked row fits either). Pure.
  */
 export function menuFor(row: RowInfo, rule: SafetyRule | undefined, bindings: Binding[] = defaultBindings, marked?: MarkedRow[]): MenuItem[] {
-  return rowActions.map((a) => {
+  return rowActions.flatMap((a) => {
     const many = !!marked?.length && !!a.multi;
     const fits = many ? marked!.filter((r) => a.multi === true || (a.multi as (r: MarkedRow) => boolean)(r)).length : 0;
+    if (a.applies && !a.applies(row) && !fits) return [];
     let ok: true | string = many ? (fits ? true : `none of the ${marked!.length} marked fits`) : a.available(row, rule);
     if (ok === true && a.mutates && rule?.readOnly) ok = "read-only context";
     const key = (c: CommandId) => {
@@ -117,9 +113,9 @@ export function menuFor(row: RowInfo, rule: SafetyRule | undefined, bindings: Bi
       return b && prettyKey(b.key);
     };
     const label = many && a.multiLabel ? a.multiLabel(fits || marked!.length) : typeof a.label === "function" ? a.label(row) : a.label;
-    return {
+    return [{
       command: a.command, label, group: a.group, shortcut: key(a.command), split: a.split, splitShortcut: a.split && key(a.split), disabled: ok === true ? undefined : ok,
       multi: marked?.length ? many : undefined,
-    };
+    }];
   });
 }

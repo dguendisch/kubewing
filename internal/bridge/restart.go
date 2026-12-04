@@ -17,22 +17,29 @@ import (
 // every pod.
 const RestartedAtAnnotation = "kubectl.kubernetes.io/restartedAt"
 
-// restartable says why a row can't be rolled, "" if it can: the apps/v1
-// workloads kubectl rollout restart knows, a deployment only unpaused (its
-// controller ignores template changes while paused; kubectl refuses too).
-func restartable(r row) string {
+// rolls says whether the row's kind is one kubectl rollout restart knows:
+// the apps/v1 workloads.
+func rolls(r row) bool {
 	obj := r.item.Object
 	if obj == nil || obj.GetAPIVersion() != "apps/v1" {
-		return fmt.Sprintf("%s can't be restarted", strings.ToLower(r.kind()))
+		return false
 	}
 	switch r.kind() {
-	case "Deployment":
-		if paused, _, _ := unstructured.NestedBool(obj.Object, "spec", "paused"); paused {
-			return "deployment is paused"
-		}
-	case "StatefulSet", "DaemonSet":
-	default:
+	case "Deployment", "StatefulSet", "DaemonSet":
+		return true
+	}
+	return false
+}
+
+// restartable says why a row can't be rolled, "" if it can: a kind that
+// rolls, a deployment only unpaused (its controller ignores template
+// changes while paused; kubectl refuses too).
+func restartable(r row) string {
+	if !rolls(r) {
 		return fmt.Sprintf("%s can't be restarted", strings.ToLower(r.kind()))
+	}
+	if paused, _, _ := unstructured.NestedBool(r.item.Object.Object, "spec", "paused"); paused && r.kind() == "Deployment" {
+		return "deployment is paused"
 	}
 	return ""
 }
