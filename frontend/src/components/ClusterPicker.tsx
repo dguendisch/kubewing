@@ -181,6 +181,8 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
   };
   const importClipboard = async (to: S.ClusterTarget) => {
     if (busy) return;
+    // the button disables itself while busy, dropping the focus out of the dialog: Esc must still close it
+    field.current?.focus();
     setError(undefined);
     setBusy("importing kubeconfig from clipboard…");
     try {

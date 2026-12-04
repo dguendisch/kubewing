@@ -31,6 +31,8 @@
 - the selected row no longer slips to another object when objects are added, removed or re-sorted above it
 - the row menu (`⌘⏎`, right-click), the jump menu and the copy-cell(s) picker now close on a click elsewhere
 - `⌘←` / `⌘→` no longer go to a pane's empty view of a just-opened cluster (before a resource was picked)
+- typing right after the scale dialog opens replaces the current replica count instead of appending to it
+- Esc closes the open-cluster dialog while a kubeconfig from the clipboard is still being imported
 
 ## [1.1.0] - 2026-12-01
 

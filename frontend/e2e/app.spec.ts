@@ -3787,17 +3787,19 @@ test.describe("dockview layout", () => {
         const others = await Promise.all(untouched.map(box));
         const focus = (await inspect(page)).focusedPane;
         await sash.dblclick();
-        const check = async () => {
-          await expect.poll(async () => Math.abs((await box(beforeId))[extent] - (await box(afterId))[extent])).toBeLessThan(2);
-          const a = await box(beforeId);
-          const b = await box(afterId);
-          expect(Math.abs(a[position] - first[position])).toBeLessThan(2);
-          expect(Math.abs(b[position] + b[extent] - second[position] - second[extent])).toBeLessThan(2);
-          for (const [i, id] of untouched.entries()) {
-            const after = await box(id);
-            for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(after[k] - others[i]![k])).toBeLessThan(2);
-          }
-        };
+        // all of it retried: a tab switch lays the panes out again, equal sizes can come before the final positions
+        const check = () =>
+          expect(async () => {
+            const a = await box(beforeId);
+            const b = await box(afterId);
+            expect(Math.abs(a[extent] - b[extent])).toBeLessThan(2);
+            expect(Math.abs(a[position] - first[position])).toBeLessThan(2);
+            expect(Math.abs(b[position] + b[extent] - second[position] - second[extent])).toBeLessThan(2);
+            for (const [i, id] of untouched.entries()) {
+              const after = await box(id);
+              for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(after[k] - others[i]![k])).toBeLessThan(2);
+            }
+          }).toPass({ timeout: 5_000 });
         await check();
         expect((await inspect(page)).focusedPane).toBe(focus);
         const centered = (await inspect(page)).tabs[0]!.layout;
@@ -5800,431 +5802,436 @@ test.describe("object actions", () => {
     await expect.poll(async () => (await inspect(page)).focus).toBe("table");
   });
 
-  // b: debug container. The tape fake runs the echo shell in it (prompt pod:debugger-xxxxx) and fails images "fail/…".
-  test("b asks for the image (prefilled from config.yaml), target and profile; the shell opens below", async ({ page }) => {
-    await openStatic(page);
-    await select(page, "s-web-1"); // never deleted (web-0 is, by an earlier test)
-    await page.keyboard.press("b");
-    const dialog = page.getByRole("dialog", { name: "debug container" });
-    const image = dialog.getByRole("combobox", { name: "image" });
-    await expect(image).toHaveValue("nicolaka/netshoot");
-    await expect(image).toBeFocused();
-    // focusing doesn't open the suggestions; typing or ↓ does
-    await expect(image).toHaveAttribute("aria-expanded", "false");
-    await expect(dialog.getByRole("listbox", { name: "image suggestions" })).toHaveCount(0);
-    expect((await inspect(page)).focus).toBe("dialog");
-    await image.fill("busybox:1.36");
-    // target and profile are completion fields too: the pod's default container is preselected
-    const target = dialog.getByRole("combobox", { name: "target" });
-    await expect(target).toHaveValue("app");
-    await page.keyboard.press("Tab"); // the image list is open from typing: ⇥ accepts there and stays
-    await target.focus();
-    await page.keyboard.press("ArrowDown"); // every container, with kind, state and the default
-    await expect(dialog.getByRole("listbox", { name: "target suggestions" }).getByRole("option")).toHaveText(["appdefault", "sidecar"]); // web-1 reports no state
-    await target.pressSequentially("sid");
-    await page.keyboard.press("Tab"); // completes to the match
-    await expect(target).toHaveValue("sidecar");
-    const profile = dialog.getByRole("combobox", { name: "profile" });
-    await expect(profile).toHaveValue("general");
-    await profile.focus();
-    await page.keyboard.press("ArrowDown");
-    const profiles = dialog.getByRole("listbox", { name: "profile suggestions" });
-    await expect(profiles.getByRole("option")).toHaveCount(5);
-    // a narrow field: every name stays readable (the long hints give way), no sideways scrolling
-    for (const name of await profiles.locator("li > span:first-child").all()) {
-      expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientWidth > 0)).toBe(true);
-    }
-    expect(await profiles.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await profile.pressSequentially("net");
-    await expect(dialog).not.toContainText("SYS_PTRACE"); // a half-typed name has no hint
-    // ⏎ on the highlighted suggestion only takes it; the dialog stays
-    await page.keyboard.press("Enter");
-    await expect(profile).toHaveValue("netadmin");
-    await expect(dialog.getByRole("listbox", { name: "profile suggestions" })).toHaveCount(0);
-    await expect(dialog).toContainText("NET_ADMIN + NET_RAW");
-    // the next ⏎ starts (from any field)
-    await page.keyboard.press("Enter");
-    await expect(dialog).toHaveCount(0);
-    await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
-    const s = await inspect(page);
-    const term = (s.panes[s.focusedPane] as unknown as { term: { container: string; debug?: { image: string; target?: string } } }).term;
-    expect(term.container).toMatch(/^debugger-[a-z0-9]{5}$/);
-    expect(term.debug).toEqual({ image: "busybox:1.36", target: "sidecar" });
-    const header = page.locator("section[data-pane] header").filter({ hasText: "debug" });
-    await expect(header).toContainText(`web-1/${term.container}`);
-    await expect(header).toContainText("busybox:1.36 · target sidecar");
-    await expect.poll(() => termText(page)).toContain(`web-1:${term.container}$`);
-    // what the kubelet reports until the container runs (image pull …)
-    expect(await termText(page)).toContain('Pulling: Pulling image "busybox:1.36"');
-    expect(await termText(page)).toContain('profile netadmin, target "sidecar"');
-    await page.keyboard.press("Control+D");
-    await expect.poll(async () => (await inspect(page)).focus).toBe("table");
-  });
+  // b and n share an image history, and n remembers the last ops pod's settings: in order, on one backend
+  test.describe(() => {
+    test.describe.configure({ mode: "default" });
 
-  test("debug: images that started are offered next time (history); esc cancels", async ({ page }) => {
-    await openStatic(page);
-    await select(page, "s-web-3");
-    await page.keyboard.press("b");
-    const dialog = page.getByRole("dialog", { name: "debug container" });
-    const image = dialog.getByRole("combobox", { name: "image" });
-    await image.fill("alpine:3.20");
-    await image.press("Enter");
-    await expect.poll(() => termText(page)).toContain("$");
-    await page.keyboard.press("Control+D");
-    await expect.poll(async () => (await inspect(page)).focus).toBe("table");
-    // a failed image isn't remembered
-    await page.keyboard.press("b");
-    await image.fill("fail/nope");
-    await image.press("Enter");
-    await expect(page.getByLabel("session ended")).toContainText("ImagePullBackOff");
-    await page.keyboard.press("Control+D"); // the pane stays with the reason until closed
-    await expect.poll(async () => (await inspect(page)).focus).toBe("table");
-    await page.keyboard.press("b");
-    await expect(image).toHaveValue("nicolaka/netshoot"); // the configured default still wins
-    await expect(dialog.getByRole("listbox", { name: "image suggestions" })).toHaveCount(0);
-    await page.keyboard.press("ArrowDown"); // ↓ browses them
-    const offered = await dialog.getByRole("listbox", { name: "image suggestions" }).getByRole("option").allInnerTexts();
-    expect(offered[0]).toContain("nicolaka/netshoot");
-    expect(offered[0]).toContain("config.yaml");
-    expect(offered.some((o) => o.includes("alpine:3.20"))).toBe(true);
-    expect(offered.some((o) => o.includes("fail/nope"))).toBe(false);
-    // history entries have a ✕ (mouse only: keys are typing here); the configured image belongs to config.yaml
-    const list = dialog.getByRole("listbox", { name: "image suggestions" });
-    await expect(list.getByRole("button", { name: "remove nicolaka/netshoot" })).toHaveCount(0);
-    await expect(list.getByRole("button", { name: "remove alpine:3.20" })).toBeVisible();
-    // ✕ removes it at once; the list stays open, the field keeps focus and its text
-    await list.getByRole("button", { name: "remove busybox:1.36" }).click(); // from the first debug test
-    await expect(list).not.toContainText("busybox:1.36");
-    await expect(list).toContainText("alpine:3.20");
-    await expect(image).toBeFocused();
-    await expect(image).toHaveValue("nicolaka/netshoot");
-    // gone for good: the next dialog doesn't offer it either
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
-    await page.keyboard.press("b");
-    await expect(image).toBeFocused(); // b opens the dialog after a round trip: ↓ before that would go to the table
-    await page.keyboard.press("ArrowDown");
-    await expect(list).toContainText("alpine:3.20");
-    await expect(list).not.toContainText("busybox:1.36");
-    await page.keyboard.press("Escape");
-    await expect(dialog).toBeVisible();
-    // ⏎ on a suggestion takes it into the field and closes the list; nothing starts yet
-    await image.fill("nicolaka");
-    await expect(list.getByRole("option", { selected: true })).toContainText("nicolaka/netshoot");
-    await page.keyboard.press("Enter");
-    await expect(image).toHaveValue("nicolaka/netshoot");
-    await expect(dialog.getByRole("listbox", { name: "image suggestions" })).toHaveCount(0);
-    await expect(dialog).toBeVisible();
-    // an empty image is refused in the dialog
-    await image.fill(" ");
-    await image.press("Enter");
-    await expect(dialog.getByRole("alert")).toHaveText("an image is needed, e.g. busybox");
-    // as in ⌘O: an open suggestion list closes first, the next Esc closes the dialog
-    await page.keyboard.press("Escape");
-    await expect(dialog.getByRole("listbox", { name: "image suggestions" })).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
-    expect((await inspect(page)).focus).toBe("table");
-    expect(Object.values((await inspect(page)).panes).some((p) => (p as { term?: unknown }).term)).toBe(false);
-  });
+    // b: debug container. The tape fake runs the echo shell in it (prompt pod:debugger-xxxxx) and fails images "fail/…".
+    test("b asks for the image (prefilled from config.yaml), target and profile; the shell opens below", async ({ page }) => {
+      await openStatic(page);
+      await select(page, "s-web-1"); // never deleted (web-0 is, by an earlier test)
+      await page.keyboard.press("b");
+      const dialog = page.getByRole("dialog", { name: "debug container" });
+      const image = dialog.getByRole("combobox", { name: "image" });
+      await expect(image).toHaveValue("nicolaka/netshoot");
+      await expect(image).toBeFocused();
+      // focusing doesn't open the suggestions; typing or ↓ does
+      await expect(image).toHaveAttribute("aria-expanded", "false");
+      await expect(dialog.getByRole("listbox", { name: "image suggestions" })).toHaveCount(0);
+      expect((await inspect(page)).focus).toBe("dialog");
+      await image.fill("busybox:1.36");
+      // target and profile are completion fields too: the pod's default container is preselected
+      const target = dialog.getByRole("combobox", { name: "target" });
+      await expect(target).toHaveValue("app");
+      await page.keyboard.press("Tab"); // the image list is open from typing: ⇥ accepts there and stays
+      await target.focus();
+      await page.keyboard.press("ArrowDown"); // every container, with kind, state and the default
+      await expect(dialog.getByRole("listbox", { name: "target suggestions" }).getByRole("option")).toHaveText(["appdefault", "sidecar"]); // web-1 reports no state
+      await target.pressSequentially("sid");
+      await page.keyboard.press("Tab"); // completes to the match
+      await expect(target).toHaveValue("sidecar");
+      const profile = dialog.getByRole("combobox", { name: "profile" });
+      await expect(profile).toHaveValue("general");
+      await profile.focus();
+      await page.keyboard.press("ArrowDown");
+      const profiles = dialog.getByRole("listbox", { name: "profile suggestions" });
+      await expect(profiles.getByRole("option")).toHaveCount(5);
+      // a narrow field: every name stays readable (the long hints give way), no sideways scrolling
+      for (const name of await profiles.locator("li > span:first-child").all()) {
+        expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientWidth > 0)).toBe(true);
+      }
+      expect(await profiles.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await profile.pressSequentially("net");
+      await expect(dialog).not.toContainText("SYS_PTRACE"); // a half-typed name has no hint
+      // ⏎ on the highlighted suggestion only takes it; the dialog stays
+      await page.keyboard.press("Enter");
+      await expect(profile).toHaveValue("netadmin");
+      await expect(dialog.getByRole("listbox", { name: "profile suggestions" })).toHaveCount(0);
+      await expect(dialog).toContainText("NET_ADMIN + NET_RAW");
+      // the next ⏎ starts (from any field)
+      await page.keyboard.press("Enter");
+      await expect(dialog).toHaveCount(0);
+      await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
+      const s = await inspect(page);
+      const term = (s.panes[s.focusedPane] as unknown as { term: { container: string; debug?: { image: string; target?: string } } }).term;
+      expect(term.container).toMatch(/^debugger-[a-z0-9]{5}$/);
+      expect(term.debug).toEqual({ image: "busybox:1.36", target: "sidecar" });
+      const header = page.locator("section[data-pane] header").filter({ hasText: "debug" });
+      await expect(header).toContainText(`web-1/${term.container}`);
+      await expect(header).toContainText("busybox:1.36 · target sidecar");
+      await expect.poll(() => termText(page)).toContain(`web-1:${term.container}$`);
+      // what the kubelet reports until the container runs (image pull …)
+      expect(await termText(page)).toContain('Pulling: Pulling image "busybox:1.36"');
+      expect(await termText(page)).toContain('profile netadmin, target "sidecar"');
+      await page.keyboard.press("Control+D");
+      await expect.poll(async () => (await inspect(page)).focus).toBe("table");
+    });
 
-  test("debug on a dev context: the confirmation names image, profile and target", async ({ page }) => {
-    await openStatic(page, "tape-dev");
-    await select(page, "s-web-1");
-    await page.keyboard.press("b");
-    const dialog = page.getByRole("dialog", { name: "debug container" });
-    // a typo is refused in the dialog; an empty target is none
-    const target = dialog.getByRole("combobox", { name: "target" });
-    await target.fill("nope");
-    await target.press("Enter");
-    await expect(dialog.getByRole("alert")).toContainText('no container "nope" to target (app, sidecar; empty = none)');
-    await target.fill("");
-    await target.press("Enter");
-    const confirm = page.getByRole("alertdialog", { name: "confirm debug" });
-    await expect(confirm).toContainText("debug e2e-static/web-1 -n shop on tape-dev (image nicolaka/netshoot, profile general)");
-    await page.keyboard.press("Enter");
-    await expect.poll(() => termText(page)).toContain('target ""');
-    await page.keyboard.press("Control+D");
-    await expect.poll(async () => (await inspect(page)).focus).toBe("table");
-  });
+    test("debug: images that started are offered next time (history); esc cancels", async ({ page }) => {
+      await openStatic(page);
+      await select(page, "s-web-3");
+      await page.keyboard.press("b");
+      const dialog = page.getByRole("dialog", { name: "debug container" });
+      const image = dialog.getByRole("combobox", { name: "image" });
+      await image.fill("alpine:3.20");
+      await image.press("Enter");
+      await expect.poll(() => termText(page)).toContain("$");
+      await page.keyboard.press("Control+D");
+      await expect.poll(async () => (await inspect(page)).focus).toBe("table");
+      // a failed image isn't remembered
+      await page.keyboard.press("b");
+      await image.fill("fail/nope");
+      await image.press("Enter");
+      await expect(page.getByLabel("session ended")).toContainText("ImagePullBackOff");
+      await page.keyboard.press("Control+D"); // the pane stays with the reason until closed
+      await expect.poll(async () => (await inspect(page)).focus).toBe("table");
+      await page.keyboard.press("b");
+      await expect(image).toHaveValue("nicolaka/netshoot"); // the configured default still wins
+      await expect(dialog.getByRole("listbox", { name: "image suggestions" })).toHaveCount(0);
+      await page.keyboard.press("ArrowDown"); // ↓ browses them
+      const offered = await dialog.getByRole("listbox", { name: "image suggestions" }).getByRole("option").allInnerTexts();
+      expect(offered[0]).toContain("nicolaka/netshoot");
+      expect(offered[0]).toContain("config.yaml");
+      expect(offered.some((o) => o.includes("alpine:3.20"))).toBe(true);
+      expect(offered.some((o) => o.includes("fail/nope"))).toBe(false);
+      // history entries have a ✕ (mouse only: keys are typing here); the configured image belongs to config.yaml
+      const list = dialog.getByRole("listbox", { name: "image suggestions" });
+      await expect(list.getByRole("button", { name: "remove nicolaka/netshoot" })).toHaveCount(0);
+      await expect(list.getByRole("button", { name: "remove alpine:3.20" })).toBeVisible();
+      // ✕ removes it at once; the list stays open, the field keeps focus and its text
+      await list.getByRole("button", { name: "remove busybox:1.36" }).click(); // from the first debug test
+      await expect(list).not.toContainText("busybox:1.36");
+      await expect(list).toContainText("alpine:3.20");
+      await expect(image).toBeFocused();
+      await expect(image).toHaveValue("nicolaka/netshoot");
+      // gone for good: the next dialog doesn't offer it either
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await page.keyboard.press("b");
+      await expect(image).toBeFocused(); // b opens the dialog after a round trip: ↓ before that would go to the table
+      await page.keyboard.press("ArrowDown");
+      await expect(list).toContainText("alpine:3.20");
+      await expect(list).not.toContainText("busybox:1.36");
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeVisible();
+      // ⏎ on a suggestion takes it into the field and closes the list; nothing starts yet
+      await image.fill("nicolaka");
+      await expect(list.getByRole("option", { selected: true })).toContainText("nicolaka/netshoot");
+      await page.keyboard.press("Enter");
+      await expect(image).toHaveValue("nicolaka/netshoot");
+      await expect(dialog.getByRole("listbox", { name: "image suggestions" })).toHaveCount(0);
+      await expect(dialog).toBeVisible();
+      // an empty image is refused in the dialog
+      await image.fill(" ");
+      await image.press("Enter");
+      await expect(dialog.getByRole("alert")).toHaveText("an image is needed, e.g. busybox");
+      // as in ⌘O: an open suggestion list closes first, the next Esc closes the dialog
+      await page.keyboard.press("Escape");
+      await expect(dialog.getByRole("listbox", { name: "image suggestions" })).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      expect((await inspect(page)).focus).toBe("table");
+      expect(Object.values((await inspect(page)).panes).some((p) => (p as { term?: unknown }).term)).toBe(false);
+    });
 
-  test("debug is refused on read-only contexts and non-pods, without a dialog", async ({ page }) => {
-    await openStatic(page, "tape-prod");
-    await select(page, "s-web-1");
-    await page.keyboard.press("b");
-    await expect(page.getByLabel("message")).toContainText("read-only context");
-    await expect(page.getByRole("dialog", { name: "debug container" })).toHaveCount(0);
-    await page.keyboard.press("ControlOrMeta+O");
-    await pickContext(page, "tape-dev");
-    await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
-    await page.keyboard.press("Enter");
-    await expect.poll(async () => (await focused(page)).rows.some((r) => r.key === "s-cfg")).toBe(true);
-    await select(page, "s-cfg");
-    await page.keyboard.press("b");
-    await expect(page.getByLabel("message")).toContainText("debug needs a pod, not configmap");
-  });
+    test("debug on a dev context: the confirmation names image, profile and target", async ({ page }) => {
+      await openStatic(page, "tape-dev");
+      await select(page, "s-web-1");
+      await page.keyboard.press("b");
+      const dialog = page.getByRole("dialog", { name: "debug container" });
+      // a typo is refused in the dialog; an empty target is none
+      const target = dialog.getByRole("combobox", { name: "target" });
+      await target.fill("nope");
+      await target.press("Enter");
+      await expect(dialog.getByRole("alert")).toContainText('no container "nope" to target (app, sidecar; empty = none)');
+      await target.fill("");
+      await target.press("Enter");
+      const confirm = page.getByRole("alertdialog", { name: "confirm debug" });
+      await expect(confirm).toContainText("debug e2e-static/web-1 -n shop on tape-dev (image nicolaka/netshoot, profile general)");
+      await page.keyboard.press("Enter");
+      await expect.poll(() => termText(page)).toContain('target ""');
+      await page.keyboard.press("Control+D");
+      await expect.poll(async () => (await inspect(page)).focus).toBe("table");
+    });
 
-  // n: ops pod on a node. Nodes complete from the nodes tape (Go's shared nodes watch); the tape
-  // fake runs the echo shell (prompt node:ops-pod-…), names the shell command and fails images "fail/…".
-  test("n on a pod: its node is prefilled, ↓ lists nodes, checkboxes set the pod; the shell opens below", async ({ page }) => {
-    await openStatic(page);
-    await select(page, "s-web-3"); // runs on ip-10-0-2-22 (nodes.yaml)
-    await page.keyboard.press("n");
-    const dialog = page.getByRole("dialog", { name: "node shell" });
-    const node = dialog.getByRole("combobox", { name: "node" });
-    await expect(node).toHaveValue("ip-10-0-2-22.ec2.internal");
-    await expect(node).toBeFocused();
-    expect((await inspect(page)).focus).toBe("dialog");
-    // the list isn't open at first (⏎ takes the prefilled one); ↓ lists the nodes with pool, zone and state
-    const list = dialog.getByRole("listbox", { name: "node suggestions" });
-    await expect(list).toHaveCount(0);
-    await page.keyboard.press("ArrowDown");
-    await expect(list.getByRole("option")).toHaveCount(3);
-    await expect(list).toContainText("worker-a · eu-1b · cordoned");
-    await expect(list).toContainText("not ready (unknown) · etcd · eu-1c");
-    await expect(list.getByRole("option", { selected: true })).toHaveText(/ip-10-0-1-11/);
-    // highlighting the prefilled node and pressing ⏎ only takes it (closes the list), doesn't launch
-    await node.fill("ip-10-0-2-22.ec2.internal"); // back to the prefilled one; it's the highlighted option
-    await page.keyboard.press("ArrowDown");
-    await expect(list.getByRole("option", { selected: true })).toContainText("ip-10-0-2-22.ec2.internal");
-    await page.keyboard.press("Enter");
-    await expect(dialog.getByRole("listbox", { name: "node suggestions" })).toHaveCount(0); // list closed
-    await expect(dialog).toBeVisible(); // not launched
-    expect((await inspect(page)).focus).toBe("dialog");
-    await expect(node).toHaveValue("ip-10-0-2-22.ec2.internal");
-    // config.yaml's image; nothing ran yet: host root and host network prechecked, in this order
-    await expect(dialog.getByRole("combobox", { name: "image" })).toHaveValue("europe-docker.pkg.dev/gardener-project/releases/gardener/ops-toolbelt:latest");
-    await expect(dialog.getByRole("group", { name: "host access" }).locator("label")).toHaveText(["chroot into /host", "host root at /host", "host network"]);
-    await expect(dialog.getByRole("checkbox", { name: "chroot into /host" })).not.toBeChecked();
-    await expect(dialog.getByRole("checkbox", { name: "host root at /host" })).toBeChecked();
-    await expect(dialog.getByRole("checkbox", { name: "host network" })).toBeChecked();
-    await node.fill("33");
-    await page.keyboard.press("Tab"); // completes to the match
-    await expect(node).toHaveValue("ip-10-0-3-33.ec2.internal");
-    // chroot needs the mount: unchecking host root unchecks chroot, checking chroot checks it
-    await dialog.getByRole("checkbox", { name: "chroot into /host" }).check();
-    await expect(dialog).toContainText("shell chrooted into it");
-    await dialog.getByRole("checkbox", { name: "host root at /host" }).uncheck();
-    await expect(dialog.getByRole("checkbox", { name: "chroot into /host" })).not.toBeChecked();
-    await dialog.getByRole("checkbox", { name: "chroot into /host" }).check();
-    await expect(dialog.getByRole("checkbox", { name: "host root at /host" })).toBeChecked();
-    await dialog.getByRole("checkbox", { name: "host network" }).uncheck();
-    // the namespace completes from the context's namespaces
-    const ns = dialog.getByRole("combobox", { name: "namespace" });
-    await ns.fill("kube-s");
-    await page.keyboard.press("Tab");
-    await expect(ns).toHaveValue("kube-system");
-    await dialog.getByRole("combobox", { name: "image" }).fill("busybox:ops");
-    // nothing highlighted in the image's list: ⏎ starts (a second one would reach the table once the dialog is gone)
-    await page.keyboard.press("Enter");
-    await expect(dialog).toHaveCount(0);
-    await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
-    const header = page.locator("section[data-pane] header").filter({ hasText: "node shell" });
-    await expect(header).toContainText("ip-10-0-3-33.ec2.internal");
-    await expect(header).toContainText("busybox:ops · chroot · kube-system/ops-pod-kubewing-e2e-");
-    await expect(header).not.toContainText("host network");
-    await expect(header).toContainText("kube-system/ops-pod-kubewing-e2e-"); // the user (headless tapes: e2e)
-    await expect.poll(() => termText(page)).toContain("ip-10-0-3-33.ec2.internal:ops-pod-kubewing-e2e-");
-    expect(await termText(page)).toContain('Pulling: Pulling image "busybox:ops"');
-    expect(await termText(page)).toContain('runs "chroot /host sh -c');
-    await page.keyboard.press("Control+D");
-    await expect.poll(async () => (await inspect(page)).focus).toBe("table");
-    // the next dialog starts with what ran: namespace and checkboxes (history.yaml, so also after a restart)
-    await page.keyboard.press("n");
-    await expect(ns).toHaveValue("kube-system");
-    await expect(dialog.getByRole("checkbox", { name: "chroot into /host" })).toBeChecked();
-    await expect(dialog.getByRole("checkbox", { name: "host root at /host" })).toBeChecked();
-    await expect(dialog.getByRole("checkbox", { name: "host network" })).not.toBeChecked();
-    await ns.focus();
-    await page.keyboard.press("ArrowDown");
-    await expect(dialog.getByRole("listbox", { name: "namespace suggestions" }).getByRole("option").first()).toContainText("kube-systemlast used");
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
-  });
+    test("debug is refused on read-only contexts and non-pods, without a dialog", async ({ page }) => {
+      await openStatic(page, "tape-prod");
+      await select(page, "s-web-1");
+      await page.keyboard.press("b");
+      await expect(page.getByLabel("message")).toContainText("read-only context");
+      await expect(page.getByRole("dialog", { name: "debug container" })).toHaveCount(0);
+      await page.keyboard.press("ControlOrMeta+O");
+      await pickContext(page, "tape-dev");
+      await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
+      await page.keyboard.press("Enter");
+      await expect.poll(async () => (await focused(page)).rows.some((r) => r.key === "s-cfg")).toBe(true);
+      await select(page, "s-cfg");
+      await page.keyboard.press("b");
+      await expect(page.getByLabel("message")).toContainText("debug needs a pod, not configmap");
+    });
 
-  test("n on a row without a node (a config map): an empty node; unknown nodes and empty images are refused in the dialog", async ({ page }) => {
-    await openStatic(page);
-    await select(page, "s-cfg");
-    await page.keyboard.press("n");
-    const dialog = page.getByRole("dialog", { name: "node shell" });
-    const node = dialog.getByRole("combobox", { name: "node" });
-    await expect(node).toHaveValue("");
-    await node.press("ArrowDown");
-    await expect(dialog.getByRole("listbox", { name: "node suggestions" }).getByRole("option")).toHaveCount(3);
-    await node.press("Escape");
-    // checked in the dialog once the nodes are listed (before that Go refuses it: "no node … on tape")
-    await expect(dialog.getByRole("status", { name: "node completion status" })).toHaveCount(0);
-    await node.fill("nope");
-    await node.press("Enter");
-    await expect(dialog.getByRole("alert")).toHaveText('no node "nope" (↓ lists them)');
-    await node.fill("ip-10-0-1-11.ec2.internal");
-    await dialog.getByRole("combobox", { name: "image" }).fill(" ");
-    await node.press("Enter");
-    await expect(dialog.getByRole("alert")).toHaveText("an image is needed, e.g. the ops-toolbelt");
-    // one image history with debug containers: an earlier debug's image and the last ops pod's are offered
-    await dialog.getByRole("combobox", { name: "image" }).focus();
-    await page.keyboard.press("ArrowDown");
-    await expect(dialog.getByRole("listbox", { name: "image suggestions" })).toContainText("alpine:3.20");
-    await expect(dialog.getByRole("listbox", { name: "image suggestions" })).toContainText("busybox:ops");
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
-    expect((await inspect(page)).focus).toBe("table");
-    // n is only the table's: in a shell it's typed
-    await select(page, "s-web-3");
-    await page.keyboard.press("x"); // one container: straight to its shell
-    await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
-    await page.keyboard.press("n");
-    await expect.poll(() => termText(page)).toContain("$ n"); // typed into the shell
-    await expect(dialog).toHaveCount(0);
-    await page.keyboard.press("Backspace"); // ⌃D ends the shell on an empty line only
-    await page.keyboard.press("Control+D");
-  });
+    // n: ops pod on a node. Nodes complete from the nodes tape (Go's shared nodes watch); the tape
+    // fake runs the echo shell (prompt node:ops-pod-…), names the shell command and fails images "fail/…".
+    test("n on a pod: its node is prefilled, ↓ lists nodes, checkboxes set the pod; the shell opens below", async ({ page }) => {
+      await openStatic(page);
+      await select(page, "s-web-3"); // runs on ip-10-0-2-22 (nodes.yaml)
+      await page.keyboard.press("n");
+      const dialog = page.getByRole("dialog", { name: "node shell" });
+      const node = dialog.getByRole("combobox", { name: "node" });
+      await expect(node).toHaveValue("ip-10-0-2-22.ec2.internal");
+      await expect(node).toBeFocused();
+      expect((await inspect(page)).focus).toBe("dialog");
+      // the list isn't open at first (⏎ takes the prefilled one); ↓ lists the nodes with pool, zone and state
+      const list = dialog.getByRole("listbox", { name: "node suggestions" });
+      await expect(list).toHaveCount(0);
+      await page.keyboard.press("ArrowDown");
+      await expect(list.getByRole("option")).toHaveCount(3);
+      await expect(list).toContainText("worker-a · eu-1b · cordoned");
+      await expect(list).toContainText("not ready (unknown) · etcd · eu-1c");
+      await expect(list.getByRole("option", { selected: true })).toHaveText(/ip-10-0-1-11/);
+      // highlighting the prefilled node and pressing ⏎ only takes it (closes the list), doesn't launch
+      await node.fill("ip-10-0-2-22.ec2.internal"); // back to the prefilled one; it's the highlighted option
+      await page.keyboard.press("ArrowDown");
+      await expect(list.getByRole("option", { selected: true })).toContainText("ip-10-0-2-22.ec2.internal");
+      await page.keyboard.press("Enter");
+      await expect(dialog.getByRole("listbox", { name: "node suggestions" })).toHaveCount(0); // list closed
+      await expect(dialog).toBeVisible(); // not launched
+      expect((await inspect(page)).focus).toBe("dialog");
+      await expect(node).toHaveValue("ip-10-0-2-22.ec2.internal");
+      // config.yaml's image; nothing ran yet: host root and host network prechecked, in this order
+      await expect(dialog.getByRole("combobox", { name: "image" })).toHaveValue("europe-docker.pkg.dev/gardener-project/releases/gardener/ops-toolbelt:latest");
+      await expect(dialog.getByRole("group", { name: "host access" }).locator("label")).toHaveText(["chroot into /host", "host root at /host", "host network"]);
+      await expect(dialog.getByRole("checkbox", { name: "chroot into /host" })).not.toBeChecked();
+      await expect(dialog.getByRole("checkbox", { name: "host root at /host" })).toBeChecked();
+      await expect(dialog.getByRole("checkbox", { name: "host network" })).toBeChecked();
+      await node.fill("33");
+      await page.keyboard.press("Tab"); // completes to the match
+      await expect(node).toHaveValue("ip-10-0-3-33.ec2.internal");
+      // chroot needs the mount: unchecking host root unchecks chroot, checking chroot checks it
+      await dialog.getByRole("checkbox", { name: "chroot into /host" }).check();
+      await expect(dialog).toContainText("shell chrooted into it");
+      await dialog.getByRole("checkbox", { name: "host root at /host" }).uncheck();
+      await expect(dialog.getByRole("checkbox", { name: "chroot into /host" })).not.toBeChecked();
+      await dialog.getByRole("checkbox", { name: "chroot into /host" }).check();
+      await expect(dialog.getByRole("checkbox", { name: "host root at /host" })).toBeChecked();
+      await dialog.getByRole("checkbox", { name: "host network" }).uncheck();
+      // the namespace completes from the context's namespaces
+      const ns = dialog.getByRole("combobox", { name: "namespace" });
+      await ns.fill("kube-s");
+      await page.keyboard.press("Tab");
+      await expect(ns).toHaveValue("kube-system");
+      await dialog.getByRole("combobox", { name: "image" }).fill("busybox:ops");
+      // nothing highlighted in the image's list: ⏎ starts (a second one would reach the table once the dialog is gone)
+      await page.keyboard.press("Enter");
+      await expect(dialog).toHaveCount(0);
+      await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
+      const header = page.locator("section[data-pane] header").filter({ hasText: "node shell" });
+      await expect(header).toContainText("ip-10-0-3-33.ec2.internal");
+      await expect(header).toContainText("busybox:ops · chroot · kube-system/ops-pod-kubewing-e2e-");
+      await expect(header).not.toContainText("host network");
+      await expect(header).toContainText("kube-system/ops-pod-kubewing-e2e-"); // the user (headless tapes: e2e)
+      await expect.poll(() => termText(page)).toContain("ip-10-0-3-33.ec2.internal:ops-pod-kubewing-e2e-");
+      expect(await termText(page)).toContain('Pulling: Pulling image "busybox:ops"');
+      expect(await termText(page)).toContain('runs "chroot /host sh -c');
+      await page.keyboard.press("Control+D");
+      await expect.poll(async () => (await inspect(page)).focus).toBe("table");
+      // the next dialog starts with what ran: namespace and checkboxes (history.yaml, so also after a restart)
+      await page.keyboard.press("n");
+      await expect(ns).toHaveValue("kube-system");
+      await expect(dialog.getByRole("checkbox", { name: "chroot into /host" })).toBeChecked();
+      await expect(dialog.getByRole("checkbox", { name: "host root at /host" })).toBeChecked();
+      await expect(dialog.getByRole("checkbox", { name: "host network" })).not.toBeChecked();
+      await ns.focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(dialog.getByRole("listbox", { name: "namespace suggestions" }).getByRole("option").first()).toContainText("kube-systemlast used");
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    });
 
-  test("ops pod on a node row of a dev context: confirmed with its settings; a failed image keeps the pane", async ({ page }) => {
-    const menu = (p: Page) => p.getByRole("menu");
-    await ready(page);
-    await page.keyboard.press("ControlOrMeta+O");
-    await pickContext(page, "tape-dev");
-    await page.getByRole("combobox", { name: "resource" }).fill("nodes");
-    await page.keyboard.press("Enter");
-    await expect.poll(async () => (await focused(page)).rows.length).toBe(3);
-    await select(page, "n-1");
-    // the context menu offers it on node rows
-    await page.keyboard.press("ControlOrMeta+Enter");
-    await expect(menu(page).getByRole("menuitem", { name: "node shell… n" })).toBeEnabled();
-    await expect(menu(page).getByRole("menuitem", { name: /exec shell/ })).toHaveCount(0);
-    await menu(page).getByRole("menuitem", { name: "node shell… n" }).click();
-    const dialog = page.getByRole("dialog", { name: "node shell" });
-    await expect(dialog).toContainText("of tape-dev");
-    await expect(dialog.getByRole("combobox", { name: "node" })).toHaveValue("ip-10-0-1-11.ec2.internal");
-    await dialog.getByRole("combobox", { name: "image" }).fill("fail/nope");
-    await dialog.getByRole("combobox", { name: "image" }).press("Enter");
-    const confirm = page.getByRole("alertdialog", { name: "confirm opspod" });
-    // the remembered settings of the first ops pod test
-    await expect(confirm).toContainText("node shell on node ip-10-0-1-11.ec2.internal on tape-dev (image fail/nope, namespace kube-system, chroot /host)");
-    await page.keyboard.press("Enter");
-    await expect(page.getByLabel("session ended")).toContainText("ImagePullBackOff");
-    await expect.poll(() => termText(page)).toContain("deleting kube-system/ops-pod-kubewing-e2e-");
-    await page.keyboard.press("Control+D");
-    await expect.poll(async () => (await inspect(page)).focus).toBe("table");
-  });
+    test("n on a row without a node (a config map): an empty node; unknown nodes and empty images are refused in the dialog", async ({ page }) => {
+      await openStatic(page);
+      await select(page, "s-cfg");
+      await page.keyboard.press("n");
+      const dialog = page.getByRole("dialog", { name: "node shell" });
+      const node = dialog.getByRole("combobox", { name: "node" });
+      await expect(node).toHaveValue("");
+      await node.press("ArrowDown");
+      await expect(dialog.getByRole("listbox", { name: "node suggestions" }).getByRole("option")).toHaveCount(3);
+      await node.press("Escape");
+      // checked in the dialog once the nodes are listed (before that Go refuses it: "no node … on tape")
+      await expect(dialog.getByRole("status", { name: "node completion status" })).toHaveCount(0);
+      await node.fill("nope");
+      await node.press("Enter");
+      await expect(dialog.getByRole("alert")).toHaveText('no node "nope" (↓ lists them)');
+      await node.fill("ip-10-0-1-11.ec2.internal");
+      await dialog.getByRole("combobox", { name: "image" }).fill(" ");
+      await node.press("Enter");
+      await expect(dialog.getByRole("alert")).toHaveText("an image is needed, e.g. the ops-toolbelt");
+      // one image history with debug containers: an earlier debug's image and the last ops pod's are offered
+      await dialog.getByRole("combobox", { name: "image" }).focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(dialog.getByRole("listbox", { name: "image suggestions" })).toContainText("alpine:3.20");
+      await expect(dialog.getByRole("listbox", { name: "image suggestions" })).toContainText("busybox:ops");
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      expect((await inspect(page)).focus).toBe("table");
+      // n is only the table's: in a shell it's typed
+      await select(page, "s-web-3");
+      await page.keyboard.press("x"); // one container: straight to its shell
+      await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
+      await page.keyboard.press("n");
+      await expect.poll(() => termText(page)).toContain("$ n"); // typed into the shell
+      await expect(dialog).toHaveCount(0);
+      await page.keyboard.press("Backspace"); // ⌃D ends the shell on an empty line only
+      await page.keyboard.press("Control+D");
+    });
 
-  test("ops pod with a persistent volume: bound ones complete, the claim's namespace is taken", async ({ page }) => {
-    await openStatic(page);
-    await select(page, "s-web-3");
-    await page.keyboard.press("n");
-    const dialog = page.getByRole("dialog", { name: "node shell" });
-    const pv = dialog.getByRole("combobox", { name: "persistent volume" });
-    await pv.focus();
-    await page.keyboard.press("ArrowDown");
-    const list = dialog.getByRole("listbox", { name: "persistent volume suggestions" });
-    await expect(list.getByRole("option")).toHaveCount(3);
-    await expect(list.getByRole("option", { name: /pv-etcd-main/ })).toContainText("garden/main-etcd-0 · 25Gi · gp3 · RWO");
-    // not bound: listed with the reason, not pickable
-    await expect(list.getByRole("option", { name: /pv-spare/ })).toHaveAttribute("aria-disabled", "true");
-    await expect(list.getByRole("option", { name: /pv-spare/ })).toContainText("available, no claim to mount through");
-    await pv.fill("spare");
-    await page.keyboard.press("Tab");
-    await expect(pv).toHaveValue("spare"); // ⇥ doesn't complete to it
-    await pv.fill("etcd");
-    await page.keyboard.press("Tab");
-    await expect(pv).toHaveValue("pv-etcd-main");
-    const ns = dialog.getByRole("combobox", { name: "namespace" });
-    // a namespace set before (or remembered) must NOT be clobbered when a PV is selected,
-    // and a conflict with the claim's namespace is flagged, not silently overwritten
-    await ns.fill("kube-system");
-    await expect(ns).toHaveValue("kube-system");
-    await expect(dialog).toContainText("the volume mounts only in its claim's namespace garden");
-    // empty → the pod lands in the claim's namespace (shown as the placeholder/hint, not forced in)
-    await ns.fill("");
-    await expect(dialog).toContainText("empty → the volume's claim namespace garden");
-    await page.keyboard.press("Escape"); // close the namespace suggestion list before clicking below it
-    await dialog.getByRole("checkbox", { name: "read-only" }).check();
-    // an empty mount path uses the shown /pv
-    await expect(dialog).toContainText("pv-etcd-main at /pv (read-only)");
-    await dialog.getByRole("combobox", { name: "image" }).fill("busybox:pv");
-    // ⏎ in the mount path field starts (empty = /pv)
-    const mountPath = dialog.getByRole("textbox", { name: "mount path" });
-    await mountPath.focus();
-    await page.keyboard.press("Enter");
-    await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
-    const header = page.locator("section[data-pane] header").filter({ hasText: "node shell" });
-    await expect(header).toContainText("garden/ops-pod-kubewing-e2e-");
-    await expect(header).toContainText("pv-etcd-main at /pv (ro)");
-    await page.keyboard.press("Control+D");
-    await expect.poll(async () => (await inspect(page)).focus).toBe("table");
-  });
+    test("ops pod on a node row of a dev context: confirmed with its settings; a failed image keeps the pane", async ({ page }) => {
+      const menu = (p: Page) => p.getByRole("menu");
+      await ready(page);
+      await page.keyboard.press("ControlOrMeta+O");
+      await pickContext(page, "tape-dev");
+      await page.getByRole("combobox", { name: "resource" }).fill("nodes");
+      await page.keyboard.press("Enter");
+      await expect.poll(async () => (await focused(page)).rows.length).toBe(3);
+      await select(page, "n-1");
+      // the context menu offers it on node rows
+      await page.keyboard.press("ControlOrMeta+Enter");
+      await expect(menu(page).getByRole("menuitem", { name: "node shell… n" })).toBeEnabled();
+      await expect(menu(page).getByRole("menuitem", { name: /exec shell/ })).toHaveCount(0);
+      await menu(page).getByRole("menuitem", { name: "node shell… n" }).click();
+      const dialog = page.getByRole("dialog", { name: "node shell" });
+      await expect(dialog).toContainText("of tape-dev");
+      await expect(dialog.getByRole("combobox", { name: "node" })).toHaveValue("ip-10-0-1-11.ec2.internal");
+      await dialog.getByRole("combobox", { name: "image" }).fill("fail/nope");
+      await dialog.getByRole("combobox", { name: "image" }).press("Enter");
+      const confirm = page.getByRole("alertdialog", { name: "confirm opspod" });
+      // the remembered settings of the first ops pod test
+      await expect(confirm).toContainText("node shell on node ip-10-0-1-11.ec2.internal on tape-dev (image fail/nope, namespace kube-system, chroot /host)");
+      await page.keyboard.press("Enter");
+      await expect(page.getByLabel("session ended")).toContainText("ImagePullBackOff");
+      await expect.poll(() => termText(page)).toContain("deleting kube-system/ops-pod-kubewing-e2e-");
+      await page.keyboard.press("Control+D");
+      await expect.poll(async () => (await inspect(page)).focus).toBe("table");
+    });
 
-  test("show YAML renders the pod; edited, it's what starts; edits that break the ops pod are refused", async ({ page }) => {
-    await openStatic(page);
-    await select(page, "s-web-3");
-    await page.keyboard.press("n");
-    const dialog = page.getByRole("dialog", { name: "node shell" });
-    await dialog.getByRole("combobox", { name: "image" }).fill("busybox:yaml");
-    await dialog.getByRole("combobox", { name: "namespace" }).fill("ops");
-    await dialog.getByRole("button", { name: "show YAML…" }).click();
-    const editor = dialog.locator("[data-editor=yaml] .view-lines");
-    await expect(editor).toContainText("nodeName: ip-10-0-2-22.ec2.internal");
-    await expect(editor).toContainText("image: busybox:yaml");
-    await expect(editor).toContainText("namespace: ops");
-    // (the commented priorityClassName line is asserted precisely in the Go bridge test)
-    // the form is locked while the YAML is what starts
-    await expect(dialog.getByRole("combobox", { name: "image" })).toBeDisabled();
-    await expect(dialog).toContainText("this is what starts");
-    // Esc in the find widget closes it, not the YAML
-    const textarea = dialog.getByRole("textbox", { name: "pod YAML" });
-    await textarea.focus();
-    await page.keyboard.press("ControlOrMeta+F");
-    await expect(dialog.locator(".find-widget.visible")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(editor).toBeVisible();
-    await expect(dialog).not.toContainText("esc again drops");
-    // edit: a spec-level field at the end of the YAML. Select-all then ArrowRight
-    // collapses the cursor to the document end deterministically (⌘End can land
-    // elsewhere after the find widget closed); insertText skips Monaco's auto-indent.
-    const append = async (line: string) => {
+    test("ops pod with a persistent volume: bound ones complete, the claim's namespace is taken", async ({ page }) => {
+      await openStatic(page);
+      await select(page, "s-web-3");
+      await page.keyboard.press("n");
+      const dialog = page.getByRole("dialog", { name: "node shell" });
+      const pv = dialog.getByRole("combobox", { name: "persistent volume" });
+      await pv.focus();
+      await page.keyboard.press("ArrowDown");
+      const list = dialog.getByRole("listbox", { name: "persistent volume suggestions" });
+      await expect(list.getByRole("option")).toHaveCount(3);
+      await expect(list.getByRole("option", { name: /pv-etcd-main/ })).toContainText("garden/main-etcd-0 · 25Gi · gp3 · RWO");
+      // not bound: listed with the reason, not pickable
+      await expect(list.getByRole("option", { name: /pv-spare/ })).toHaveAttribute("aria-disabled", "true");
+      await expect(list.getByRole("option", { name: /pv-spare/ })).toContainText("available, no claim to mount through");
+      await pv.fill("spare");
+      await page.keyboard.press("Tab");
+      await expect(pv).toHaveValue("spare"); // ⇥ doesn't complete to it
+      await pv.fill("etcd");
+      await page.keyboard.press("Tab");
+      await expect(pv).toHaveValue("pv-etcd-main");
+      const ns = dialog.getByRole("combobox", { name: "namespace" });
+      // a namespace set before (or remembered) must NOT be clobbered when a PV is selected,
+      // and a conflict with the claim's namespace is flagged, not silently overwritten
+      await ns.fill("kube-system");
+      await expect(ns).toHaveValue("kube-system");
+      await expect(dialog).toContainText("the volume mounts only in its claim's namespace garden");
+      // empty → the pod lands in the claim's namespace (shown as the placeholder/hint, not forced in)
+      await ns.fill("");
+      await expect(dialog).toContainText("empty → the volume's claim namespace garden");
+      await page.keyboard.press("Escape"); // close the namespace suggestion list before clicking below it
+      await dialog.getByRole("checkbox", { name: "read-only" }).check();
+      // an empty mount path uses the shown /pv
+      await expect(dialog).toContainText("pv-etcd-main at /pv (read-only)");
+      await dialog.getByRole("combobox", { name: "image" }).fill("busybox:pv");
+      // ⏎ in the mount path field starts (empty = /pv)
+      const mountPath = dialog.getByRole("textbox", { name: "mount path" });
+      await mountPath.focus();
+      await page.keyboard.press("Enter");
+      await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
+      const header = page.locator("section[data-pane] header").filter({ hasText: "node shell" });
+      await expect(header).toContainText("garden/ops-pod-kubewing-e2e-");
+      await expect(header).toContainText("pv-etcd-main at /pv (ro)");
+      await page.keyboard.press("Control+D");
+      await expect.poll(async () => (await inspect(page)).focus).toBe("table");
+    });
+
+    test("show YAML renders the pod; edited, it's what starts; edits that break the ops pod are refused", async ({ page }) => {
+      await openStatic(page);
+      await select(page, "s-web-3");
+      await page.keyboard.press("n");
+      const dialog = page.getByRole("dialog", { name: "node shell" });
+      await dialog.getByRole("combobox", { name: "image" }).fill("busybox:yaml");
+      await dialog.getByRole("combobox", { name: "namespace" }).fill("ops");
+      await dialog.getByRole("button", { name: "show YAML…" }).click();
+      const editor = dialog.locator("[data-editor=yaml] .view-lines");
+      await expect(editor).toContainText("nodeName: ip-10-0-2-22.ec2.internal");
+      await expect(editor).toContainText("image: busybox:yaml");
+      await expect(editor).toContainText("namespace: ops");
+      // (the commented priorityClassName line is asserted precisely in the Go bridge test)
+      // the form is locked while the YAML is what starts
+      await expect(dialog.getByRole("combobox", { name: "image" })).toBeDisabled();
+      await expect(dialog).toContainText("this is what starts");
+      // Esc in the find widget closes it, not the YAML
+      const textarea = dialog.getByRole("textbox", { name: "pod YAML" });
       await textarea.focus();
-      await page.keyboard.press("ControlOrMeta+A");
-      await page.keyboard.press("ArrowRight");
-      await page.keyboard.insertText("\n" + line);
-    };
-    await append("  priorityClassName: system-cluster-critical");
-    await expect(dialog).toContainText("edited: this is what starts");
-    // Esc on edits asks first; typing again takes the question back
-    await page.keyboard.press("Escape");
-    await expect(dialog).toContainText("esc again drops the YAML edits");
-    await page.keyboard.type(" ");
-    await page.keyboard.press("Backspace");
-    await expect(dialog).not.toContainText("esc again drops");
-    await page.keyboard.press("ControlOrMeta+Enter");
-    await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
-    const header = page.locator("section[data-pane] header").filter({ hasText: "node shell" });
-    await expect(header).toContainText("busybox:yaml · ");
-    await expect(header).toContainText("edited YAML");
-    await expect(header).toContainText("ops/ops-pod-kubewing-e2e-");
-    await page.keyboard.press("Control+D");
-    await expect.poll(async () => (await inspect(page)).focus).toBe("table");
+      await page.keyboard.press("ControlOrMeta+F");
+      await expect(dialog.locator(".find-widget.visible")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(editor).toBeVisible();
+      await expect(dialog).not.toContainText("esc again drops");
+      // edit: a spec-level field at the end of the YAML. Select-all then ArrowRight
+      // collapses the cursor to the document end deterministically (⌘End can land
+      // elsewhere after the find widget closed); insertText skips Monaco's auto-indent.
+      const append = async (line: string) => {
+        await textarea.focus();
+        await page.keyboard.press("ControlOrMeta+A");
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.insertText("\n" + line);
+      };
+      await append("  priorityClassName: system-cluster-critical");
+      await expect(dialog).toContainText("edited: this is what starts");
+      // Esc on edits asks first; typing again takes the question back
+      await page.keyboard.press("Escape");
+      await expect(dialog).toContainText("esc again drops the YAML edits");
+      await page.keyboard.type(" ");
+      await page.keyboard.press("Backspace");
+      await expect(dialog).not.toContainText("esc again drops");
+      await page.keyboard.press("ControlOrMeta+Enter");
+      await expect.poll(async () => (await inspect(page)).focus).toBe("terminal");
+      const header = page.locator("section[data-pane] header").filter({ hasText: "node shell" });
+      await expect(header).toContainText("busybox:yaml · ");
+      await expect(header).toContainText("edited YAML");
+      await expect(header).toContainText("ops/ops-pod-kubewing-e2e-");
+      await page.keyboard.press("Control+D");
+      await expect.poll(async () => (await inspect(page)).focus).toBe("table");
 
-    // a broken edit: refused with the reason, the dialog and the YAML stay
-    await page.keyboard.press("n");
-    await dialog.getByRole("button", { name: "show YAML…" }).click();
-    await expect(editor).toContainText("nodeName: ip-10-0-2-22.ec2.internal");
-    await append("  bogusField: 1");
-    await expect(editor).toContainText("bogusField"); // the edit landed before we submit
-    await textarea.focus();
-    await page.keyboard.press("ControlOrMeta+Enter");
-    await expect(dialog.getByRole("alert")).toContainText("unknown field");
-    // Esc twice drops the edits, back to the (unlocked) form; a third closes the dialog
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("Escape");
-    await expect(editor).toHaveCount(0);
-    await expect(dialog.getByRole("combobox", { name: "image" })).toBeEnabled();
-    await dialog.getByRole("combobox", { name: "image" }).focus();
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
+      // a broken edit: refused with the reason, the dialog and the YAML stay
+      await page.keyboard.press("n");
+      await dialog.getByRole("button", { name: "show YAML…" }).click();
+      await expect(editor).toContainText("nodeName: ip-10-0-2-22.ec2.internal");
+      await append("  bogusField: 1");
+      await expect(editor).toContainText("bogusField"); // the edit landed before we submit
+      await textarea.focus();
+      await page.keyboard.press("ControlOrMeta+Enter");
+      await expect(dialog.getByRole("alert")).toContainText("unknown field");
+      // Esc twice drops the edits, back to the (unlocked) form; a third closes the dialog
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await expect(editor).toHaveCount(0);
+      await expect(dialog.getByRole("combobox", { name: "image" })).toBeEnabled();
+      await dialog.getByRole("combobox", { name: "image" }).focus();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    });
   });
 
   test("ops pods are refused on read-only contexts, in the dialog", async ({ page }) => {
@@ -6594,6 +6601,8 @@ test.describe("object actions", () => {
   });
 
   test.describe("label, annotate, scale", () => {
+    // in order on one backend: the recent labels and restart build on the labels set first
+    test.describe.configure({ mode: "default" });
     // e2e-meta: api (labels app, tier; annotation owner) is labeled and annotated, web (3 replicas) is scaled
     async function openMeta(page: Page, context = "") {
       await ready(page);

@@ -81,7 +81,9 @@ export function Pane({ id }: { id: string }) {
 
   // open on mount / spec change of a table pane without server pane
   useEffect(() => {
-    if (pane && !pane.term && !pane.logs && !pane.apply && !pane.serverId && !pane.opening && !pane.error && !S.emptySpec(pane.spec)) void applySpec(id, pane.spec);
+    // the store's pane, not this render's: a second run in the same commit (StrictMode) must see it opening
+    const p = useUI.getState().panes[id];
+    if (p && !p.term && !p.logs && !p.apply && !p.serverId && !p.opening && !p.error && !S.emptySpec(p.spec)) void applySpec(id, p.spec);
   }, [id, pane?.serverId, pane?.opening, pane?.error]);
 
   // a split following its table's selection: the row selected there, as it moves

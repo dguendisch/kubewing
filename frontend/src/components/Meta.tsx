@@ -306,6 +306,7 @@ function Scale({ serverId, rowKey, name }: { serverId: string; rowKey: string; n
   const [text, setText] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [prefills, setPrefills] = useState(0);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -316,11 +317,15 @@ function Scale({ serverId, rowKey, name }: { serverId: string; rowKey: string; n
           setFrom(r.replicas);
           // prefilled and selected: typing replaces it
           setText((t) => t || String(r.replicas ?? ""));
-          requestAnimationFrame(() => input.current?.select());
+          setPrefills((n) => n + 1);
         },
         (e) => setError(errorText(e)),
       );
   }, [serverId, rowKey]);
+  // selected in the commit that shows the count: a key typed right after must replace it
+  useLayoutEffect(() => {
+    if (prefills) input.current?.select();
+  }, [prefills]);
 
   const submit = () => {
     const r = parseReplicas(text);

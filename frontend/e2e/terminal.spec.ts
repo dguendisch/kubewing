@@ -242,8 +242,15 @@ test("Ghostty finds and copies wrapped scrollback after scrolling and resizing",
   const find = page.getByRole("search", { name: "find in terminal" });
   for (const width of [1400, 1000, 1600]) {
     await page.setViewportSize({ width, height: 900 });
-    // Refit synchronously so the assertions include the completed native reflow.
-    await page.evaluate(() => [...(window as unknown as TestWindow).__kw.terminals.values()][0]!.fit());
+    // The dock lays the pane out again a frame later: wait until a refit changes nothing across two frames.
+    await expect.poll(() => page.evaluate(async () => {
+      const t = [...(window as unknown as TestWindow).__kw.terminals.values()][0]!;
+      t.fit();
+      const cols = t.cols;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      t.fit();
+      return t.cols === cols;
+    })).toBe(true);
     await page.evaluate(() => navigator.clipboard.writeText("untouched by find"));
     await page.keyboard.press("Meta+f");
     await find.getByRole("textbox", { name: "find" }).fill("connection-refused with spaces");

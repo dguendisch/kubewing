@@ -121,6 +121,8 @@ test-fe:
 # ARGS= (anything else for `playwright test`, e.g. ARGS=e2e/app.spec.ts:123 or ARGS=--headed).
 # GREP goes through the environment, so quotes and spaces in it need no escaping.
 export E2E_GREP := $(GREP)
+# WORKERS=n: n parallel workers (default 2), each with its own backend and Vite server
+export E2E_WORKERS := $(WORKERS)
 e2e:
 	cd frontend && ./node_modules/.bin/playwright test $(if $(GREP),--grep "$$E2E_GREP") $(if $(FAILED),--last-failed --pass-with-no-tests) $(ARGS)
 

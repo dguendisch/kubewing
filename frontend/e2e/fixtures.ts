@@ -1,10 +1,15 @@
 import { test as base } from "@playwright/test";
+import { VITE_PORT } from "./ports";
 
 export { expect, type Locator, type Page } from "@playwright/test";
 
 type TestWindow = Window & { __kwCloseWebSockets?: () => Promise<void> };
 
 export const test = base.extend({
+  // each parallel worker has its own Vite server and backend (playwright.config.ts)
+  baseURL: async ({}, use, testInfo) => {
+    await use(`http://127.0.0.1:${VITE_PORT + testInfo.parallelIndex}`);
+  },
   context: async ({ context }, use) => {
     await context.addInitScript(() => {
       const sockets = new Set<WebSocket>();
