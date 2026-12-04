@@ -167,7 +167,7 @@ function Dialog({ file }: { file: ConfigFile }) {
         </button>
       </div>
       <div ref={panels} className="flex min-h-0 flex-1">
-        <div id="config-editor-current" className="min-w-0 border border-border" style={{ flex: `${showRef ? split : 100} 1 0%` }}>
+        <div id="config-editor-current" className="kw-panel min-w-0 border border-border" style={{ flex: `${showRef ? split : 100} 1 0%` }}>
           <Editor
             label={file.file}
             initial={kind.starter}
@@ -193,7 +193,7 @@ function Dialog({ file }: { file: ConfigFile }) {
               aria-valuenow={Math.round(split)}
               tabIndex={0}
               title="Drag to resize · double-click to center · ←/→ to resize"
-              className="group flex w-3 shrink-0 cursor-col-resize touch-none justify-center outline-none"
+              className="kw-divider group relative flex w-3 shrink-0 cursor-col-resize touch-none justify-center outline-none"
               onPointerDown={(e) => {
                 if (e.button !== 0 || !e.isPrimary || !panels.current) return;
                 const width = panels.current.clientWidth - e.currentTarget.offsetWidth;
@@ -219,11 +219,14 @@ function Dialog({ file }: { file: ConfigFile }) {
                 setSplit((value) => e.key === "Home" ? MIN_SPLIT : e.key === "End" ? MAX_SPLIT : clampSplit(value + (e.key === "ArrowLeft" ? -5 : 5)));
               }}
             >
-              <div className="w-px bg-border group-hover:bg-accent group-active:bg-accent group-focus-visible:bg-accent" />
+              <div className="kw-rail w-px bg-border group-hover:bg-accent group-active:bg-accent group-focus-visible:bg-accent" />
+              <div aria-hidden className="kw-knob absolute top-1/2 left-1/2 flex h-12 w-2.5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-bg-hover">
+                <span className="h-6 w-0.5 rounded-full bg-fg-muted group-hover:bg-accent group-active:bg-accent group-focus-visible:bg-accent" />
+              </div>
             </div>
             <div className="flex min-w-0 flex-col gap-1" style={{ flex: `${100 - split} 1 0%` }}>
               <div className="text-fg-muted">{kind.refHint}</div>
-              <div className="min-h-0 flex-1 border border-border">
+              <div className="kw-panel min-h-0 flex-1 border border-border">
                 <Viewer label="reference" slot={`config/reference/${file.file}`} value={kind.reference} />
               </div>
             </div>

@@ -94,9 +94,17 @@ input { user-select: text; }
   }
 }
 
-/* corners: chamfer: tabs and chips with two corners cut */
-:root[data-kw-corners="chamfer"] :is(.kw-chip, .kw-tab) {
+/* corners: chamfer: tabs with two corners cut; chips with their border's sides left out (a cut would sever them),
+   top and bottom lines and tint fading out sideways */
+:root[data-kw-corners="chamfer"] .kw-tab {
   clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+/* currentColor: the chip's color (its border color is set inline or by a utility, which a border-image can't read) */
+:root[data-kw-corners="chamfer"] .kw-chip {
+  border-image: linear-gradient(90deg, transparent, currentColor 6px, currentColor calc(100% - 6px), transparent) 1;
+  box-shadow:
+    -4px 0 5px -2px color-mix(in srgb, currentColor 22%, transparent),
+    4px 0 5px -2px color-mix(in srgb, currentColor 22%, transparent);
 }
 
 /* frame: brackets. Corner brackets on the focused pane and on accented menus and dialogs, in the frame's color
@@ -201,7 +209,7 @@ input { user-select: text; }
 /* surface: metal. Brushed metal (--color-metal) on the window, the tab bar, the panes' header and status strips and menu heads,
    with its own text color (--color-metal-fg); tabs and pane buttons bevelled; panes as framed modules apart from each other */
 :root[data-kw-surface] {
-  --kw-brush: repeating-linear-gradient(0deg, color-mix(in srgb, var(--color-metal-fg) 3%, transparent) 0 1px, transparent 1px 3px);
+  --kw-brush: none;
   --kw-metal: linear-gradient(180deg,
     color-mix(in srgb, var(--color-metal) 88%, var(--color-metal-fg)) 0%,
     color-mix(in srgb, var(--color-metal) 96%, var(--color-metal-fg)) 14%,
@@ -414,6 +422,61 @@ input { user-select: text; }
   height: 8px;
   border-radius: 0;
   background: radial-gradient(circle, var(--kw-grip) 0 1px, color-mix(in srgb, var(--kw-grip) 30%, transparent) 1.3px, transparent 2px) 0 0 / 4px 4px;
+}
+
+/* surface: metal: a divider (the config editor's) as a groove milled into the metal, a ridged knob on it */
+:root[data-kw-surface] .kw-divider .kw-rail {
+  width: 2px;
+  background: linear-gradient(90deg, color-mix(in srgb, black 70%, transparent) 50%, color-mix(in srgb, white 14%, transparent) 50%);
+}
+:root[data-kw-surface] .kw-divider:is(:hover, :active, :focus-visible) .kw-rail {
+  background: var(--color-accent);
+  box-shadow: 0 0 calc(2px + var(--kw-glow) * 6px) var(--color-accent);
+}
+:root[data-kw-surface] .kw-divider .kw-knob {
+  width: 11px;
+  border-radius: calc(6px * var(--kw-round));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-metal) 70%, black), color-mix(in srgb, var(--color-metal) 70%, var(--color-metal-fg)) 45%, color-mix(in srgb, var(--color-metal) 65%, black));
+  box-shadow: var(--kw-bevel), 0 0 0 1px color-mix(in srgb, black 80%, transparent), 0 2px 4px color-mix(in srgb, black 60%, transparent);
+}
+:root[data-kw-surface] .kw-divider:hover .kw-knob { filter: brightness(1.15); }
+:root[data-kw-surface] .kw-divider .kw-knob > span {
+  width: 5px;
+  border-radius: 0;
+  background: repeating-linear-gradient(0deg, color-mix(in srgb, black 55%, transparent) 0 1px, color-mix(in srgb, white 18%, transparent) 1px 3px);
+}
+
+/* frame: brackets: a divider as a dashed accent rail, a lit plate with bracket ticks and a glowing dot column on it */
+:root[data-kw-frame] .kw-divider {
+  --kw-grip: var(--color-accent);
+  --kw-tick: linear-gradient(var(--kw-grip), var(--kw-grip));
+  --kw-plate: color-mix(in srgb, var(--kw-grip) 10%, var(--color-bg-hover));
+}
+:root[data-kw-frame] .kw-divider:is(:hover, :active, :focus-visible) { --kw-plate: color-mix(in srgb, var(--kw-grip) 22%, var(--color-bg-hover)); }
+:root[data-kw-frame] .kw-divider .kw-rail {
+  background: repeating-linear-gradient(180deg, color-mix(in srgb, var(--kw-grip) 45%, transparent) 0 6px, transparent 6px 10px);
+}
+:root[data-kw-frame] .kw-divider:is(:hover, :active, :focus-visible) .kw-rail {
+  background: var(--kw-grip);
+  box-shadow: 0 0 calc(var(--kw-glow) * 8px) var(--kw-grip);
+}
+:root[data-kw-frame] .kw-divider .kw-knob {
+  width: 8px;
+  height: 44px;
+  border-radius: 0;
+  background:
+    var(--kw-tick) left top / 4px 1px no-repeat,
+    var(--kw-tick) left top / 1px 7px no-repeat,
+    var(--kw-tick) right bottom / 4px 1px no-repeat,
+    var(--kw-tick) right bottom / 1px 7px no-repeat,
+    var(--kw-plate);
+}
+:root[data-kw-frame] .kw-divider .kw-knob > span {
+  width: 4px;
+  height: 24px;
+  border-radius: 0;
+  background: radial-gradient(circle, var(--kw-grip) 0 1px, color-mix(in srgb, var(--kw-grip) 30%, transparent) 1.3px, transparent 2px) 0 0 / 4px 4px;
+  filter: drop-shadow(0 0 calc(var(--kw-glow) * 3px) var(--kw-grip));
 }
 
 /* The macOS window's corner radius (Tahoe: 16px), less the 1px between the window edge and a pane's
