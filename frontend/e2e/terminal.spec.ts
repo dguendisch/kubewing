@@ -136,6 +136,17 @@ test("terminal leaves Cmd+Q to the native Quit menu without sending shell input"
   expect(result).toEqual({ prevented: false, quitInput: [], input: ["q", "\x11"] });
 });
 
+test("terminal sends Option+arrows and Option+Backspace as Esc b/f/DEL word keys", async ({ page }) => {
+  await shell(page);
+  await page.evaluate(() => {
+    const w = window as unknown as TestWindow, t = [...w.__kw.terminals.values()][0]!;
+    w.terminalInput = [];
+    t.onData((data) => w.terminalInput.push(data));
+  });
+  for (const key of ["Alt+ArrowLeft", "Alt+ArrowRight", "Alt+Backspace"]) await page.keyboard.press(key);
+  await expect.poll(() => page.evaluate(() => (window as unknown as TestWindow).terminalInput)).toEqual(["\x1bb", "\x1bf", "\x1b\x7f"]);
+});
+
 test("Ghostty accepts text input, bracketed clipboard paste, application arrows and SGR mouse reports", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await shell(page);

@@ -258,6 +258,12 @@ export class Emulator {
         this.send("\x1bO" + cursor);
         return true;
       }
+      // macOS word keys as Ghostty and iTerm send them: shells bind Esc b/f/DEL without an inputrc, unlike ESC[1;3D.
+      const word = { ArrowLeft: "\x1bb", ArrowRight: "\x1bf", Backspace: "\x1b\x7f" }[e.key];
+      if (word && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        this.send(word);
+        return true;
+      }
       return false;
     });
   }

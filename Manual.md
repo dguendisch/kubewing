@@ -958,6 +958,8 @@ Scrolled up, new lines don't move the view. The status line shows **following** 
 
 All shells open in a terminal pane below the table (a local terminal to the right with `⌃⇧T`). Every key goes to the shell except `⌘` chords, `⌃⇥` and `⌃⇧D`. `⌃D` or `exit` ends the shell and the pane goes with it; `⌃⇧D` closes the pane of a shell that won't end.
 
+`⌥←`/`⌥→` move the cursor a word back/forward and `⌥⌫` deletes the word before it, as in Ghostty or iTerm's "Natural Text Editing": they send `Esc b`, `Esc f` and `Esc ⌫`, which bash, zsh and other readline shells understand without any setup, also in containers.
+
 `⌘F` finds in the output and scrollback: matches highlight as you type, `⏎`/`⇧⏎` or `⌘G`/`⌘⇧G` step, `⌥⌘C` / `⌥⌘W` / `⌥⌘R` toggle case, whole word and regex, `Esc` closes back to the prompt.
 
 Find matches across visual line wraps, including in scrollback. Copying joins those wrapped rows into the original line while preserving real line breaks; this works in both shell and log panes, including after resizing.

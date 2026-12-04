@@ -13,6 +13,7 @@
 - context menus on tabs and groups
 - `⌘N` opens a new window with a tab showing what the current pane shows, as `⌘T` does for a tab
 - copy on select in the YAML, diff, describe and decoded-value views and the editor (`editor.copyOnSelect: true` in `config.yaml`)
+- `⌥←`/`⌥→` jump a word back/forward and `⌥⌫` deletes a word in shells, as in Ghostty or resp. configured iTerm
 
 ### Changed
 - `⌘B` in a pane fills the favorite form with the pane's namespace and resource also when the cluster is already starred or the pane is in the cluster's default namespace
