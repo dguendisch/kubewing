@@ -1888,6 +1888,9 @@ export function jumpSpec(from: PaneSpec, t: JumpTarget): PaneSpec {
 
 const orNone = <T>(l: T[]) => (l.length ? l : undefined);
 
+/** The pane's view as a history entry; none while it lists nothing (a cluster just opened): no view to come back to. */
+const currentEntry = (p: PaneState, key: string | undefined): HistoryEntry[] => (!p.spec.resource && !p.object && !p.relationships ? [] : [historyEntry(p, key)]);
+
 function historyEntry(p: PaneState, key: string | undefined): HistoryEntry {
   const { serverId, context, kind, type, ambiguous } = p;
   return {
@@ -1905,7 +1908,7 @@ function historyEntry(p: PaneState, key: string | undefined): HistoryEntry {
 export function pushHistory(s: UIState, paneId: string, key: string | undefined): UIState {
   return updatePane(s, paneId, (p) => ({
     ...p,
-    back: [...(p.back ?? []), historyEntry(p, key)].slice(-historyLimit),
+    back: orNone([...(p.back ?? []), ...currentEntry(p, key)].slice(-historyLimit)),
     forward: undefined,
     reselect: undefined,
   }));
@@ -1949,7 +1952,7 @@ export function moveHistory(s: UIState, paneId: string, dir: "back" | "forward",
   if (!p || !entry) return { state: s };
   const rest = from!.slice(0, -steps);
   const passed = from!.slice(-steps + 1 || from!.length).reverse();
-  const other = [...((dir === "back" ? p.forward : p.back) ?? []), historyEntry(p, key), ...passed].slice(-historyLimit);
+  const other = [...((dir === "back" ? p.forward : p.back) ?? []), ...currentEntry(p, key), ...passed].slice(-historyLimit);
   const back = dir === "back" ? rest : other;
   const forward = dir === "back" ? other : rest;
   // the entry's object view comes back with it (decoded levels and all); its row is selected under it, for Esc

@@ -10101,21 +10101,6 @@ test.describe("⌘⇧O: open a cluster", () => {
     await expect.poll(async () => (await inspect(page)).focusedPane).toBe(s.focusedPane);
     await expect.poll(() => cut(where())).toEqual([]);
     await page.keyboard.press("ControlOrMeta+O");
-    // a click on the landscape opens the garden here, in the shoot's project; on the seed that seed (all namespaces); ⌘← goes back
-    await where().getByRole("button", { name: "tape-garden" }).click();
-    await expect.poll(async () => (await focused(page)).spec).toMatchObject({ context: garden, namespace: "garden-foo" });
-    await expect(where()).toHaveAttribute("data-plane", "garden");
-    await expect(where()).toContainText("project foo");
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("ControlOrMeta+ArrowLeft");
-    await expect.poll(async () => (await focused(page)).spec).toMatchObject({ context: expect.stringMatching(/\/tape-garden\/seed--loam$/), namespace: "shoot--foo--baz" });
-    await where().getByRole("button", { name: "seed loam" }).click();
-    await expect.poll(async () => (await focused(page)).spec).toMatchObject({ context: expect.stringMatching(/\/tape-garden\/seed--loam$/), namespace: "" });
-    await expect(where()).toHaveAttribute("data-plane", "seed");
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("ControlOrMeta+ArrowLeft");
-    await expect.poll(async () => (await focused(page)).spec).toMatchObject({ context: expect.stringMatching(/\/tape-garden\/seed--loam$/), namespace: "shoot--foo--baz" });
-    await page.keyboard.press("ControlOrMeta+O");
     // ⌥⌘O right away, ⌘O still open over it: the shoot, ⌘O open over that
     expect((await inspect(page)).overlays).toEqual(["open"]);
     await page.keyboard.press("ControlOrMeta+Alt+O");
@@ -10125,6 +10110,9 @@ test.describe("⌘⇧O: open a cluster", () => {
     await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
     await page.keyboard.press("Enter");
     await expect.poll(async () => (await focused(page)).spec).toMatchObject({ resource: "e2e-static", namespace: "", context: expect.stringMatching(/\/tape-garden\/shoot--foo--baz$/) });
+    // the control plane and the shoot listed nothing before: no view to go back to
+    const back = page.locator(`section[data-pane="${s.focusedPane}"] header`).getByRole("button", { name: "back", exact: true });
+    await expect(back).toBeDisabled();
     // the shoot's header: its seed too
     await expect(where()).toHaveAttribute("data-plane", "shoot");
     await expect(where()).toHaveText(/^tape-garden›seed loam›◉ SHOOTfoo\/baz$/);
@@ -10162,6 +10150,23 @@ test.describe("⌘⇧O: open a cluster", () => {
     // and back from the table
     await page.keyboard.press("ControlOrMeta+Alt+O");
     await expect.poll(async () => (await focused(page)).spec).toMatchObject({ resource: "e2e-static", context: expect.stringMatching(/\/tape-garden\/seed--loam$/), namespace: "shoot--foo--baz" });
+    // a click on the landscape opens the garden here, in the shoot's project; on the seed that seed (all namespaces); ⌘← goes back
+    await page.keyboard.press("ControlOrMeta+O");
+    await where().getByRole("button", { name: "tape-garden" }).click();
+    await expect.poll(async () => (await focused(page)).spec).toMatchObject({ context: garden, namespace: "garden-foo" });
+    await expect(where()).toHaveAttribute("data-plane", "garden");
+    await expect(where()).toContainText("project foo");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ControlOrMeta+ArrowLeft");
+    await expect.poll(async () => (await focused(page)).spec).toMatchObject({ resource: "e2e-static", context: expect.stringMatching(/\/tape-garden\/seed--loam$/), namespace: "shoot--foo--baz" });
+    await where().getByRole("button", { name: "seed loam" }).click();
+    await expect.poll(async () => (await focused(page)).spec).toMatchObject({ context: expect.stringMatching(/\/tape-garden\/seed--loam$/), namespace: "" });
+    await expect(where()).toHaveAttribute("data-plane", "seed");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ControlOrMeta+ArrowLeft");
+    await expect.poll(async () => (await focused(page)).spec).toMatchObject({ resource: "e2e-static", context: expect.stringMatching(/\/tape-garden\/seed--loam$/), namespace: "shoot--foo--baz" });
+    // the garden and the seed listed nothing: not ahead either
+    await expect(page.locator(`section[data-pane="${s.focusedPane}"] header`).getByRole("button", { name: "forward", exact: true })).toBeDisabled();
     await page.keyboard.press("Control+D");
     await expect.poll(async () => (await inspect(page)).focusedPane).toBe(from);
 

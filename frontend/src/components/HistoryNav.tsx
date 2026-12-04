@@ -5,7 +5,8 @@ import { useConfig } from "../store/config";
 import { prettyKey } from "../keys/keymap";
 import { setUI, useUI } from "../store/store";
 import * as S from "../store/state";
-import { describeHistory } from "./history";
+import { describeHistory, describeView } from "./history";
+import { ResourceName } from "./ResourceName";
 
 /** How long a press on ← / → takes to open the history list instead of going one step. */
 const holdMs = 400;
@@ -53,9 +54,11 @@ function HistoryButton({ pane, dir }: { pane: S.PaneState; dir: Dir }) {
       aria-haspopup="menu"
       aria-expanded={open}
       data-history={`${pane.id}:${dir}`}
+      // while its list is open: lit as the top bar's active tab (the theme styles in theme.css)
+      data-lit={open || undefined}
       title={title}
       disabled={!next}
-      className={`kw-button px-1 text-base leading-none ${open ? "bg-bg-hover text-fg" : ""} ${next ? "text-fg hover:bg-bg-hover" : "text-fg-muted opacity-40"}`}
+      className={`kw-button rounded-md px-1 text-base leading-none ${open ? "bg-bg-tab text-fg" : next ? "text-fg hover:bg-bg-hover" : "text-fg-muted opacity-40"}`}
       onMouseDown={(e) => {
         // keep the keyboard focus where it is (table or field); the pane still gets focused (section)
         e.preventDefault();
@@ -133,22 +136,47 @@ export function HistoryList() {
         e.stopPropagation();
       }}
     >
-      {entries.map((h, i) => {
-        const { label, detail } = describeHistory(h, pane.spec.context);
-        return (
-          <button
-            key={i}
-            role="menuitem"
-            data-active={i === index || undefined}
-            className={`flex w-full items-baseline gap-2 px-3 py-0.5 text-left text-fg ${i === index ? "bg-bg-hover" : ""}`}
-            onMouseMove={() => setUI((s) => (s.overlay?.kind === "history" && s.overlay.index !== i ? { ...s, overlay: { ...s.overlay, index: i } } : s))}
-            onClick={() => void pickHistory(i)}
-          >
-            <span className="shrink-0">{label}</span>
-            {detail ? <span className="truncate text-small text-fg-muted">{detail}</span> : null}
-          </button>
-        );
-      })}
+      {entries.map((h, i) => (
+        <button
+          key={i}
+          role="menuitem"
+          aria-label={Object.values(describeHistory(h, pane.spec.context)).filter(Boolean).join(" ")}
+          data-active={i === index || undefined}
+          className={`flex w-full items-center gap-2 px-3 py-0.5 text-left text-fg ${i === index ? "bg-bg-hover" : ""}`}
+          onMouseMove={() => setUI((s) => (s.overlay?.kind === "history" && s.overlay.index !== i ? { ...s, overlay: { ...s.overlay, index: i } } : s))}
+          onClick={() => void pickHistory(i)}
+        >
+          <HistoryView entry={h} context={pane.spec.context} />
+        </button>
+      ))}
     </div>
+  );
+}
+
+/**
+ * An entry as the pane header shows its view: the context (only another
+ * cluster's), the resource chip, the namespace; a tree's mode and root
+ * after them, a table's filters muted. The spaces keep its text readable.
+ */
+function HistoryView({ entry, context }: { entry: S.HistoryEntry; context?: string }) {
+  const { spec, relationships: rel } = entry;
+  const root = rel?.root.object;
+  const other = spec.context && spec.context !== context ? S.clusterLabel(spec.context) : undefined;
+  const namespace = root ? root.namespace : spec.namespace;
+  const detail = root ? "" : describeView(spec, context).detail;
+  return (
+    <>
+      {other ? <span className="shrink-0">{other} </span> : null}
+      <ResourceName pane={root ? { spec, type: root.resource || root.kind.toLowerCase() } : { spec, type: entry.table?.type, ambiguous: entry.table?.ambiguous }} />{" "}
+      <span className="shrink-0 text-fg-muted">{namespace ? `-n ${namespace}` : root ? "cluster-scoped" : "-A"}</span>
+      {rel ? (
+        <>
+          {" "}
+          <span className="shrink-0 font-semibold text-accent">{rel.mode === "access" ? "Access" : rel.mode === "rbac" ? "RBAC" : "Relationship tree"}</span>{" "}
+          <span className="truncate">{root!.name || "custom check"}</span>
+        </>
+      ) : null}
+      {detail ? <span className="truncate text-small text-fg-muted"> {detail}</span> : null}
+    </>
   );
 }

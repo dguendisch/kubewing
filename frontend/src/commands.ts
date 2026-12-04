@@ -1933,7 +1933,7 @@ async function switchPlane(pane: S.PaneState) {
 /**
  * A click on the header's breadcrumb: that Gardener cluster (the garden, a
  * seed, a managed seed's shoot), resolved as a ⌘⇧O pick and opened in the
- * pane (⌘← goes back), listing nothing yet with ⌘O over it. Errors show in
+ * pane (⌘← goes back, unless the pane listed nothing), listing nothing yet with ⌘O over it. Errors show in
  * the status line.
  */
 export async function openTarget(paneId: string, target: ClusterEntry, label: string) {

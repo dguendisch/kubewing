@@ -3,35 +3,25 @@
 What's not done yet. What works is in the [Manual](Manual.md), how it's built in [Architecture.md](Architecture.md), developer related topics are in [Development](Development.md). A finished item leaves this file and goes into the manual (if user facing) or readme (if huge/important enough) or development or architecture.
 
 ## Next up
-- back/forward buttons when hold-click, should show similar styling as top bar
 - container selector inside log viewer
-- wrap toggle in log viewer
+- line wrap toggle in log viewer
 - **Reverse references ("used by"):** the field reference rules (`refs.yaml`) read backwards: pods using this secret/configmap/claim, bindings granting this role, attachments of this volume. A `⌘J` section run on request (like the owned scan): a reverse step lists the referring kinds in full unless the field is metadata. `**` patterns expand to concrete paths per listed kind (pod, workload templates, cron job), which also build the target pane's CEL filter.
 - **Chains:** transitive jumps as configured sequences of rule ids, `~` reversing a step, e.g. `via: [pod-volume-pvc, pvc-volumename, ~va-pv]`, `show: each | set`. Bounded depth (~3) and lookups; no syntax beyond `via` + `show`. Port today's hand-written storage paths to built-in chains (the bridge tests prove it). Selector- and naming-convention-based relations (deployment → pods, stateful set claims) stay in Go.
 
 ## Follow-ups of done features
 
 - **RBAC:** resource-first “who can do this?” searches. Shipped: [access checks for the current connection, service accounts and users](Manual.md#access-checks), service-account grants and role recipients in [RBAC views](Manual.md#rbac-views).
-
 - **Terminal renderer:** programming ligatures in shell/log canvases; native WKWebView input/clipboard smoke coverage.
-- **Hide healthy:** a "why not healthy" hint (the failing check of the rule, e.g. in the row tooltip or the YAML view); more Gardener kinds once asked for (BackupBucket/BackupEntry live in `extensions.gardener.cloud` and `core.gardener.cloud`, ControllerInstallation, ManagedSeed).
 - **Pane location:** clusters from a plain kubeconfig (not opened with `⌘⇧O`/`⌘J`, no gardenlogin) recognized from inside (a shoot's `kube-system/shoot-info` config map, a seed's gardenlet in `garden`), shared with the jump menu's follow-up.
 - **Logs:** a whole-pane tail for non-pod panes (the union of their pods); saving a tail to a file; an optional timestamp column.
-- **Editing decoded values (`⌘E`):** a readable preview: `EditCheck` also returns decoded diffs of the fields edited through a level (both sides with the same chain), offered beside the object diff (today it's one encoded value against another); blame and `⌘J` inside a decoded level; `Esc` from the preview back to the level it was submitted from (today: the object's editor).
 - **Edit:** server-side apply (field manager `kubewing`, conflicts listed with their owners, force), as [Applying YAML](Manual.md#applying-yaml-a) does; recreate for immutable fields (delete + create, confirmed as delete).
 - **Applying YAML:** pruning (objects left out of the text deleted, as `kubectl apply --prune` with an ApplySet); a directory, a URL or a kustomization (`-f dir/`, `-k`); `⌘E` decoded values and `⌘J` field jumps in its editor; a click on a previewed object going to its document in the text; a listing (`all`) listed again after an apply.
 - **Relationships:** **Used by** when reverse references land; inferred stateful-set and ephemeral claims alongside direct field references; cross-cluster traversal. A graphical overview is deferred unless using the tree shows a concrete need. Shipped behavior: [Relationship tree](Manual.md#relationship-tree).
 - **Jump menu clusters:** a garden recognized when not opened by `⌘⇧O` nor matching a gardenctl garden's API server (e.g. `Shoot` rows of a virtual garden reached through a port-forward); a shoot's or seed's other clusters from inside the cluster (a shoot's `kube-system/shoot-info` config map, a seed's `garden` namespace); `⌘J` on a project row → the project in the garden.
-- **Field jumps:** a `*KeyRef` landing at `data.<key>` in the target's YAML; references inside decoded YAML (a managed resource's manifests); `⌘←` after a jump from the YAML back to the YAML at the same line (today: to the object view, cursor at the top).
-- **Field-path diff:** list items matched via OpenAPI `x-kubernetes-list-map-keys` (today: by `name`/`type`/… heuristics); "what changed" on the "changed, not visible" marker; a change stream for filters ("only rows whose `spec` changed", "image changed in last 10m").
-- **Status colors:** user rules (a `tones.yaml` like `health.yaml`: kinds, columns, value patterns); NAME colored by the row's health rule (kinds without a state column); RESTARTS in `warn` for a restart in the last hour.
-- **Names and tab groups:** persisted with the layout, once there is layout persistence.
 - **Theme style:** the label font's letter spacing in the table's column headers (canvas); glow and frames in shell and log output (Ghostty's canvas).
 - **Settings editor (`⌘,`):** completion and hover docs from the reference (a YAML schema for Monaco); the other files (`refs.yaml`, `health.yaml`, `favorites.yaml`, themes) in the same dialog; completion of command ids and contexts in `keybindings.yaml`; a warning when the file changed on disk while the editor was open.
-- **Metrics:** counter rates from successive exporter samples; per-container breakdown (`top --containers`) in the object view or the row menu; metrics in CEL filters (e.g. `m.cpu > 500`); sparklines of recent values (needs kept samples, which could then also feed time travel). Allocation: absolute request/limit columns on pods (`CPU REQ`, `MEM REQ`, …, to see who reserves the most on a node after `⌘J`); the unfinished-pods watch is cluster-wide, so a per-node watch for single-node panes on very large clusters. metrics.k8s.io serves only CPU and memory, so more needs other sources (optional):
-  - *Kubelet Summary API, a separate opt-in group:* `nodes/<n>/proxy/stats/summary` (through the API server) for usage metrics.k8s.io doesn't have. Nodes: root/image filesystem used/capacity and inodes (`%DISK`: DiskPressure evictions), network rx/tx (rates from two polls) and errors, PIDs of the max (PIDPressure), memory available/RSS/swap. Pods: ephemeral-storage usage and volume stats, i.e. used/capacity per PVC (a fill level column on PVCs, like `kubectl df-pv`). Costs: needs `nodes/proxy` RBAC (powerful, often not granted: Forbidden shown in the status line like `ErrNoMetrics`), one request per node per poll (a concurrency cap and a slower interval on big clusters), polled since it can't be watched.
 
-## P1 — "Shell parity" (v0.5)
+## P1 — "Shell parity" (v1.x)
 
 1. **Filtering & aggregating** — `groupBy`/`aggregate` pipeline stages and full stage support in the UI: group-by, count, histogram.
 1. **Command palette** — tab-complete operations, targets, aliases, pipeline stages.
@@ -39,12 +29,12 @@ What's not done yet. What works is in the [Manual](Manual.md), how it's built in
    - Reuse the `⌘O` completion provider (pure ranker + candidates); revisit cmdk for the palette itself.
 1. **Shell interop** — export the current pipeline as a `kubectl` + shell one-liner, and import one.
 
-## P3 — "Operator power" (v1.0)
+## P3 — "Operator power" (v2.0)
 
 1. **Stuck-resource forensics** — finalizers, `deletionTimestamp`, owner-ref orphan sweep.
 1. **Multi-cluster operations** — replaces nested `for ns … for shoot …` loops. Builds on Gardener shoot-kubeconfig access + safety model (dry-run across targets first, then confirm).
 
-## P4 — "Nice to have" (v2.0)
+## P4 — "Nice to have" (v3.0)
 
 1. **Recipes** — guarded multi-step workflows (VPA reset, shoot force-delete).
 1. **WKWebView smoke suite** — a few tests against the real app for what Chromium/Playwright can't reach: native menu accelerators (⌘W closes a tab, not the window; ⌘R doesn't reload; ⌘P opens no print dialog), menu clicks reaching the dispatcher, IME input in the filter fields. Needs a native harness (XCUITest or an in-app test hook sending real key events); Playwright has no WKWebView driver.

@@ -30,6 +30,7 @@ import { PaneName } from "./NameField";
 import { ObjectPane } from "./ObjectPane";
 import { ApplyPane } from "./ApplyPane";
 import { resourceLabel } from "./tabTitle";
+import { ResourceName } from "./ResourceName";
 import { LocationCrumb, useLocation } from "./LocationCrumb";
 import { SafetyLabel } from "./SafetyLabel";
 import { locationNamespace, locationParts, locationTitle } from "./location";
@@ -438,17 +439,6 @@ function LogFilter({ paneId, value, focused, shown, total }: { paneId: string; v
   );
 }
 
-/** The resource type: an accent chip (resource.chip: false for plain text), its plural in bold; the qualified name on hover. */
-export function ResourceName({ pane }: { pane: S.PaneState }) {
-  const r = resourceLabel(pane);
-  const chip = useConfig((c) => c.config?.config.resource?.chip !== false);
-  return (
-    <span aria-label="resource" className={`truncate text-accent ${chip ? "kw-chip kw-label min-w-[calc(3ch+0.75rem+2px)] rounded-md border border-accent bg-accent/16 px-1.5 leading-4" : "min-w-[3ch]"}`}>
-      <span className="font-semibold">{r.name}</span>
-      {r.group}
-    </span>
-  );
-}
 
 /** The location gives way first; if the resource and namespace cannot fit either, one ellipsis stands for them all. */
 function PaneIdentity({ pane, rule }: { pane: S.PaneState; rule?: SafetyRule }) {

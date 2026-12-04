@@ -20,6 +20,7 @@
 - the row menu (`⌘⏎`, right-click) lists only what the row's kind has (no exec on a config map, no cordon on a pod); entries unavailable just now (a paused deployment, a deleted object) are still shown, disabled with why
 - `⌘B` in a pane fills the favorite form with the pane's namespace and resource also when the cluster is already starred or the pane is in the cluster's default namespace
 - group's close button `✕` is now on the left, like tab's
+- a pane's `←` / `→` history buttons and list content is now styled according to the theme
 
 ### Removed
 - collapsing tab groups: a group's tabs are always shown
@@ -27,6 +28,7 @@
 ### Fixed
 - the selected row no longer slips to another object when objects are added, removed or re-sorted above it
 - the row menu (`⌘⏎`, right-click), the jump menu and the copy-cell(s) picker now close on a click elsewhere
+- `⌘←` / `⌘→` no longer go to a pane's empty view of a just-opened cluster (before a resource was picked)
 
 ## [1.1.0] - 2026-12-01
 

@@ -290,6 +290,17 @@ describe("jumps and their history", () => {
     expect(S.moveHistory(s, "v1", "forward", "k")).toEqual({ state: s });
   });
 
+  it("a pane listing nothing yet (a cluster just opened) is no view to come back to, wherever it goes", () => {
+    const blank = S.updatePane(S.initialState("kind"), "v1", (p) => ({ ...p, spec: { ...p.spec, resource: "" } }));
+    const at = blank.panes.v1!.spec;
+    for (const spec of [{ ...at, resource: "pods", namespace: "shop" }, { ...at, context: "prod", resource: "pods" }, { ...at, namespace: "shoot--foo--bar" }]) {
+      expect(S.openHistory(blank, "v1", spec, undefined).panes.v1!.back).toBeUndefined();
+    }
+    // nor forward, going back from it
+    const s = S.updatePane(jump(S.initialState("kind"), "k", owner), "v1", (p) => ({ ...p, spec: { ...p.spec, resource: "" } }));
+    expect(S.moveHistory(s, "v1", "back", undefined).state.panes.v1!.forward).toBeUndefined();
+  });
+
   it("bounded in both directions", () => {
     let s = S.initialState();
     for (let i = 0; i < S.historyLimit + 5; i++) s = S.pushHistory(s, "v1", `k${i}`);

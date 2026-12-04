@@ -837,6 +837,7 @@ Each pane keeps a history, as a browser does. Jumps and `⌘O` to a new source a
 - `⌘←` goes back, `⌘→` forward, each time with the row that view had selected. (In the YAML view, the editor and text fields they stay start/end of line: `Esc` leaves the YAML view first.)
 - The header's `←` / `→` buttons do the same; holding one (or a right-click) lists that history, nearest first, with its filters. `j`/`k` move, `⏎` or a click goes there at once.
 - A new jump or `⌘O` after going back drops the forward history. Splits and new tabs start without history.
+- A pane listing nothing (a cluster just opened, before `⌘O` picks what) isn't a step: there's no going back to it.
 
 ---
 
