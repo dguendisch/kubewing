@@ -1,6 +1,8 @@
 # Changelog
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-06
+
 ### Added
 - **cordon, uncordon and drain** nodes from the row menu: cordon or uncordon, whichever the node needs, and a drain dialog with `kubectl drain`'s flags (`--ignore-daemonsets` and `--delete-emptydir-data` on), its progress shown as it goes, which can be hidden while the drain goes on, or stopped
 - **`space` theme** (`theme: space`): brushed metal around the panes, bevelled tabs and buttons, tables, YAML, shells and logs on dark displays with glowing text
