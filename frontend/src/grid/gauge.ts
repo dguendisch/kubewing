@@ -17,6 +17,10 @@ export function metricGauge(text: string, column: ColumnInfo | undefined, style:
   if (Number.isFinite(percent)) return { percent, style };
 }
 
+export function overflowSign(percent: number) {
+  return percent > 200 ? "++" : percent > 100 ? "+" : "";
+}
+
 const bands = [
   { start: 0, end: percentWarn, color: "gauge-low" },
   { start: percentWarn, end: percentBad, color: "warn" },
@@ -50,8 +54,8 @@ export function drawGauge(ctx: CanvasRenderingContext2D, rect: Rectangle, gauge:
     if (strike) ctx.fillRect(right - width, y, width, 1);
     return;
   }
-  // Reserve the overflow sign's space even below 100%, so equal columns have equal scales.
-  const extra = ctx.measureText("+").width + 2;
+  // Reserve the widest overflow sign's space even below 100%, so equal columns have equal scales.
+  const extra = ctx.measureText("++").width + 2;
   const available = Math.max(1, rect.width - 2 * pad - extra);
   const width = Math.min(gauge.style === "dial" ? Math.min(20, rect.height - 6) : 120, available);
   const x = right - extra - width;
@@ -60,9 +64,10 @@ export function drawGauge(ctx: CanvasRenderingContext2D, rect: Rectangle, gauge:
   if (gauge.style === "dial") drawDial(ctx, x, y, width, gauge.percent, colors);
   else drawSegments(ctx, x, y, width, Math.min(8, rect.height - 6), gauge.percent, colors);
   ctx.restore();
-  if (gauge.percent > 100) {
+  const sign = overflowSign(gauge.percent);
+  if (sign) {
     ctx.fillStyle = colors["bad"]!;
-    ctx.fillText("+", right - extra + 2, y);
+    ctx.fillText(sign, right - extra + 2, y);
   }
   if (strike) {
     ctx.fillStyle = colors["deleted"]!;

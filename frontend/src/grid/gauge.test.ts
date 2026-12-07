@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gaugeSegments, metricGauge } from "./gauge";
+import { gaugeSegments, metricGauge, overflowSign } from "./gauge";
 
 describe("metric gauges", () => {
   it.each(["segments", "dial"] as const)("%s distinguishes missing data, zero and overflow without changing the percentage", (style) => {
@@ -20,6 +20,10 @@ describe("metric gauges", () => {
     expect(metricGauge("250m", { name: "CPU", type: "number" }, style)).toBeUndefined();
     expect(metricGauge("50%", { name: "%DONE" }, style)).toBeUndefined();
     expect(metricGauge("50%", undefined, style)).toBeUndefined();
+  });
+
+  it("marks overflow with one plus above 100% and two above 200%", () => {
+    expect([0, 100, 101, 200, 201, 950].map(overflowSign)).toEqual(["", "", "+", "+", "++", "++"]);
   });
 
   it.each([5, 10, 20])("keeps fixed color bands with %i segments, including partial fills and capped overflow", (count) => {

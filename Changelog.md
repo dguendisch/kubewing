@@ -9,6 +9,7 @@
 - a few consistency fixes for the config editor
 
 ### Changed
+- metric gauges above 200% show `++` instead of `+`
 
 ### Fixed
 
