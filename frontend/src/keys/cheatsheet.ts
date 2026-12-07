@@ -223,6 +223,7 @@ const sections: { title: string; rows: Row[] }[] = [
       row("find", "term.find"),
       row("next / previous match", "term.findNext", "term.findPrev"),
       row("close find", "term.findClose"),
+      row("clear the scrollback and the screen above the prompt", "term.clear"),
     ],
   },
   {

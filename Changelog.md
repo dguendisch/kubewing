@@ -2,7 +2,8 @@
 ## [Unreleased]
 
 ### Added
-- **`elegant` theme** (`theme: elegant`): the default colors with the panes as softly rounded cards, raised off a darker window, their content inset a little
+- **`elegant` theme** (`theme: elegant`): like the default theme but with slightly rounded panes, raised off a darker window
+- `⌘K` in a shell clears its scrollback and the screen above the prompt (rebindable as `term.clear`)
 
 ## [1.2.0] - 2026-12-06
 

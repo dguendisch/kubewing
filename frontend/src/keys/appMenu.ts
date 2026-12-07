@@ -103,6 +103,7 @@ const layout: { title: string; entries: Entry[] }[] = [
       ["Find in Terminal", "term.find"],
       ["Find Next", "term.findNext"],
       ["Find Previous", "term.findPrev"],
+      ["Clear Terminal", "term.clear"],
     ],
   },
   {

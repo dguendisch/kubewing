@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { b64decode, b64encode, DEFAULT_SCROLLBACK, sessions } from "./sessions";
+import { b64decode, b64encode, DEFAULT_SCROLLBACK, sessions, type Chunk } from "./sessions";
+
+const dec = new TextDecoder();
+const show = (c: Chunk) => (c instanceof Uint8Array ? dec.decode(c) : "clear" in c ? "clear" : `exit:${c.exit}`);
 
 describe("sessions", () => {
   it("buffers output until a terminal attaches, then streams", () => {
     const got: string[] = [];
-    const dec = new TextDecoder();
     sessions.push("s1", new TextEncoder().encode("a"));
     sessions.push("s1", new TextEncoder().encode("b"));
-    const off = sessions.attach("s1", (c) => got.push(c instanceof Uint8Array ? dec.decode(c) : `exit:${c.exit}`));
+    const off = sessions.attach("s1", (c) => got.push(show(c)));
     sessions.push("s1", new TextEncoder().encode("c"));
     sessions.push("s1", { exit: 0 });
     expect(got).toEqual(["a", "b", "c", "exit:0"]);
@@ -16,8 +18,7 @@ describe("sessions", () => {
   });
 
   it("a terminal attaching again (StrictMode, a pane moving) gets the whole transcript, not a blank screen", () => {
-    const dec = new TextDecoder();
-    const text = (into: string[]) => (c: Uint8Array | { exit: number | string }) => into.push(c instanceof Uint8Array ? dec.decode(c) : `exit:${c.exit}`);
+    const text = (into: string[]) => (c: Chunk) => into.push(show(c));
     sessions.push("s3", new TextEncoder().encode("banner "));
     const first: string[] = [];
     const off = sessions.attach("s3", text(first));
@@ -60,15 +61,29 @@ describe("sessions", () => {
   });
 
   it("a pane from another window: its transcript there goes before what arrived here meanwhile", () => {
-    const dec = new TextDecoder();
     const enc = (t: string) => new TextEncoder().encode(t);
     sessions.push("s9", enc("after ")); // arrived here before the pane did
     const snap = [enc("before "), enc("move ")];
     sessions.prepend("s9", snap);
     const got: string[] = [];
-    sessions.attach("s9", (c) => got.push(c instanceof Uint8Array ? dec.decode(c) : `exit:${c.exit}`));
+    sessions.attach("s9", (c) => got.push(show(c)));
     expect(got.join("")).toBe("before move after ");
     expect(sessions.snapshot("s9").map((c) => (c instanceof Uint8Array ? dec.decode(c) : "")).join("")).toBe("before move after ");
     sessions.drop("s9");
+  });
+
+  it("a clear (⌘K) streams to the terminal and stays in place, so a terminal attaching again clears there too", () => {
+    const enc = (t: string) => new TextEncoder().encode(t);
+    sessions.push("s4", enc("old "));
+    const first: string[] = [];
+    const off = sessions.attach("s4", (c) => first.push(show(c)));
+    sessions.clear("s4");
+    sessions.push("s4", enc("new"));
+    off();
+    const second: string[] = [];
+    sessions.attach("s4", (c) => second.push(show(c)));
+    expect(first).toEqual(["old ", "clear", "new"]);
+    expect(second).toEqual(["old ", "clear", "new"]);
+    sessions.drop("s4");
   });
 });

@@ -6,7 +6,8 @@
  * terminal that mounts again (React StrictMode, a pane moving) shows the same
  * screen instead of an empty one.
  */
-type Chunk = Uint8Array | { exit: number | string };
+/** Output, the session's end, or a clear (⌘K), kept in place so a replay clears there too. */
+export type Chunk = Uint8Array | { exit: number | string } | { clear: true };
 type Listener = (chunk: Chunk) => void;
 
 /** Default terminal scrollback (lines), as config.DefaultScrollback. */
@@ -47,6 +48,11 @@ class Sessions {
     return () => {
       if (this.listeners.get(id) === l) this.listeners.delete(id);
     };
+  }
+
+  /** Clears the session's terminal (⌘K); the transcript keeps the earlier output for the modes it set. */
+  clear(id: string) {
+    this.push(id, { clear: true });
   }
 
   /** Forgets a session (its pane is gone). */

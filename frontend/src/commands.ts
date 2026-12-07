@@ -492,6 +492,9 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       if (!pane.term || !f?.query) return setUI(S.openFind);
       return finders.get(pane.term.session)?.(cmd === "term.findNext" ? "next" : "prev");
     }
+    case "term.clear":
+      if (pane.term) sessions.clear(pane.term.session);
+      return;
   }
 }
 
@@ -1482,6 +1485,7 @@ function startDrain(paneId: string, what: string, session: string) {
   let ended = false;
   const off = sessions.attach(session, (c) => {
     if (c instanceof Uint8Array) return update((d) => ({ ...d, ...appendOutput(d.lines, d.partial, decoder.decode(c, { stream: true })) }));
+    if ("clear" in c) return;
     ended = true;
     update((d) => ({ ...d, ...(d.partial ? appendOutput(d.lines, d.partial, "\n") : {}), exit: String(c.exit) }));
     drainEnded(session);

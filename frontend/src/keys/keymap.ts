@@ -175,6 +175,7 @@ export type CommandId =
   | "term.findNext"
   | "term.findPrev"
   | "term.findClose"
+  | "term.clear"
   | "view.columns"
   | "view.toggleMetrics"
   | "view.toggleAllocation"
@@ -211,7 +212,7 @@ export const commandIds: readonly CommandId[] = [
   "logs.focusFilter", "logs.blurFilter", "logs.toggleTimestamps", "logs.toggleFollow", "logs.toggleWrap", "logs.containers", "logs.clear", "logs.find", "logs.findNext", "logs.findPrev", "logs.findClose",
   "logs.lineDown", "logs.lineUp", "logs.pageDown", "logs.pageUp", "logs.top", "logs.bottom", "logs.scrollLeft", "logs.scrollRight",
   "portforward.list", "portforward.stop", "confirm.accept", "confirm.cancel", "help.toggle", "help.find", "help.findNext", "help.findPrev", "help.findClose", "update.check", "edit.submit", "edit.back", "edit.decode", "apply.open", "apply.force",
-  "term.find", "term.findNext", "term.findPrev", "term.findClose",
+  "term.find", "term.findNext", "term.findPrev", "term.findClose", "term.clear",
   "view.columns", "view.toggleMetrics", "view.toggleAllocation", "view.zoomIn", "view.zoomOut", "view.zoomReset", "history.toggleRecording",
   "travel.toggle", "travel.prev", "travel.next", "travel.back", "travel.forward", "travel.start", "travel.live", "travel.field",
 ];
@@ -523,6 +524,8 @@ export const defaultBindings: Binding[] = [
   { key: "Enter", command: "term.findNext", when: ["termfind"] },
   { key: "Shift+Enter", command: "term.findPrev", when: ["termfind"] },
   { key: "Escape", command: "term.findClose", when: ["termfind"] },
+  // as in Terminal, iTerm and Ghostty (and ⌘K in a log pane): the scrollback and the screen above the prompt go
+  { key: "Meta+K", command: "term.clear", when: ["terminal", "ended", "termfind"] },
 ];
 
 /**

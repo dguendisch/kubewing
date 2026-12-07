@@ -229,6 +229,28 @@ test("Ghostty reloads theme and scrollback on an open shell and keeps keyboard f
   await page.screenshot({ path: info.outputPath("ghostty-terminal.png") });
 });
 
+test("⌘K clears the shell's scrollback and the screen above the prompt, also once the terminal mounts again", async ({ page }) => {
+  await shell(page);
+  await page.keyboard.type("seq 200");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await terminal(page))?.screen).toContain("200\nlocal:tape$");
+  await page.keyboard.type("ls");
+  await page.keyboard.press("Meta+K");
+  await expect.poll(async () => (await terminal(page))?.screen).toBe("local:tape$ ls");
+  let t = (await terminal(page))!;
+  expect(t.lines).toBe(t.rows);
+  await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
+  // a changed scrollback mounts a new emulator, which replays the transcript
+  await page.evaluate(() => {
+    const kw = (window as unknown as TestWindow).__kw, c = kw.config.getState().config!;
+    kw.applyConfig({ ...c, config: { ...c.config, terminal: { ...c.config.terminal, scrollback: 1000 } } });
+  });
+  await expect.poll(async () => (await terminal(page))?.scrollback).toBe(1000);
+  t = (await terminal(page))!;
+  expect(t.screen).toBe("local:tape$ ls");
+  expect(t.lines).toBe(t.rows);
+});
+
 test("Ghostty finds and copies wrapped scrollback after scrolling and resizing", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await shell(page);

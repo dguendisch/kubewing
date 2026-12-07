@@ -69,3 +69,44 @@ describe("terminal paste", () => {
     expect(input).toEqual([]);
   });
 });
+
+describe("terminal clear (⌘K)", () => {
+  let module: WebAssembly.Module;
+  let term: Emulator;
+  beforeAll(async () => {
+    module = await WebAssembly.compile(await (await fetch(wasmDataURL)).arrayBuffer());
+  });
+  beforeEach(() => {
+    const ghostty = createGhostty(module);
+    term = new Emulator({ ghostty, fontFamily: "monospace", fontSize: 14, cursorBlink: false, scrollback: 100, theme: {} });
+    term.wasmTerm = ghostty.createTerminal(term.cols, term.rows);
+  });
+  afterEach(() => { term.wasmTerm?.free(); });
+  const rows = () => Array.from({ length: term.rows }, (_, i) => term.getRow(i).text);
+
+  it("drops the scrollback and the rows above the prompt, which moves to the top with its cursor", () => {
+    term.write(Array.from({ length: 50 }, (_, i) => `line ${i}\r\n`).join("") + "$ cmd");
+    expect(term.historyLength).toBeGreaterThan(0);
+    term.clearHistory();
+    expect(term.historyLength).toBe(0);
+    expect(term.viewportY).toBe(0);
+    expect(rows()).toEqual(["$ cmd", ...Array(term.rows - 1).fill("")]);
+    term.write("x\r\nnext");
+    expect(rows().slice(0, 3)).toEqual(["$ cmdx", "next", ""]);
+  });
+
+  it("keeps the whole of a prompt line wrapped over several rows", () => {
+    const line = "$ " + "y".repeat(100);
+    term.write("a\r\nb\r\n" + line);
+    term.clearHistory();
+    expect(rows().slice(0, 3)).toEqual([line.slice(0, term.cols), line.slice(term.cols), ""]);
+  });
+
+  it("leaves a full-screen program's screen and the shell's history alone", () => {
+    term.write(Array.from({ length: 30 }, (_, i) => `line ${i}\r\n`).join("") + "\x1b[?1049h\x1b[Hfull");
+    term.clearHistory();
+    expect(term.getRow(0).text).toBe("full");
+    term.write("\x1b[?1049l");
+    expect(term.historyLength).toBeGreaterThan(0);
+  });
+});

@@ -326,6 +326,22 @@ export class Emulator {
     this.viewportY = 0;
     this.force = true;
   }
+  /**
+   * ⌘K, as Ghostty's clear_screen without shell integration: the scrollback and
+   * the rows above the cursor's line go, that line (the prompt, wrapped or not)
+   * moves to the top. A full-screen program (alternate screen) keeps its screen.
+   */
+  clearHistory() {
+    if (this.disposed || this.wasmTerm!.isAlternateScreen()) return;
+    let top = this.wasmTerm!.getCursor().y;
+    while (top > 0 && this.wasmTerm!.isRowWrapped(top)) top--;
+    this.clearSelection();
+    // SU moves the rows up under a cursor that stays put, CUU follows with it; 3J drops what SU pushed too
+    this.wasmTerm!.write((top ? `\x1b[${top}S\x1b[${top}A` : "") + "\x1b[3J");
+    this.viewportY = 0;
+    this.force = true;
+    this.changed.fire();
+  }
   fit() {
     const size = this.fitAddon.proposeDimensions();
     if (size) this.resize(size.cols, size.rows);

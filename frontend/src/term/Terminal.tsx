@@ -87,6 +87,7 @@ export function Terminal({ session, focused, find, onFindResult, onInput, onResi
     cb.current.onResize(t.cols, t.rows);
     const detach = sessions.attach(session, (c) => {
       if (c instanceof Uint8Array) t.write(c);
+      else if ("clear" in c) t.clearHistory();
       else {
         t.write(`\r\n\x1b[2m[process exited: ${c.exit}]\x1b[0m\r\n`);
         cb.current.onExit?.(c.exit);
