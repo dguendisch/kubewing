@@ -3226,16 +3226,18 @@ test.describe("config (a copy of testdata/config)", () => {
     const reference = dialog.getByRole("textbox", { name: "reference" });
     await expect(reference).toHaveCount(1);
     await expect(dialog).toContainText("every setting with its default");
-    // the toggle leaves the focus in the editor (WKWebView doesn't focus a clicked button: Esc would reach nothing)
+    await expect(dialog).toContainText("⌘R hide the reference");
+    // ⌘R toggles it from the editor, and the focus stays there
     await dialog.getByRole("textbox", { name: "config.yaml" }).focus();
-    await dialog.getByRole("button", { name: "reference" }).click();
+    await page.keyboard.press("ControlOrMeta+r");
     await expect(reference).toHaveCount(0);
-    await dialog.getByRole("button", { name: "reference" }).click();
+    await expect(dialog).toContainText("⌘R show the reference");
+    await page.keyboard.press("ControlOrMeta+r");
     await expect(reference).toHaveCount(1);
     expect(await page.evaluate(() => !!document.activeElement?.closest("[data-editor]"))).toBe(true);
     // the reference hidden while it has the focus: the dialog takes it, Esc still closes
     await reference.focus();
-    await dialog.getByRole("button", { name: "reference" }).click();
+    await page.keyboard.press("ControlOrMeta+r");
     await expect(reference).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);

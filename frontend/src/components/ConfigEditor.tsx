@@ -120,7 +120,7 @@ function Dialog({ file }: { file: ConfigFile }) {
     ? "saving…"
     : dropAsked
       ? "esc again drops the edits"
-      : "⌘S save and apply · ⌘/ comment a line in or out · esc close";
+      : `⌘S save and apply · ⌘/ comment a line in or out · ⌘R ${showRef ? "hide" : "show"} the reference · esc close`;
   const state = edited ? (
     <span className="text-changed">edited</span>
   ) : done ? (
@@ -144,30 +144,34 @@ function Dialog({ file }: { file: ConfigFile }) {
           e.preventDefault();
           return escape();
         }
+        const cmdOnly = e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey;
+        if (cmdOnly && e.code === "KeyR") {
+          e.preventDefault();
+          return setShowRef((v) => !v);
+        }
         // ⌘S from the buttons too (the editor handles its own)
         const inEditor = e.target instanceof Element && e.target.closest("[data-editor]");
-        if (!inEditor && e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && e.code === "KeyS") {
+        if (!inEditor && cmdOnly && e.code === "KeyS") {
           e.preventDefault();
           save();
         }
       }}
     >
-      <div className="flex items-baseline gap-2 text-fg-muted">
-        <span className="text-fg">{kind.title}</span>
-        <span className="truncate select-text">{file.path}</span>
-        {state}
-        <button
-          type="button"
-          aria-pressed={showRef}
-          onMouseDown={keepFocus}
-          onClick={() => setShowRef((v) => !v)}
-          className={`ml-auto rounded border px-1.5 ${showRef ? "border-accent text-fg" : "border-border"} hover:border-accent`}
-        >
-          reference
-        </button>
-      </div>
-      <div ref={panels} className="flex min-h-0 flex-1">
-        <div id="config-editor-current" className="kw-panel min-w-0 border border-border" style={{ flex: `${showRef ? split : 100} 1 0%` }}>
+      {/* a grid: the headers share a row, so both panels start at the same height */}
+      <div
+        ref={panels}
+        className="grid min-h-0 flex-1 gap-y-1"
+        style={{
+          gridTemplateColumns: showRef ? `minmax(0, ${split}fr) auto minmax(0, ${100 - split}fr)` : "minmax(0, 1fr)",
+          gridTemplateRows: "auto minmax(0, 1fr)",
+        }}
+      >
+        <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-2 text-fg-muted">
+          <span className="text-fg">{kind.title}</span>
+          <span className="truncate select-text">{file.path}</span>
+          {state}
+        </div>
+        <div id="config-editor-current" className="kw-panel col-start-1 row-start-2 min-w-0 border border-border">
           <Editor
             label={file.file}
             initial={kind.starter}
@@ -193,7 +197,7 @@ function Dialog({ file }: { file: ConfigFile }) {
               aria-valuenow={Math.round(split)}
               tabIndex={0}
               title="Drag to resize · double-click to center · ←/→ to resize"
-              className="kw-divider group relative flex w-3 shrink-0 cursor-col-resize touch-none justify-center outline-none"
+              className="kw-divider group relative col-start-2 row-start-2 flex w-3 cursor-col-resize touch-none justify-center outline-none"
               onPointerDown={(e) => {
                 if (e.button !== 0 || !e.isPrimary || !panels.current) return;
                 const width = panels.current.clientWidth - e.currentTarget.offsetWidth;
@@ -224,11 +228,12 @@ function Dialog({ file }: { file: ConfigFile }) {
                 <span className="h-6 w-0.5 rounded-full bg-fg-muted group-hover:bg-accent group-active:bg-accent group-focus-visible:bg-accent" />
               </div>
             </div>
-            <div className="flex min-w-0 flex-col gap-1" style={{ flex: `${100 - split} 1 0%` }}>
-              <div className="text-fg-muted">{kind.refHint}</div>
-              <div className="kw-panel min-h-0 flex-1 border border-border">
-                <Viewer label="reference" slot={`config/reference/${file.file}`} value={kind.reference} />
-              </div>
+            <div className="col-start-3 row-start-1 flex min-w-0 items-center gap-2 text-fg-muted">
+              <span className="text-fg">reference</span>
+              <span className="truncate">{kind.refHint}</span>
+            </div>
+            <div className="kw-panel col-start-3 row-start-2 min-w-0 border border-border">
+              <Viewer label="reference" slot={`config/reference/${file.file}`} value={kind.reference} />
             </div>
           </>
         ) : null}

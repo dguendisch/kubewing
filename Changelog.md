@@ -2,12 +2,15 @@
 ## [Unreleased]
 
 ### Added
-- **`elegant` theme** (`theme: elegant`): like the default theme but with slightly rounded panes, raised off a darker window
 - `⌘K` in a shell clears its scrollback and the screen above the prompt (rebindable as `term.clear`)
 - `⌘A` in a shell or log pane selects all its text (rebindable as `term.selectAll`)
+- `elegant` theme (`theme: elegant`): like the default theme but with slightly rounded panes, raised off a darker window
+- faster finding in a shell or log with a long history
+- a few consistency fixes for the config editor
+
+### Changed
 
 ### Fixed
-- faster finding in a shell or log with a long history
 
 ## [1.2.0] - 2026-12-06
 

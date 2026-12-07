@@ -1260,7 +1260,7 @@ Configuration lives in `~/.kubewing/` (or `$KUBEWING_HOME`, or `-config`). All f
 
 ### Editing the settings (`⌘,`)
 
-`⌘,` (or **kubewing → Settings → General…**) opens `config.yaml` in an editor, with a reference beside it: every setting with its default (or an example) and what it does. Copy what you need from there; **reference** shows or hides it.
+`⌘,` (or **kubewing → Settings → General…**) opens `config.yaml` in an editor, with a reference beside it: every setting with its default (or an example) and what it does. Copy what you need from there; `⌘R` shows or hides it.
 
 - Drag the divider to give either side more room; double-click it to restore equal widths. With the divider focused, `←`/`→` resize it. Hiding and showing the reference keeps the split while the editor is open.
 - Without a `config.yaml` yet, the editor starts with the reference commented out, so nothing changes until you uncomment a line (`⌘/` comments lines in and out).

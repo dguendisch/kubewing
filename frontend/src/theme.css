@@ -452,6 +452,10 @@ input { user-select: text; }
   background: radial-gradient(circle, var(--kw-grip) 0 1px, color-mix(in srgb, var(--kw-grip) 30%, transparent) 1.3px, transparent 2px) 0 0 / 4px 4px;
 }
 
+/* a plain divider (the config editor's; no metal, no brackets) shows only while pointed at, dragged or focused */
+:root:not([data-kw-surface], [data-kw-frame]) .kw-divider :is(.kw-rail, .kw-knob) { transition: opacity 120ms; }
+:root:not([data-kw-surface], [data-kw-frame]) .kw-divider:not(:hover, :active, :focus-visible) :is(.kw-rail, .kw-knob) { opacity: 0; }
+
 /* surface: metal: a divider (the config editor's) as a groove milled into the metal, a ridged knob on it */
 :root[data-kw-surface] .kw-divider .kw-rail {
   width: 2px;
