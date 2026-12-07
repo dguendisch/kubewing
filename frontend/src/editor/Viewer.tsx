@@ -36,8 +36,8 @@ export function defineTheme(m: MonacoApi) {
       })),
     ],
     colors: {
-      // on an LCD panel (style panels: lcd) the editor is the display
-      "editor.background": c(style().panels === "lcd" ? "bg" : "bg-elev"),
+      // on an LCD panel (style panels: lcd) the editor is the display; inset in a raised card (surface: raised), below the card
+      "editor.background": c(style().panels === "lcd" || style().surface === "raised" ? "bg" : "bg-elev"),
       "editor.foreground": c("fg"),
       "editorLineNumber.foreground": c("fg-muted"),
       "editor.selectionBackground": c("bg-hover"),

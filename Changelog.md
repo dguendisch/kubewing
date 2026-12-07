@@ -1,6 +1,9 @@
 # Changelog
 ## [Unreleased]
 
+### Added
+- **`elegant` theme** (`theme: elegant`): the default colors with the panes as softly rounded cards, raised off a darker window, their content inset a little
+
 ## [1.2.0] - 2026-12-06
 
 ### Added

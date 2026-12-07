@@ -391,7 +391,7 @@ func TestBadTheme(t *testing.T) {
 }
 
 func TestBuiltinTheme(t *testing.T) {
-	if diff := cmp.Diff([]string{"blue", "cyberpunk-blue", "cyberpunk-orange", "space"}, BuiltinThemes()); diff != "" {
+	if diff := cmp.Diff([]string{"blue", "cyberpunk-blue", "cyberpunk-orange", "elegant", "space"}, BuiltinThemes()); diff != "" {
 		t.Error(diff)
 	}
 	for _, name := range BuiltinThemes() {
@@ -428,7 +428,7 @@ func TestBuiltinTheme(t *testing.T) {
 
 	// an unknown name lists the built-in ones
 	got = Load(write(t, map[string]string{"config.yaml": "theme: nope\n"}))
-	if len(got.Errors) != 1 || !strings.Contains(got.Errors[0], "(built-in: blue, cyberpunk-blue, cyberpunk-orange, space)") {
+	if len(got.Errors) != 1 || !strings.Contains(got.Errors[0], "(built-in: blue, cyberpunk-blue, cyberpunk-orange, elegant, space)") {
 		t.Errorf("errors: %v", got.Errors)
 	}
 }

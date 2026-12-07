@@ -1287,7 +1287,7 @@ A symlinked `config.yaml` or `keybindings.yaml` (dotfiles) is saved where the li
 ### `config.yaml`
 
 ```yaml
-theme: mytheme              # blue, cyberpunk-blue, cyberpunk-orange or space (built in) or themes/mytheme.yaml; omit for the default theme
+theme: mytheme              # blue, cyberpunk-blue, cyberpunk-orange, elegant or space (built in) or themes/mytheme.yaml; omit for the default theme
 
 font:
   family: JetBrainsMono Nerd Font   # an installed font or a list ("Fira Code", Menlo); omit for SF Mono
@@ -1451,7 +1451,7 @@ A reload (`⌘⇧,`, or saving in `⌘,`) applies changes at once, to open panes
 
 ### Themes
 
-Five themes are built in: the default one (dark grey with an orange accent), `blue` (navy with a blue accent), `cyberpunk-blue` (a sci-fi heads-up display: navy with a cyan accent, condensed uppercase labels, cut corners, corner brackets and a soft glow, a faint grid and scanlines over the window), `cyberpunk-orange` (the same display in the default theme's colors) and `space` (brushed metal around the panes, bevelled tabs and buttons, tables, YAML, shells and logs on dark displays with glowing text, menus in flat grey with a blue highlight); select one with `theme: <name>`, e.g. `theme: space`. All draw drop shadows below menus and dialogs.
+Six themes are built in: the default one (dark grey with an orange accent), `blue` (navy with a blue accent), `cyberpunk-blue` (a sci-fi heads-up display: navy with a cyan accent, condensed uppercase labels, cut corners, corner brackets and a soft glow, a faint grid and scanlines over the window), `cyberpunk-orange` (the same display in the default theme's colors), `elegant` (the default theme's colors, the panes as softly rounded cards raised off a darker window, their content inset a little) and `space` (brushed metal around the panes, bevelled tabs and buttons, tables, YAML, shells and logs on dark displays with glowing text, menus in flat grey with a blue highlight); select one with `theme: <name>`, e.g. `theme: space`. All draw drop shadows below menus and dialogs.
 
 `themes/<name>.yaml` overrides the tokens in [theme.css](frontend/src/theme.css) (colors such as `bg-tab` (the active tab's button), `prod`, `changed`, `added`, `deleted`, `match`, and the [status colors](#columns) `ok`, `warn`, `bad`, plus `gauge-low` for the lower band of metric gauges); select it with `theme: <name>`. A `themes/<name>.yaml` named as a built-in theme (e.g. `themes/blue.yaml`) changes single tokens of it. Describe has its own `describe-key`, `describe-key-alt`, `describe-string`, `describe-number` and `describe-ok` tokens; warning and error colors use `warn` and `bad`. The `shadow` token colors the drop shadow below menus and dialogs; `shadow: "#0000"` turns it off. `metal` and `metal-fg` color the brushed metal and the text on it (with `surface: metal`, below).
 
@@ -1470,7 +1470,7 @@ Besides colors, a theme sets how things are drawn. Left out, each looks as in th
 | `ready` | `text`, `bar` | `bar`: a READY cell's `1/2` followed by a bar with one segment per container, the ready ones filled |
 | `state-marker` | `none`, `diamond` | `diamond`: a diamond in the state's color before a state cell (`Running`, `CrashLoopBackOff`, `True` …) |
 | `selection` | `fill`, `edge` | `edge`: an accent bar at the selected row's and the highlighted menu entry's left edge |
-| `surface` | `flat`, `metal` | `metal`: brushed metal (`metal`, `metal-fg`) on the window, the tab bar, the panes' header and status lines and the menus' heads; bevelled tabs and pane buttons; a grooved handle for moving a pane; the panes as framed modules apart from each other; menus and dialogs with `metal-fg` text |
+| `surface` | `flat`, `metal`, `raised` | `metal`: brushed metal (`metal`, `metal-fg`) on the window, the tab bar, the panes' header and status lines and the menus' heads; bevelled tabs and pane buttons; a grooved handle for moving a pane; the panes as framed modules apart from each other; menus and dialogs with `metal-fg` text; `raised`: the panes as rounded cards (`bg-elev`) apart from each other, raised off a darker window, their tables, YAML, shells and logs inset a little and framed |
 | `panels` | `flat`, `lcd` | `lcd`: tables, YAML, shells, logs, filter fields, the status line's count, chips, the panes' checkboxes and hover cards (a cell's full text, details) on inset displays, their text glowing in its color |
 | `dim` | `false`, `true` | `true`: the window dims behind an open dialog (`⌘O`, `⌘⇧O`, settings, the cheat sheet, confirmations …), not behind menus |
 

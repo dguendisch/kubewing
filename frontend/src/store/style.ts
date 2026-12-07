@@ -30,8 +30,8 @@ export interface Style {
   stateMarker: "none" | "diamond";
   /** Edge: an accent bar at the selected row's (and menu entry's) left edge, besides the fill. */
   selection: "fill" | "edge";
-  /** Metal: brushed metal (the metal tokens) on the window, tab bar, pane strips and menu heads; bevelled tabs and buttons; panes as framed modules. */
-  surface: "flat" | "metal";
+  /** Metal: brushed metal (the metal tokens) on the window, tab bar, pane strips and menu heads; bevelled tabs and buttons; panes as framed modules. Raised: panes as rounded cards off a darker window, their content inset. */
+  surface: "flat" | "metal" | "raised";
   /** Lcd: tables, YAML, shells, logs and fields on inset, glowing displays. */
   panels: "flat" | "lcd";
   /** The window dims behind an open dialog (not menus or hover cards). */
@@ -95,6 +95,7 @@ export function styleDom(s: Style): { vars: Record<string, string | undefined>; 
       "data-kw-scanlines": s.scanlines ? "" : undefined,
       "data-kw-selection": s.selection === "edge" ? "edge" : undefined,
       "data-kw-surface": s.surface === "metal" ? "metal" : undefined,
+      "data-kw-raised": s.surface === "raised" ? "" : undefined,
       "data-kw-panels": s.panels === "lcd" ? "lcd" : undefined,
       "data-kw-dim": s.dim ? "" : undefined,
     },

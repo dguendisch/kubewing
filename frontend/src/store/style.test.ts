@@ -46,6 +46,11 @@ describe("style", () => {
       },
     });
   });
+  it("surface raised has its own attribute, not metal's", () => {
+    const { attrs } = styleDom(resolveStyle({ surface: "raised" }));
+    expect(attrs["data-kw-raised"]).toBe("");
+    expect(attrs["data-kw-surface"]).toBeUndefined();
+  });
   it("glow 0 and scanlines false are off", () => {
     const { vars, attrs } = styleDom(resolveStyle({ glow: "0", scanlines: "false" }));
     expect(vars["--kw-glow"]).toBeUndefined();

@@ -1,6 +1,6 @@
 # Every setting, with its default (or an example where there is none). All of them are optional.
 
-theme: default              # "default" (or none), "blue", "cyberpunk-blue", "cyberpunk-orange" or "space" (built in), or themes/<name>.yaml
+theme: default              # "default" (or none), "blue", "cyberpunk-blue", "cyberpunk-orange", "elegant" or "space" (built in), or themes/<name>.yaml
 
 font:                       # app defaults; terminal.font can override shell/log output
   family: JetBrainsMono Nerd Font   # an installed font, or a list ("Fira Code", Menlo); SF Mono, then Menlo come after it; none: SF Mono

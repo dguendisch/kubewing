@@ -318,6 +318,34 @@ input { user-select: text; }
   font-weight: 600;
 }
 
+/* surface: raised (data-kw-raised, apart from metal's rules). The panes as softly rounded cards apart from each other,
+   raised off a darker window, as on metal but in the theme's own colors; their content inset a little, framed */
+:root[data-kw-raised] body { background: color-mix(in srgb, var(--color-bg) 55%, black); }
+:root[data-kw-raised] :is(nav[data-tabbar], aside[data-tabbar]) { background: transparent; }
+:root[data-kw-raised] .kw-dock { --dv-group-view-background-color: transparent; }
+:root[data-kw-raised] section[data-pane] {
+  margin: 3px;
+  width: calc(100% - 6px);
+  height: calc(100% - 6px);
+  border-radius: calc(8px * var(--kw-round));
+  background: var(--color-bg-elev);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 7%, transparent), 0 1px 2px color-mix(in srgb, black 45%, transparent), 0 4px 12px -2px color-mix(in srgb, black 60%, transparent);
+}
+:root[data-kw-raised] section[data-pane]:not([data-focused]) { border-color: color-mix(in srgb, white 5%, var(--color-bg-elev)); }
+:root[data-kw-raised] section[data-pane] :is(header, footer, .kw-hints):not(.border-accent) { border-color: transparent; }
+:root[data-kw-raised] section[data-pane] .kw-panel {
+  margin: 2px 5px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: calc(5px * var(--kw-round));
+}
+/* the dividers easier to grab: their hit area over the gap and the cards' padded edges (as dockview does for touch);
+   only the 4px sash itself lights up, and a shown move handle stays above it */
+:root[data-kw-raised] .kw-dock .dv-sash:not(.dv-disabled)::before { content: ""; position: absolute; }
+:root[data-kw-raised] .kw-dock .dv-horizontal > .dv-sash-container > .dv-sash::before { inset: 0 -5px; }
+:root[data-kw-raised] .kw-dock .dv-vertical > .dv-sash-container > .dv-sash::before { inset: -5px 0; }
+:root[data-kw-raised] .kw-grip[data-shown] { z-index: 100; }
+
 /* panels: lcd. Tables, YAML, shells, logs, filter fields, readouts and chips as inset displays with glowing text
    in the theme's own colors (--kw-fg: the root's, as strips and menus on metal have theirs) */
 :root { --kw-fg: var(--color-fg); --kw-fg-muted: var(--color-fg-muted); }

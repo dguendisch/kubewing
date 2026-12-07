@@ -822,7 +822,7 @@ var styleTokens = map[string]styleToken{
 	"ready":          oneOf("text", "bar"),
 	"state-marker":   oneOf("none", "diamond"),
 	"selection":      oneOf("fill", "edge"),
-	"surface":        oneOf("flat", "metal"),
+	"surface":        oneOf("flat", "metal", "raised"),
 	"panels":         oneOf("flat", "lcd"),
 	"dim":            oneOf("false", "true"),
 }
