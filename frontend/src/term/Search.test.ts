@@ -1,7 +1,7 @@
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Ghostty, GhosttyTerminal } from "ghostty-web";
-import { readRow, scrollbackBytes, type TextRow } from "./Emulator";
-import { searchRows } from "./Search";
+import { Emulator, readRow, scrollbackBytes, type Highlight, type TextRow } from "./Emulator";
+import { Search, searchRows } from "./Search";
 import { createGhostty } from "./ghostty";
 import wasmDataURL from "./vendor/ghostty-vt.wasm?url&inline";
 
@@ -144,5 +144,51 @@ describe("bundled Ghostty parser", () => {
       expect(term.getScrollbackLength()).toBe(0);
       expect(readRow(term, 0).text).toBe("");
     } finally { term.free(); }
+  });
+
+  describe("rescanning an emulator's history", () => {
+    let term: Emulator;
+    let search: Search;
+    let shown: Highlight[];
+    beforeEach(() => {
+      term = new Emulator({ ghostty, fontFamily: "monospace", fontSize: 14, cursorBlink: false, scrollback: 100, theme: {} });
+      term.wasmTerm = ghostty.createTerminal(term.cols, term.rows);
+      vi.spyOn(term, "setHighlights").mockImplementation((m) => { shown = m.map(({ start, end }) => ({ start, end })); });
+      search = new Search(term);
+    });
+    afterEach(() => { search.dispose(); term.wasmTerm?.free(); });
+    const lines = (from: number, n: number, word = "entry") => Array.from({ length: n }, (_, i) => `${word} ${from + i}\r\n`).join("");
+    const fresh = (query: string) => searchRows(Array.from({ length: term.length }, (_, i) => term.getRow(i)), query, {});
+    const find = (query: string) => { search.findNext(query, { incremental: true }); return shown; };
+
+    it("reads only new and screen rows again, and finds what a full scan finds", () => {
+      term.write(lines(0, 300));
+      expect(find("entry 2")).toEqual(fresh("entry 2"));
+      term.write(lines(300, 5));
+      const reads = vi.spyOn(term, "getRow");
+      expect(find("entry 2")).toEqual(fresh("entry 2"));
+      // the new rows, the screen and the spot checks, not the 100 rows of history
+      expect(reads.mock.calls.length - term.length).toBeLessThan(60);
+    });
+
+    it("notices the history rewritten behind its counters: ⌘K and a program's ED 3", () => {
+      term.write(lines(0, 300));
+      find("entry");
+      term.clearHistory();
+      term.write(lines(0, 200, "other"));
+      expect(find("other 1")).toEqual(fresh("other 1"));
+      term.write("\x1b[3J" + lines(0, 200, "third"));
+      expect(find("third 1")).toEqual(fresh("third 1"));
+      expect(find("other")).toEqual([]);
+    });
+
+    it("follows the parser pruning its own history", () => {
+      term.wasmTerm!.free();
+      term.wasmTerm = ghostty.createTerminal(term.cols, term.rows, { scrollbackLimit: 100 });
+      for (let i = 0; i < 40; i++) {
+        term.write(lines(i * 37, 37));
+        expect(find("entry 1")).toEqual(fresh("entry 1"));
+      }
+    });
   });
 });

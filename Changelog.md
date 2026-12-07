@@ -5,6 +5,9 @@
 - **`elegant` theme** (`theme: elegant`): like the default theme but with slightly rounded panes, raised off a darker window
 - `⌘K` in a shell clears its scrollback and the screen above the prompt (rebindable as `term.clear`)
 
+### Fixed
+- faster finding in a shell or log with a long history
+
 ## [1.2.0] - 2026-12-06
 
 ### Added

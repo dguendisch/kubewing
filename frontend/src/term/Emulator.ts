@@ -60,6 +60,9 @@ export class Emulator {
   wasmTerm?: GhosttyTerminal;
   /** First visible row, counted from the oldest retained row. */
   viewportY = 0;
+  /** Rows trimmed off the history's top so far, and rewrites (reflow, clearing) renumbering it: find caches history rows by both. */
+  dropped = 0;
+  epoch = 0;
   private canvas?: HTMLCanvasElement;
   private overlay?: HTMLDivElement;
   private scrollbar?: HTMLDivElement;
@@ -309,6 +312,7 @@ export class Emulator {
       if (response) this.send(response); else break;
     }
     const trimmed = Math.max(0, this.nativeHistory - this.historyLength - offset);
+    this.dropped += trimmed;
     if (bottom || this.wasmTerm!.isAlternateScreen()) this.viewportY = this.historyLength;
     else this.viewportY = Math.max(0, Math.min(this.viewportY - trimmed, this.historyLength));
     if (trimmed && this.anchor && this.end) {
@@ -325,6 +329,7 @@ export class Emulator {
     this.wasmTerm!.write("\x1b[3J\x1b[2J\x1b[H");
     this.viewportY = 0;
     this.force = true;
+    this.epoch++;
   }
   /**
    * ⌘K, as Ghostty's clear_screen without shell integration: the scrollback and
@@ -340,6 +345,7 @@ export class Emulator {
     this.wasmTerm!.write((top ? `\x1b[${top}S\x1b[${top}A` : "") + "\x1b[3J");
     this.viewportY = 0;
     this.force = true;
+    this.epoch++;
     this.changed.fire();
   }
   fit() {
@@ -354,6 +360,7 @@ export class Emulator {
     this.renderer!.resize(cols, rows);
     this.viewportY = bottom ? this.historyLength : Math.min(this.viewportY, this.historyLength);
     this.force = true;
+    this.epoch++;
     this.clearSelection();
     this.resized.fire({ cols, rows });
     this.changed.fire();
@@ -472,8 +479,9 @@ export class Emulator {
     const selection = this.selection();
     const shift = this.view?.from ?? 0;
     const shifted = (p: Position) => ({ row: p.row, col: p.col - shift });
-    const visible = [...this.highlights.map((s) => ({ ...s, start: shifted(s.start), end: shifted(s.end), selection: false, block: false })), ...(selection ? [{ ...selection, selection: true }] : [])]
-      .filter((s) => s.end.row >= this.viewportY && s.start.row < this.viewportY + this.rows);
+    // runs every frame: up to 2000 matches, so filter before copying
+    const inView = (s: Highlight) => s.end.row >= this.viewportY && s.start.row < this.viewportY + this.rows;
+    const visible = [...this.highlights.filter(inView).map((s) => ({ ...s, start: shifted(s.start), end: shifted(s.end), selection: false, block: false })), ...(selection && inView(selection) ? [{ ...selection, selection: true }] : [])];
     const key = JSON.stringify([visible, this.viewportY, this.cols, m]);
     if (key === this.overlayKey) return;
     this.overlayKey = key;
