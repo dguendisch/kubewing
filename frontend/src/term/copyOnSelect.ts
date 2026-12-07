@@ -21,6 +21,12 @@ export function copyOnSelect(t: Emulator, el: HTMLElement): () => void {
   };
 }
 
+/** ⌘A: selects all of t's text; with copy on select it's copied, as a mouse selection is. */
+export function selectAll(t: Emulator) {
+  t.selectAll();
+  if (enabled() && t.hasSelection()) void bridge().copyText(t.getSelection()).catch(() => {});
+}
+
 /**
  * Copies selected() when the left button is released after press(true), if enabled() then.
  * Shared by terminals and Monaco views (editor.copyOnSelect).

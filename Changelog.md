@@ -4,6 +4,7 @@
 ### Added
 - **`elegant` theme** (`theme: elegant`): like the default theme but with slightly rounded panes, raised off a darker window
 - `⌘K` in a shell clears its scrollback and the screen above the prompt (rebindable as `term.clear`)
+- `⌘A` in a shell or log pane selects all its text (rebindable as `term.selectAll`)
 
 ### Fixed
 - faster finding in a shell or log with a long history

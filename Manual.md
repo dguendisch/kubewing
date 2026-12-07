@@ -978,6 +978,8 @@ Find matches across visual line wraps, including in scrollback. Copying joins th
 
 `⌘K` clears the scrollback and everything above the prompt, as in Terminal, iTerm or Ghostty: the line with the cursor (the prompt and what you typed so far) moves to the top and stays editable. In a full-screen program (vim, less, top) it does nothing. Rebind it in `keybindings.yaml` (command `term.clear`), e.g. `- {key: "cmd+shift+k", command: term.clear, when: [terminal, ended]}`; it's also in **View → Clear Terminal**.
 
+`⌘A` selects all the text of a shell or log pane: the scrollback and the screen, down to the last line with text. `⌘C` copies it; with copy on select (below) it's copied right away. Rebind it in `keybindings.yaml` as command `term.selectAll`.
+
 **Block selection:** hold `⌘⌥` (Command+Option) and drag with the left mouse button to select a rectangle, as in iTerm. The pointer becomes a crosshair while you hold the keys and stays one during the drag. Drag in any direction to pick the same columns across several rows. Copy with `⌘C` or copy on select; each visual row stays on its own line, including wrapped rows. It works in shell and log panes, through scrollback, and while a shell program uses mouse reporting.
 
 **Copy on select** (`terminal.copyOnSelect: true` in `config.yaml`, off by default): selecting text with the mouse copies it when you release the button, as in many terminal apps: drag over it, double-click a word or triple-click a line. Without it, `⌘C` copies the selection. It works the same in log panes. Find's highlighted match doesn't count as a selection, so searching leaves the clipboard alone.

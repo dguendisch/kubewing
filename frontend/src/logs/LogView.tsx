@@ -4,12 +4,12 @@ import { Search, type SearchOptions } from "../term/Search";
 import { createGhostty, useGhosttyModule } from "../term/ghostty";
 import { terminalTheme } from "../term/theme";
 import { clipboardKey } from "../term/clipboard";
-import { finders, scrollers, type LogScroll } from "../commands";
+import { finders, scrollers, selectAlls, type LogScroll } from "../commands";
 import type { TermFind } from "../store/state";
 import { chord, resolve } from "../keys/keymap";
 import { useConfig } from "../store/config";
 import { terminalFont } from "../store/font";
-import { copyOnSelect } from "../term/copyOnSelect";
+import { copyOnSelect, selectAll } from "../term/copyOnSelect";
 import { logBuffers } from "./buffer";
 import { LogUpdates } from "./updates";
 import { lineRow } from "./render";
@@ -82,6 +82,8 @@ export function LogView({ session, focused, filter, timestamps, prefix, wrap, co
       else sa.findPrevious(f.query, of(f));
     };
     finders.set(session, finder);
+    const selector = () => selectAll(t);
+    selectAlls.set(session, selector);
     const scroller = (to: LogScroll) => {
       if (to === "lineDown") t.scrollLines(1);
       else if (to === "lineUp") t.scrollLines(-1);
@@ -195,6 +197,7 @@ export function LogView({ session, focused, filter, timestamps, prefix, wrap, co
       ro.disconnect();
       if (openLogViews.get(session) === t) openLogViews.delete(session);
       if (finders.get(session) === finder) finders.delete(session);
+      if (selectAlls.get(session) === selector) selectAlls.delete(session);
       if (scrollers.get(session) === scroller) scrollers.delete(session);
       search.current = undefined;
       sa.dispose();

@@ -224,6 +224,7 @@ const sections: { title: string; rows: Row[] }[] = [
       row("next / previous match", "term.findNext", "term.findPrev"),
       row("close find", "term.findClose"),
       row("clear the scrollback and the screen above the prompt", "term.clear"),
+      row("select all (copied with copy on select)", "term.selectAll"),
     ],
   },
   {
@@ -240,6 +241,7 @@ const sections: { title: string; rows: Row[] }[] = [
       row("wrap long lines on / off", "logs.toggleWrap"),
       row("pick the containers", "logs.containers"),
       row("clear the buffer", "logs.clear"),
+      rowIn("logs", "select all (copied with copy on select)", "term.selectAll"),
       row("find", "logs.find"),
       row("next / previous match", "logs.findNext", "logs.findPrev"),
       row("close find", "logs.findClose"),

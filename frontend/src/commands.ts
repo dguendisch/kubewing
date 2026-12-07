@@ -495,6 +495,10 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
     case "term.clear":
       if (pane.term) sessions.clear(pane.term.session);
       return;
+    case "term.selectAll": {
+      const session = pane.term?.session ?? pane.logs?.session;
+      return void (session && selectAlls.get(session)?.());
+    }
   }
 }
 
@@ -556,6 +560,8 @@ function closeEditor(s: S.UIState, paneId: string): S.UIState {
 
 /** Per terminal/log session: steps to the next/previous find match (registered by the open terminal). */
 export const finders = new Map<string, (dir: "next" | "prev") => void>();
+/** Per terminal/log session: selects all its text (registered by the open terminal). */
+export const selectAlls = new Map<string, () => void>();
 
 export type LogScroll = "lineDown" | "lineUp" | "pageDown" | "pageUp" | "top" | "bottom" | "scrollLeft" | "scrollRight";
 /** Per log session: scrolls its view (registered by the open terminal). */

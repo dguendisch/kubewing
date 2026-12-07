@@ -8754,6 +8754,27 @@ test.describe("logs", () => {
     await setCopyOnSelect(page, false);
   });
 
+  test("⌘A selects every line of a log pane; with copy on select it's copied too", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openLogs(page);
+    await select(page, "lg-api-0");
+    await tail(page);
+    await expect.poll(() => screen(page)).toContain("api-0 app serving request /healthz");
+    const selection = async () => {
+      const s = await inspect(page);
+      return s.logs?.[Object.values(s.panes).find((p) => p.logs)!.logs!.session]?.selection ?? "";
+    };
+    await page.evaluate(() => navigator.clipboard.writeText("untouched"));
+    await page.keyboard.press("Meta+A");
+    await expect.poll(selection).toMatch(/^api-0 app starting\n[^]*api-0 app serving request \/healthz/);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("untouched");
+    await setCopyOnSelect(page, true);
+    await page.keyboard.press("Meta+A");
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(await selection());
+    expect((await inspect(page)).focus).toBe("logs");
+    await setCopyOnSelect(page, false);
+  });
+
   test("Ghostty finds a wrapped log message after it scrolls into history", async ({ page }) => {
     await openLogs(page);
     await select(page, "lg-api-0");

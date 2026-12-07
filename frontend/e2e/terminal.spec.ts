@@ -251,6 +251,25 @@ test("⌘K clears the shell's scrollback and the screen above the prompt, also o
   expect(t.lines).toBe(t.rows);
 });
 
+test("⌘A selects the shell's scrollback and screen; with copy on select it's copied too", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await shell(page);
+  await page.keyboard.type("seq 100");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await terminal(page))?.screen).toContain("100\nlocal:tape$");
+  await page.evaluate(() => navigator.clipboard.writeText("untouched"));
+  await page.keyboard.press("Meta+A");
+  await expect.poll(() => selection(page)).toMatch(/^local terminal: [^]*local:tape\$ seq 100\n1\n2\n[^]*\n100\nlocal:tape\$$/);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("untouched");
+  await page.evaluate(() => {
+    const kw = (window as unknown as TestWindow).__kw, c = kw.config.getState().config!;
+    kw.applyConfig({ ...c, config: { ...c.config, terminal: { scrollback: 10000, ...c.config.terminal, copyOnSelect: true } } });
+  });
+  await page.keyboard.press("Meta+A");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(await selection(page));
+  await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
+});
+
 test("Ghostty finds and copies wrapped scrollback after scrolling and resizing", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await shell(page);

@@ -403,6 +403,15 @@ export class Emulator {
       : { start: this.end, end: this.anchor, block: false };
   }
   hasSelection() { return !!this.selection(); }
+  /** From the oldest retained row to the last one with text (not the empty rows below the prompt). */
+  selectAll() {
+    let last = this.length - 1;
+    while (last >= 0 && !this.textRow(last).text) last--;
+    if (last < 0) return this.clearSelection();
+    this.blockSelection = this.dragging = false;
+    this.anchor = { row: 0, col: 0 };
+    this.end = { row: last, col: this.cols };
+  }
   clearSelection() {
     this.anchor = this.end = undefined;
     this.blockSelection = this.dragging = false;

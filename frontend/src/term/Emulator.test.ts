@@ -110,3 +110,30 @@ describe("terminal clear (⌘K)", () => {
     expect(term.historyLength).toBeGreaterThan(0);
   });
 });
+
+describe("terminal select all (⌘A)", () => {
+  let module: WebAssembly.Module;
+  let term: Emulator;
+  beforeAll(async () => {
+    module = await WebAssembly.compile(await (await fetch(wasmDataURL)).arrayBuffer());
+  });
+  beforeEach(() => {
+    const ghostty = createGhostty(module);
+    term = new Emulator({ ghostty, fontFamily: "monospace", fontSize: 14, cursorBlink: false, scrollback: 100, theme: {} });
+    term.wasmTerm = ghostty.createTerminal(term.cols, term.rows);
+  });
+  afterEach(() => { term.wasmTerm?.free(); });
+
+  it("selects the scrollback and the screen down to the last row with text, wrapped lines joined", () => {
+    const long = "w".repeat(term.cols + 5);
+    const lines = Array.from({ length: 40 }, (_, i) => `line ${i}`);
+    term.write(lines.join("\r\n") + "\r\n" + long + "\r\n$ ");
+    term.selectAll();
+    expect(term.getSelection()).toBe([...lines, long, "$"].join("\n"));
+  });
+
+  it("selects nothing in an empty terminal", () => {
+    term.selectAll();
+    expect(term.hasSelection()).toBe(false);
+  });
+});

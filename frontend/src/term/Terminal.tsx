@@ -4,13 +4,13 @@ import { Search, type SearchOptions } from "./Search";
 import { createGhostty, useGhosttyModule } from "./ghostty";
 import { terminalTheme } from "./theme";
 import { clipboardKey } from "./clipboard";
-import { finders } from "../commands";
+import { finders, selectAlls } from "../commands";
 import type { TermFind } from "../store/state";
 import { chord, resolve } from "../keys/keymap";
 import { claimFocus } from "../editor/focus";
 import { useConfig } from "../store/config";
 import { terminalFont } from "../store/font";
-import { copyOnSelect } from "./copyOnSelect";
+import { copyOnSelect, selectAll } from "./copyOnSelect";
 import { pasteOnRightClick } from "./pasteOnRightClick";
 import { DEFAULT_SCROLLBACK, sessions } from "./sessions";
 
@@ -72,6 +72,8 @@ export function Terminal({ session, focused, find, onFindResult, onInput, onResi
       else sa.findPrevious(f.query, opts(f));
     };
     finders.set(session, finder);
+    const selector = () => selectAll(t);
+    selectAlls.set(session, selector);
     sa.onDidChangeResults((r) => cb.current.onFindResult?.({ index: r.resultIndex, count: r.resultCount }));
     t.open(host.current!);
     term.current = t;
@@ -112,6 +114,7 @@ export function Terminal({ session, focused, find, onFindResult, onInput, onResi
       if (openTerminals.get(session) === t) openTerminals.delete(session);
       // a pane moved to another tab mounts its new terminal before this one goes
       if (finders.get(session) === finder) finders.delete(session);
+      if (selectAlls.get(session) === selector) selectAlls.delete(session);
       search.current = undefined;
       sa.dispose();
       t.dispose();
