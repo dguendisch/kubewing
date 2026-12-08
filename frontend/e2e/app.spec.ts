@@ -3326,6 +3326,51 @@ test.describe("config (a copy of testdata/config)", () => {
     await expect(dialog).toHaveCount(0);
   });
 
+  test("⌘, resizes by its edges and corners, keeps the size when reopened, double-click restores it", async ({ page }) => {
+    await ready(page);
+    await page.keyboard.press("ControlOrMeta+,");
+    const dialog = page.getByRole("dialog", { name: "settings" });
+    await expect(dialog).toContainText("/config/config.yaml");
+    const before = (await dialog.boundingBox())!;
+    const drag = async (edge: string, dx: number, dy: number) => {
+      const grip = (await dialog.locator(`[data-grip=${edge}]`).boundingBox())!;
+      const x = grip.x + grip.width / 2;
+      const y = grip.y + grip.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx / 2, y + dy / 2);
+      await page.mouse.move(x + dx, y + dy);
+      await page.mouse.up();
+    };
+    // the bottom-right corner: the top-left stays put
+    await drag("se", -200, -150);
+    let box = (await dialog.boundingBox())!;
+    expect(box.x).toBeCloseTo(before.x, 0);
+    expect(box.y).toBeCloseTo(before.y, 0);
+    expect(box.width).toBeCloseTo(before.width - 200, 0);
+    expect(box.height).toBeCloseTo(before.height - 150, 0);
+    // the left edge: the right one stays put
+    await drag("w", 100, 0);
+    box = (await dialog.boundingBox())!;
+    expect(box.x).toBeCloseTo(before.x + 100, 0);
+    expect(box.width).toBeCloseTo(before.width - 300, 0);
+    // not smaller than its minimum
+    await drag("e", -5000, 0);
+    expect((await dialog.boundingBox())!.width).toBeCloseTo(480, 0);
+    // reopened, it keeps the size
+    const resized = (await dialog.boundingBox())!;
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+,");
+    await expect(dialog).toContainText("/config/config.yaml");
+    expect(await dialog.boundingBox()).toEqual(resized);
+    // a double-click on a grip: the default size, centered
+    await dialog.locator("[data-grip=s]").dblclick();
+    expect(await dialog.boundingBox()).toEqual(before);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
+
   // Go asks the system (CoreText) whether the font is installed on load and save, not while typing (config_test.go);
   // the save here is stubbed to what Go's would return, so the shared fixture isn't written. The main banner waits behind the dialog.
   test("⌘, reports a font that isn't installed on save, not while typing; the main banner is hidden while the editor is open", async ({ page }) => {

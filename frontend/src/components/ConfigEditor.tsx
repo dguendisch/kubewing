@@ -12,6 +12,40 @@ const MIN_SPLIT = 20;
 const MAX_SPLIT = 80;
 const clampSplit = (value: number) => Math.max(MIN_SPLIT, Math.min(MAX_SPLIT, value));
 
+/** The dialog's place and size once resized, in px within its parent. */
+type Rect = { x: number; y: number; w: number; h: number };
+const MIN_W = 480;
+const MIN_H = 240;
+/** The last resized rect: the next dialog opens like it (for the session). */
+let remembered: Rect | undefined;
+/** The edges a grab zone moves (a corner moves two), with its place and cursor. */
+const GRIPS = [
+  { edge: "n", className: "-top-1 left-3 right-3 h-2 cursor-ns-resize" },
+  { edge: "s", className: "-bottom-1 left-3 right-3 h-2 cursor-ns-resize" },
+  { edge: "w", className: "-left-1 top-3 bottom-3 w-2 cursor-ew-resize" },
+  { edge: "e", className: "-right-1 top-3 bottom-3 w-2 cursor-ew-resize" },
+  { edge: "nw", className: "-top-1 -left-1 size-4 cursor-nwse-resize" },
+  { edge: "se", className: "-bottom-1 -right-1 size-4 cursor-nwse-resize" },
+  { edge: "ne", className: "-top-1 -right-1 size-4 cursor-nesw-resize" },
+  { edge: "sw", className: "-bottom-1 -left-1 size-4 cursor-nesw-resize" },
+] as const;
+
+/** One side of a drag: the moved edge follows the pointer, the opposite one stays put. */
+function span(start: number, size: number, delta: number, low: boolean, high: boolean, min: number, max: number): [number, number] {
+  if (high) return [start, Math.max(Math.min(min, max - start), Math.min(size + delta, max - start))];
+  if (!low) return [start, size];
+  const end = start + size;
+  const from = Math.max(0, Math.min(start + delta, end - min));
+  return [from, end - from];
+}
+
+/** The rect fitted into a parent of w × h (after the window shrank). */
+function fit(r: Rect, pw: number, ph: number): Rect {
+  const w = Math.min(r.w, pw);
+  const h = Math.min(r.h, ph);
+  return { w, h, x: Math.max(0, Math.min(r.x, pw - w)), y: Math.max(0, Math.min(r.y, ph - h)) };
+}
+
 /**
  * ⌘,: config.yaml in an editor, the reference (every setting with its
  * default and what it does) beside it. A new file starts as the reference
@@ -21,7 +55,8 @@ const clampSplit = (value: number) => Math.max(MIN_SPLIT, Math.min(MAX_SPLIT, va
  * text as it would load it, the keymap the entries' commands, keys and
  * contexts); ⌘S writes the file and applies it, as ⌘⇧, does, and adds what
  * only loading the file finds (a font that isn't installed). Esc closes
- * (asking first while edits are unsaved).
+ * (asking first while edits are unsaved). Its edges and corners resize it
+ * (kept for the session; a double-click: the default size again).
  */
 export function ConfigEditor() {
   const file = useUI((s) => (s.overlay?.kind === "config" ? s.overlay.configFile : undefined));
@@ -56,6 +91,21 @@ function Dialog({ file }: { file: ConfigFile }) {
   // Esc on unsaved edits asks first (a second Esc drops them): WKWebView has no window.confirm
   const [dropAsked, setDropAsked] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  // dragged edges and corners resize it, like a window; undefined: the default size, centered
+  const [rect, setRect] = useState<Rect | undefined>(remembered);
+  const resizing = useRef<{ edge: string; x: number; y: number; start: Rect; pw: number; ph: number } | undefined>(undefined);
+  useEffect(() => {
+    remembered = rect;
+  }, [rect]);
+  useEffect(() => {
+    const refit = () => {
+      const parent = root.current?.offsetParent as HTMLElement | null;
+      if (parent) setRect((r) => r && fit(r, parent.clientWidth, parent.clientHeight));
+    };
+    refit();
+    window.addEventListener("resize", refit);
+    return () => window.removeEventListener("resize", refit);
+  }, []);
   const textRef = useRef(text);
   textRef.current = text;
   const problemsRef = useRef(problems);
@@ -136,7 +186,8 @@ function Dialog({ file }: { file: ConfigFile }) {
       aria-label={kind.title}
       // focusable: a click on its empty parts keeps the keys in the dialog
       tabIndex={-1}
-      className="absolute outline-none top-10 left-1/2 z-30 flex h-[calc(100vh-6rem)] w-[min(112rem,96vw)] -translate-x-1/2 flex-col gap-2 border border-accent bg-bg-elev p-3 shadow-dialog"
+      className={`absolute outline-none z-30 flex flex-col gap-2 border border-accent bg-bg-elev p-3 shadow-dialog ${rect ? "" : "top-10 left-1/2 h-[calc(100vh-6rem)] w-[min(112rem,96vw)] -translate-x-1/2"}`}
+      style={rect ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h } : undefined}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           // Monaco's find widget closes first
@@ -157,6 +208,38 @@ function Dialog({ file }: { file: ConfigFile }) {
         }
       }}
     >
+      {GRIPS.map(({ edge, className }) => (
+        <div
+          key={edge}
+          aria-hidden
+          data-grip={edge}
+          title="Drag to resize · double-click for the default size"
+          className={`absolute z-10 touch-none ${className}`}
+          onPointerDown={(e) => {
+            const el = root.current;
+            const parent = el?.offsetParent as HTMLElement | null;
+            if (e.button !== 0 || !e.isPrimary || !el || !parent) return;
+            e.preventDefault();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            const box = el.getBoundingClientRect();
+            const base = parent.getBoundingClientRect();
+            const start = { x: box.left - base.left - parent.clientLeft, y: box.top - base.top - parent.clientTop, w: box.width, h: box.height };
+            resizing.current = { edge, x: e.clientX, y: e.clientY, start, pw: parent.clientWidth, ph: parent.clientHeight };
+          }}
+          onPointerMove={(e) => {
+            const r = resizing.current;
+            if (!r || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+            const [x, w] = span(r.start.x, r.start.w, e.clientX - r.x, r.edge.includes("w"), r.edge.includes("e"), MIN_W, r.pw);
+            const [y, h] = span(r.start.y, r.start.h, e.clientY - r.y, r.edge.includes("n"), r.edge.includes("s"), MIN_H, r.ph);
+            setRect({ x, y, w, h });
+          }}
+          onPointerUp={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+          }}
+          onLostPointerCapture={() => { resizing.current = undefined; }}
+          onDoubleClick={() => setRect(undefined)}
+        />
+      ))}
       {/* a grid: the headers share a row, so both panels start at the same height */}
       <div
         ref={panels}
