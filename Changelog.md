@@ -18,6 +18,7 @@
 - macOS menu bar in the usual order: File before Edit, Window before Help
 - after typing in a log pane's grep field, clicking another pane gives that pane the keyboard again (its shortcuts, e.g. `⌃D`, and focus follows mouse work again)
 - a block cursor in a shell no longer hides the character under it
+- `⌃D` closes a debug container or node shell that is still starting (e.g. pulling its image)
 
 ## [1.2.0] - 2026-12-06
 

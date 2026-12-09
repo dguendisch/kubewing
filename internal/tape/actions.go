@@ -166,10 +166,15 @@ func (o *Opener) Exec(ctx context.Context, _, namespace, pod, container string, 
 
 // Debug implements source.Actor: one pull progress line, then the echo
 // shell in the debug container (prompt pod:name). The pod is not changed.
-// An image starting with "fail/" fails like one that can't be pulled.
+// An image starting with "fail/" fails like one that can't be pulled, one
+// with "slow/" keeps pulling until the session ends.
 func (o *Opener) Debug(ctx context.Context, cluster, namespace, pod string, d source.DebugSpec, s source.ExecStreams) error {
 	if d.Progress != nil {
 		d.Progress(fmt.Sprintf("Pulling: Pulling image %q", d.Image))
+	}
+	if strings.HasPrefix(d.Image, "slow/") {
+		<-ctx.Done()
+		return ctx.Err()
 	}
 	if strings.HasPrefix(d.Image, "fail/") {
 		return fmt.Errorf("debug container %s: ImagePullBackOff: Back-off pulling image %q", d.Name, d.Image)
@@ -183,7 +188,8 @@ func (o *Opener) Debug(ctx context.Context, cluster, namespace, pod string, d so
 
 // OpsPod implements source.Actor: the pod's manifest is kept (OpsPods,
 // until the session ends, as a real cluster deletes it), one progress line,
-// then the echo shell (prompt node:ops-pod-…). Images "fail/…" don't pull.
+// then the echo shell (prompt node:ops-pod-…). Images "fail/…" don't pull,
+// "slow/…" pull until the session ends.
 func (o *Opener) OpsPod(ctx context.Context, cluster string, p source.OpsPodSpec, s source.ExecStreams) error {
 	o.mu.Lock()
 	if o.opsPods == nil {
@@ -198,6 +204,10 @@ func (o *Opener) OpsPod(ctx context.Context, cluster string, p source.OpsPodSpec
 	}()
 	if p.Progress != nil {
 		p.Progress(fmt.Sprintf("Pulling: Pulling image %q", p.Image))
+	}
+	if strings.HasPrefix(p.Image, "slow/") {
+		<-ctx.Done()
+		return ctx.Err()
 	}
 	if strings.HasPrefix(p.Image, "fail/") {
 		return fmt.Errorf("container %s: ImagePullBackOff: Back-off pulling image %q", source.OpsPodContainer, p.Image)

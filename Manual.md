@@ -972,7 +972,7 @@ Scrolled up, new lines don't move the view. The status line shows **following** 
 
 ## 13. Shells: exec, debug containers, node shells, local terminals
 
-All shells open in a terminal pane below the table (a local terminal to the right with `⌃⇧T`). Every key goes to the shell except `⌘` chords, `⌃⇥` and `⌃⇧D`. `⌃D` or `exit` ends the shell and the pane goes with it; `⌃⇧D` closes the pane of a shell that won't end.
+All shells open in a terminal pane below the table (a local terminal to the right with `⌃⇧T`). Every key goes to the shell except `⌘` chords, `⌃⇥` and `⌃⇧D`. `⌃D` or `exit` ends the shell and the pane goes with it. While a debug container or node shell is still starting (pulling its image, say), `⌃D` cancels it and closes the pane. `⌃⇧D` closes the pane of a shell that won't end.
 
 `⌥←`/`⌥→` move the cursor a word back/forward and `⌥⌫` deletes the word before it, as in Ghostty or iTerm's "Natural Text Editing": they send `Esc b`, `Esc f` and `Esc ⌫`, which bash, zsh and other readline shells understand without any setup, also in containers.
 

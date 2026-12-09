@@ -476,13 +476,14 @@ func (s *Service) OpsPodStartIn(ctx context.Context, token string, o OpsPodOptio
 	if err != nil {
 		return OpsPodResult{}, err
 	}
-	id := s.startSession(windowOf(ctx), cols, rows, func(ctx context.Context, st source.ExecStreams) error {
+	id := s.startPending(windowOf(ctx), cols, rows, func(ctx context.Context, st source.ExecStreams, ready func()) error {
 		spec := spec // the session's own copy
 		dim := func(format string, args ...any) { fmt.Fprintf(st.Stdout, "\x1b[2m"+format+"\x1b[0m\r\n", args...) }
 		dim("creating %s/%s (%s) …", spec.Namespace, spec.Name, spec)
 		spec.Progress = func(line string) { dim("%s", line) }
 		// remembered once it runs (the image shared with debug containers): a typo isn't offered again
 		spec.Started = func() {
+			ready()
 			last := config.OpsPodSettings{Namespace: spec.Namespace, Chroot: spec.Chroot, HostRoot: spec.HostRoot, HostNetwork: spec.HostNetwork}
 			if err := s.opts.History.AddOpsPod(spec.Image, last); err != nil {
 				log.Printf("history: %v", err)

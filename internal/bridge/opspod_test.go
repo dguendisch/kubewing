@@ -202,6 +202,17 @@ func TestOpsPodSession(t *testing.T) {
 	if len(op.OpsPods()) != 0 || fmt.Sprint(svc.DebugImages()) != "[ops-toolbelt]" {
 		t.Errorf("after a failed start: pods %v, history %v", op.OpsPods(), svc.DebugImages())
 	}
+	// ⌃D while the image still pulls (no shell to take it yet) ends the session as a close would
+	p, _ = svc.PrepareOpsPod("", node)
+	r, _ = svc.OpsPodStart(p.Token, OpsPodOptions{Image: "slow/pull"}, 0, 0)
+	waitOutput(t, log, r.Session, func(out, _ string) bool { return strings.Contains(out, `Pulling image "slow/pull"`) })
+	input(t, svc, r.Session, "\x04")
+	if out, exit := waitOutput(t, log, r.Session, func(_, exit string) bool { return exit != "" }); exit != "0" || !strings.Contains(out, "deleting default/"+r.Pod) {
+		t.Errorf("⌃D while pulling: exit %q, output %q", exit, out)
+	}
+	if len(op.OpsPods()) != 0 {
+		t.Errorf("pod left after ⌃D while pulling: %v", op.OpsPods())
+	}
 }
 
 // Quitting the app deletes running ops pods before Shutdown returns.

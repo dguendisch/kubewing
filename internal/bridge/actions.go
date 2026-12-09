@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -275,6 +276,9 @@ type session struct {
 
 	mu     sync.Mutex
 	closed bool
+	// starting: a pod or container is still being created (image pull …) and
+	// nothing reads stdin yet, so ⌃D cancels the session (see startPending).
+	starting bool
 }
 
 // ExecShell is run in the container: bash if there, else sh.
@@ -315,6 +319,17 @@ func (s *Service) ExecStartIn(ctx context.Context, token, container string, cols
 // startSession runs a TTY session (exec, debug) in the background: output
 // goes out as SessionEvents, the last one carrying the exit.
 func (s *Service) startSession(window string, cols, rows int, run func(context.Context, source.ExecStreams) error) string {
+	return s.runSession(window, cols, rows, false, func(ctx context.Context, st source.ExecStreams, _ func()) error { return run(ctx, st) })
+}
+
+// startPending is startSession for a session that creates what it attaches
+// to (debug container, ops pod): until run calls ready, there's no shell to
+// take ⌃D as EOF, so ⌃D ends the session as closing its pane would.
+func (s *Service) startPending(window string, cols, rows int, run func(ctx context.Context, st source.ExecStreams, ready func()) error) string {
+	return s.runSession(window, cols, rows, true, run)
+}
+
+func (s *Service) runSession(window string, cols, rows int, starting bool, run func(context.Context, source.ExecStreams, func()) error) string {
 	s.mu.Lock()
 	s.next++
 	id := fmt.Sprintf("s%d", s.next)
@@ -322,7 +337,8 @@ func (s *Service) startSession(window string, cols, rows int, run func(context.C
 	s.win.Own(id, window) // before its first output
 	ctx, cancel := context.WithCancel(context.Background())
 	inR, inW := io.Pipe()
-	ss := &session{id: id, stdin: inW, input: make(chan []byte, 1024), resize: make(chan source.TerminalSize, 4), cancel: cancel}
+	ss := &session{id: id, stdin: inW, input: make(chan []byte, 1024), resize: make(chan source.TerminalSize, 4), cancel: cancel, starting: starting}
+	ready := func() { ss.mu.Lock(); ss.starting = false; ss.mu.Unlock() }
 	go func() {
 		for b := range ss.input {
 			if _, err := inW.Write(b); err != nil {
@@ -344,7 +360,7 @@ func (s *Service) startSession(window string, cols, rows int, run func(context.C
 	s.running.Add(1)
 	go func() {
 		defer s.running.Done()
-		err := run(ctx, source.ExecStreams{Stdin: inR, Stdout: out, Resize: ss.resize})
+		err := run(ctx, source.ExecStreams{Stdin: inR, Stdout: out, Resize: ss.resize}, ready)
 		out.Close()
 		_ = inR.Close()
 		s.endSession(ss)
@@ -413,7 +429,7 @@ func (s *Service) DebugStartIn(ctx context.Context, token string, o DebugOptions
 	}
 	name := debugName(cs)
 	// remembered once it runs: a typo or an image that can't be pulled isn't offered again
-	id := s.startSession(windowOf(ctx), cols, rows, func(ctx context.Context, st source.ExecStreams) error {
+	id := s.startPending(windowOf(ctx), cols, rows, func(ctx context.Context, st source.ExecStreams, ready func()) error {
 		dim := func(format string, args ...any) { fmt.Fprintf(st.Stdout, "\x1b[2m"+format+"\x1b[0m\r\n", args...) }
 		dim("starting %s (%s) in %s …", name, o.Image, a.Name)
 		spec := source.DebugSpec{
@@ -421,6 +437,7 @@ func (s *Service) DebugStartIn(ctx context.Context, token string, o DebugOptions
 			Progress: func(line string) { dim("%s", line) },
 			// remembered once it runs: a typo or an image that can't be pulled isn't offered again
 			Started: func() {
+				ready()
 				if err := s.opts.History.AddDebugImage(o.Image); err != nil {
 					log.Printf("history: %v", err)
 				}
@@ -570,6 +587,10 @@ func (s *Service) SessionInput(id, data string) error {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	if ss.closed {
+		return nil
+	}
+	if ss.starting && bytes.IndexByte(b, 0x04) >= 0 { // ⌃D before there's a shell: exits "0", which closes the pane
+		ss.cancel()
 		return nil
 	}
 	select {
