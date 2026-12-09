@@ -115,10 +115,13 @@ export function showBlame(ed: Monaco.editor.ICodeEditor, of: BlameOf, onState?: 
     }),
     ed.onMouseDown((e) => {
       if (!e.event.leftButton || !e.target.element?.closest(".line-numbers")) return;
-      const managers = e.target.position && owners.get(e.target.position.lineNumber);
-      if (!managers?.length || !of.jump) return;
+      const line = e.target.position?.lineNumber;
+      const managers = line ? owners.get(line) : undefined;
+      if (!line || !managers?.length || !of.jump) return;
       e.event.preventDefault();
       e.event.stopPropagation();
+      // Monaco has already selected the whole line, which puts the cursor (and its highlight) on the next one
+      ed.setPosition({ lineNumber: line, column: 1 });
       of.jump(managers, { x: e.event.posx, y: e.event.posy });
     }),
   ];

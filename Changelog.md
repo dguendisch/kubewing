@@ -14,6 +14,7 @@
 - consistent wrapping in the viewer/editor and consistent shortcuts
 
 ### Fixed
+- clicking a line's blame in the viewer or editor highlights that line, not the one below it
 
 ## [1.2.0] - 2026-12-06
 
