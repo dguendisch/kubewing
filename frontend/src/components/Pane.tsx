@@ -516,6 +516,9 @@ function LogFilter({ paneId, value, focused, shown, total }: { paneId: string; v
         value={value}
         spellCheck={false}
         onFocus={() => setUI((s) => (s.focus === "logsfilter" ? s : { ...S.focusPane(s, paneId), focus: "logsfilter" }))}
+        // a click elsewhere (another pane, the log view) hands the focus back to the panes, as the table's grep does;
+        // ⌘F has already moved it to the find field
+        onBlur={() => setUI((s) => (s.focus === "logsfilter" ? { ...s, focus: "logs" } : s))}
         onChange={(e) => setUI((s) => S.setLogFilter(s, paneId, e.target.value))}
         className="w-48 rounded border border-border bg-bg px-2 py-0.5 text-fg outline-none focus:border-accent"
       />

@@ -9089,6 +9089,12 @@ test.describe("logs", () => {
     expect(await field.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, 8]);
     await page.keyboard.type("warning");
     await expect(field).toHaveValue("warning");
+    // a click into another pane while typing hands the focus to that pane (its keys, focus follows mouse work again)
+    const table = page.locator("main > div:not([hidden]) section[data-pane]").filter({ has: page.getByRole("textbox", { name: "filter" }) });
+    await table.locator("header").click({ position: { x: 5, y: 5 } });
+    await expect(field).not.toBeFocused();
+    await expect.poll(async () => (await focused(page)).logs).toBeUndefined();
+    await expect.poll(() => inspect(page).then((s) => s.focus)).toBe("table");
   });
 
   test("arrows, page up/down and home/end scroll the view; ⏎ jumps to the latest line", async ({ page }) => {

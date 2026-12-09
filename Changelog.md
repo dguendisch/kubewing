@@ -16,6 +16,7 @@
 ### Fixed
 - clicking a line's blame in the viewer or editor highlights that line, not the one below it
 - macOS menu bar in the usual order: File before Edit, Window before Help
+- after typing in a log pane's grep field, clicking another pane gives that pane the keyboard again (its shortcuts, e.g. `⌃D`, and focus follows mouse work again)
 
 ## [1.2.0] - 2026-12-06
 
