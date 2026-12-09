@@ -15,6 +15,7 @@
 
 ### Fixed
 - clicking a line's blame in the viewer or editor highlights that line, not the one below it
+- macOS menu bar in the usual order: File before Edit, Window before Help
 
 ## [1.2.0] - 2026-12-06
 

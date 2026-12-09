@@ -38,7 +38,7 @@ const AppMenuTitle = "kubewing"
 
 // BaseMenu is the macOS menu before the frontend sends its own, and the frame
 // around it after: app menu (with "Check for Updates…"), Edit (text fields need its ⌘C/⌘V/⌘A/⌘Z in
-// WKWebView) and Window. Wails' default would add ⌘W "Close Window" (quitting
+// WKWebView; after File) and Window (before Help). Wails' default would add ⌘W "Close Window" (quitting
 // the app with its sessions, since the last window closing terminates it) and
 // ⌘R "Reload" (losing all UI state): kubewing binds ⌘W to "close tab" and
 // suppresses reload.
@@ -62,18 +62,40 @@ func BaseMenu(commands []Menu, emit func(name string, data any)) *application.Me
 	app.AddRole(application.UnHide)
 	app.AddSeparator()
 	app.AddRole(application.Quit)
-	m.AddRole(application.EditMenu)
+	// the macOS order: File, Edit, …, Window, Help
+	hasFile := false
 	for _, c := range commands {
-		if c.Title != AppMenuTitle {
-			addItems(m.AddSubmenu(c.Title), c.Items, emit)
+		hasFile = hasFile || c.Title == "File"
+	}
+	if !hasFile {
+		m.AddRole(application.EditMenu)
+	}
+	windowAdded := false
+	for _, c := range commands {
+		if c.Title == AppMenuTitle {
+			continue
+		}
+		if c.Title == "Help" && !windowAdded {
+			addWindowMenu(m)
+			windowAdded = true
+		}
+		addItems(m.AddSubmenu(c.Title), c.Items, emit)
+		if c.Title == "File" {
+			m.AddRole(application.EditMenu)
 		}
 	}
+	if !windowAdded {
+		addWindowMenu(m)
+	}
+	return m
+}
+
+func addWindowMenu(m *application.Menu) {
 	window := m.AddSubmenu("Window")
 	window.AddRole(application.Minimise)
 	window.AddRole(application.Zoom)
 	window.AddSeparator()
 	window.AddRole(application.ToggleFullscreen)
-	return m
 }
 
 func addItems(sub *application.Menu, items []*MenuItem, emit func(name string, data any)) {
