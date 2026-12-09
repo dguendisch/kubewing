@@ -64,7 +64,7 @@ function useBar() {
 /** A tab's or group's shortcut: ⌘N on the bar's top level, ⌥⌘N on the tabs of the group you're in. */
 function Shortcut({ n, inGroup }: { n?: number; inGroup?: boolean }) {
   return n ? (
-    <span aria-hidden className="text-small text-fg-muted">
+    <span aria-hidden className="text-small text-fg-muted [text-box:trim-both_cap_alphabetic]">
       {inGroup ? "⌥⌘" : "⌘"}
       {n}
     </span>
@@ -84,7 +84,7 @@ function TabItem({ tab, index, active, title, shortcut, side, inGroup }: { tab: 
   const className = side
     ? `kw-tab kw-label flex h-6 w-full min-w-0 items-center gap-2 rounded-md pr-6 text-left whitespace-nowrap ${inGroup ? "pl-7" : "pl-2"} ${look} ${dragged ? "opacity-40" : ""}`
     : `kw-tab kw-label flex h-5 items-center gap-2 rounded-md whitespace-nowrap pr-3 pl-5 ${look} ${dragged ? "opacity-40" : ""}`;
-  const label = side ? <span className="min-w-0 flex-1 truncate">{title}</span> : title;
+  const label = side ? <span className="min-w-0 flex-1 truncate">{title}</span> : <span className="[text-box:trim-both_cap_alphabetic]">{title}</span>;
   const keys = side ? (
     <span className="group-hover:invisible">
       <Shortcut n={shortcut} inGroup={inGroup} />
@@ -154,8 +154,8 @@ function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group
   // the side bar lists the active tab under its header, which stays plain
   const lit = holdsActive && !side;
   const count_ = (
-    <span aria-label="tabs in the group" className="kw-badge rounded bg-fg/10 px-1 text-small text-fg-muted">
-      {count}
+    <span aria-label="tabs in the group" className="kw-badge inline-flex h-4 min-w-[1.5em] items-center justify-center rounded bg-fg/10 px-1 text-small tracking-normal text-fg-muted tabular-nums">
+      <span className="[text-box:trim-both_cap_alphabetic]">{count}</span>
     </span>
   );
   const close = (
@@ -202,7 +202,7 @@ function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group
           onDoubleClick={() => setUI((s) => S.renameGroup(s, group.id))}
           className={inner}
         >
-          <span className={side ? "min-w-0 flex-1 truncate font-semibold" : "font-semibold"}>{title}</span>
+          <span className={side ? "min-w-0 flex-1 truncate font-semibold" : "font-semibold [text-box:trim-both_cap_alphabetic]"}>{title}</span>
           {count_}
           {keys}
         </button>

@@ -259,6 +259,12 @@ input { user-select: text; }
   --color-accent: color-mix(in srgb, var(--kw-accent) 40%, white);
   --color-fg-muted: color-mix(in srgb, var(--color-metal-fg) 80%, var(--color-bg-hover));
 }
+/* a highlighted entry that doesn't apply: a subdued highlight, its dim text a little lighter, readable on it
+   (the full highlight under the disabled entries' dim text was unreadable) */
+:root[data-kw-surface] [role="menuitem"][aria-disabled="true"].bg-bg-hover {
+  background: color-mix(in srgb, var(--color-bg-hover) 30%, var(--color-bg-elev));
+  --color-fg-muted: color-mix(in srgb, var(--color-metal-fg) 55%, var(--color-bg-elev));
+}
 :root { --kw-accent: var(--color-accent); }
 /* menus' and dialog lists' entries (⌘⇧O's clusters) inset from the edges: the highlighted one a rounded bar */
 :root[data-kw-surface] :is(.shadow-menu, .shadow-dialog) :is([role="menuitem"], [role="option"]) {
@@ -288,11 +294,12 @@ input { user-select: text; }
 :root[data-kw-surface] .kw-button { padding-inline: 7px; }
 :root[data-kw-surface] :is(.kw-tab, .kw-button):hover { filter: brightness(1.15); }
 /* tabs (and a group, lit when it holds the active tab) as the pane buttons tell usable from not:
-   the active one a raised, light button, the others recessed and dimmer; a pane button lit (← / → with its list open) as the active tab */
+   the active one a raised, light button, the others flat and dimmer (not recessed: a pressed-in look read as the active one);
+   a pane button lit (← / → with its list open) as the active tab */
 :root[data-kw-surface] .kw-tab:not([aria-selected="true"], [data-lit]) {
   color: color-mix(in srgb, var(--color-metal-fg) 62%, var(--color-metal));
-  background: linear-gradient(color-mix(in srgb, var(--color-metal) 92%, black), color-mix(in srgb, var(--color-metal) 74%, black));
-  box-shadow: inset 0 1px 3px color-mix(in srgb, black 50%, transparent), 0 0 0 1px color-mix(in srgb, black 80%, transparent), 0 1px 0 color-mix(in srgb, white 7%, transparent);
+  background: color-mix(in srgb, var(--color-metal) 82%, black);
+  box-shadow: 0 0 0 1px color-mix(in srgb, black 60%, transparent);
 }
 :root[data-kw-surface] :is(.kw-tab:is([aria-selected="true"], [data-lit]), .kw-button[data-lit]) {
   color: color-mix(in srgb, var(--color-metal-fg) 30%, white);
@@ -307,7 +314,7 @@ input { user-select: text; }
 /* an inactive group a shade darker than an inactive tab */
 :root[data-kw-surface] .kw-tab[data-group-item]:not([data-lit]) {
   color: color-mix(in srgb, var(--color-metal-fg) 56%, var(--color-metal));
-  background: linear-gradient(color-mix(in srgb, var(--color-metal) 85%, black), color-mix(in srgb, var(--color-metal) 66%, black));
+  background: color-mix(in srgb, var(--color-metal) 74%, black);
 }
 /* a group's tab count: a small display, the number glowing in the accent */
 :root[data-kw-surface] .kw-badge {
