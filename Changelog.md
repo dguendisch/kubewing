@@ -4,7 +4,7 @@
 ### Added
 - `⌘K` in a shell clears its scrollback and the screen above the prompt (rebindable as `term.clear`)
 - `⌘A` in a shell or log pane selects all its text (rebindable as `term.selectAll`)
-- `elegant` theme (`theme: elegant`): like the default theme but with slightly rounded panes, raised off a darker window
+- `elegant` theme (`theme: elegant`): like the default theme but with slightly rounded panes, raised off a darker window, healthy states in green
 - faster finding in a shell or log with a long history
 - a few consistency fixes for the config editor
 - resizable dialogs: drag the edges or corners of the settings and keyboard shortcuts editors, the drain progress, node shell with its YAML, columns, open cluster, field history and update dialogs

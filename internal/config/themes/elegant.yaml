@@ -1,5 +1,7 @@
 # The built-in "elegant" theme (theme: elegant): the default theme's colors
 # (dark grey, orange accent) with the panes as softly rounded cards, raised
-# off a darker window, their content inset a little.
+# off a darker window, their content inset a little, and healthy
+# states in green.
 # A themes/elegant.yaml of your own changes single tokens on top of it.
+ok: "#72c087"
 surface: raised
