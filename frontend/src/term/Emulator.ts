@@ -1,4 +1,4 @@
-import { CanvasRenderer, EventEmitter, FitAddon, InputHandler, type Ghostty, type GhosttyTerminal, type IRenderable, type ITheme } from "ghostty-web";
+import { CanvasRenderer, CellFlags, EventEmitter, FitAddon, InputHandler, type Ghostty, type GhosttyTerminal, type IRenderable, type ITheme } from "ghostty-web";
 
 export interface Position { row: number; col: number }
 export interface Highlight { start: Position; end: Position; active?: boolean }
@@ -13,6 +13,25 @@ export interface EmulatorOptions {
   scrollback: number;
   theme: ITheme;
   disableStdin?: boolean;
+}
+
+/** Ghostty Web's block cursor is an opaque box, so the glyph under it would vanish; redraw it in the accent color. */
+function drawGlyphUnderCursor(renderer: CanvasRenderer) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const self = renderer as any, base = self.renderCursor as (x: number, y: number) => void;
+  self.renderCursor = (x: number, y: number) => {
+    const cell = self.cursorStyle === "block" ? self.currentBuffer?.getLine(y)?.[x] : undefined;
+    if (!cell) return base.call(self, x, y);
+    const { ctx, metrics, theme } = self as { ctx: CanvasRenderingContext2D; metrics: { width: number; height: number; baseline: number }; theme: ITheme };
+    const left = x * metrics.width, top = y * metrics.height;
+    ctx.fillStyle = theme.cursor ?? "#fff";
+    ctx.fillRect(left, top, metrics.width * Math.max(1, cell.width), metrics.height);
+    if (cell.flags & CellFlags.INVISIBLE || (!cell.codepoint && !cell.grapheme_len)) return;
+    const text = cell.grapheme_len > 0 && self.currentBuffer.getGraphemeString ? self.currentBuffer.getGraphemeString(y, x) : String.fromCodePoint(cell.codepoint);
+    ctx.font = `${cell.flags & CellFlags.ITALIC ? "italic " : ""}${cell.flags & CellFlags.BOLD ? "bold " : ""}${self.fontSize}px ${self.fontFamily}`;
+    ctx.fillStyle = theme.cursorAccent ?? theme.background ?? "#000";
+    ctx.fillText(text, left, top + metrics.baseline);
+  };
 }
 
 const compare = (a: Position, b: Position) => a.row - b.row || a.col - b.col;
@@ -146,6 +165,7 @@ export class Emulator {
     this.textarea.spellcheck = false;
     this.element.append(this.canvas, this.overlay, this.scrollbar, this.textarea);
     this.renderer = new CanvasRenderer(this.canvas, o);
+    drawGlyphUnderCursor(this.renderer);
     this.renderer.resize(this.cols, this.rows);
     this.fitAddon.activate(this);
     const signal = this.abort.signal;
