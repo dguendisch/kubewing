@@ -437,7 +437,7 @@ export interface UIState {
   mru: string[];
   /** ⌃⇥ switcher while ⌃ is held: index into mru of the highlighted tab. */
   switcher?: { index: number; restore: FocusContext };
-  /** Detail view (Monaco) wraps long lines; session-wide, toggled with w. */
+  /** The YAML viewer and editor (Monaco) wrap long lines; session-wide, toggled with w (viewer) or ⌃W (editor), config.yaml's editor.wrap at the start. */
   wrap: boolean;
   /** Object YAML (viewer and editor) shows each line's field manager in the gutter; session-wide, toggled with b (⌘B in the editor). */
   blame?: boolean;

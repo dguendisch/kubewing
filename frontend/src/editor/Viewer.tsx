@@ -69,6 +69,13 @@ export function updateFont(m: MonacoApi, ed: { updateOptions(o: Monaco.editor.IE
   m.editor.remeasureFonts();
 }
 
+/**
+ * Line wrapping on or off (the session's wrap, shared by the viewer and the editor).
+ * wordWrapOverride1, not wordWrap: with accessibility support on, Monaco forces wrapping
+ * for text dominated by long lines unless the override says otherwise.
+ */
+export const wordWrap = (on: boolean): Monaco.editor.IEditorOptions => ({ wordWrap: on ? "on" : "off", wordWrapOverride1: on ? "on" : "off", wrappingIndent: "indent" });
+
 /** Options of every editor (the font's: fontOptions()). */
 export const common: Monaco.editor.IEditorOptions = {
   readOnly: true,
@@ -281,9 +288,6 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
   // the latest pane and jump for the marks of the editor created once per mode
   const liveRefs: FieldRefs | undefined = refs && { serverId: refs.serverId, jump: (t, l, sp) => live.current.refs?.jump(t, l, sp) };
   const swap = useRef<(value: string, original?: string) => void>(undefined);
-  // wordWrapOverride1, not wordWrap: with accessibility support on, Monaco forces wrapping
-  // for text dominated by long lines unless the override says otherwise
-  const wordWrap = (on: boolean): Monaco.editor.IEditorOptions => ({ wordWrap: on ? "on" : "off", wordWrapOverride1: on ? "on" : "off", wrappingIndent: "indent" });
 
   useEffect(() => {
     let disposed = false;

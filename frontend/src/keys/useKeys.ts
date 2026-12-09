@@ -54,9 +54,10 @@ export function useKeys() {
       // ⌘F in the detail view opens Monaco's find (suppressedDefaults would block it)
       if (c === "Meta+F" && e.target instanceof Element && e.target.closest(".monaco-editor")) return;
       const s = useUI.getState();
-      // the YAML editor in a dialog (the node shell's) is modal too, without keys of its own: Esc is the dialog's
+      // the YAML editor in a dialog (the node shell's) is modal too, without keys of its own but wrap's: Esc is the dialog's
       const dialogEditor = s.focus === "dialog" && e.target instanceof Element && e.target.closest("[data-editor]");
-      const cmd = dialogEditor ? undefined : resolveIn(c, keyContexts(s.focus, traveling(s)), useConfig.getState().bindings);
+      const wrapKey = resolveIn(c, ["edit"], useConfig.getState().bindings) === "detail.toggleWrap";
+      const cmd = dialogEditor ? (wrapKey ? "detail.toggleWrap" : undefined) : resolveIn(c, keyContexts(s.focus, traveling(s)), useConfig.getState().bindings);
       if (cmd) {
         e.preventDefault();
         e.stopPropagation();
@@ -81,7 +82,8 @@ export function useKeys() {
       if (useKubeconfigTrust.getState().requests.length || useGCloudLogin.getState().request) return;
       if (c === "table.copy" && tooltipKeys.current?.interacting()) return tooltipKeys.current.copy();
       tooltipKeys.current?.dismiss();
-      if (known.has(c) && (!editing() || editorMoves(c as CommandId))) dispatch(c as CommandId);
+      // the menu's Toggle Line Wrap applies to the editor too
+      if (known.has(c) && (!editing() || editorMoves(c as CommandId) || c === "detail.toggleWrap")) dispatch(c as CommandId);
     });
     const offLaunch = bridge().onLaunch(openLaunch);
     window.addEventListener("keydown", onKey, { capture: true });

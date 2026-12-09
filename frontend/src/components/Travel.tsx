@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { dispatch, toggleRecording, travel } from "../commands";
 import { useConfig } from "../store/config";
 import { StatusMessage } from "./ErrorDetail";
-import { prettyKey, type CommandId } from "../keys/keymap";
+import { prettyKey, type CommandId, type FocusContext } from "../keys/keymap";
 import { bridge, paneData, setUI, useUI } from "../store/store";
 import { useResizable } from "./Resizable";
 import * as S from "../store/state";
@@ -20,8 +20,8 @@ export function usePaneStatus(serverId: string | undefined) {
 }
 
 /** The live key of a command, for hints (keybindings.yaml may rebind it). */
-export function useKey(cmd: CommandId) {
-  return useConfig((c) => c.bindings.find((b) => b.command === cmd)?.key);
+export function useKey(cmd: CommandId, context?: FocusContext) {
+  return useConfig((c) => c.bindings.find((b) => b.command === cmd && (!context || b.when?.includes(context)))?.key);
 }
 
 /** "⏸ 12:03:14" in the pane header while it shows the past; a click goes back to live. */

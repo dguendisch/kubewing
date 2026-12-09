@@ -8,7 +8,7 @@ import { copyOnSelect } from "./copyOnSelect";
 import { claimFocus } from "./focus";
 import { loadMonaco } from "./load";
 import { foldLastAppliedConfiguration } from "./yamlFolding";
-import { addActions, common, cursorOf, cursorPoint, defineTheme, fontOptions, goTo, markRefs, type ContextAction, type FieldRefs, type Place, updateFont, type ViewState } from "./Viewer";
+import { addActions, common, cursorOf, cursorPoint, defineTheme, fontOptions, goTo, markRefs, type ContextAction, type FieldRefs, type Place, updateFont, type ViewState, wordWrap } from "./Viewer";
 
 interface Props {
   /** The text it opens with; later changes of the prop don't reset what was typed. */
@@ -54,7 +54,7 @@ interface Props {
 /**
  * Editable YAML in Monaco (the ops pod dialog's "show YAML"), themed like
  * the read-only Viewer. Esc reaches the dialog (closes the YAML), unless
- * Monaco's find widget or color picker is open. ⌘D deletes the line (Monaco's own ⌘⇧K too),
+ * Monaco's find widget or color picker is open. Long lines wrap as in the viewer (w in the viewer, ⌃W here toggle both). ⌘D deletes the line (Monaco's own ⌘⇧K too),
  * ⌥↑/⌥↓ move it, ⌘/ comments it in or out.
  */
 export function Editor({ initial, value, language = "yaml", colorDecorators = false, onChange, onSubmit, onSave, label, autoFocus = true, onFocus, slot, refs, at, viewState, sharedViewState, blame, onBlame, contextActions }: Props) {
@@ -64,6 +64,7 @@ export function Editor({ initial, value, language = "yaml", colorDecorators = fa
   cb.current = { onChange, onSubmit, onSave, onFocus, refs, onBlame, value };
   const editor = useRef<Monaco.editor.IStandaloneCodeEditor>(undefined);
   const blaming = useUI((s) => !!s.blame) && !!blame;
+  const wrap = useUI((s) => s.wrap);
   const blamed = useRef<ReturnType<typeof showBlame>>(undefined);
   const setBlaming = useRef<() => void>(undefined);
   setBlaming.current = () => {
@@ -84,7 +85,7 @@ export function Editor({ initial, value, language = "yaml", colorDecorators = fa
       // a value set while Monaco was loading (a file read in at once) is what it opens with: nothing was typed yet
       const text = cb.current.value ?? initial;
       const model = m.editor.createModel(text, language);
-      const ed = m.editor.create(host.current, { ...common, ...fontOptions(), readOnly: false, domReadOnly: false, renderLineHighlight: "line", stickyScroll: { enabled: false }, colorDecorators, colorDecoratorsActivatedOn: "clickAndHover", tabSize: 2, model, ariaLabel: label });
+      const ed = m.editor.create(host.current, { ...common, ...fontOptions(), ...wordWrap(useUI.getState().wrap), readOnly: false, domReadOnly: false, renderLineHighlight: "line", stickyScroll: { enabled: false }, colorDecorators, colorDecoratorsActivatedOn: "clickAndHover", tabSize: 2, model, ariaLabel: label });
       editor.current = ed;
       const saved = viewState?.state ?? sharedViewState?.state;
       if (saved) ed.restoreViewState(saved as Monaco.editor.ICodeEditorViewState);
@@ -155,6 +156,9 @@ export function Editor({ initial, value, language = "yaml", colorDecorators = fa
     return claimFocus(() => editor.current?.focus());
   }, [autoFocus]);
 
+  // toggling wrap keeps the editor (cursor, scroll position, undo)
+  useEffect(() => editor.current?.updateOptions(wordWrap(wrap)), [wrap]);
+
   useEffect(() => setBlaming.current?.(), [blaming, blame?.serverId, blame?.key]);
 
   useEffect(() => {
@@ -180,6 +184,7 @@ export function Editor({ initial, value, language = "yaml", colorDecorators = fa
   return <div
     ref={host}
     data-editor="yaml"
+    data-wrap={wrap}
     className="h-full w-full"
     onKeyDownCapture={(e) => {
       // Handle this before Monaco hides its hover, so Esc dismisses only the picker.

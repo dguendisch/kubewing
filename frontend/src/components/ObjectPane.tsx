@@ -295,7 +295,7 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
 
   const fieldKey = useKey("travel.field");
   const decodeKey = useKey("detail.decode");
-  const blameKey = useKey("detail.toggleBlame");
+  const blameKey = useKey("detail.toggleBlame", "detail");
   const freezeKey = useKey("detail.toggleFreeze");
   const freezeHint = `${freezeKey ? `${prettyKey(freezeKey)}: ` : ""}${frozen ? "unfreeze" : "freeze"}`;
   const blaming = useUI((s) => !!s.blame);
@@ -680,8 +680,9 @@ function EditView({ pane, e, focused, sharedViewState }: { pane: S.PaneState; e:
   if (view.current?.session !== e.session) view.current = { session: e.session, state: {} };
   const focus = () => setUI((s) => S.focusPane(s, pane.id));
   const refs = useFieldRefs(pane);
-  const blameKey = useKey("detail.toggleBlame");
+  const blameKey = useKey("detail.toggleBlame", "edit");
   const decodeKey = useKey("edit.decode");
+  const wrapKey = useKey("detail.toggleWrap", "edit");
   const blaming = useUI((s) => !!s.blame);
   const [blamed, setBlamed] = useState<BlameState>({});
   const levels = e.levels ?? [];
@@ -692,7 +693,7 @@ function EditView({ pane, e, focused, sharedViewState }: { pane: S.PaneState; e:
     ? "⏎ / ⌘⏎: apply · j/k: changes · w: wrap · esc: back to editing"
     : top
       ? [`⌘S / ⌘⏎: preview`, top.field.language === "plaintext" ? "" : decodeHint ? `${decodeHint} (deeper)` : "", "esc: encode back, up"].filter(Boolean).join(" · ")
-      : [`⌘S / ⌘⏎: preview`, decodeHint, "⌘J: jump (split right)", blameKey ? `${prettyKey(blameKey)}: blame` : "", "esc: close"].filter(Boolean).join(" · ");
+      : [`⌘S / ⌘⏎: preview`, decodeHint, "⌘J: jump (split right)", wrapKey ? `${prettyKey(wrapKey)}: wrap` : "", blameKey ? `${prettyKey(blameKey)}: blame` : "", "esc: close"].filter(Boolean).join(" · ");
   const decodeAction: ContextAction[] | undefined = decodeKey && (!top || top.field.language !== "plaintext") ? [{ id: "kubewing.editDecoded", label: "edit decoded value", key: prettyKey(decodeKey), run: () => dispatch("edit.decode") }] : undefined;
   return (
     <div role="region" aria-label="edit object" className="flex min-h-0 flex-1 flex-col">

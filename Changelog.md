@@ -11,6 +11,7 @@
 
 ### Changed
 - metric gauges above 200% show `++` instead of `+`
+- consistent wrapping in the viewer/editor and consistent shortcuts
 
 ### Fixed
 

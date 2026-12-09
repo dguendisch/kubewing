@@ -71,6 +71,7 @@ opsPod:                     # node shells (n): until a pod ran, then the last us
 
 editor:                     # YAML, diff, describe and decoded-value views and the editor
   copyOnSelect: false       # true: selecting with the mouse copies, as terminal.copyOnSelect in shells and logs
+  wrap: true                # false: long lines run past the pane's edge; w (⌃W in the editor) toggles it for the session
 
 terminal:
   font:                     # shell and log output; omitted fields inherit font above

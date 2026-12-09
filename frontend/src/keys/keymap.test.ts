@@ -200,6 +200,14 @@ describe("edit", () => {
     expect(resolve("Meta+S", "edit")).toBe("edit.submit");
     expect(resolve("Meta+Enter", "edit")).toBe("edit.submit");
   });
+  it("w wraps and b blames in the YAML view, ⌃W and ⌘B in the editor (w and b are text there)", () => {
+    expect(resolve("W", "detail")).toBe("detail.toggleWrap");
+    expect(resolve("W", "editpreview")).toBe("detail.toggleWrap");
+    expect(resolve("Ctrl+W", "edit")).toBe("detail.toggleWrap");
+    expect(resolve("B", "detail")).toBe("detail.toggleBlame");
+    expect(resolve("Meta+B", "edit")).toBe("detail.toggleBlame");
+    for (const k of ["W", "B"]) expect(resolve(k, "edit")).toBeUndefined();
+  });
   it("the editor and its preview are modal: no global keys that change anything behind them", () => {
     for (const ctx of ["edit", "editpreview"] as const)
       for (const k of ["Meta+D", "Meta+Shift+D", "Meta+W", "Meta+T", "Meta+O", "Meta+Shift+O", "Meta+I"]) expect(resolve(k, ctx)).toBeUndefined();

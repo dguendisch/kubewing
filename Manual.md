@@ -575,7 +575,7 @@ A click on the timeline goes to that moment.
 - A split is pinned to its object. Its **follow** checkbox makes it show whichever row is selected in its table.
 - It shares the table's watch, so it stays and keeps updating when the table closes or shows something else (following then stops; the header says why).
 
-In the object view: `⌘F` finds, `w` toggles wrapping of long lines (on by default; holds for the session). The cursor moves as in VS Code: `⌥←`/`⌥→` a word (`⇧` selects), `⌘←`/`⌘→` start/end of line, and `⌃←`/`⌃→` fold/unfold the section at the cursor (in the editor too). A held `Esc` (key repeat) stops at the top of an object view; only a fresh press leaves it.
+In the object view: `⌘F` finds, `w` toggles wrapping of long lines. The editor wraps the same way, and `⌃W` toggles it there (`w` is text in the editor), for both. The toggle holds for the session; `editor.wrap: false` in `config.yaml` starts with wrapping off (on by default). The cursor moves as in VS Code: `⌥←`/`⌥→` a word (`⇧` selects), `⌘←`/`⌘→` start/end of line, and `⌃←`/`⌃→` fold/unfold the section at the cursor (in the editor too). A held `Esc` (key repeat) stops at the top of an object view; only a fresh press leaves it.
 
 **Links:** web addresses (`http://`, `https://`) in the YAML, a describe, a decoded value or the editor are underlined: in an annotation, a shoot's `status.advertisedAddresses`, a kubeconfig's `server`. `⌘`-click on one (or the link in its hover) opens it in your default browser.
 
@@ -675,7 +675,7 @@ What's sent:
 
 Anything refused (invalid YAML, a webhook, a conflict, "no changes") shows below the editor with your text kept.
 
-The editor is **modal**: keys go to the editor (`⌘D` deletes the line, `⌥↑`/`⌥↓` move it, `⌥⇧↑`/`⌥⇧↓` copy it, `⌘[`/`⌘]` indent, `⌥←`/`⌥→` a word, `⌃←`/`⌃→` fold/unfold). Only `Esc`, `⌘S`, `⌘⏎`, `⌘E`, `⌘J` and `⌘B` reach the app, plus the keys that move focus to another pane or tab, and `⌘⇧⏎` to maximize the pane. An edit left that way stays in its pane, marked **● unsaved**, and closing that pane or tab asks first. `Esc` with changes asks once; a second `Esc` discards them.
+The editor is **modal**: keys go to the editor (`⌘D` deletes the line, `⌥↑`/`⌥↓` move it, `⌥⇧↑`/`⌥⇧↓` copy it, `⌘[`/`⌘]` indent, `⌥←`/`⌥→` a word, `⌃←`/`⌃→` fold/unfold). Only `Esc`, `⌘S`, `⌘⏎`, `⌘E`, `⌘J`, `⌘B` (blame) and `⌃W` (wrap) reach the app, plus the keys that move focus to another pane or tab, and `⌘⇧⏎` to maximize the pane. An edit left that way stays in its pane, marked **● unsaved**, and closing that pane or tab asks first. `Esc` with changes asks once; a second `Esc` discards them.
 
 `⌘B` shows who set each line beside the text, as `b` does in the YAML view (see [Who set this?](#who-set-this-b)).
 
@@ -951,7 +951,7 @@ The log pane opens below.
 |---|---|
 | `/` | live filter: fzf-like as the table's grep, matched against pod, container and text; hides non-matching lines (past ones too) and highlights matches; its text comes selected (typing replaces it); `⏎` or `Esc` goes back to the lines |
 | `t` | RFC 3339 timestamps on / off |
-| `w` | wrap long lines on / off; off, a line longer than the pane is cut at its edge with `…`, and the pane scrolls sideways: `←` / `→`, a horizontal swipe or `⇧`-wheel, or the scrollbar at the bottom; find and copying still see whole lines (a match past the edge scrolls into view) |
+| `w` | wrap long lines on / off, in the editor too (`⌃W` there); off, a line longer than the pane is cut at its edge with `…`, and the pane scrolls sideways: `←` / `→`, a horizontal swipe or `⇧`-wheel, or the scrollbar at the bottom; find and copying still see whole lines (a match past the edge scrolls into view) |
 | `c` | pick the containers (see below) |
 | `⌘K` | clear the retained log history |
 | `⌘F` | find (next/previous, case, whole word, regex) in the lines shown, also straight from the filter field |

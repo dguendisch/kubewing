@@ -294,6 +294,8 @@ type Editor struct {
 	// CopyOnSelect copies a mouse selection to the clipboard as the button is
 	// released, as Terminal.CopyOnSelect does in shells and logs.
 	CopyOnSelect bool `json:"copyOnSelect,omitempty"`
+	// Wrap wraps long lines in all of them (default true); w (⌃W in the editor) toggles it for the session.
+	Wrap *bool `json:"wrap,omitempty"`
 }
 
 // TerminalFont overrides the family and size for shell and log output.

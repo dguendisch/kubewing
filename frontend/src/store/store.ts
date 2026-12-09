@@ -174,6 +174,9 @@ export function connect(t: Transport) {
   sendMenu(useConfig.getState().bindings);
   useConfig.subscribe((next, prev) => {
     if (next.bindings !== prev.bindings) sendMenu(next.bindings);
+    // editor.wrap sets the wrap at the start and when it's changed in config.yaml; w / ⌃W toggle it in between
+    const wrap = next.config?.config.editor?.wrap ?? true;
+    if (next.config && (!prev.config || (prev.config.config.editor?.wrap ?? true) !== wrap)) setUI((s) => (s.wrap === wrap ? s : { ...s, wrap }));
   });
   // A server pane lives as long as UI state references it, not as long as a
   // component is mounted: hidden tabs, navigation history and panes re-parented by a split keep their data.

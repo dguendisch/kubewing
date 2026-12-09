@@ -4670,6 +4670,33 @@ test.describe("decode (⏎ in the YAML)", () => {
       await page.keyboard.type(to);
     }
 
+    test("the editor wraps as the YAML view does; ⌃W there and w in the view toggle both", async ({ page }) => {
+      await openSecrets(page);
+      const dialog = await yamlOf(page, "managedresource-edit");
+      const viewer = dialog.locator("[data-viewer]");
+      await expect(viewer).toHaveAttribute("data-wrap", "true");
+      await page.keyboard.press("e");
+      const ed = editor(page).locator("[data-editor=yaml]").first();
+      await expect(ed).toHaveAttribute("data-wrap", "true");
+      await clickLine(page, "kind:");
+      await page.keyboard.press("Control+W");
+      await expect(ed).toHaveAttribute("data-wrap", "false");
+      await expect(editor(page)).toContainText("⌃W: wrap");
+      await expect(editor(page)).toContainText("⌘B: blame");
+      // w is text in the editor
+      await page.keyboard.press("Home");
+      await page.keyboard.type("w");
+      await expect(ed).toHaveAttribute("data-wrap", "false");
+      await page.keyboard.press("Backspace");
+      await page.keyboard.press("Escape");
+      await expect(viewer).toHaveAttribute("data-wrap", "false");
+      // and back in the view: w turns it on for both
+      await page.keyboard.press("w");
+      await expect(viewer).toHaveAttribute("data-wrap", "true");
+      await page.keyboard.press("e");
+      await expect(editor(page).locator("[data-editor=yaml]").first()).toHaveAttribute("data-wrap", "true");
+    });
+
     test("a managed resource's kubeconfig two levels down: edited, esc encodes it back up, ⌘S previews and ⏎ writes it", async ({ page }) => {
       await openSecrets(page);
       const dialog = await yamlOf(page, "managedresource-edit");
@@ -6267,6 +6294,11 @@ test.describe("object actions", () => {
       await dialog.getByRole("combobox", { name: "namespace" }).fill("ops");
       await dialog.getByRole("button", { name: "show YAML…" }).click();
       const editor = dialog.locator("[data-editor=yaml] .view-lines");
+      // the editor wraps as the YAML view does, ⌃W toggles it in a dialog's editor too
+      await expect(dialog.locator("[data-editor=yaml]")).toHaveAttribute("data-wrap", "true");
+      await dialog.getByRole("textbox", { name: "pod YAML" }).focus();
+      await page.keyboard.press("Control+W");
+      await expect(dialog.locator("[data-editor=yaml]")).toHaveAttribute("data-wrap", "false");
       await expect(editor).toContainText("nodeName: ip-10-0-2-22.ec2.internal");
       await expect(editor).toContainText("image: busybox:yaml");
       await expect(editor).toContainText("namespace: ops");

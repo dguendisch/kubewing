@@ -386,7 +386,9 @@ export const defaultBindings: Binding[] = [
   { key: "D", command: "detail.toggleDiff", when: ["detail"] },
   { key: "Y", command: "detail.showYaml", when: ["detail"] },
   { key: "R", command: "detail.refresh", when: ["detail"] },
+  // wrap, in the viewer and the editor alike: ⌃W in the editor (w is text there)
   { key: "W", command: "detail.toggleWrap", when: ["detail"] },
+  { key: "Ctrl+W", command: "detail.toggleWrap", when: ["edit"] },
   { key: "F", command: "detail.toggleFreeze", when: ["detail"] },
   // who set each line (kubectl-blame): the field manager owning it, in the gutter; ⌘B in the editor (b is text there)
   { key: "B", command: "detail.toggleBlame", when: ["detail"] },
@@ -653,8 +655,8 @@ export const editorMoves = (c: CommandId) => focusMoves.has(c);
 
 export function resolve(key: string, focus: FocusContext, bindings: Binding[] = defaultBindings): CommandId | undefined {
   if (focus === "terminal" && terminalReserved(key)) return undefined;
-  // the editor is a text field: keys are text (Esc leaves it)
-  if (focus === "edit" && key !== "Escape" && fieldReserved(key)) return undefined;
+  // the editor is a text field: keys are text, but for its own (Esc leaves it, ⌃W wraps)
+  if (focus === "edit" && fieldReserved(key)) return resolveOwn(key, focus, bindings);
   let global: CommandId | undefined;
   for (const b of bindings) {
     if (b.key !== key) continue;
