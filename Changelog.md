@@ -7,7 +7,7 @@
 - `elegant` theme (`theme: elegant`): like the default theme but with slightly rounded panes, raised off a darker window
 - faster finding in a shell or log with a long history
 - a few consistency fixes for the config editor
-- the settings and keyboard shortcuts editors can be resized by dragging their edges or corners
+- resizable dialogs: drag the edges or corners of the settings and keyboard shortcuts editors, the drain progress, node shell with its YAML, columns, open cluster, field history and update dialogs
 
 ### Changed
 - metric gauges above 200% show `++` instead of `+`

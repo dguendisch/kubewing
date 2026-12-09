@@ -78,6 +78,37 @@ const viewing = async (page: Page) => {
 const tapeSteps = { timeout: 10_000 };
 
 // e2e-pods after its last step (recreate at 3s): rows no longer shift.
+/**
+ * A resizable dialog: its bottom-right corner resizes it by 20 × dy (the top-left stays put), `fills` taking the height,
+ * and a double-click there puts the default size back. The keys stay in the dialog (the caller's next Esc).
+ */
+async function expectResizable(page: Page, dialog: Locator, dy = 30, fills?: Locator) {
+  // a dialog still filling (a list loading) changes its size: measured once it holds still for a moment
+  let before = (await dialog.boundingBox())!;
+  await expect
+    .poll(async () => {
+      const now = (await dialog.boundingBox())!;
+      const still = JSON.stringify(now) === JSON.stringify(before);
+      before = now;
+      return still;
+    }, { intervals: [250] })
+    .toBe(true);
+  const content = fills && (await fills.boundingBox())!;
+  const grip = dialog.locator(":scope > [data-grip=se]");
+  const g = (await grip.boundingBox())!;
+  await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(g.x + g.width / 2 + 20, g.y + g.height / 2 + dy, { steps: 2 });
+  await page.mouse.up();
+  const after = (await dialog.boundingBox())!;
+  expect([after.x, after.y]).toEqual([before.x, before.y]);
+  expect(after.width).toBeCloseTo(before.width + 20, 0);
+  expect(after.height).toBeCloseTo(before.height + dy, 0);
+  if (fills) expect((await fills.boundingBox())!.height).toBeCloseTo(content!.height + dy, 0);
+  await grip.dblclick();
+  expect(await dialog.boundingBox()).toEqual(before);
+}
+
 async function afterTapeSteps(page: Page) {
   await expect.poll(async () => (await focused(page)).rows.map((r) => r.key), tapeSteps).toContain("e-api-0-b");
 }
@@ -262,6 +293,7 @@ test.describe("columns (per resource type)", () => {
     await expect(columnList(page).first()).toBeFocused();
     await expect(columnList(page)).toHaveText([/NAMESPACE/, /NAME/, /STATUS/, /AGE/, /IP\s*wide/, /NODE\s*wide/, /CPU\s*metrics/, /%CPU\/R/, /%CPU\/L/, /MEM\s*metrics/, /%MEM\/R/, /%MEM\/L/]);
     // esc: nothing changes
+    await expectResizable(page, dialog(page));
     await page.getByLabel("wide", { exact: true }).check();
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toBeHidden();
@@ -1374,6 +1406,8 @@ test("closing the last pane or tab in the only window opens the cluster picker w
     const old = (await inspect(page)).focusedPane;
     await page.keyboard.press(key);
     await expect(page.getByRole("dialog", { name: "open cluster" })).toBeVisible();
+    // an empty picker is short: a drag past its minimum height
+    await expectResizable(page, page.getByRole("dialog", { name: "open cluster" }), 150);
     const s = await inspect(page);
     expect(s.tabs).toHaveLength(1);
     expect(s.focusedPane).not.toBe(old);
@@ -4953,6 +4987,7 @@ test.describe("time-travel", () => {
     const values = field.getByRole("menuitem");
     await expect(values).toHaveCount(3);
     await expect(field).toContainText("spec.replicas");
+    await expectResizable(page, field);
     await expect(values.nth(0)).toContainText("1");
     await expect(values.nth(2)).toContainText("3");
     // esc: back to the YAML
@@ -6211,6 +6246,18 @@ test.describe("object actions", () => {
       await expect.poll(async () => (await inspect(page)).focus).toBe("table");
     });
 
+    test("node shell resizes while its YAML shows, the editor taking the room; the form alone doesn't", async ({ page }) => {
+      await openStatic(page);
+      await select(page, "s-web-3");
+      await page.keyboard.press("n");
+      const dialog = page.getByRole("dialog", { name: "node shell" });
+      await expect(dialog.locator("[data-grip]")).toHaveCount(0);
+      await dialog.getByRole("button", { name: "show YAML…" }).click();
+      const editor = dialog.locator("[data-editor=yaml]");
+      await expect(editor.locator(".view-lines")).toContainText("kind: Pod");
+      await expectResizable(page, dialog, -100, editor);
+    });
+
     test("show YAML renders the pod; edited, it's what starts; edits that break the ops pod are refused", async ({ page }) => {
       await openStatic(page);
       await select(page, "s-web-3");
@@ -6227,6 +6274,7 @@ test.describe("object actions", () => {
       // the form is locked while the YAML is what starts
       await expect(dialog.getByRole("combobox", { name: "image" })).toBeDisabled();
       await expect(dialog).toContainText("this is what starts");
+      await expectResizable(page, dialog);
       // Esc in the find widget closes it, not the YAML
       const textarea = dialog.getByRole("textbox", { name: "pod YAML" });
       await textarea.focus();
@@ -6893,6 +6941,21 @@ test.describe("object actions", () => {
       await page.keyboard.press("Enter");
       await expect(dialog(page).getByRole("alert")).toHaveText(`unable to drain node "drain-c": cannot delete Pods that declare no controller (use --force to override): drain/bare`);
       await expect(dialog(page).getByLabel("drain output")).toContainText("node/drain-c cordoned");
+      // its corner resizes it, the output taking the room; a double-click: the default size
+      const before = (await dialog(page).boundingBox())!;
+      const outBefore = (await dialog(page).getByLabel("drain output").boundingBox())!;
+      const grip = (await dialog(page).locator("[data-grip=se]").boundingBox())!;
+      await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(grip.x + grip.width / 2 + 100, grip.y + grip.height / 2 + 200, { steps: 2 });
+      await page.mouse.up();
+      const after = (await dialog(page).boundingBox())!;
+      expect(after.x).toBeCloseTo(before.x, 0);
+      expect(after.width).toBeCloseTo(before.width + 100, 0);
+      expect(after.height).toBeCloseTo(before.height + 200, 0);
+      expect((await dialog(page).getByLabel("drain output").boundingBox())!.height).toBeCloseTo(outBefore.height + 200, 0);
+      await dialog(page).locator("[data-grip=se]").dblclick();
+      expect(await dialog(page).boundingBox()).toEqual(before);
       await page.keyboard.press("Escape");
       await expect(dialog(page)).toHaveCount(0);
 
@@ -10781,6 +10844,7 @@ test.describe("updates", () => {
     await expect(notes).toHaveCount(2);
     await expect(notes.nth(0)).toHaveAccessibleName("kubewing 0.3.0");
     await expect(notes.nth(1)).toHaveAccessibleName("kubewing 0.2.0");
+    await expectResizable(page, dialog);
     // Markdown: headings, lists, emphasis, code, links into the repository at the version
     const latest = notes.nth(0);
     await expect(latest.getByRole("heading", { name: "Added" })).toBeVisible();

@@ -4,6 +4,7 @@ import { useConfig } from "../store/config";
 import { StatusMessage } from "./ErrorDetail";
 import { prettyKey, type CommandId } from "../keys/keymap";
 import { bridge, paneData, setUI, useUI } from "../store/store";
+import { useResizable } from "./Resizable";
 import * as S from "../store/state";
 import { ago, at as momentAt, clock, position, setTimeline, size, useTimelines } from "../store/travel";
 
@@ -135,6 +136,7 @@ export function TravelBar({ pane, at, behind }: { pane: S.PaneState; at: string;
 export function FieldList() {
   const o = useUI((s) => s.overlay);
   const list = useRef<HTMLDivElement>(null);
+  const { root, rect, style, grips } = useResizable("field history", { w: 320, h: 120 });
   const index = o?.kind === "field" ? (o.index ?? 0) : 0;
   useEffect(() => {
     list.current?.querySelector(`[data-index="${index}"]`)?.scrollIntoView({ block: "nearest" });
@@ -142,12 +144,13 @@ export function FieldList() {
   if (o?.kind !== "field" || !o.field) return null;
   const f = o.field;
   return (
-    <div role="dialog" aria-label="field history" className="absolute inset-x-24 top-16 z-30 flex max-h-[70vh] flex-col border border-accent bg-bg-elev shadow-dialog">
+    <div ref={root} role="dialog" aria-label="field history" style={style} className={`absolute z-30 flex flex-col border border-accent bg-bg-elev shadow-dialog ${rect ? "" : "inset-x-24 top-16 max-h-[70vh]"}`}>
+      {grips}
       <div className="flex gap-3 border-b border-border px-3 py-1 text-fg-muted">
         <span className="font-mono text-fg">{f.path}</span>
         <span className="ml-auto">j/k · ⏎: the table then · esc: back</span>
       </div>
-      <div ref={list} role="menu" aria-label="field values" className="overflow-y-auto py-1">
+      <div ref={list} role="menu" aria-label="field values" className="min-h-0 overflow-y-auto py-1">
         {f.changes.map((c, i) => (
           <button
             key={c.at}

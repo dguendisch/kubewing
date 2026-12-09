@@ -3,6 +3,7 @@ import { openCluster } from "../commands";
 import { chord, keyFor, prettyKey } from "../keys/keymap";
 import { useConfig } from "../store/config";
 import { bridge, setUI, useUI } from "../store/store";
+import { useResizable } from "./Resizable";
 import * as S from "../store/state";
 import type { ClusterEntry, ClusterList, ClusterOpen } from "../transport/types";
 import { item as listItem, items as listItems, keepIndex, sameLine, startOf, type Item, type Plane } from "./clusterList";
@@ -93,6 +94,7 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
   const now = useMemo(() => new Date(), [list]);
   const live = useRef(false);
   const field = useRef<HTMLInputElement>(null);
+  const { root, rect, style, grips } = useResizable("open cluster", { w: 480, h: 200 });
   // starred, unstarred or saved: the highlight stays on that line through the reloads that follow
   const keep = useRef<ClusterEntry>(undefined);
   // ⌘B in a pane: its line's form opens once the list is there, filled as Go proposes
@@ -257,9 +259,11 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
   const hint = busy ?? error ?? (list?.errors?.length ? list.errors.join("; ") : text.trim() && !shown.length ? "nothing matches: gardenctl's patterns are in ~/.garden/gardenctl-v2.yaml" : undefined);
   return (
     <div
+      ref={root}
       role="dialog"
       aria-label="open cluster"
-      className="absolute top-16 left-1/2 z-30 flex max-h-[70vh] w-[44rem] max-w-[90vw] -translate-x-1/2 flex-col border border-accent bg-bg-elev shadow-dialog"
+      style={style}
+      className={`absolute z-30 flex flex-col border border-accent bg-bg-elev shadow-dialog ${rect ? "" : "top-16 left-1/2 max-h-[70vh] w-[44rem] max-w-[90vw] -translate-x-1/2"}`}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -268,6 +272,7 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
         }
       }}
     >
+      {grips}
       <input
         ref={field}
         role="combobox"

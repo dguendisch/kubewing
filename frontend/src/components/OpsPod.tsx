@@ -8,6 +8,7 @@ import { bridge, setUI, useUI } from "../store/store";
 import * as S from "../store/state";
 import type { NodeList, OpsPodDefaults, OpsPodOptions, PVList } from "../transport/types";
 import { checkOpsPod, initialOpsPod, nodeCandidates, opsImageSuggestions, opsNamespaceCandidates, opsPodHint, pvCandidates, pvNamespace } from "./opsPodForm";
+import { useResizable } from "./Resizable";
 
 /** Poll interval while a watch lists, and to keep its lease while the dialog is open. */
 const POLL_MS = 250;
@@ -69,6 +70,9 @@ function Dialog({ cluster, initialNode, defaults }: { cluster: string; initialNo
   const [busy, setBusy] = useState(false);
   // the rendered pod (show YAML) and what it was edited to; set = the YAML is what starts
   const [yaml, setYaml] = useState<{ rendered: string; text: string }>();
+  const { root, rect, style, grips } = useResizable<HTMLFormElement>("node shell", { w: 640, h: 320 });
+  // resizable while the YAML shows: the form alone has a fixed size
+  const sized = !!yaml && !!rect;
   // PVs are fetched once the field is used: listing them may be forbidden, and most ops pods don't need one
   const [wantPVs, setWantPVs] = useState(false);
   // Esc on edited YAML asks first (a second Esc drops the edits): WKWebView has no window.confirm
@@ -152,9 +156,11 @@ function Dialog({ cluster, initialNode, defaults }: { cluster: string; initialNo
 
   return (
     <form
+      ref={root}
       role="dialog"
       aria-label="node shell"
-      className={`absolute top-16 left-1/2 z-30 flex ${yaml ? "w-[min(76rem,96vw)]" : "w-[34rem]"} -translate-x-1/2 flex-col gap-2 border border-accent bg-bg-elev p-3 shadow-dialog`}
+      style={sized ? style : undefined}
+      className={`absolute z-30 flex flex-col gap-2 border border-accent bg-bg-elev p-3 shadow-dialog ${sized ? "" : `top-16 left-1/2 -translate-x-1/2 ${yaml ? "w-[min(76rem,96vw)]" : "w-[34rem]"}`}`}
       onSubmit={(e) => {
         e.preventDefault();
         submit(node, opts);
@@ -170,10 +176,11 @@ function Dialog({ cluster, initialNode, defaults }: { cluster: string; initialNo
         setUI(S.closeOverlay);
       }}
     >
+      {yaml ? grips : null}
       <div className="text-fg">
         node shell <span className="text-fg-muted">on a node of {nodes?.context || S.splitCluster(cluster).context || "the current context"}</span>
       </div>
-      <div className="flex min-h-0 gap-3">
+      <div className={`flex min-h-0 gap-3 ${sized ? "flex-1" : ""}`}>
         <div className="flex w-[32rem] shrink-0 flex-col gap-2">
           {/* while the YAML is shown it's what starts: the form beside it is read-only, so it's clear which one counts */}
           <fieldset disabled={locked} className="flex min-w-0 flex-col gap-2">
@@ -280,7 +287,7 @@ function Dialog({ cluster, initialNode, defaults }: { cluster: string; initialNo
                 </button>
               </div>
               {/* the whole pod fits (~45 lines) where the window allows: Monaco only renders what's visible */}
-              <div className="h-[min(44rem,calc(100vh-12rem))] border border-border">
+              <div className={`${sized ? "min-h-0 flex-1" : "h-[min(44rem,calc(100vh-12rem))]"} border border-border`}>
                 <Editor
                   label="pod YAML"
                   initial={yaml.rendered}

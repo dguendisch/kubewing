@@ -6,6 +6,7 @@ import { Combobox } from "../complete/Combobox";
 import { Suggestions, useFieldCompletion } from "../complete/useFieldCompletion";
 import { columnTitle, renameColumn } from "../grid/columns";
 import { bridge, setUI, useColumns, useUI } from "../store/store";
+import { useResizable } from "./Resizable";
 import * as S from "../store/state";
 import type { ColumnChoices, ColumnType, FieldKeys, MetricsPlace } from "../transport/types";
 import { addColumn, columnDefinitionError, conditionsOn, emptyColumn, initialColumns, isCustom, isWide, metricsOn, move, moveTo, pathCandidates, pathContext, remove, resetColumns, toConfig, toNodeExporter, toggle, toggleConditions, toggleMetrics, toggleWide, wideOn, type ColumnRow, type MetricGroup, type NewColumn } from "./columnsForm";
@@ -55,6 +56,7 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
   const [places, setPlaces] = useState<Partial<Record<MetricGroup, MetricsPlace | undefined>>>(() => ({ usage: useColumns.getState().types[type]?.metrics, alloc: useColumns.getState().types[type]?.allocation }));
   const [switched, setSwitched] = useState<MetricGroup[]>([]);
   const list = useRef<HTMLUListElement>(null);
+  const { root, rect, style, grips } = useResizable<HTMLFormElement>("columns", { w: 480, h: 240 });
   const hasWide = rows.some(isWide);
   const has = (g: MetricGroup) => rows.some((r) => r.metric === g);
   const [drag, setDrag] = useState<{ from: number; over: number }>();
@@ -222,9 +224,11 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
 
   return (
     <form
+      ref={root}
       role="dialog"
       aria-label="columns"
-      className="absolute top-16 left-1/2 z-30 flex max-h-[80vh] w-[40rem] -translate-x-1/2 flex-col gap-2 border border-accent bg-bg-elev p-3 shadow-dialog"
+      style={style}
+      className={`absolute z-30 flex flex-col gap-2 border border-accent bg-bg-elev p-3 shadow-dialog ${rect ? "" : "top-16 left-1/2 max-h-[80vh] w-[40rem] -translate-x-1/2"}`}
       onSubmit={(e) => {
         e.preventDefault();
         save();
@@ -233,6 +237,7 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
         if (e.key === "Escape") setUI(S.closeOverlay);
       }}
     >
+      {grips}
       <div className="flex items-center gap-2 text-fg">
         <span>
           columns of <span className="font-semibold">{type}</span>

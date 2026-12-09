@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { closeDrain, stopDrain, submitDrain } from "../commands";
 import { useDrains } from "../store/drains";
 import { useUI } from "../store/store";
+import { useResizable } from "./Resizable";
 import { checkDrain, initialDrain, type DrainForm } from "./drainForm";
 
-const frame = "absolute top-16 left-1/2 z-30 flex w-[38rem] -translate-x-1/2 flex-col gap-2 border border-accent bg-bg-elev p-3 shadow-dialog";
+const frame = "absolute z-30 flex flex-col gap-2 border border-accent bg-bg-elev p-3 shadow-dialog";
+/** Where the dialog is until resized. */
+const place = "top-16 left-1/2 w-[38rem] -translate-x-1/2";
 const field = "w-full rounded border border-border bg-bg px-2 py-1 text-fg outline-none focus:border-accent";
 
 /**
@@ -12,7 +15,8 @@ const field = "w-full rounded border border-border bg-bg px-2 py-1 text-fg outli
  * --delete-emptydir-data on), a confirmation after it if the rule asks for
  * one, then the drain's lines as they come. While it runs, Esc hides the
  * dialog (the drain goes on, its end is said in the status line; drain…
- * on the node shows it again) and stop ends it.
+ * on the node shows it again) and stop ends it. Its edges and corners resize
+ * the progress, the output taking the room (kept for the session).
  */
 export function DrainDialog() {
   const o = useUI((s) => (s.overlay?.kind === "drain" ? s.overlay : undefined));
@@ -59,7 +63,7 @@ function Options({ node }: { node: string }) {
     <form
       role="dialog"
       aria-label="drain"
-      className={frame}
+      className={`${frame} ${place}`}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -111,7 +115,7 @@ function Options({ node }: { node: string }) {
 
 function Progress({ session }: { session: string }) {
   const d = useDrains((s) => s[session]);
-  const box = useRef<HTMLDivElement>(null);
+  const { root: box, rect, style, grips } = useResizable("drain", { w: 384, h: 200 });
   const log = useRef<HTMLPreElement>(null);
   useEffect(() => box.current?.focus(), []);
   // follows the output
@@ -127,15 +131,17 @@ function Progress({ session }: { session: string }) {
       role="dialog"
       aria-label="drain"
       tabIndex={-1}
-      className={`${frame} outline-none`}
+      className={`${frame} outline-none ${rect ? "" : place}`}
+      style={style}
       onKeyDown={(e) => {
         if (e.key === "Escape") closeDrain();
       }}
     >
+      {grips}
       <div className="text-fg">
         {running ? (d.stopped ? "stopping the drain of" : "draining") : "drain failed:"} <span className="font-semibold">{d.what}</span>
       </div>
-      <pre aria-label="drain output" tabIndex={0} ref={log} className="max-h-72 min-h-16 overflow-auto border border-border bg-bg px-2 py-1 whitespace-pre-wrap text-fg outline-none select-text focus:border-accent">
+      <pre aria-label="drain output" tabIndex={0} ref={log} className={`${rect ? "min-h-0 flex-1" : "max-h-72 min-h-16"} overflow-auto border border-border bg-bg px-2 py-1 whitespace-pre-wrap text-fg outline-none select-text focus:border-accent`}>
         {text || "…"}
       </pre>
       {running ? null : (

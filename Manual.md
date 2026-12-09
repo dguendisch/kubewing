@@ -51,6 +51,8 @@ kubewing checks for a new version once a day. When one is out, **⬆ 0.3.0** app
 - **Skip this version** hides the hint until a newer version is out.
 - **Later** closes the dialog. The hint stays.
 
+Drag the dialog's edges or corners to resize it; double-click one for the default size.
+
 Where kubewing can't replace itself, the button reads **download…** and opens the release page, and the dialog says why. That happens when the app runs from a folder you can't write to, or wasn't moved out of Downloads (macOS then runs it from a temporary copy). Development builds (built from source) aren't offered updates.
 
 Both settings go in [`config.yaml`](#configyaml), under `update:`:
@@ -136,6 +138,7 @@ Resource and namespace completion comes from a per-context **catalog**, fetched 
 - **Pasting a Gardener dashboard URL** (or an API server host, or `garden/shoot--project--name`) shows what gardenctl's patterns make of it: the shoot (see the toggle below for its control plane). A dashboard URL of a project (no shoot) is the project in its garden.
 - **A path** (`/…`, `~/…`) opens that kubeconfig file at its current context; `⌘O` then lists its other contexts.
 - **from clipboard** in the bottom bar reads copied kubeconfig YAML or JSON and opens its current context (or its only context if no current context is set). The usual trust review applies. The import stays in memory until kubewing quits; it is not saved to disk or the recent-cluster list. `⇧`-click opens a split, `⌘`-click a new tab. `⌘O` lists the imported config's other contexts.
+- Drag its edges or corners to resize it; double-click one for the default size.
 
 Set `clusters.recentLimit` in Settings (`⌘,`) to keep and list up to 1–10,000 recent entries (default 100; `0` also uses the default). Saving or reloading applies it immediately; lowering it forgets the oldest saved entries. The merged gardenctl targets share the list's limit; configured gardens and pasted target matches remain available separately.
 
@@ -316,6 +319,7 @@ Last operation and error columns show the full details on hover: operation type,
 - `⌫` removes a custom column from the list.
 - `⏎` saves (in the add fields: once they're empty, e.g. right after adding a column). Columns belong to the **resource type** (`pods`, `deployments.apps`), in every context: every pane of that type follows at once.
 - **reset columns** goes back to the server's defaults (so new server columns, e.g. after a CRD upgrade, show again).
+- Drag its edges or corners to resize it; double-click one for the default size.
 
 In the table itself:
 
@@ -556,7 +560,7 @@ A click on the timeline goes to that moment.
 
 ### When did this field change? `⇧H`
 
-`⇧H` on a line of the YAML (or the diff's right side; also **history of this field** in the right-click menu) lists the field's values over time. `⏎` on a value takes the table to that moment; `Esc` goes back to the YAML. The YAML header says when history is available.
+`⇧H` on a line of the YAML (or the diff's right side; also **history of this field** in the right-click menu) lists the field's values over time. `⏎` on a value takes the table to that moment; `Esc` goes back to the YAML. The YAML header says when history is available. Drag its edges or corners to resize it; double-click one for the default size.
 
 ---
 
@@ -901,7 +905,7 @@ On a node, the row menu offers **cordon** when the node is schedulable and **unc
 - **disable eviction** (`--disable-eviction`): pods are deleted instead of evicted, so PodDisruptionBudgets don't hold them back.
 - **grace period** in seconds (`--grace-period`; empty: each pod's own) and **timeout** (`--timeout`, e.g. `90s` or `5m`; empty: none).
 
-`⏎` starts the drain, from any field. If a pod may not go, nothing is evicted and the dialog says which pods and why; the node stays cordoned. Otherwise all pods are evicted at once, and a pod whose PodDisruptionBudget doesn't allow it yet is retried every 5 seconds, as kubectl does. The dialog shows kubectl's lines as they come (`evicting pod shop/web-1`, `pod/web-1 evicted` …). `Esc` hides it while the drain goes on, and the status line says when it's done (`drained nodes/ip-10-0-1-11`) or why it failed; drain… on the same node shows its progress again. **stop** ends the drain: the node stays cordoned, and pods already evicted stay gone.
+`⏎` starts the drain, from any field. If a pod may not go, nothing is evicted and the dialog says which pods and why; the node stays cordoned. Otherwise all pods are evicted at once, and a pod whose PodDisruptionBudget doesn't allow it yet is retried every 5 seconds, as kubectl does. The dialog shows kubectl's lines as they come (`evicting pod shop/web-1`, `pod/web-1 evicted` …). `Esc` hides it while the drain goes on, and the status line says when it's done (`drained nodes/ip-10-0-1-11`) or why it failed; drain… on the same node shows its progress again. Drag the progress dialog's edges or corners to resize it, giving kubectl's lines more room; double-click one to restore the default size. **stop** ends the drain: the node stays cordoned, and pods already evicted stay gone.
 
 Read-only contexts refuse all three. `confirm: [cordon, uncordon, drain]` in a context rule asks first; for a drain, after its dialog, naming its flags.
 
@@ -1017,7 +1021,7 @@ A privileged pod on a node, like ops-toolbelt's `hacks/ops-pod`. `n` in a table,
 - The **namespace** completes from the context's namespaces (empty = `default`). Note that PodSecurity's `baseline` (as on `default`) rejects such pods; use e.g. `kube-system`.
 - Checkboxes: **chroot** into `/host` (the shell runs on the node; implies host root), **host root** (the node's `/` at `/host`), **host network**. Host root and host network are on by default.
 - Optionally a **persistent volume** is mounted (default at `/pv`). Only bound volumes can be picked, since a pod mounts a volume through its claim; the pod then runs in the claim's namespace.
-- **show YAML…** shows the pod kubewing would create, editable. Edited, that YAML is what starts (it must stay a `v1` Pod on the chosen node with the `ops-pod` container); `⌘⏎` starts it, `Esc` goes back to the form.
+- **show YAML…** shows the pod kubewing would create, editable. Edited, that YAML is what starts (it must stay a `v1` Pod on the chosen node with the `ops-pod` container); `⌘⏎` starts it, `Esc` goes back to the form. While the YAML shows, the dialog can be resized, the editor taking the room: drag its edges or corners to resize it; double-click one for the default size.
 
 The namespace and checkboxes of the last pod that started are remembered across restarts. The pod is named `ops-pod-kubewing-<user>-<hex>`, privileged with host PID, bound to the node via `nodeName` (so cordoned and tainted nodes work), and labelled `app=opspod`. **It's deleted when the shell ends, the pane is closed or the app quits.**
 
@@ -1262,7 +1266,7 @@ Configuration lives in `~/.kubewing/` (or `$KUBEWING_HOME`, or `-config`). All f
 
 `⌘,` (or **kubewing → Settings → General…**) opens `config.yaml` in an editor, with a reference beside it: every setting with its default (or an example) and what it does. Copy what you need from there; `⌘R` shows or hides it.
 
-- Drag the dialog's edges or corners to resize it, like a window; double-click one to restore the default size. It reopens at the size you left it, until you quit.
+- Drag the dialog's edges or corners to resize it, like a window; double-click one to restore the default size.
 - Drag the divider to give either side more room; double-click it to restore equal widths. With the divider focused, `←`/`→` resize it. Hiding and showing the reference keeps the split while the editor is open.
 - Without a `config.yaml` yet, the editor starts with the reference commented out, so nothing changes until you uncomment a line (`⌘/` comments lines in and out).
 - Color literals such as `color: "#679ad1"` show a swatch. Hover or click it to open the color picker; choosing a color edits the value, and `⌘Z` undoes it. `Esc` dismisses the picker first.

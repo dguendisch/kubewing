@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useResizable } from "../components/Resizable";
 import { bridge, setUI, usePortForwards, useUI } from "../store/store";
 import * as S from "../store/state";
 import { Markdown } from "./Markdown";
@@ -41,7 +42,7 @@ function Dialog() {
   const st = useUpdate((u) => u.status);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const el = useRef<HTMLDivElement>(null);
+  const { root: el, rect, style, grips } = useResizable("update", { w: 400, h: 200 });
   const primary = useRef<HTMLButtonElement>(null);
   // sessions a restart would end: terminals, log tails, port-forwards
   const sessions = useUI((s) => Object.values(s.panes).filter((p) => p.term?.session || p.logs?.session).length);
@@ -80,7 +81,8 @@ function Dialog() {
       aria-modal="true"
       aria-label="update"
       tabIndex={-1}
-      className="absolute top-12 left-1/2 z-40 flex max-h-[calc(100%-6rem)] w-[44rem] max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col border-2 border-accent bg-bg-elev shadow-dialog outline-none"
+      style={style}
+      className={`absolute z-40 flex flex-col border-2 border-accent bg-bg-elev shadow-dialog outline-none ${rect ? "" : "top-12 left-1/2 max-h-[calc(100%-6rem)] w-[44rem] max-w-[calc(100vw-2rem)] -translate-x-1/2"}`}
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
         e.stopPropagation();
@@ -88,6 +90,7 @@ function Dialog() {
         if (!installing) close();
       }}
     >
+      {grips}
       <h2 className="kw-label shrink-0 border-b border-border px-3 py-1 font-semibold text-fg">{offer ? "what's new" : "check for updates"}</h2>
       <div aria-live="polite" className="shrink-0 px-3 pt-2 text-fg">
         {line}
