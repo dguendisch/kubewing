@@ -30,6 +30,7 @@ describe("style", () => {
       vars: {
         "--font-label": '"Avenir Next Condensed", "DIN Condensed", sans-serif, var(--font-mono)',
         "--kw-label-case": "uppercase",
+        "--kw-text-lift": "calc((1ex - 1cap) / 2)",
         "--kw-label-tracking": "0.12em",
         "--kw-glow": "0.6",
       },

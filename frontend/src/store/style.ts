@@ -84,6 +84,8 @@ export function styleDom(s: Style): { vars: Record<string, string | undefined>; 
     vars: {
       "--font-label": s.labelFont ? fontStack(s.labelFont, "var(--font-mono)") : undefined,
       "--kw-label-case": s.labelCase === "upper" ? "uppercase" : undefined,
+      // beside uppercase chips: lowercase texts up by half of cap height less x-height, each in its own font (theme.css .kw-text-lift)
+      "--kw-text-lift": s.labelCase === "upper" ? "calc((1ex - 1cap) / 2)" : undefined,
       "--kw-label-tracking": s.labelTracking === "0" ? undefined : s.labelTracking,
       "--kw-glow": s.glow > 0 ? String(s.glow) : undefined,
     },

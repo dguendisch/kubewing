@@ -587,9 +587,9 @@ function PaneIdentity({ pane, rule }: { pane: S.PaneState; rule?: SafetyRule }) 
             fallbackTitle={S.splitCluster(pane.spec.context).kubeconfig ? "from a terminal's own kubeconfig (⌘O lists its contexts)" : undefined}
           />
           <ResourceName pane={pane} />
-          <span className="truncate text-fg-muted" style={{ minWidth: `${namespace ? 3 : 2}ch` }}>{namespace ? `-n ${namespace}` : "-A"}</span>
+          <span className="kw-text-lift truncate text-fg-muted" style={{ minWidth: `${namespace ? 3 : 2}ch` }}>{namespace ? `-n ${namespace}` : "-A"}</span>
         </span>
-        {layout.collapsed ? <span className="absolute inset-0 flex items-center text-fg-muted">...</span> : null}
+        {layout.collapsed ? <span className="absolute inset-0 flex items-center text-fg-muted"><span className="kw-text-lift">...</span></span> : null}
       </span>
       <CellTooltip ref={tooltip} label="listing details" />
     </>

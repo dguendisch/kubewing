@@ -44,7 +44,7 @@ export function LocationCrumb({
   const parts = locationParts(location);
   if (!parts) {
     return (
-      <span className="min-w-[3ch] truncate text-fg-muted" style={{ flex: `0 ${shrinkFirst} auto` }} title={fallbackTitle ? `${fallback}\n${fallbackTitle}` : fallback}>
+      <span className="kw-text-lift min-w-[3ch] truncate text-fg-muted" style={{ flex: `0 ${shrinkFirst} auto` }} title={fallbackTitle ? `${fallback}\n${fallbackTitle}` : fallback}>
         {fallback}
       </span>
     );
@@ -132,7 +132,7 @@ function Crumbs({ paneId, parts, context }: { paneId: string; parts: NonNullable
               {parts.before.map((c, i) => (
                 <span key={i} className="contents">
                   <CrumbPart paneId={paneId} crumb={c} landscapeChip={i === 0 && landscapeChip} style={c.safety ? chip(c.safety, c.plain) : fit(c.text, beforeMin, 1)} />
-                  <span data-least="fixed" className="shrink-0 text-fg-muted">
+                  <span data-least="fixed" className="kw-text-lift shrink-0 text-fg-muted">
                     ›
                   </span>
                 </span>
@@ -158,7 +158,7 @@ function Crumbs({ paneId, parts, context }: { paneId: string; parts: NonNullable
             {badge}
           </button>
           {parts.name ? (
-            <span data-least="text" className="truncate font-semibold" style={{ color, ...fit(parts.name, nameMin, 1) }}>
+            <span data-least="text" className="kw-text-lift truncate font-semibold" style={{ color, ...fit(parts.name, nameMin, 1) }}>
               {parts.name}
             </span>
           ) : null}
@@ -171,10 +171,10 @@ function Crumbs({ paneId, parts, context }: { paneId: string; parts: NonNullable
             {ancestors.map((c, i) => (
               <span key={i} className="contents">
                 <CrumbPart paneId={paneId} crumb={c} landscapeChip={i === 0 && landscapeChip} style={c.safety ? chip(c.safety, c.plain) : fit(c.text, beforeMin, 1)} />
-                <span className="shrink-0">›</span>
+                <span className="kw-text-lift shrink-0">›</span>
               </span>
             ))}
-            <span className="shrink-0">...</span>
+            <span className="kw-text-lift shrink-0">...</span>
           </span>
         ) : null}
       </span>
@@ -276,7 +276,7 @@ function CrumbPart({ paneId, crumb, style, landscapeChip = false }: { paneId: st
   const fitted = landscape ? { ...style, minWidth: `calc(${style.minWidth} + 0.75rem + 2px)` } : style;
   if (!target)
     return (
-      <span data-least={crumb.safety ? "fixed" : "text"} aria-label={crumb.safety ? "context label" : undefined} data-location-tip={crumb.title} className={crumb.safety ? safety : `truncate ${decoration} ${crumb.muted ? "text-fg-muted" : ""}`} style={fitted}>
+      <span data-least={crumb.safety ? "fixed" : "text"} aria-label={crumb.safety ? "context label" : undefined} data-location-tip={crumb.title} className={crumb.safety ? safety : `truncate ${landscape ? decoration : "kw-text-lift"} ${crumb.muted ? "text-fg-muted" : ""}`} style={fitted}>
         {crumb.text}
       </span>
     );
@@ -289,7 +289,7 @@ function CrumbPart({ paneId, crumb, style, landscapeChip = false }: { paneId: st
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => void openTarget(paneId, { ...target, used: neverUsed, from: "jump", rule: { context: "", confirm: [] } }, crumb.text)}
       aria-label={crumb.safety ? "context label" : undefined}
-      className={crumb.safety ? safety : `truncate text-left text-fg-muted ${landscape ? `${decoration} hover:brightness-125` : "hover:text-fg hover:underline"}`}
+      className={crumb.safety ? safety : `truncate text-left text-fg-muted ${landscape ? `${decoration} hover:brightness-125` : "kw-text-lift hover:text-fg hover:underline"}`}
     >
       {crumb.text}
     </button>
