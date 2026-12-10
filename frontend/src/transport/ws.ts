@@ -192,6 +192,7 @@ export function wsTransport(url: string): Transport {
     updateStatus: () => call("UpdateStatus"),
     checkUpdate: () => call("CheckUpdate"),
     skipUpdate: (v) => call("SkipUpdate", v),
+    announceUpdate: (v) => call("AnnounceUpdate", v),
     installUpdate: () => call("InstallUpdate"),
     // browser/test build: the page opens links in a new tab itself (Go has no browser to hand them to)
     openURL: async (u) => void window.open(u, "_blank", "noopener"),

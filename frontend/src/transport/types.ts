@@ -406,6 +406,8 @@ export interface UpdateStatus {
   checking?: boolean;
   offer?: UpdateOffer;
   skipped?: string;
+  /** The version the dialog last opened by itself for (once per version). */
+  announced?: string;
   lastCheck?: string;
   error?: string;
   /** Why "update" only opens the release page; unset = it installs in place. */
@@ -1427,6 +1429,8 @@ export interface Transport {
   updateStatus(): Promise<UpdateStatus>;
   checkUpdate(): Promise<UpdateStatus>;
   skipUpdate(version: string): Promise<UpdateStatus>;
+  /** Claims the dialog's one opening by itself for version: true for the first window asking. */
+  announceUpdate(version: string): Promise<boolean>;
   installUpdate(): Promise<void>;
   /** Opens an http(s) link in the default browser, never in the app's webview. */
   openURL(url: string): Promise<void>;

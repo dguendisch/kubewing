@@ -45,7 +45,7 @@ To start it from a terminal (for the [flags](#command-line-flags)), link it into
 
 ### Updates
 
-kubewing checks for a new version once a day. When one is out, **⬆ 0.3.0** appears at the right end of the tab bar. Click it to read what's new: the release notes of every version since yours, newest first. **kubewing → Check for Updates…** checks right away and shows the same notes, or says you're up to date.
+kubewing checks for a new version once a day. When one is out, **⬆ 0.3.0** appears at the right end of the tab bar. The first time kubewing finds a version, the update dialog also opens by itself, showing what's new: the release notes of every version since yours, newest first. That happens once per version: after **later** or `Esc`, only the button remains, and a restart doesn't bring the dialog back. If you're typing (in the editor, a field or a shell) or another dialog is open, it waits until you're back in a table, viewer or log. Click the button to read the notes again. **kubewing → Check for Updates…** checks right away and shows the same notes, or says you're up to date.
 
 - **Update to 0.3.0** downloads the new version, checks that it's an unchanged, signed kubewing release, replaces the app and restarts it. A restart ends terminals, log tails and port-forwards: the dialog says how many and asks first. macOS doesn't ask to allow the new version again.
 - **Skip this version** hides the hint until a newer version is out.
@@ -1291,7 +1291,7 @@ A symlinked `config.yaml` or `keybindings.yaml` (dotfiles) is saved where the li
 | `columns.yaml` | written by kubewing: columns and widths per resource type (edit by hand while kubewing isn't running) |
 | `history.yaml` | written by kubewing: recent debug and node-shell images, the last node shell's settings, recent labels and annotations, the window's size, the side tab bar's width |
 | `clusters.yaml` | written by kubewing: the recently opened clusters (`⌘⇧O`), the latest first; `clusters.recentLimit` sets the maximum (default 100) |
-| `update.json` | written by kubewing: when it last checked for updates, and the version you skipped |
+| `update.json` | written by kubewing: when it last checked for updates, the version you skipped, and the one whose update dialog already opened by itself |
 
 ### `config.yaml`
 

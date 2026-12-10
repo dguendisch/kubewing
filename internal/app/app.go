@@ -363,6 +363,15 @@ func (a *App) SkipUpdate(version string) update.Status {
 	return a.Updater.Skip(version)
 }
 
+// AnnounceUpdate claims the update dialog's one opening by itself for
+// version: true for the first window asking (it opens the dialog), false after.
+func (a *App) AnnounceUpdate(version string) bool {
+	if a.Updater == nil {
+		return false
+	}
+	return a.Updater.Announce(version)
+}
+
 // InstallUpdate downloads and installs the offered version, then restarts
 // kubewing (ending its sessions). Progress and failures arrive as update.Event.
 func (a *App) InstallUpdate() error {

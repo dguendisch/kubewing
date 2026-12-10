@@ -244,6 +244,48 @@ func TestSkipPersists(t *testing.T) {
 	}
 }
 
+func TestAnnounceOncePerVersion(t *testing.T) {
+	dir := t.TempDir()
+	feed := &fakeFeed{rs: []Release{rel("v0.2.0", false, "", AssetName("0.2.0"))}}
+	u := New(Options{Current: "0.1.0", Feed: feed, StateDir: dir})
+	if u.Announce("0.2.0") {
+		t.Fatal("announced before a check offered it")
+	}
+	if _, err := u.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if u.Announce("0.3.0") {
+		t.Fatal("announced a version not offered")
+	}
+	// the first window asking opens the dialog, the others don't
+	if !u.Announce("0.2.0") || u.Announce("0.2.0") || u.Status().Announced != "0.2.0" {
+		t.Fatalf("not once: %+v", u.Status())
+	}
+	// remembered across a restart, alongside the last check
+	u2 := New(Options{Current: "0.1.0", Feed: feed, StateDir: dir})
+	if _, err := u2.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if u2.Announce("0.2.0") {
+		t.Fatal("announced again after a restart")
+	}
+	// a newer version is announced again, a skipped one never
+	feed.rs = append(feed.rs, rel("v0.3.0", false, "", AssetName("0.3.0")))
+	u2.Check(context.Background())
+	u2.Skip("0.3.0")
+	if u2.Announce("0.3.0") {
+		t.Fatal("announced a skipped version")
+	}
+	u2.Skip("")
+	if !u2.Announce("0.3.0") {
+		t.Fatal("a newer version not announced")
+	}
+	// "" forgets it
+	if u2.Announce("") || u2.Status().Announced != "" || !u2.Announce("0.3.0") {
+		t.Fatalf("not forgotten: %+v", u2.Status())
+	}
+}
+
 // installEnv is a fake release server with a signed zip, and an installed bundle.
 type installEnv struct {
 	parent, bundle string

@@ -131,6 +131,7 @@ export function wailsTransport(): Transport {
     updateStatus: () => call("UpdateStatus"),
     checkUpdate: () => call("CheckUpdate"),
     skipUpdate: (v) => call("SkipUpdate", v),
+    announceUpdate: (v) => call("AnnounceUpdate", v),
     installUpdate: () => call("InstallUpdate"),
     openURL: (u) => call("OpenURL", u),
     openWindow: (b) => call("OpenWindow", b),

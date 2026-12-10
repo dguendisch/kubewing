@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Markdown } from "./Markdown";
-import { hint, phaseText, resolveLink, restartWarning, scheduleText, summary } from "./update";
+import { announcement, hint, phaseText, resolveLink, restartWarning, scheduleText, summary } from "./update";
 import type { UpdateStatus } from "../transport/types";
 
 const offer = { version: "0.3.0", notes: [], url: "https://github.com/dguendisch/kubewing/releases/tag/v0.3.0", size: 42_000_000 };
@@ -16,6 +16,31 @@ describe("hint", () => {
     expect(hint(st({ offer, skipped: "0.2.5" }))?.version).toBe("0.3.0");
     expect(hint(st({}))).toBeUndefined();
     expect(hint(undefined)).toBeUndefined();
+  });
+});
+
+describe("announcement", () => {
+  const offer = { version: "0.3.0", notes: [], url: "", size: 0 };
+  const st: UpdateStatus = { current: "0.2.0", released: true, checkDays: 1, offer };
+  const table = { focus: "table" };
+  it("opens once a new version is offered, while the user isn't busy", () => {
+    expect(announcement(st, table)).toEqual({ version: "0.3.0", open: true });
+    expect(announcement(st, { focus: "logs" })).toEqual({ version: "0.3.0", open: true });
+  });
+  it("never for no offer, a skipped, an announced version or while installing", () => {
+    expect(announcement({ ...st, offer: undefined }, table)).toBeUndefined();
+    expect(announcement({ ...st, skipped: "0.3.0" }, table)).toBeUndefined();
+    expect(announcement({ ...st, announced: "0.3.0" }, table)).toBeUndefined();
+    expect(announcement({ ...st, installing: "download" }, table)).toBeUndefined();
+    expect(announcement({ ...st, announced: "0.2.1" }, table)).toEqual({ version: "0.3.0", open: true });
+  });
+  it("waits while typing or in another overlay", () => {
+    for (const focus of ["edit", "filter", "terminal", "palette", "dialog", "confirm", "menu"]) expect(announcement(st, { focus })).toBeUndefined();
+    expect(announcement(st, { focus: "table", overlay: { kind: "help" } })).toBeUndefined();
+    expect(announcement(st, { focus: "table", switcher: { index: 1 } })).toBeUndefined();
+  });
+  it("an open update dialog counts as announced, without opening it again", () => {
+    expect(announcement(st, { focus: "dialog", overlay: { kind: "update" } })).toEqual({ version: "0.3.0", open: false });
   });
 });
 

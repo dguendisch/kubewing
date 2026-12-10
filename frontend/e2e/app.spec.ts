@@ -10864,8 +10864,41 @@ test.describe("marked rows", () => {
 test.describe("updates", () => {
   const dispatch = (page: Page, c: string) => page.evaluate((c) => (window as unknown as { __kw: { dispatch(c: string): void } }).__kw.dispatch(c), c);
   // one backend for the run: the skipped version is remembered across tests
+  // the bridge's update calls, as the app makes them (checkUpdate: as the automatic check does)
+  const kwBridge = (page: Page, method: "skipUpdate" | "announceUpdate" | "checkUpdate", ...args: string[]) =>
+    page.evaluate(
+      ([m, a]) => (window as unknown as { __kw: { bridge(): Record<string, (...x: string[]) => Promise<unknown>> } }).__kw.bridge()[m as string]!(...(a as string[])),
+      [method, args] as const,
+    );
   test.afterEach(async ({ page }) => {
-    await page.evaluate(() => (window as unknown as { __kw: { bridge(): { skipUpdate(v: string): Promise<unknown> } } }).__kw.bridge().skipUpdate(""));
+    await kwBridge(page, "skipUpdate", "");
+    await kwBridge(page, "announceUpdate", "");
+  });
+
+  test("a new version opens the dialog by itself, once, and not while typing", async ({ page }) => {
+    await ready(page);
+    const dialog = page.getByRole("dialog", { name: "update" });
+    const hint = page.getByRole("button", { name: "update available" });
+    // busy in the grep field: the check finds 0.3.0, only the hint shows
+    await page.keyboard.press("/");
+    await expect.poll(async () => (await inspect(page)).focus).toBe("filter");
+    await kwBridge(page, "checkUpdate"); // as the automatic check does
+    await expect(hint).toHaveText("⬆ 0.3.0");
+    await page.waitForTimeout(300);
+    await expect(dialog).toHaveCount(0);
+    // back on the table: it opens by itself
+    await page.keyboard.press("Escape");
+    await expect(dialog).toContainText("kubewing 0.3.0 is available, you have 0.1.0");
+    await dialog.getByRole("button", { name: "later" }).click();
+    await expect(dialog).toHaveCount(0);
+    // once per version: not after another check, nor after a reload
+    await kwBridge(page, "checkUpdate");
+    await page.reload();
+    await ready(page);
+    await kwBridge(page, "checkUpdate");
+    await expect(hint).toHaveText("⬆ 0.3.0");
+    await page.waitForTimeout(300);
+    await expect(dialog).toHaveCount(0);
   });
 
   test("check for updates: release notes of every version since the running one, as Markdown; skip hides the hint", async ({ page }) => {
@@ -10900,8 +10933,10 @@ test.describe("updates", () => {
     await expect(dialog.getByRole("button", { name: "download…" })).toBeFocused();
     await expect(dialog).toContainText("checks daily (update.checkDays)");
 
-    // esc closes; the hint stays for the offered version
+    // esc closes, for good: it was shown, so it doesn't open again by itself; the hint stays for the offered version
     await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await page.waitForTimeout(300);
     await expect(dialog).toHaveCount(0);
     expect((await inspect(page)).focus).toBe("table");
     const hint = page.getByRole("button", { name: "update available" });

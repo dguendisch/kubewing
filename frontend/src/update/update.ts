@@ -16,6 +16,36 @@ export function hint(s: UpdateStatus | undefined) {
   return o;
 }
 
+/**
+ * Where the user is busy, so the dialog doesn't open by itself there: typing
+ * (editor, fields, a shell) or another overlay, menu or confirmation. It
+ * waits until focus is back on a table, viewer or log.
+ */
+const calm = new Set(["table", "relationships", "rbac", "rbacnamespace", "access", "detail", "logs", "ended", "forwards", "travel"]);
+
+/**
+ * The version the dialog should open by itself for now, if any: a new offer
+ * (not skipped, not announced before) while the user isn't busy. Go decides
+ * which window gets it (announceUpdate), and that it's once per version.
+ * open: false when the dialog already shows it (a check on request): that
+ * counts as announced, so closing it doesn't bring it back.
+ */
+export function announcement(
+  s: UpdateStatus | undefined,
+  ui: { focus: string; overlay?: { kind: string }; switcher?: unknown },
+): { version: string; open: boolean } | undefined {
+  const o = hint(s);
+  if (!o || o.version === s?.announced || s?.installing) return undefined;
+  if (ui.overlay?.kind === "update") return { version: o.version, open: false };
+  if (busy(ui)) return undefined;
+  return { version: o.version, open: true };
+}
+
+/** The user is typing or in an overlay: no dialog opens by itself now. */
+export function busy(ui: { focus: string; overlay?: unknown; switcher?: unknown }): boolean {
+  return !!ui.overlay || !!ui.switcher || !calm.has(ui.focus);
+}
+
 /** The dialog's state line. */
 export function summary(s: UpdateStatus | undefined): string {
   if (!s) return "";

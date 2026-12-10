@@ -15,7 +15,7 @@ import (
 // Event carries the Status to the frontend on every change.
 const Event = "kw:update"
 
-// StateFile remembers the last check and the skipped version (state directory).
+// StateFile remembers the last check, the skipped and the announced version (state directory).
 const StateFile = "update.json"
 
 // Status is what the frontend shows: the offer (the status line hint, the
@@ -30,7 +30,9 @@ type Status struct {
 	Checking  bool   `json:"checking,omitempty"`
 	Offer     *Offer `json:"offer,omitempty"`
 	// Skipped is the version the user chose to skip: no hint for it (a newer one is offered again).
-	Skipped   string    `json:"skipped,omitempty"`
+	Skipped string `json:"skipped,omitempty"`
+	// Announced is the version the dialog last opened by itself for: it does so once per version.
+	Announced string    `json:"announced,omitempty"`
 	LastCheck time.Time `json:"lastCheck,omitzero"`
 	// Error is the last check's or install's failure.
 	Error string `json:"error,omitempty"`
@@ -86,6 +88,7 @@ type Updater struct {
 type state struct {
 	LastCheck time.Time `json:"lastCheck,omitzero"`
 	Skipped   string    `json:"skipped,omitempty"`
+	Announced string    `json:"announced,omitempty"`
 }
 
 // New creates an Updater (checking once a day until Configure says otherwise).
@@ -126,7 +129,7 @@ func (u *Updater) Status() Status {
 func (u *Updater) statusLocked() Status {
 	s := Status{
 		Current: u.opts.Current, Released: Released(u.opts.Current), CheckDays: u.days,
-		Checking: u.checking, Offer: u.offer, Skipped: u.st.Skipped, LastCheck: u.st.LastCheck,
+		Checking: u.checking, Offer: u.offer, Skipped: u.st.Skipped, Announced: u.st.Announced, LastCheck: u.st.LastCheck,
 		Error: u.err, Installing: u.installing, Progress: u.progress,
 	}
 	switch {
@@ -223,6 +226,31 @@ func (u *Updater) Skip(version string) Status {
 	u.mu.Unlock()
 	u.emit()
 	return u.Status()
+}
+
+// Announce claims the dialog's one opening by itself for version: true only
+// for the offered version, not skipped, and only the first time (across
+// windows and restarts); the caller opens the dialog then. "" forgets the
+// announced version (tests), as Skip("") undoes a skip.
+func (u *Updater) Announce(version string) bool {
+	u.mu.Lock()
+	if version == "" {
+		u.st.Announced = ""
+		u.saveLocked()
+		u.mu.Unlock()
+		u.emit()
+		return false
+	}
+	ok := u.offer != nil && u.offer.Version == version && version != u.st.Skipped && version != u.st.Announced
+	if ok {
+		u.st.Announced = version
+		u.saveLocked()
+	}
+	u.mu.Unlock()
+	if ok {
+		u.emit()
+	}
+	return ok
 }
 
 func (u *Updater) saveLocked() {

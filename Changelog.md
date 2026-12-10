@@ -7,6 +7,7 @@
 - `elegant` theme (`theme: elegant`): like the default theme but with slightly rounded panes, raised off a darker window, healthy states in green
 - faster finding in a shell or log with a long history
 - a few consistency fixes for the config editor
+- a new version opens the update dialog by itself, once per version, when you aren't typing or in another dialog
 - resizable dialogs: drag the edges or corners of the settings and keyboard shortcuts editors, the drain progress, node shell with its YAML, columns, open cluster, field history and update dialogs
 
 ### Changed

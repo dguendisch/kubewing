@@ -3,7 +3,7 @@ import { useResizable } from "../components/Resizable";
 import { bridge, setUI, usePortForwards, useUI } from "../store/store";
 import * as S from "../store/state";
 import { Markdown } from "./Markdown";
-import { hint, megabytes, resolveLink, restartWarning, scheduleText, summary, useUpdate } from "./update";
+import { announcement, busy, hint, megabytes, resolveLink, restartWarning, scheduleText, summary, useUpdate } from "./update";
 import { openUpdate } from "../commands";
 
 const openLink = (url: string) => void bridge().openURL(url).catch(() => {});
@@ -34,8 +34,42 @@ export function UpdateHint() {
  */
 export function UpdateDialog() {
   const open = useUI((s) => s.overlay?.kind === "update");
+  useAnnounce();
   if (!open) return null;
   return <Dialog />;
+}
+
+/**
+ * Opens the dialog by itself once per new version, as soon as a check found
+ * it and the user isn't busy (announcement). With several windows, the one
+ * in front claims it (Go answers true only once), else it waits for focus.
+ */
+function useAnnounce() {
+  const status = useUpdate((u) => u.status);
+  // a primitive: a new object each time would re-render without end
+  const due = useUI((s) => {
+    const a = announcement(status, s);
+    return a ? `${a.open ? "open" : "mark"} ${a.version}` : "";
+  });
+  const [mode, version] = due.split(" ");
+  const open = mode === "open";
+  const [focusTick, setFocusTick] = useState(0);
+  useEffect(() => {
+    const f = () => setFocusTick((n) => n + 1);
+    window.addEventListener("focus", f);
+    return () => window.removeEventListener("focus", f);
+  }, []);
+  useEffect(() => {
+    if (!version) return;
+    if (open && useUI.getState().otherWindows && !document.hasFocus()) return;
+    // the claim's status event (announced) may arrive before its reply: only a user turned busy since stops it
+    void bridge()
+      .announceUpdate(version)
+      .then((mine) => {
+        const s = useUI.getState();
+        if (mine && open && !busy(s)) openUpdate(S.focusedPane(s).id, false);
+      }, () => {});
+  }, [version, open, focusTick]);
 }
 
 function Dialog() {
