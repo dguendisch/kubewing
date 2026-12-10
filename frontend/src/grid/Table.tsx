@@ -591,7 +591,7 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
   };
 
   return (
-    <div className="contents" onMouseDown={onMouseDown} onMouseLeave={leaveTooltip}>
+    <div className="kw-grid contents" onMouseDown={onMouseDown} onMouseLeave={leaveTooltip}>
     <DataEditor
       ref={ref}
       width="100%"

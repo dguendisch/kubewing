@@ -396,6 +396,12 @@ input { user-select: text; }
     radial-gradient(circle, transparent 0.7px, color-mix(in srgb, black 20%, transparent) 1.1px) 0 0 / 2px 2px,
     linear-gradient(172deg, color-mix(in srgb, white 6%, transparent), transparent 35%);
 }
+/* a table's column headers stay crisp: the dot matrix starts below them (store/font.ts gridHeights: size + 12) */
+:root[data-kw-panels] .kw-panel:has(> .kw-grid)::after {
+  top: calc(var(--kw-font-size) + 12px);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
 :root[data-kw-panels] .kw-chip {
   background: linear-gradient(180deg, color-mix(in srgb, var(--color-bg) 85%, white), var(--color-bg)) !important;
   border-color: color-mix(in srgb, black 90%, transparent) !important;
