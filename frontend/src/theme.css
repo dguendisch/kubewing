@@ -278,6 +278,9 @@ input { user-select: text; }
   width: calc(100% - 10px);
   border-radius: calc(5px * var(--kw-round));
 }
+/* …and from the top and bottom edges, so the first or last one highlighted doesn't touch the border */
+:root[data-kw-surface] :is(.shadow-menu, .shadow-dialog):is([role="listbox"], [role="menu"]),
+:root[data-kw-surface] :is(.shadow-menu, .shadow-dialog) :is([role="listbox"], [role="menu"]) { padding-block: 5px; }
 :root[data-kw-surface] :is(section[data-pane] :is(header, footer, .kw-hints), .kw-strip) { text-shadow: var(--kw-engraved); }
 :root[data-kw-surface] section[data-pane] :is(header, footer, .kw-hints):not(.border-accent) { border-color: color-mix(in srgb, black 45%, transparent); }
 :root[data-kw-surface] .kw-strip {
