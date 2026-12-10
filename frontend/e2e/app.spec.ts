@@ -8673,6 +8673,23 @@ test.describe("jump to (⌘J)", () => {
     await expect.poll(shown).toBe("rel-volumeattachments  rva-db-1");
   });
 
+  test("Esc closes a dialog whose fields lost focus (a click on its padding or beside it)", async ({ page }) => {
+    await ready(page);
+    await page.keyboard.press("ControlOrMeta+O");
+    const dialog = page.getByRole("dialog", { name: "open source" });
+    await dialog.click({ position: { x: 2, y: 2 } });
+    await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    // beside the dialog: the table behind it takes the focus, the dialog stays modal
+    await page.keyboard.press("ControlOrMeta+O");
+    await page.mouse.click(20, 300);
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => page.evaluate(() => !document.activeElement?.closest('[role="dialog"]'))).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
+
   test("everything in a namespace: ⌘O all (needs a namespace), rows of every type with their own actions, ⌘R lists again", async ({ page }) => {
     await ready(page);
     await page.keyboard.press("ControlOrMeta+O");

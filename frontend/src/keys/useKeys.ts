@@ -40,6 +40,20 @@ export function useKeys() {
         if (e.target instanceof Element && e.target.closest("[data-hover-card]") && fieldReserved(c)) return;
         if (!["Meta", "Control", "Shift", "Alt"].includes(e.key)) tip.dismiss();
       }
+      // a click on a dialog's padding (focus on the body) or beside a modal dialog (focus on the
+      // table behind it) leaves its fields, out of reach of the dialog's own Esc: hand Esc to the
+      // topmost open dialog, which closes the way it always does
+      const outside = !(e.target instanceof Element && e.target.closest('[role="dialog"]'));
+      if (c === "Escape" && outside && (e.target === document.body || e.target === document.documentElement || useUI.getState().focus === "dialog")) {
+        const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"]');
+        const top = dialogs[dialogs.length - 1];
+        if (top) {
+          e.preventDefault();
+          e.stopPropagation();
+          top.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+          return;
+        }
+      }
       // an open Monaco find widget closes on Esc before the detail view does
       if (c === "Escape" && e.target instanceof Element && e.target.closest(".find-widget.visible")) return;
       // so does a field's open suggestion list (the filter bar's label and CEL fields) before the field
