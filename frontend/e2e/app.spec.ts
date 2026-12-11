@@ -84,15 +84,17 @@ const tapeSteps = { timeout: 10_000 };
  */
 async function expectResizable(page: Page, dialog: Locator, dy = 30, fills?: Locator) {
   // a dialog still filling (a list loading) changes its size: measured once it holds still for a moment
-  let before = (await dialog.boundingBox())!;
+  // (the poll's first call compares with nothing: two boxes measured back to back always match)
+  const seen: { box?: { x: number; y: number; width: number; height: number } } = {};
   await expect
     .poll(async () => {
       const now = (await dialog.boundingBox())!;
-      const still = JSON.stringify(now) === JSON.stringify(before);
-      before = now;
+      const still = !!seen.box && JSON.stringify(now) === JSON.stringify(seen.box);
+      seen.box = now;
       return still;
     }, { intervals: [250] })
     .toBe(true);
+  const before = seen.box!;
   const content = fills && (await fills.boundingBox())!;
   const grip = dialog.locator(":scope > [data-grip=se]");
   const g = (await grip.boundingBox())!;
@@ -6286,6 +6288,9 @@ test.describe("object actions", () => {
     });
 
     test("show YAML renders the pod; edited, it's what starts; edits that break the ops pod are refused", async ({ page }) => {
+      // the YAML dialog nearly fills the config's 800px: nodeName would sit just below the editor's
+      // rendered lines, and the resize below would hit the window's bottom edge
+      await page.setViewportSize({ width: 1400, height: 1000 });
       await openStatic(page);
       await select(page, "s-web-3");
       await page.keyboard.press("n");
