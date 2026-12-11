@@ -177,6 +177,9 @@ export function connect(t: Transport) {
     // editor.wrap sets the wrap at the start and when it's changed in config.yaml; w / ⌃W toggle it in between
     const wrap = next.config?.config.editor?.wrap ?? true;
     if (next.config && (!prev.config || (prev.config.config.editor?.wrap ?? true) !== wrap)) setUI((s) => (s.wrap === wrap ? s : { ...s, wrap }));
+    // tabs.newTab: where new tabs go, switched at once when it's saved
+    const last = next.config?.config.tabs?.newTab === "last";
+    if (next.config && (!prev.config || (prev.config.config.tabs?.newTab === "last") !== last)) setUI((s) => (!!s.newTabLast === last ? s : { ...s, newTabLast: last || undefined }));
   });
   // A server pane lives as long as UI state references it, not as long as a
   // component is mounted: hidden tabs, navigation history and panes re-parented by a split keep their data.
@@ -215,10 +218,12 @@ export async function loadContexts() {
   useContexts.setState({ list });
   // another window starts empty and waits for the pane it was opened for
   if (!isMainWindow) return;
-  const otherWindows = useUI.getState().otherWindows;
-  if (!list?.current) return useUI.setState({ ...pickClusterState(), otherWindows }, true);
+  // and what config.yaml set, should it have arrived first
+  const { otherWindows, wrap, newTabLast } = useUI.getState();
+  const kept = { otherWindows, wrap, newTabLast };
+  if (!list?.current) return useUI.setState({ ...pickClusterState(), ...kept }, true);
   const ns = contextNamespace(list, "");
-  if (ns) useUI.setState({ ...initialState("", ns), otherWindows }, true);
+  if (ns) useUI.setState({ ...initialState("", ns), ...kept }, true);
 }
 
 export function bridge(): Transport {

@@ -78,12 +78,21 @@ type Tabs struct {
 	// Position is where the tab bar is: TabsTop (default, above the panes) or
 	// TabsLeft (a side bar, one row per tab).
 	Position string `json:"position,omitempty"`
+	// NewTab is where a new tab goes: NewTabNext (default, right after the
+	// tab it's opened from) or NewTabLast (last, in its group if it's in one).
+	NewTab string `json:"newTab,omitempty"`
 }
 
 // Tab bar positions (Tabs.Position); "" is TabsTop.
 const (
 	TabsTop  = "top"
 	TabsLeft = "left"
+)
+
+// New tab placements (Tabs.NewTab); "" is NewTabNext.
+const (
+	NewTabNext = "next"
+	NewTabLast = "last"
 )
 
 // Metrics configures metric sources and their display.
@@ -708,6 +717,12 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 			e.Config.Tabs.Position = c.Tabs.Position
 		default:
 			errf(File, "tabs.position: unknown %q (known: %s, %s)", c.Tabs.Position, TabsTop, TabsLeft)
+		}
+		switch c.Tabs.NewTab {
+		case "", NewTabNext, NewTabLast:
+			e.Config.Tabs.NewTab = c.Tabs.NewTab
+		default:
+			errf(File, "tabs.newTab: unknown %q (known: %s, %s)", c.Tabs.NewTab, NewTabNext, NewTabLast)
 		}
 		e.Config.FocusFollowsMouse = c.FocusFollowsMouse
 		e.Config.Debug.Image = c.Debug.Image

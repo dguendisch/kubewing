@@ -533,6 +533,9 @@ export type MetricGaugeStyle = "segments" | "text" | "dial";
 /** Where the tab bar is (config.yaml tabs.position): above the panes, or a side bar. */
 export type TabsPosition = "top" | "left";
 
+/** Where a new tab goes (config.yaml tabs.newTab): right after the current tab, or last. */
+export type NewTabPlacement = "next" | "last";
+
 export interface NodeExporterColumn {
   name: string;
   metric: string;
@@ -572,7 +575,7 @@ export interface NodeExporterConfig {
 /** Mirrors config.Effective: the user's ~/.kubewing/ files, as loaded. */
 export interface Config {
   dir: string;
-  config: { clusters?: { recentLimit: number }; metrics?: { gauges?: MetricGaugeStyle; nodeExporter?: NodeExporterConfig }; theme?: string; font?: FontConfig; diff: { ignore: { path: string; kinds?: string[] }[] }; contexts: ContextRule[]; kubeconfigTrust?: { execAllowlist: { command: string; argsPrefix?: string[]; domains: string[] }[] | null }; gardener?: { unmanagedSeeds?: { garden: string; seed: string; gke?: { cluster: string; region: string; project: string } }[] }; debug?: DebugConfig; opsPod?: OpsPodConfig; editor?: { copyOnSelect?: boolean; wrap?: boolean }; terminal?: { font?: TerminalFontConfig; cursorStyle?: "block" | "bar" | "underline"; cursorBlink?: boolean; scrollback: number; copyOnSelect?: boolean; pasteOnRightClick?: boolean }; logs?: { tail: number; maxStreams: number; buffer: number }; launch?: { wait?: boolean }; tabs?: { position?: TabsPosition }; focusFollowsMouse?: boolean; safety?: SafetyDisplay; resource?: ResourceDisplay; plane?: PlaneDisplay; landscape?: LandscapeDisplay };
+  config: { clusters?: { recentLimit: number }; metrics?: { gauges?: MetricGaugeStyle; nodeExporter?: NodeExporterConfig }; theme?: string; font?: FontConfig; diff: { ignore: { path: string; kinds?: string[] }[] }; contexts: ContextRule[]; kubeconfigTrust?: { execAllowlist: { command: string; argsPrefix?: string[]; domains: string[] }[] | null }; gardener?: { unmanagedSeeds?: { garden: string; seed: string; gke?: { cluster: string; region: string; project: string } }[] }; debug?: DebugConfig; opsPod?: OpsPodConfig; editor?: { copyOnSelect?: boolean; wrap?: boolean }; terminal?: { font?: TerminalFontConfig; cursorStyle?: "block" | "bar" | "underline"; cursorBlink?: boolean; scrollback: number; copyOnSelect?: boolean; pasteOnRightClick?: boolean }; logs?: { tail: number; maxStreams: number; buffer: number }; launch?: { wait?: boolean }; tabs?: { position?: TabsPosition; newTab?: NewTabPlacement }; focusFollowsMouse?: boolean; safety?: SafetyDisplay; resource?: ResourceDisplay; plane?: PlaneDisplay; landscape?: LandscapeDisplay };
   keybindings: UserBinding[];
   /** Token name (theme.css without --color-) → color. */
   theme: Record<string, string>;

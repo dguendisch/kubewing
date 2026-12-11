@@ -119,5 +119,6 @@ update:
 
 tabs:
   position: top             # top: the tab bar above the panes; left: a side bar, one row per tab
+  newTab: next              # where ⌘T and tabs opened from a tab go: next: right after the current tab; last: at the end (of its group)
 
 focusFollowsMouse: false    # true: the pane under the mouse gets the focus, no click needed

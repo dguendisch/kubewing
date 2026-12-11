@@ -11,6 +11,7 @@
 - resizable dialogs: drag the edges or corners of the settings and keyboard shortcuts editors, the drain progress, node shell with its YAML, columns, open cluster, field history and update dialogs
 
 ### Changed
+- `⌘T`, `⌥⌘T` and tabs opened from a tab (jumps, logs, debug shells) open right after the current tab instead of last (`tabs.newTab: last` restores the old behavior)
 - metric gauges above 200% show `++` instead of `+`
 - consistent wrapping in the viewer/editor and consistent shortcuts
 

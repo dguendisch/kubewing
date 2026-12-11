@@ -213,6 +213,17 @@ func TestTabsPositionConfig(t *testing.T) {
 	}
 }
 
+// tabs.newTab: next unless set; an unknown one is a problem and stays next.
+func TestTabsNewTabConfig(t *testing.T) {
+	if e := Load(write(t, map[string]string{"config.yaml": "tabs: {newTab: last}\n"})); e.Config.Tabs.NewTab != NewTabLast || len(e.Errors) != 0 {
+		t.Errorf("last: %+v %v", e.Config.Tabs, e.Errors)
+	}
+	e := Load(write(t, map[string]string{"config.yaml": "tabs: {newTab: first}\n"}))
+	if e.Config.Tabs.NewTab != "" || len(e.Errors) != 1 || !strings.Contains(e.Errors[0], "tabs.newTab") {
+		t.Errorf("unknown: %+v %v", e.Config.Tabs, e.Errors)
+	}
+}
+
 // Unset cursor fields retain the default; false must survive loading explicitly.
 func TestTerminalCursorConfig(t *testing.T) {
 	for _, c := range []struct {

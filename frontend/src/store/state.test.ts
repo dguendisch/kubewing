@@ -770,6 +770,40 @@ describe("tab groups", () => {
     return { s, g };
   };
 
+  it("a new tab goes right after the one it's opened from (in its group; outside one, after the group); tabs.newTab: last puts it last", () => {
+    const { s, g } = grouped(); // t1, t2:G, t4:G, t5
+    // ⌘T on an ungrouped tab
+    let n = apply(apply(s, show("t1")), (x) => S.newTab(x));
+    expect(shape(n)).toEqual(["t1", "t6", "t2:G", "t4:G", "t5"]);
+    expect(S.activeTab(n).id).toBe("t6");
+    // ⌘T in a group: right after the tab, in the group
+    n = apply(apply(s, show("t2")), (x) => S.newTab(x));
+    expect(shape(n)).toEqual(["t1", "t2:G", "t6:G", "t4:G", "t5"]);
+    // ⌥⌘T in a group: right after the group, not inside it
+    n = apply(apply(s, show("t2")), (x) => S.newTab(x, S.newTabPlace(x, {})));
+    expect(shape(n)).toEqual(["t1", "t2:G", "t4:G", "t6", "t5"]);
+    // tabs opened from a tab (a jump, logs) follow it too
+    n = apply(apply(s, show("t1")), (x) => S.launchTab(x, "kind"));
+    expect(shape(n)).toEqual(["t1", "t6", "t2:G", "t4:G", "t5"]);
+    n = apply(apply(s, show("t2")), (x) => S.openLogPanes(x, [{ session: "l1", title: "logs", filter: "", timestamps: false, wrap: true, follow: true, prefix: false, context: "" }], "logs"));
+    expect(shape(n)).toEqual(["t1", "t2:G", "t6:G", "t4:G", "t5"]);
+    // a group's +, and a launch from a terminal: last (in the group)
+    n = apply(apply(s, show("t2")), (x) => S.newTab(x, { group: g }));
+    expect(shape(n)).toEqual(["t1", "t2:G", "t4:G", "t6:G", "t5"]);
+    n = apply(apply(s, show("t1")), (x) => S.launchTab(x, "kind", "", undefined, {}));
+    expect(shape(n)).toEqual(["t1", "t2:G", "t4:G", "t5", "t6"]);
+    invariants(n);
+    // tabs.newTab: last
+    const last = { ...s, newTabLast: true };
+    n = apply(apply(last, show("t1")), (x) => S.newTab(x));
+    expect(shape(n)).toEqual(["t1", "t2:G", "t4:G", "t5", "t6"]);
+    n = apply(apply(last, show("t2")), (x) => S.newTab(x));
+    expect(shape(n)).toEqual(["t1", "t2:G", "t4:G", "t6:G", "t5"]);
+    n = apply(apply(last, show("t2")), (x) => S.newTab(x, S.newTabPlace(x, {})));
+    expect(shape(n)).toEqual(["t1", "t2:G", "t4:G", "t5", "t6"]);
+    invariants(n);
+  });
+
   it("⌥⌘G groups the tab, its name field open; a new tab opened in a group joins it, last; elsewhere it's ungrouped", () => {
     let s = apply(S.initialState(), S.newTab);
     s = apply(s, (x) => S.newGroup(x));
@@ -924,11 +958,11 @@ describe("tab groups", () => {
     expect(S.activeTab(m).id).toBe("t5");
     expect(m.overlay).toBeUndefined();
     expect(m.focus).toBe("table");
-    // a grouped tab: "new tab" opens one in its group, as its own ⌘T would
+    // a grouped tab: "new tab" opens one in its group, right after it, as its own ⌘T would
     m = apply(s, (x) => openTabMenu(x, { tabId: "t2" }, { x: 5, y: 5 }));
     expect(labels(m)).toEqual(["rename tab…", "new tab", "move to a new group", "remove from group", "close tab"]);
     m = apply(m, (x) => runTabMenu(x, 1));
-    expect(shape(m)).toEqual(["t1", "t2:G", "t4:G", "t6:G", "t5"]);
+    expect(shape(m)).toEqual(["t1", "t2:G", "t6:G", "t4:G", "t5"]);
     m = apply(s, (x) => runTabMenu(openTabMenu(x, { tabId: "t2" }, { x: 5, y: 5 }), 3));
     expect(shape(m)).toEqual(["t1", "t4:G", "t2", "t5"]);
     // the only tab of a group: no new group of it

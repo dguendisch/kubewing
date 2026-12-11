@@ -445,6 +445,8 @@ export interface UIState {
   detached?: boolean;
   /** Another window is open: closing the last tab closes this window. */
   otherWindows?: boolean;
+  /** New tabs go last (config.yaml tabs.newTab: last); unset: right after the tab they're opened from. */
+  newTabLast?: boolean;
 }
 
 /** Namespace a context starts in: the kubeconfig's, else "" (all). "" (or "@1/") = the current context. */
@@ -687,7 +689,7 @@ export function openTerminalTab(s: UIState, terms: Term[], name: string, from = 
   const panes = { ...s.panes };
   terms.forEach((term, i) => (panes[ids[i]!] = { id: ids[i]!, spec: { ...src.spec }, selected: 0, term, context: term.context }));
   const tab: Tab = { id: `t${s.nextId}`, layout: grid(ids), focused: ids[0]!, name };
-  const { tabs, index } = addTab(s.tabs, tab, newTabGroup(s));
+  const { tabs, index } = addTab(s.tabs, tab, newTabPlace(s));
   return { ...s, tabs, activeTab: index, nextId: s.nextId + terms.length, panes, focus: "terminal", overlay: undefined };
 }
 
@@ -717,7 +719,7 @@ export function openLogPanes(s: UIState, logs: Logs[], tab?: string, from = acti
   const panes = { ...s.panes };
   logs.forEach((l, i) => (panes[ids[i]!] = { id: ids[i]!, spec: { ...src.spec }, selected: 0, logs: l, context: l.context }));
   const stacked = ids.length === 1 ? leaf(ids[0]!) : ({ type: "split", dir: "column", children: ids.map(leaf) } as Layout);
-  const placed = tab ? addTab(s.tabs, { id: `t${s.nextId}`, layout: stacked, focused: ids[0]!, name: tab }, newTabGroup(s)) : undefined;
+  const placed = tab ? addTab(s.tabs, { id: `t${s.nextId}`, layout: stacked, focused: ids[0]!, name: tab }, newTabPlace(s)) : undefined;
   const next = placed
     ? { ...s, tabs: placed.tabs, activeTab: placed.index }
     : withTab(s, (t) => ({ ...t, layout: stackBelow(t.layout, from, ids), focused: ids[0]! }));
@@ -1042,34 +1044,50 @@ export function launchTab(s: UIState, cluster: string, namespace = "", spec = in
   return { ...next, panes: { ...next.panes, [id]: { id, spec, selected: 0 } } };
 }
 
-/** Where a new tab goes: into a group (last in it), or not (last). */
+/**
+ * Where a new tab goes: into a group, or not; right after the tab at index
+ * `after` when that's in the group (outside one: after its group, if it's in
+ * one), else last (in the group).
+ */
 export interface TabPlace {
   group?: string;
+  after?: number;
 }
 
 /** The group a new tab opened from the active tab joins: the active tab's, if it's in one. */
 export const newTabGroup = (s: UIState): string | undefined => s.tabs[s.activeTab]?.group;
 
 /**
- * A new tab, last in `group` if it exists here, else last (ungrouped); a
- * group's own tab keeps nothing of `tab.group`. Returns the tabs and where it went.
+ * Where a tab opened from the active tab goes: into place's group (unset: the
+ * active tab's), right after the active tab unless new tabs go last (tabs.newTab).
  */
-function addTab(tabs: Tab[], tab: Tab, group: string | undefined): { tabs: Tab[]; index: number } {
-  const r = group ? groupRange(tabs, group) : undefined;
+export const newTabPlace = (s: UIState, place: { group?: string } = { group: newTabGroup(s) }): TabPlace =>
+  s.newTabLast ? { group: place.group } : { group: place.group, after: s.activeTab };
+
+/**
+ * A new tab where `place` says: in its group if that exists here, else
+ * ungrouped; a group's own tab keeps nothing of `tab.group`. Returns the tabs
+ * and where it went.
+ */
+function addTab(tabs: Tab[], tab: Tab, place: TabPlace): { tabs: Tab[]; index: number } {
+  const r = place.group ? groupRange(tabs, place.group) : undefined;
   const t = ungrouped(tab);
-  if (!r) return { tabs: [...tabs, t], index: tabs.length };
+  const group = r ? place.group : undefined;
+  const at = place.after !== undefined && place.after >= 0 && place.after < tabs.length
+    ? fitPlace(tabs, place.after + 1, group)
+    : r ? r.last + 1 : tabs.length;
   const out = [...tabs];
-  out.splice(r.last + 1, 0, { ...t, group });
-  return { tabs: out, index: r.last + 1 };
+  out.splice(at, 0, group ? { ...t, group } : t);
+  return { tabs: out, index: at };
 }
 
 /**
  * ⌘T, +: a new tab showing what the focused pane shows. In the active tab's
  * group when it's in one (place unset), else where place says.
  */
-export function newTab(s: UIState, place: TabPlace = { group: newTabGroup(s) }): UIState {
+export function newTab(s: UIState, place: TabPlace = newTabPlace(s)): UIState {
   const id = `v${s.nextId}`;
-  const { tabs, index } = addTab(s.tabs, { id: `t${s.nextId}`, layout: leaf(id), focused: id }, place.group);
+  const { tabs, index } = addTab(s.tabs, { id: `t${s.nextId}`, layout: leaf(id), focused: id }, place);
   return {
     ...s,
     tabs,
@@ -1198,7 +1216,7 @@ export function movePane(s: UIState, id: string, to: MoveTarget): UIState {
   let activeTab: number;
   let nextId = s.nextId;
   if ("newTab" in to) {
-    ({ tabs, index: activeTab } = addTab(tabs, { id: `t${nextId++}`, layout: leaf(id), focused: id }, to.group));
+    ({ tabs, index: activeTab } = addTab(tabs, { id: `t${nextId++}`, layout: leaf(id), focused: id }, { group: to.group }));
   } else {
     activeTab = tabs.findIndex((t) => t.id === to.tab);
     const t = tabs[activeTab]!;
@@ -1225,7 +1243,7 @@ export function insertPane(s: UIState, pane: PaneState, to: MoveTarget): { state
   let activeTab: number;
   const target = "newTab" in to ? undefined : tabs.findIndex((t) => t.id === to.tab);
   if ("newTab" in to || target === undefined || target < 0) {
-    ({ tabs, index: activeTab } = addTab(tabs, { id: `t${nextId++}`, layout: leaf(id), focused: id }, "newTab" in to ? to.group : undefined));
+    ({ tabs, index: activeTab } = addTab(tabs, { id: `t${nextId++}`, layout: leaf(id), focused: id }, { group: "newTab" in to ? to.group : undefined }));
   } else {
     activeTab = target;
     const t = tabs[activeTab]!;

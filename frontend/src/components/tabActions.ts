@@ -34,7 +34,7 @@ export function tabMenuItems(s: S.UIState): TabMenuItem[] {
   const r = t.group ? S.groupRange(s.tabs, t.group) : undefined;
   return [
     { label: "rename tab…", command: "tab.rename", group: "edit", run: (x) => S.renameTab(x, t.id) },
-    { label: "new tab", command: "tab.new", group: "edit", run: (x) => S.newTab({ ...x, activeTab: i }, { group: t.group }) },
+    { label: "new tab", command: "tab.new", group: "edit", run: (x) => S.newTab({ ...x, activeTab: i }) },
     r
       ? { label: "move to a new group", command: "tab.newGroup", group: "group", disabled: r.first === r.last ? "the group's only tab" : undefined, run: (x) => S.newGroup(x, t.id) }
       : { label: "new group", command: "tab.newGroup", group: "group", run: (x) => S.newGroup(x, t.id) },
