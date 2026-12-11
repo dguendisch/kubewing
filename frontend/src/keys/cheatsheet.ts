@@ -253,6 +253,7 @@ const sections: { title: string; rows: Row[] }[] = [
     rows: [
       row("list port-forwards", "portforward.list"),
       row("stop the highlighted one", "portforward.stop"),
+      row("reconnect the highlighted one", "portforward.retry"),
     ],
   },
 ];

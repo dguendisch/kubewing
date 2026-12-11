@@ -5,11 +5,11 @@ import { chord } from "../keys/keymap";
 import { bridge, setUI, usePortForwards, useUI } from "../store/store";
 import * as S from "../store/state";
 import type { PortForward } from "../transport/types";
-import { describeForward, forwardedRemotes, forwardsTo, forwardTarget, lastToken, listedRemotes, parsePorts, portCandidates } from "./ports";
+import { describeForward, forwardedRemotes, forwardState, forwardsTo, forwardTarget, lastToken, listedRemotes, parsePorts, portCandidates } from "./ports";
 
 /**
  * f: port-forwards of the selected pod or service. Lists the ones already
- * running (✕ stops one) and starts new ones on 127.0.0.1: a single declared
+ * running (✕ stops one, ↻ reconnects a lost one) and starts new ones on 127.0.0.1: a single declared
  * port not forwarded yet is prefilled; with several, they're offered in a
  * list (number, name, protocol, container or target port) to pick one or
  * more from. A service's ports are service ports: Go picks one of its pods
@@ -130,8 +130,8 @@ function Dialog({ paneId, serverId, context, rowKey }: { paneId: string; serverI
               e.stopPropagation(); // Esc returns to the field instead of closing the dialog
               input.current?.focus();
             };
-            // the same keys as the global list (⌥⌘P): ↑/↓ pick, x or ⌫ stops (the field
-            // doesn't have the focus here, so x is no text being typed)
+            // the same keys as the global list (⌥⌘P): ↑/↓ pick, x or ⌫ stops, r reconnects
+            // (the field doesn't have the focus here, so x and r are no text being typed)
             const c = chord(e);
             if (c === "ArrowDown") (e.preventDefault(), setPick((p) => Math.min(p + 1, n - 1)));
             else if (c === "ArrowUp") (e.preventDefault(), setPick((p) => Math.max(p - 1, 0)));
@@ -142,6 +142,10 @@ function Dialog({ paneId, serverId, context, rowKey }: { paneId: string; serverI
               // the last one gone: the list goes away, back to the field
               if (n === 1) input.current?.focus();
               else setPick((p) => Math.min(p, n - 2));
+            } else if (c === "R") {
+              e.preventDefault();
+              const f = running[pick];
+              if (f) void bridge().portForwardRetry(f.id).catch(() => {});
             } else if (c === "Escape" || c === "Tab") back();
             else if (c === "Enter") e.preventDefault(); // no submit from here
           }}
@@ -235,25 +239,37 @@ function Dialog({ paneId, serverId, context, rowKey }: { paneId: string; serverI
       ) : null}
       <div className="text-fg-muted">
         {inList
-          ? "↑/↓ pick · x or ⌫ stop · ⇥/esc back to the ports"
+          ? "↑/↓ pick · x or ⌫ stop · r reconnect · ⇥/esc back to the ports"
           : `${cur ? "⏎ add the highlighted port" : `${matches.length ? "↓ pick a port · " : ""}⏎ forward on 127.0.0.1`}${running.length ? " · ⇧⇥ running forwards" : ""} · esc cancel`}
       </div>
     </form>
   );
 }
 
-/** One running forward with a stop button; an ended one shows why. */
+/**
+ * One forward with a stop button. One that lost its connection says how
+ * it's doing (amber while reconnecting, red when it waits for a retry) and
+ * has a reconnect button.
+ */
 function ForwardRow({ f, where, active }: { f: PortForward; where?: boolean; active?: boolean }) {
   // a service's forward names the pod it picked, also in the service's dialog
   const target = forwardTarget(f);
+  const state = forwardState(f);
+  const tone = f.status === "lost" ? "text-deleted" : "text-warn";
+  // the mouse keeps the focus where it is (the ports field, the list)
   const stop = (e: React.MouseEvent) => {
-    e.preventDefault(); // keep the focus where it is (the ports field, the list)
+    e.preventDefault();
     void bridge().portForwardStop(f.id).catch(() => {});
   };
+  const retry = (e: React.MouseEvent) => {
+    e.preventDefault();
+    void bridge().portForwardRetry(f.id).catch(() => {});
+  };
+  const button = "rounded border border-border px-1.5 leading-tight text-fg-muted";
   return (
     <li id={`fw-${f.id}`} role={where ? undefined : "option"} aria-selected={where ? undefined : !!active} className={`flex items-center gap-3 ${active ? "bg-bg-hover" : ""}`}>
       {/* the ports never wrap; the pod name truncates instead */}
-      <span className={`shrink-0 whitespace-nowrap ${f.error ? "text-fg-muted line-through" : "text-fg"}`}>{describeForward(f)}</span>
+      <span className={`shrink-0 whitespace-nowrap ${state ? tone : "text-fg"}`}>{describeForward(f)}</span>
       {where ? (
         <span className="min-w-0 truncate text-fg-muted" title={`${f.context} · ${target}`}>
           {f.context} · {target}
@@ -263,16 +279,27 @@ function ForwardRow({ f, where, active }: { f: PortForward; where?: boolean; act
           pod {f.pod}
         </span>
       ) : null}
-      {f.error ? <span className="truncate text-deleted">{f.error}</span> : null}
-      {/* in the pod/service dialog the list is the keyboard stop (⌫); the button is for the mouse */}
-      <button type="button" tabIndex={where ? undefined : -1} aria-label={`stop ${describeForward(f)}`} title={f.error ? "remove" : "stop"} onMouseDown={stop} className="ml-auto rounded border border-border px-1.5 leading-tight text-fg-muted hover:border-deleted hover:text-deleted">
-        ✕
-      </button>
+      {state ? (
+        <span className={`truncate ${tone}`} title={state}>
+          {state}
+        </span>
+      ) : null}
+      {/* in the pod/service dialog the list is the keyboard (r, ⌫); the buttons are for the mouse */}
+      <span className="ml-auto flex shrink-0 gap-1">
+        {state ? (
+          <button type="button" tabIndex={where ? undefined : -1} aria-label={`reconnect ${describeForward(f)}`} title="reconnect now" onMouseDown={retry} className={`${button} hover:border-accent hover:text-accent`}>
+            ↻
+          </button>
+        ) : null}
+        <button type="button" tabIndex={where ? undefined : -1} aria-label={`stop ${describeForward(f)}`} title="stop" onMouseDown={stop} className={`${button} hover:border-deleted hover:text-deleted`}>
+          ✕
+        </button>
+      </span>
     </li>
   );
 }
 
-/** ⌥⌘P or the ⇄ badge: every port-forward; ↑/↓ select, x or ⌫ (or ✕) stops, esc closes. */
+/** ⌥⌘P or the ⇄ badge: every port-forward; ↑/↓ select, x or ⌫ (or ✕) stops, r (or ↻) reconnects, esc closes. */
 export function PortForwardList() {
   const overlay = useUI((s) => s.overlay);
   const list = usePortForwards((s) => s.list);
@@ -294,7 +321,7 @@ export function PortForwardList() {
           ))}
         </ul>
       )}
-      <div className="border-t border-border px-3 py-1 text-fg-muted">↑/↓ select · x or ⌫ stop · esc close</div>
+      <div className="border-t border-border px-3 py-1 text-fg-muted">↑/↓ select · x or ⌫ stop · r reconnect · esc close</div>
     </div>
   );
 }

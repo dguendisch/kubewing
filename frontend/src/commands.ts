@@ -386,6 +386,11 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       if (f) void bridge().portForwardStop(f.id).catch(() => {});
       return;
     }
+    case "portforward.retry": {
+      const f = usePortForwards.getState().list[s.overlay?.index ?? 0];
+      if (f) void bridge().portForwardRetry(f.id).catch(() => {});
+      return;
+    }
     case "detail.close":
       // overlays (menus, the cheat sheet …) close; the field list goes back to the object view
       if (s.overlay) return setUI(S.closeOverlay);

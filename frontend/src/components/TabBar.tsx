@@ -10,6 +10,7 @@ import { clampSideWidth, SIDE_WIDTH, useSideWidth } from "../store/tabbar";
 import { UpdateHint } from "../update/UpdateDialog";
 import { locationNamespace, planeIcon } from "./location";
 import { NameField } from "./NameField";
+import { downForwards } from "./ports";
 import { startGroupDrag, startTabDrag, useTabDrag } from "./TabDrag";
 import { openTabMenu } from "./tabActions";
 import { tabTitle } from "./tabTitle";
@@ -215,6 +216,9 @@ function GroupItem({ group, count, holdsActive, title, shortcut, side }: { group
 /** The right end of the top bar, the foot of the side bar: a new version, the port-forwards, the cheat sheet. */
 function BarControls() {
   const forwards = usePortForwards((s) => s.list.length);
+  // those that lost their connection: amber while all reconnect on their own, red when one waits for r/↻
+  const down = usePortForwards((s) => downForwards(s.list));
+  const waiting = usePortForwards((s) => s.list.some((f) => f.status === "lost"));
   // the live key (keybindings.yaml may rebind or unbind it)
   const listKey = useConfig((c) => c.bindings.find((b) => b.command === "portforward.list"));
   const listKeyText = listKey && prettyKey(listKey.key);
@@ -227,11 +231,12 @@ function BarControls() {
         <button
           type="button"
           aria-label="active port-forwards"
-          title={`port-forwards${listKeyText ? ` (${listKeyText})` : ""}`}
-          className="self-center rounded px-3 text-fg-muted hover:text-fg"
+          title={`port-forwards${down ? `: ${down} lost ${down === 1 ? "its" : "their"} connection${waiting ? "" : ", reconnecting"}` : ""}${listKeyText ? ` (${listKeyText})` : ""}`}
+          className={`self-center rounded px-3 hover:text-fg ${down ? (waiting ? "text-deleted" : "text-warn") : "text-fg-muted"}`}
           onClick={() => dispatch("portforward.list")}
         >
           ⇄ {forwards}
+          {down ? ` · ${down} lost` : null}
         </button>
       ) : null}
       <button

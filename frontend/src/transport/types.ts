@@ -1196,19 +1196,25 @@ export interface LogsResult {
   title: string;
 }
 
+export type PortForwardStatus = "active" | "reconnecting" | "lost";
+
 /** Mirrors bridge.PortForwardInfo. */
 export interface PortForward {
   id: string;
   context: string;
   namespace: string;
-  /** The pod forwarded to; for a service, the one it picked. */
+  /** The pod forwarded to; for a service, the one it picked (the last one, while lost). */
   pod: string;
   /** Set when started on a service. */
   service?: string;
   /** remote is the pod's port; service the service port it stands for (service forwards). */
   ports: { local: number; remote: number; service?: number }[];
-  /** Set once the forward ended on its own (pod gone …). */
+  /** reconnecting: lost its connection, being re-established; lost: waits for a retry by hand (portForward.reconnect off). */
+  status: PortForwardStatus;
+  /** Why it was lost, then the last failed attempt's error; unset while active. */
   error?: string;
+  /** Failed attempts since it was lost. */
+  attempts?: number;
 }
 
 /** The only API the frontend uses to talk to Go. */
@@ -1399,6 +1405,8 @@ export interface Transport {
   portForwardStart(pane: string, key: string, ports: string[]): Promise<PortForward>;
   portForwards(): Promise<PortForward[]>;
   portForwardStop(id: string): Promise<void>;
+  /** Re-establishes a port-forward now: a lost one without waiting for the next attempt, an active one anew. */
+  portForwardRetry(id: string): Promise<void>;
   /** What a log tail would follow (scope: the row's pods, the whole pods pane, the marked rows'): its containers. */
   logsTargets(pane: string, key: string, scope: LogsScope): Promise<LogsTargets>;
   /** Starts a log tail: the row's pods, every pod the (pods) pane shows, or the marked rows' pods together. */

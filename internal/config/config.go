@@ -54,20 +54,22 @@ type Config struct {
 	Gardener        Gardener        `json:"gardener"`
 	Clusters        Clusters        `json:"clusters"`
 	// Safety is how rules show (their enforcement is Contexts').
-	Safety    Safety        `json:"safety"`
-	Resource  Resource      `json:"resource"`
-	Plane     Plane         `json:"plane"`
-	Landscape Landscape     `json:"landscape"`
-	Debug     Debug         `json:"debug"`
-	OpsPod    OpsPod        `json:"opsPod"`
-	Editor    Editor        `json:"editor"`
-	Terminal  Terminal      `json:"terminal"`
-	Logs      Logs          `json:"logs"`
-	Metrics   Metrics       `json:"metrics"`
-	History   HistoryLimits `json:"history"`
-	Launch    Launch        `json:"launch"`
-	Update    Update        `json:"update"`
-	Tabs      Tabs          `json:"tabs"`
+	Safety    Safety    `json:"safety"`
+	Resource  Resource  `json:"resource"`
+	Plane     Plane     `json:"plane"`
+	Landscape Landscape `json:"landscape"`
+	Debug     Debug     `json:"debug"`
+	OpsPod    OpsPod    `json:"opsPod"`
+	Editor    Editor    `json:"editor"`
+	Terminal  Terminal  `json:"terminal"`
+	Logs      Logs      `json:"logs"`
+	// PortForward configures port-forwards.
+	PortForward PortForward   `json:"portForward"`
+	Metrics     Metrics       `json:"metrics"`
+	History     HistoryLimits `json:"history"`
+	Launch      Launch        `json:"launch"`
+	Update      Update        `json:"update"`
+	Tabs        Tabs          `json:"tabs"`
 	// FocusFollowsMouse focuses the pane under the mouse pointer, without a
 	// click. Default off.
 	FocusFollowsMouse bool `json:"focusFollowsMouse,omitempty"`
@@ -337,6 +339,16 @@ const (
 	MinScrollback     = 100
 	MaxScrollback     = 1_000_000
 )
+
+// PortForward configures port-forwards.
+type PortForward struct {
+	// Reconnect re-establishes a forward that lost its connection (default
+	// true), with a backoff, until it's back or stopped.
+	Reconnect *bool `json:"reconnect,omitempty"`
+}
+
+// Reconnects reports whether lost forwards are re-established on their own.
+func (p PortForward) Reconnects() bool { return p.Reconnect == nil || *p.Reconnect }
 
 // Logs configures the multi-pod log tail (stern-like).
 type Logs struct {

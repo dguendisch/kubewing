@@ -107,6 +107,8 @@ type Service struct {
 	// cleanup (an ops pod's delete)
 	running  sync.WaitGroup
 	forwards map[string]*forward
+	// backoff is forwardBackoff (tests shorten it).
+	backoff []time.Duration
 	// leased: the ops pod dialog's leases on shared watches (nodes, persistentvolumes)
 	leased map[watchKey]*leasedWatch
 	// described: last describe run per object, for the describe diff
@@ -133,7 +135,7 @@ func New(reg *source.Registry, emit Emitter, opts Options) *Service {
 		opts.Clock = realClock{}
 	}
 	win := NewWindows(emit)
-	s := &Service{reg: reg, emit: win, win: win, opts: opts, panes: map[string]*pane{}, sessions: map[string]*session{}, leased: map[watchKey]*leasedWatch{}, forwards: map[string]*forward{}, described: map[string]*describeSnap{}, edits: map[string]*editSession{}, feeds: map[feedKey]*feed{}, opened: map[string]gardener.Target{}, seeds: map[string]gardener.Seed{}, shoots: map[string]shootInfo{}}
+	s := &Service{reg: reg, emit: win, win: win, opts: opts, panes: map[string]*pane{}, sessions: map[string]*session{}, leased: map[watchKey]*leasedWatch{}, forwards: map[string]*forward{}, backoff: forwardBackoff, described: map[string]*describeSnap{}, edits: map[string]*editSession{}, feeds: map[feedKey]*feed{}, opened: map[string]gardener.Target{}, seeds: map[string]gardener.Seed{}, shoots: map[string]shootInfo{}}
 	s.guard = safety.NewGuard(safety.NewPolicy(nil), opts.Clock.Now)
 	if s.opts.History == nil {
 		s.opts.History = config.OpenHistory("")

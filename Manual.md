@@ -1054,16 +1054,27 @@ A shell holds the context's credentials, and kubewing can't check what it runs. 
 
 ## 14. Port-forwarding
 
-`f` on a pod or a service forwards ports on `127.0.0.1` (a service: see [below](#services)). The dialog lists the pod's running forwards (✕ stops one) and offers the declared ports not forwarded yet:
+`f` on a pod or a service forwards ports on `127.0.0.1` (a service: see [below](#services)). The dialog lists the pod's forwards (✕ stops one) and offers the declared ports not forwarded yet:
 
 - Each port is forwarded locally on the same number, except below 1000 (binding those needs root), which gets 8000 added (`8053:53`, `8443:443`).
 - With one port it's prefilled, so `f ⏎` forwards it. With several, a list shows each with name, protocol and container; type a number or name to narrow it, `⏎` adds the highlighted one, the next `⏎` forwards. `⇥` completes to the best match.
 - UDP-only ports are listed but can't be picked (port-forward carries TCP only, as with kubectl).
 - Each port is its own forward. If one fails (a port in use, a local port below 1024), the others still start; the failed ones stay in the field with their error.
 
-From the keyboard, `⇧⇥` goes up into the running forwards; `↑`/`↓` pick, `x` or `⌫` stops one, `⇥`/`Esc` goes back.
+From the keyboard, `⇧⇥` goes up into the forwards; `↑`/`↓` pick, `x` or `⌫` stops one, `r` reconnects it, `⇥`/`Esc` goes back.
 
-The **⇄ N** badge in the tab bar (or `⌥⌘P`) lists all forwards, including those whose pod is no longer shown; `x`, `⌫` or ✕ stops one.
+The **⇄ N** badge in the tab bar (or `⌥⌘P`) lists all forwards, including those whose pod is no longer shown; `x`, `⌫` or ✕ stops one, `r` or ↻ reconnects it.
+
+### Lost connections
+
+A forward loses its connection when the network goes (sleep, a dropped VPN), when its pod goes away, or when the pod refuses a connection to the port (nothing listening there yet, the pod shutting down): kubectl's port-forward ends the whole forward then, too. A connection that stops answering counts as lost after 30 seconds.
+
+- The badge says so: **⇄ 3 · 1 lost**, amber while the lost ones reconnect on their own, red when one waits for you. Its tooltip says how many.
+- The forward's row turns amber and says why it was lost, then why the last attempt failed: `reconnecting (attempt 3) · pods "web-0" not found`.
+- It's re-established on the same local ports, so whatever uses them can just connect again. A service's forward picks a pod anew, so it follows the service to another pod (during a rollout, say).
+- Attempts come after 1, 2, 5 and 10 seconds, then every 30 seconds, until the forward is back or you stop it. A forward to a pod that is gone keeps trying: a StatefulSet's pod comes back under the same name.
+- `r` or ↻ tries at once instead of waiting for the next attempt. On a forward that still looks connected but doesn't get through, `r` starts it anew.
+- `portForward.reconnect: false` in `config.yaml` turns the attempts off: a lost forward turns red and stays lost until `r` or ↻.
 
 ### Services
 
@@ -1071,7 +1082,7 @@ The **⇄ N** badge in the tab bar (or `⌥⌘P`) lists all forwards, including 
 
 - It picks the most active pod: running and ready over pending, ready the longest, fewest restarts (the same choice kubectl makes).
 - Each service port goes to its target port on that pod. A named target port (`targetPort: http`) is looked up in the pod's containers.
-- The forward stays on that pod. If the pod goes away, the forward ends with the reason; `f` again picks a pod anew.
+- The forward stays on that pod while it's connected. If the pod goes away, the forward is lost, and reconnecting picks a pod anew (see [Lost connections](#lost-connections)).
 - A service without a selector (one with manually managed endpoints), or whose selector matches no pod, can't be forwarded; the dialog says why.
 
 A service's forwards are listed as `127.0.0.1:8080 → svc 80 → 8080` with the pod they go to, in its dialog and in `⌥⌘P`.
@@ -1350,6 +1361,9 @@ logs:
   tail: 100                 # lines per container before following, 1 … 10000
   maxStreams: 50            # containers followed at once
   buffer: 50000             # retained lines per log pane, 1000 … 5000000; grows to twice this, then trims back
+
+portForward:
+  reconnect: true           # false: a forward that lost its connection stays lost until retried by hand (r or ↻)
 
 metrics:
   gauges: segments          # segments (default), text, or dial (circular gauge)

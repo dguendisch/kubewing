@@ -292,6 +292,7 @@ func (a *App) PortForwardStart(pane, key string, ports []string) (bridge.PortFor
 }
 func (a *App) PortForwards() []bridge.PortForwardInfo { return a.svc.PortForwards() }
 func (a *App) PortForwardStop(id string) error        { return a.svc.PortForwardStop(id) }
+func (a *App) PortForwardRetry(id string) error       { return a.svc.PortForwardRetry(id) }
 func (a *App) LogsTargets(pane, key, scope string) (bridge.LogsTargets, error) {
 	return a.svc.LogsTargets(pane, key, scope)
 }

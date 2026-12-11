@@ -45,6 +45,9 @@ type Opener struct {
 	applies int                                   // objects Apply created (their uids: applied-<n>)
 	looks   map[string]int                        // describe calls per namespace/name (fake events)
 	opsPods map[string]*corev1.Pod
+	// forwards are the running fake port-forwards per "namespace/pod";
+	// deleting the pod ends them, as the kubelet drops a real one's streams.
+	forwards map[string]map[*source.Forward]func(error)
 }
 
 // Resolve implements source.Opener.
@@ -248,6 +251,11 @@ func (o *Opener) Delete(_ context.Context, _ string, res source.Resolved, namesp
 			o.deleted = map[string]bool{}
 		}
 		o.deleted[string(uid)] = true
+	}
+	if found.Object["kind"] == "Pod" {
+		for _, end := range o.forwards[namespace+"/"+name] {
+			end(errLostPod)
+		}
 	}
 	ev := source.Event{Type: source.Deleted, Item: found.Item()}
 	for _, ch := range o.live[tape] {

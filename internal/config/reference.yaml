@@ -88,6 +88,9 @@ logs:
   maxStreams: 50            # containers followed at once, 1 … 500
   buffer: 50000             # retained lines per log pane, 1000 … 5000000; grows to twice this, then trims back
 
+portForward:
+  reconnect: true           # false: a forward that lost its connection stays lost until retried by hand (r or ↻)
+
 metrics:
   gauges: segments          # segments (default), text (percentages), dial (circular gauge); gauges show hover values
   nodeExporter:             # node metrics through the Kubernetes pod proxy; only polled while shown

@@ -8821,6 +8821,71 @@ test.describe("port-forward to a service", () => {
   });
 });
 
+// A forward that loses its connection: its pod deleted (the tape fake ends
+// the pod's forwards then, and can't forward to it any more). The test
+// applies a pod of its own for it: deletes last for the backend's lifetime.
+test.describe("port-forward losing its connection", () => {
+  test("a lost forward shows in the ⇄ badge and its row, keeps reconnecting; r and ↻ try at once, x stops", async ({ page }) => {
+    await openTape(page, "rel-pods", 6);
+    const table = (await inspect(page)).focusedPane;
+    await page.keyboard.press("a");
+    const region = page.getByRole("region", { name: "apply YAML" });
+    const area = region.getByRole("textbox", { name: "apply YAML" });
+    await area.focus();
+    const yaml = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: e2e-relay\n  namespace: lab\nspec:\n  containers:\n  - name: app\n    image: relay:1\n";
+    // pasted: typed, Monaco would indent each line as the one before it
+    await area.evaluate((el, t) => {
+      const d = new DataTransfer();
+      d.setData("text/plain", t);
+      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+    }, yaml);
+    await page.keyboard.press("ControlOrMeta+S");
+    await expect(region.getByLabel("apply summary")).toHaveText("1 to create");
+    await page.keyboard.press("Enter");
+    await expect(page.getByLabel("message")).toHaveText("applied: 1 created");
+    await page.keyboard.press("Escape");
+    await expect(region).toHaveCount(0);
+    await expect.poll(async () => (await inspect(page)).focusedPane).toBe(table);
+    await expect.poll(async () => (await focused(page)).rows.some((r) => r.cells.includes("e2e-relay"))).toBe(true);
+    const rows = (await focused(page)).rows;
+    await page.keyboard.press("g");
+    for (let i = 0; i < rows.findIndex((r) => r.cells.includes("e2e-relay")); i++) await page.keyboard.press("j");
+    await expect.poll(async () => (await focused(page)).rows[(await focused(page)).selected]?.cells.includes("e2e-relay")).toBe(true);
+
+    // no declared ports: typed
+    await page.keyboard.press("f");
+    const dialog = page.getByRole("dialog", { name: "port-forward" });
+    await dialog.getByRole("combobox", { name: "ports" }).fill("18181:8080");
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    const badge = page.getByRole("button", { name: "active port-forwards" });
+    await expect(badge).toHaveText("⇄ 1");
+    await expect(badge).toHaveClass(/text-fg-muted/);
+
+    // the pod goes: the forward is lost, and tried again (on its own after a second)
+    await page.keyboard.press("ControlOrMeta+Backspace");
+    await page.getByRole("alertdialog", { name: "confirm delete" }).waitFor();
+    await page.keyboard.press("Enter");
+    await expect(badge).toHaveText("⇄ 1 · 1 lost");
+    await expect(badge).toHaveClass(/text-warn/);
+    await expect(badge).toHaveAttribute("title", "port-forwards: 1 lost its connection, reconnecting (⌥⌘P)");
+    await page.keyboard.press("ControlOrMeta+Alt+P");
+    const list = page.getByRole("listbox", { name: "active port-forwards" });
+    const row = list.getByRole("option").first();
+    await expect(row).toContainText("127.0.0.1:18181 → 8080");
+    await expect(row).toContainText('reconnecting (attempt 2) · pods "e2e-relay" not found');
+    await expect(row.getByRole("button", { name: "reconnect 127.0.0.1:18181 → 8080" })).toBeVisible();
+    // r tries at once (the next one on its own is seconds away), ↻ too
+    await page.keyboard.press("r");
+    await expect(row).toContainText("reconnecting (attempt 3)");
+    await row.getByRole("button", { name: "reconnect 127.0.0.1:18181 → 8080" }).click();
+    await expect(row).toContainText(/reconnecting \(attempt [4-9]\)/);
+    await expect(page.getByRole("dialog", { name: "port-forwards" })).toContainText("r reconnect");
+    await page.keyboard.press("x");
+    await expect(page.getByLabel("active port-forwards")).toHaveCount(0);
+  });
+});
+
 /** Drags over the first rendered row of a terminal (a terminal's or a log pane's), left edge to right. */
 async function dragFirstRow(page: Page, host: string) {
   const canvas = page.locator(host + " canvas").first();

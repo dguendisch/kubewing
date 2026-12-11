@@ -21,7 +21,8 @@ import (
 // service's selector picks one pod (the most active, as kubectl ranks
 // them), each service port is forwarded to its target port on that pod (a
 // named target port looked up in the pod's containers), and the forward
-// stays on that pod: it ends when the pod goes, there is no failover.
+// stays on that pod while it's connected: when it's lost (the pod gone …),
+// re-establishing it picks a pod anew (see portforward.go).
 
 func (r row) isService() bool { return r.kind() == "Service" && r.item.Object.GetAPIVersion() == "v1" }
 
@@ -74,10 +75,10 @@ const serviceForwardWait = 10 * time.Second
 // servicePod picks the pod a forward to a service goes to and translates
 // the port specs ("local:servicePort", ":servicePort") to it. ports maps
 // each forwarded pod port back to its service port, for display.
-func (s *Service) servicePod(r row, specs []string) (pod string, out []string, ports map[uint16]uint16, err error) {
+func (s *Service) servicePod(cluster string, obj *unstructured.Unstructured, specs []string) (pod string, out []string, ports map[uint16]uint16, err error) {
 	var svc corev1.Service
-	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(r.item.Object.Object, &svc); err != nil {
-		return "", nil, nil, fmt.Errorf("service %s: %w", r.name(), err)
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(obj.Object, &svc); err != nil {
+		return "", nil, nil, fmt.Errorf("service %s: %w", obj.GetName(), err)
 	}
 	if len(svc.Spec.Selector) == 0 {
 		return "", nil, nil, fmt.Errorf("service %s has no selector, so no pods to forward to", svc.Name)
@@ -108,7 +109,7 @@ func (s *Service) servicePod(r row, specs []string) (pod string, out []string, p
 		parsed[i] = spec{local: local, port: int32(n)}
 	}
 
-	best, err := s.activePod(r, labels.SelectorFromSet(svc.Spec.Selector).String())
+	best, err := s.activePod(cluster, svc.Namespace, svc.Name, labels.SelectorFromSet(svc.Spec.Selector).String())
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -127,17 +128,17 @@ func (s *Service) servicePod(r row, specs []string) (pod string, out []string, p
 	return best.Name, out, ports, nil
 }
 
-// activePod is the most active pod the selector matches in the row's
+// activePod is the most active pod the service's selector matches in its
 // namespace, ranked like kubectl does (running and ready over pending, ready
 // longer, fewer restarts, older).
-func (s *Service) activePod(r row, selector string) (*corev1.Pod, error) {
+func (s *Service) activePod(cluster, namespace, service, selector string) (*corev1.Pod, error) {
 	resource := "pods"
 	if rel, err := s.relator(); err == nil {
-		if res, _, err := rel.ResolveKind(r.cluster, "v1", "Pod"); err == nil {
+		if res, _, err := rel.ResolveKind(cluster, "v1", "Pod"); err == nil {
 			resource = res
 		}
 	}
-	sub, err := s.reg.SubscribeWith(source.Key{Cluster: r.cluster, Resource: resource, Namespace: r.namespace(), LabelSelector: selector}, s.normalizer())
+	sub, err := s.reg.SubscribeWith(source.Key{Cluster: cluster, Resource: resource, Namespace: namespace, LabelSelector: selector}, s.normalizer())
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +156,7 @@ func (s *Service) activePod(r row, selector string) (*corev1.Pod, error) {
 		pods = append(pods, &p)
 	}
 	if len(pods) == 0 {
-		return nil, fmt.Errorf("service %s has no pods (selector %s)", r.name(), selector)
+		return nil, fmt.Errorf("service %s has no pods (selector %s)", service, selector)
 	}
 	sort.Sort(sort.Reverse(podutils.ActivePods(pods)))
 	return pods[0], nil

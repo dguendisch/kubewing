@@ -701,133 +701,6 @@ func (b *batcher) Close() {
 	b.done = true
 }
 
-// PortForwardInfo describes a running port-forward.
-type PortForwardInfo struct {
-	ID        string `json:"id"`
-	Context   string `json:"context"`
-	Namespace string `json:"namespace"`
-	// Pod is the pod forwarded to; for a service, the one it picked.
-	Pod string `json:"pod"`
-	// Service is set when the forward was started on a service.
-	Service string        `json:"service,omitempty"`
-	Ports   []ForwardPort `json:"ports"`
-	// Error is set once the forward ended on its own (pod gone …); it then
-	// stays in the list until stopped, so the user sees why.
-	Error string `json:"error,omitempty"`
-}
-
-// ForwardPort is one forwarded port: local on 127.0.0.1, remote on the
-// pod, and for a service the service port it stands for.
-type ForwardPort struct {
-	Local   uint16 `json:"local"`
-	Remote  uint16 `json:"remote"`
-	Service uint16 `json:"service,omitempty"`
-}
-
-type forward struct {
-	info PortForwardInfo
-	f    *source.Forward
-}
-
-// PortForwardStart forwards local ports (on 127.0.0.1) to the pod of a row,
-// or for a service, to one of its pods (see servicePod): its ports are then
-// service ports. ports are "local:remote" or "remote"/":remote" for a
-// random local port.
-// It doesn't change cluster state, so it needs no token and works on
-// read-only contexts.
-func (s *Service) PortForwardStart(paneID, key string, ports []string) (PortForwardInfo, error) {
-	if s.opts.Actor == nil {
-		return PortForwardInfo{}, errors.New("port-forward is not available")
-	}
-	r, err := s.row(paneID, key)
-	if err != nil {
-		return PortForwardInfo{}, err
-	}
-	if !r.isPod() && !r.isService() {
-		return PortForwardInfo{}, fmt.Errorf("port-forward needs a pod or service, not %s", strings.ToLower(r.kind()))
-	}
-	if len(ports) == 0 {
-		return PortForwardInfo{}, errors.New("no ports given")
-	}
-	norm := make([]string, len(ports))
-	for i, p := range ports {
-		if !strings.Contains(p, ":") {
-			p = ":" + p
-		}
-		norm[i] = p
-	}
-	info := PortForwardInfo{Context: r.context, Namespace: r.namespace(), Pod: r.name()}
-	var svcPorts map[uint16]uint16
-	if r.isService() {
-		info.Service = r.name()
-		if info.Pod, norm, svcPorts, err = s.servicePod(r, norm); err != nil {
-			return PortForwardInfo{}, err
-		}
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	f, err := s.opts.Actor.PortForward(ctx, r.cluster, r.namespace(), info.Pod, norm)
-	if err != nil {
-		return PortForwardInfo{}, err
-	}
-	for _, p := range f.Ports {
-		info.Ports = append(info.Ports, ForwardPort{Local: p.Local, Remote: p.Remote, Service: svcPorts[p.Remote]})
-	}
-	s.mu.Lock()
-	s.next++
-	info.ID = fmt.Sprintf("f%d", s.next)
-	fw := &forward{f: f, info: info}
-	s.forwards[fw.info.ID] = fw
-	s.mu.Unlock()
-	go func() {
-		<-f.Done
-		s.mu.Lock()
-		if _, ok := s.forwards[fw.info.ID]; ok {
-			if err := f.Err(); err != nil {
-				fw.info.Error = err.Error()
-			} else {
-				fw.info.Error = "ended"
-			}
-		}
-		s.mu.Unlock()
-		s.emitForwards()
-	}()
-	s.emitForwards()
-	return fw.info, nil
-}
-
-// PortForwards lists port-forwards, oldest first.
-func (s *Service) PortForwards() []PortForwardInfo {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := make([]PortForwardInfo, 0, len(s.forwards))
-	for _, f := range s.forwards {
-		out = append(out, f.info)
-	}
-	slices.SortFunc(out, func(a, b PortForwardInfo) int {
-		ai, _ := strconv.Atoi(a.ID[1:])
-		bi, _ := strconv.Atoi(b.ID[1:])
-		return ai - bi
-	})
-	return out
-}
-
-// PortForwardStop stops (and removes) a port-forward.
-func (s *Service) PortForwardStop(id string) error {
-	s.mu.Lock()
-	fw, ok := s.forwards[id]
-	delete(s.forwards, id)
-	s.mu.Unlock()
-	if !ok {
-		return fmt.Errorf("unknown port-forward %s", id)
-	}
-	fw.f.Stop()
-	s.emitForwards()
-	return nil
-}
-
-func (s *Service) emitForwards() { s.emit.Emit(PortForwardsEvent, s.PortForwards()) }
-
 // shutdownWait bounds how long Shutdown waits for sessions to clean up
 // (ops pods being deleted) before the app quits anyway.
 const shutdownWait = 10 * time.Second
@@ -851,7 +724,7 @@ func (s *Service) Shutdown() {
 		s.endSession(ss)
 	}
 	for _, f := range forwards {
-		f.f.Stop()
+		f.end()
 	}
 	for _, w := range leased {
 		w.sub.Close()

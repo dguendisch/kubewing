@@ -9,6 +9,7 @@
 - a few consistency fixes for the config editor
 - a new version opens the update dialog by itself, once per version, when you aren't typing or in another dialog
 - resizable dialogs: drag the edges or corners of the settings and keyboard shortcuts editors, the drain progress, node shell with its YAML, columns, open cluster, field history and update dialogs
+- port-forwards that lose their connection reconnect on their own, on the same local ports; the ⇄ badge and the forward's row show it, and `r` or ↻ reconnects at once (`portForward.reconnect: false` turns the automatic reconnect off)
 
 ### Changed
 - `⌘T`, `⌥⌘T` and tabs opened from a tab (jumps, logs, debug shells) open right after the current tab instead of last (`tabs.newTab: last` restores the old behavior)

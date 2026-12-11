@@ -161,7 +161,8 @@ func (o *ClusterOpener) PortForward(ctx context.Context, cluster, namespace, pod
 }
 
 // PortForward forwards on 127.0.0.1 only, like `kubectl port-forward`:
-// SPDY tunneled over WebSocket first, plain SPDY as fallback.
+// SPDY tunneled over WebSocket first (its tunnel watched, see
+// liveTunnelDialer), plain SPDY as fallback.
 func (c *Cluster) PortForward(ctx context.Context, namespace, pod string, ports []string) (*Forward, error) {
 	cs, err := kubernetes.NewForConfigAndClient(c.Config, c.http)
 	if err != nil {
@@ -173,7 +174,7 @@ func (c *Cluster) PortForward(ctx context.Context, namespace, pod string, ports 
 		return nil, err
 	}
 	dialer := spdy.NewDialer(upgrader, &http.Client{Transport: transport}, "POST", u)
-	tunnel, err := portforward.NewSPDYOverWebsocketDialer(u, c.Config)
+	tunnel, err := newLiveTunnelDialer(u, c.Config)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +191,7 @@ func (c *Cluster) PortForward(ctx context.Context, namespace, pod string, ports 
 	var mu sync.Mutex
 	var runErr error
 	go func() {
-		err := fw.ForwardPorts()
+		err := tunnel.lostErr(fw.ForwardPorts())
 		mu.Lock()
 		runErr = err
 		mu.Unlock()

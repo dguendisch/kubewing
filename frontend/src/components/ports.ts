@@ -10,9 +10,22 @@ export function forwardsTo(list: PortForward[], context: string | undefined, nam
   return list.filter((f) => f.context === context && f.namespace === (namespace ?? "") && (service ? f.service === name : !f.service && f.pod === name));
 }
 
-/** Remote ports already forwarded by live (not ended) forwards; a service's are its service ports. Pure. */
+/**
+ * Remote ports already forwarded; a service's are its service ports. A lost
+ * forward keeps them: it's re-established on its own local ports. Pure.
+ */
 export function forwardedRemotes(list: PortForward[]): Set<number> {
-  return new Set(list.filter((f) => !f.error).flatMap((f) => f.ports.map((p) => p.service ?? p.remote)));
+  return new Set(list.flatMap((f) => f.ports.map((p) => p.service ?? p.remote)));
+}
+
+/** Forwards that lost their connection (reconnecting or lost), for the ⇄ badge. Pure. */
+export const downForwards = (list: PortForward[]) => list.filter((f) => f.status !== "active").length;
+
+/** A lost forward's state: "reconnecting (attempt 3) · why", "lost · why"; "" while active. Pure. */
+export function forwardState(f: PortForward): string {
+  if (f.status === "active") return "";
+  const state = f.status === "lost" ? "lost" : f.attempts ? `reconnecting (attempt ${f.attempts + 1})` : "reconnecting";
+  return f.error ? `${state} · ${f.error}` : state;
 }
 
 /** "127.0.0.1:18080 → 8080, …"; a service's: "127.0.0.1:8080 → svc 80 → 8080" (service port, then the pod's) */

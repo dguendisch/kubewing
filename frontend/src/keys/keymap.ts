@@ -159,6 +159,7 @@ export type CommandId =
   | "logs.scrollRight"
   | "portforward.list"
   | "portforward.stop"
+  | "portforward.retry"
   | "confirm.accept"
   | "confirm.cancel"
   | "help.toggle"
@@ -212,7 +213,7 @@ export const commandIds: readonly CommandId[] = [
   "rbac.tree", "rbac.root", "rbac.rootSplit", "rbac.rootTab", "rbac.openTab", "rbac.toggleClusterWide",
   "logs.focusFilter", "logs.blurFilter", "logs.toggleTimestamps", "logs.toggleFollow", "logs.toggleWrap", "logs.containers", "logs.clear", "logs.find", "logs.findNext", "logs.findPrev", "logs.findClose",
   "logs.lineDown", "logs.lineUp", "logs.pageDown", "logs.pageUp", "logs.top", "logs.bottom", "logs.scrollLeft", "logs.scrollRight",
-  "portforward.list", "portforward.stop", "confirm.accept", "confirm.cancel", "help.toggle", "help.find", "help.findNext", "help.findPrev", "help.findClose", "update.check", "edit.submit", "edit.back", "edit.decode", "apply.open", "apply.force",
+  "portforward.list", "portforward.stop", "portforward.retry", "confirm.accept", "confirm.cancel", "help.toggle", "help.find", "help.findNext", "help.findPrev", "help.findClose", "update.check", "edit.submit", "edit.back", "edit.decode", "apply.open", "apply.force",
   "term.find", "term.findNext", "term.findPrev", "term.findClose", "term.clear", "term.selectAll",
   "view.columns", "view.toggleMetrics", "view.toggleAllocation", "view.zoomIn", "view.zoomOut", "view.zoomReset", "history.toggleRecording",
   "travel.toggle", "travel.prev", "travel.next", "travel.back", "travel.forward", "travel.start", "travel.live", "travel.field",
@@ -503,9 +504,10 @@ export const defaultBindings: Binding[] = [
   { key: "ArrowLeft", command: "logs.scrollLeft", when: ["logs"] },
   { key: "ArrowRight", command: "logs.scrollRight", when: ["logs"] },
   { key: "Alt+Meta+P", command: "portforward.list" },
-  // the same keys as the running forwards in the f dialog: ↑/↓ pick, x or ⌫ stops
+  // the same keys as the running forwards in the f dialog: ↑/↓ pick, x or ⌫ stops, r reconnects
   { key: "X", command: "portforward.stop", when: ["forwards"] },
   { key: "Backspace", command: "portforward.stop", when: ["forwards"] },
+  { key: "R", command: "portforward.retry", when: ["forwards"] },
   { key: "Escape", command: "detail.close", when: ["forwards"] },
   { key: "ArrowDown", command: "row.down", when: ["forwards"] },
   { key: "ArrowUp", command: "row.up", when: ["forwards"] },

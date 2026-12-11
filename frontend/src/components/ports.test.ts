@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultLocal, describeForward, forwardedRemotes, forwardsTo, forwardTarget, lastToken, listedRemotes, parsePorts, portCandidates } from "./ports";
+import { defaultLocal, describeForward, downForwards, forwardedRemotes, forwardState, forwardsTo, forwardTarget, lastToken, listedRemotes, parsePorts, portCandidates } from "./ports";
 import { rank } from "../complete/complete";
 
 describe("ports", () => {
@@ -43,19 +43,33 @@ describe("ports", () => {
   });
 
   it("finds a pod's forwards and which remote ports they already cover", () => {
-    const fw = (id: string, ctx: string, ns: string, pod: string, remote: number, error?: string) => ({ id, context: ctx, namespace: ns, pod, ports: [{ local: 10000 + remote, remote }], error });
-    const list = [fw("f1", "kind", "kube-system", "coredns", 9153), fw("f2", "kind", "kube-system", "coredns", 53, "ended"), fw("f3", "kind", "default", "coredns", 8080), fw("f4", "dev", "kube-system", "coredns", 8181)];
+    const fw = (id: string, ctx: string, ns: string, pod: string, remote: number, error?: string) => ({ id, context: ctx, namespace: ns, pod, ports: [{ local: 10000 + remote, remote }], status: error ? ("reconnecting" as const) : ("active" as const), error });
+    const list = [fw("f1", "kind", "kube-system", "coredns", 9153), fw("f2", "kind", "kube-system", "coredns", 53, "lost connection to pod"), fw("f3", "kind", "default", "coredns", 8080), fw("f4", "dev", "kube-system", "coredns", 8181)];
     const mine = forwardsTo(list, "kind", "kube-system", "coredns");
     expect(mine.map((f) => f.id)).toEqual(["f1", "f2"]);
-    // an ended forward doesn't hold its port any more: it can be offered again
-    expect([...forwardedRemotes(mine)]).toEqual([9153]);
+    // a lost forward keeps its port: it's re-established on it
+    expect([...forwardedRemotes(mine)]).toEqual([9153, 53]);
     expect(describeForward(mine[0]!)).toBe("127.0.0.1:19153 → 9153");
     expect(forwardTarget(mine[0]!)).toBe("kube-system/coredns");
   });
 
+  it("says how a lost forward is doing; the badge counts those down", () => {
+    const f = { id: "f1", context: "kind", namespace: "ns", pod: "p", ports: [{ local: 8080, remote: 80 }] };
+    const up = { ...f, status: "active" as const };
+    const dropped = { ...f, status: "reconnecting" as const, error: "lost connection to pod" };
+    const failing = { ...f, status: "reconnecting" as const, error: 'pods "p" not found', attempts: 2 };
+    const lost = { ...f, status: "lost" as const, error: "lost connection to pod", attempts: 1 };
+    expect(forwardState(up)).toBe("");
+    expect(forwardState(dropped)).toBe("reconnecting · lost connection to pod");
+    expect(forwardState(failing)).toBe('reconnecting (attempt 3) · pods "p" not found');
+    expect(forwardState(lost)).toBe("lost · lost connection to pod");
+    expect(forwardState({ ...f, status: "reconnecting" as const })).toBe("reconnecting");
+    expect(downForwards([up, dropped, failing, lost])).toBe(3);
+  });
+
   it("keeps a service's forwards apart from its pod's, by service port", () => {
-    const viaSvc = { id: "f5", context: "kind", namespace: "shop", pod: "web-a", service: "web", ports: [{ local: 8080, remote: 8080, service: 80 }] };
-    const direct = { id: "f6", context: "kind", namespace: "shop", pod: "web-a", ports: [{ local: 9090, remote: 9090 }] };
+    const viaSvc = { id: "f5", context: "kind", namespace: "shop", pod: "web-a", service: "web", ports: [{ local: 8080, remote: 8080, service: 80 }], status: "active" as const };
+    const direct = { id: "f6", context: "kind", namespace: "shop", pod: "web-a", ports: [{ local: 9090, remote: 9090 }], status: "active" as const };
     const list = [viaSvc, direct];
     expect(forwardsTo(list, "kind", "shop", "web", true).map((f) => f.id)).toEqual(["f5"]);
     expect(forwardsTo(list, "kind", "shop", "web-a").map((f) => f.id)).toEqual(["f6"]);

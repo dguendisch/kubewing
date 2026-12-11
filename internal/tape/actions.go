@@ -3,6 +3,7 @@ package tape
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -15,6 +16,8 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/yaml"
 
 	"github.com/dguendisch/kubewing/internal/source"
@@ -322,10 +325,18 @@ type ExitError int
 func (e ExitError) Error() string   { return fmt.Sprintf("command terminated with exit code %d", int(e)) }
 func (e ExitError) ExitStatus() int { return int(e) }
 
+// errLostPod is how client-go ends a forward whose connection closed.
+var errLostPod = errors.New("lost connection to pod")
+
 // PortForward implements source.Actor: reports the requested ports (a
 // random local port for ":remote") without listening. Like an unprivileged
-// process on macOS/Linux it can't bind local ports below 1024.
-func (o *Opener) PortForward(_ context.Context, _, _, _ string, ports []string) (*source.Forward, error) {
+// process on macOS/Linux it can't bind local ports below 1024. A pod the
+// tapes don't have (any more) can't be forwarded to, and deleting one ends
+// its forwards.
+func (o *Opener) PortForward(_ context.Context, _, namespace, pod string, ports []string) (*source.Forward, error) {
+	if o.podGone(namespace, pod) {
+		return nil, apierrors.NewNotFound(schema.GroupResource{Resource: "pods"}, pod)
+	}
 	f := &source.Forward{}
 	for i, p := range ports {
 		local, remote, ok := strings.Cut(p, ":")
@@ -347,10 +358,47 @@ func (o *Opener) PortForward(_ context.Context, _, _, _ string, ports []string) 
 	}
 	done := make(chan struct{})
 	var once sync.Once
+	var mu sync.Mutex
+	var err error
+	key := namespace + "/" + pod
+	// end runs under o.mu
+	end := func(e error) {
+		once.Do(func() {
+			mu.Lock()
+			err = e
+			mu.Unlock()
+			delete(o.forwards[key], f)
+			close(done)
+		})
+	}
 	f.Done = done
-	f.Stop = func() { once.Do(func() { close(done) }) }
-	f.Err = func() error { return nil }
+	f.Stop = func() {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		end(nil)
+	}
+	f.Err = func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		return err
+	}
+	o.mu.Lock()
+	if o.forwards == nil {
+		o.forwards = map[string]map[*source.Forward]func(error){}
+	}
+	if o.forwards[key] == nil {
+		o.forwards[key] = map[*source.Forward]func(error){}
+	}
+	o.forwards[key][f] = end
+	o.mu.Unlock()
 	return f, nil
+}
+
+// podGone reports whether the tapes have no pod namespace/name (any more):
+// one deleted, or never there.
+func (o *Opener) podGone(namespace, name string) bool {
+	u, _, ok := o.current(namespace, name)
+	return !ok || u.GetKind() != "Pod"
 }
 
 // gardenctlTarget is the target of the shell's gardenctl session (its
