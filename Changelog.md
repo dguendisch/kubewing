@@ -1,6 +1,9 @@
 # Changelog
 ## [Unreleased]
 
+### Added
+- the label and annotate dialogs can be resized by dragging their edges or corners
+
 ## [1.3.0] - 2026-12-14
 
 ### Added

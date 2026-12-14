@@ -887,6 +887,8 @@ With rows marked, copy name, copy cell(s), label, annotate, scale, rollout resta
 
 `⏎` applies, `Esc` cancels. Anything refused (an invalid key or value, a removed key that isn't set, a webhook) stays in the dialog with your text kept. Only the keys given are sent, with the object's UID, so a recreated object with the same name is never hit.
 
+Drag the dialog's edges or corners to resize it, the list taking the room; double-click one for the default size.
+
 ### Scale
 
 `s` scales a workload (deployment, stateful set, replica set, a custom resource with a scale subresource), as `kubectl scale --replicas` does. The dialog is prefilled with the current replicas, selected, so typing replaces them. Rows without replicas don't have the entry.

@@ -6,6 +6,7 @@ import type { Batch } from "../transport/types";
 import { rank, type Candidate } from "../complete/complete";
 import { hasChanges, parseMeta, parseReplicas, quoteValue, recentCandidates, tokenAt, unionCurrent, unionMeta, type MetaChange } from "./metaForm";
 import { useRealPointerMove } from "./realPointer";
+import { useResizable } from "./Resizable";
 
 /**
  * ⇧L / ⇧A / s: label, annotate or scale the selected row, as kubectl
@@ -36,6 +37,18 @@ export function MetaDialog() {
 const errorText = (e: unknown) => String((e as Error)?.message ?? e);
 const field = "rounded border border-border bg-bg px-2 py-1 text-fg outline-none focus:border-accent";
 const frame = "absolute top-16 left-1/2 z-30 flex -translate-x-1/2 flex-col gap-2 border border-accent bg-bg-elev p-3 shadow-dialog";
+/** A label / annotate dialog: resizable (the key list taking the room), its size kept per kind. */
+function useMetaFrame(kind: "label" | "annotate") {
+  const { root, rect, style, grips } = useResizable<HTMLFormElement>(kind, { w: 384, h: 200 });
+  const box = "absolute z-30 flex flex-col gap-2 border border-accent bg-bg-elev p-3 shadow-dialog";
+  return {
+    root,
+    style,
+    grips,
+    className: rect ? box : `${frame} w-[36rem]`,
+    list: `flex flex-col overflow-auto border border-border py-0.5 ${rect ? "min-h-0 flex-1" : "max-h-60"}`,
+  };
+}
 
 function Meta({ kind, serverId, rowKey, name }: { kind: "label" | "annotate"; serverId: string; rowKey: string; name: string }) {
   const [current, setCurrent] = useState<Record<string, string>>();
@@ -43,6 +56,7 @@ function Meta({ kind, serverId, rowKey, name }: { kind: "label" | "annotate"; se
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const box = useMetaFrame(kind);
   const what = kind === "label" ? "labels" : "annotations";
 
   useEffect(() => {
@@ -78,9 +92,11 @@ function Meta({ kind, serverId, rowKey, name }: { kind: "label" | "annotate"; se
 
   return (
     <form
+      ref={box.root}
       role="dialog"
       aria-label={kind}
-      className={`${frame} w-[36rem]`}
+      style={box.style}
+      className={box.className}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -89,10 +105,11 @@ function Meta({ kind, serverId, rowKey, name }: { kind: "label" | "annotate"; se
         if (e.key === "Escape") setUI(S.closeOverlay);
       }}
     >
+      {box.grips}
       <div className="text-fg">
         {kind} <span className="font-semibold">{name}</span>
       </div>
-      <ul aria-label={what} className="flex max-h-60 flex-col overflow-auto border border-border py-0.5">
+      <ul aria-label={what} className={box.list}>
         {current === undefined ? <li className="px-2 text-fg-muted">loading…</li> : null}
         {current && !Object.keys(current).length && !added.length ? <li className="px-2 text-fg-muted">no {what}</li> : null}
         {Object.entries(current ?? {})
@@ -402,6 +419,7 @@ function MetaMany({ kind, batch }: { kind: "label" | "annotate"; batch: Batch })
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const box = useMetaFrame(kind);
   const what = kind === "label" ? "labels" : "annotations";
   const n = batch.rows.length;
   const keys = unionMeta(batch.rows.map((r) => (kind === "label" ? r.labels : r.annotations)));
@@ -429,9 +447,11 @@ function MetaMany({ kind, batch }: { kind: "label" | "annotate"; batch: Batch })
 
   return (
     <form
+      ref={box.root}
       role="dialog"
       aria-label={`${kind} ${n}`}
-      className={`${frame} w-[36rem]`}
+      style={box.style}
+      className={box.className}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -440,12 +460,13 @@ function MetaMany({ kind, batch }: { kind: "label" | "annotate"; batch: Batch })
         if (e.key === "Escape") setUI(S.closeOverlay);
       }}
     >
+      {box.grips}
       <div className="text-fg">
         {kind} <span className="font-semibold">{n} {batch.rows.every((r) => r.kind === batch.rows[0]!.kind) ? `${batch.rows[0]!.kind.toLowerCase()}s` : "objects"}</span>
         <span className="text-fg-muted"> · {rowsTitle(batch)}</span>
       </div>
       <Skipped b={batch} />
-      <ul aria-label={what} className="flex max-h-60 flex-col overflow-auto border border-border py-0.5">
+      <ul aria-label={what} className={box.list}>
         {!keys.length && !added.length ? <li className="px-2 text-fg-muted">no {what}</li> : null}
         {keys.map((k) => {
           const shared = k.values.length === 1;

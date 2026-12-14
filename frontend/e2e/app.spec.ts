@@ -6784,7 +6784,7 @@ test.describe("object actions", () => {
       }).toBe(true);
     });
 
-    test("⇧A annotates; a click on a key takes it into the field; esc cancels", async ({ page }) => {
+    test("⇧A annotates; a click on a key takes it into the field; it resizes; esc cancels", async ({ page }) => {
       await openMeta(page);
       await select(page, "m-api");
       await page.keyboard.press("Shift+A");
@@ -6801,6 +6801,8 @@ test.describe("object actions", () => {
       }).toBe(true);
       await page.keyboard.press("Shift+A");
       await expect(dialog).toBeVisible();
+      // its corner resizes it, the list taking the room
+      await expectResizable(page, dialog, 60, dialog.getByRole("list", { name: "annotations" }));
       await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);
       expect((await inspect(page)).focus).toBe("table");
