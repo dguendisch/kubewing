@@ -1,6 +1,8 @@
 # Changelog
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
 ### Added
 - `⌘K` in a shell clears its scrollback and the screen above the prompt (rebindable as `term.clear`)
 - `⌘A` in a shell or log pane selects all its text (rebindable as `term.selectAll`)
