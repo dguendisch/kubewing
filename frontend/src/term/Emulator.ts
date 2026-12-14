@@ -24,12 +24,12 @@ function drawGlyphUnderCursor(renderer: CanvasRenderer) {
     if (!cell) return base.call(self, x, y);
     const { ctx, metrics, theme } = self as { ctx: CanvasRenderingContext2D; metrics: { width: number; height: number; baseline: number }; theme: ITheme };
     const left = x * metrics.width, top = y * metrics.height;
-    ctx.fillStyle = theme.cursor ?? "#fff";
+    ctx.fillStyle = theme.cursor ?? theme.foreground ?? "";
     ctx.fillRect(left, top, metrics.width * Math.max(1, cell.width), metrics.height);
     if (cell.flags & CellFlags.INVISIBLE || (!cell.codepoint && !cell.grapheme_len)) return;
     const text = cell.grapheme_len > 0 && self.currentBuffer.getGraphemeString ? self.currentBuffer.getGraphemeString(y, x) : String.fromCodePoint(cell.codepoint);
     ctx.font = `${cell.flags & CellFlags.ITALIC ? "italic " : ""}${cell.flags & CellFlags.BOLD ? "bold " : ""}${self.fontSize}px ${self.fontFamily}`;
-    ctx.fillStyle = theme.cursorAccent ?? theme.background ?? "#000";
+    ctx.fillStyle = theme.cursorAccent ?? theme.background ?? "";
     ctx.fillText(text, left, top + metrics.baseline);
   };
 }
