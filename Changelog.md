@@ -4,6 +4,9 @@
 ### Added
 - the label and annotate dialogs can be resized by dragging their edges or corners
 
+### Changed
+- an empty history field in the log dialog shows all of the log, as `all` does
+
 ## [1.3.0] - 2026-12-14
 
 ### Added

@@ -9,7 +9,7 @@ export interface LogForm {
   containers: string[];
   /** The ones checked. */
   picked: string[];
-  /** "100" = the last 100 lines, "10m" / "1h30m" = since then, "all" = everything. */
+  /** "100" = the last 100 lines, "10m" / "1h30m" = since then, "all" or empty = everything. */
   history: string;
   follow: boolean;
   /** The previous, terminated instance of each container (kubectl logs -p); read once, so it overrides follow. */
@@ -69,7 +69,8 @@ const duration = /^(\d+(\.\d+)?(h|m|s|ms))+$/;
 /** The history field as LogsOptions fields, or what's wrong with it. */
 export function parseHistory(h: string): Pick<LogsOptions, "tail" | "since" | "all"> | string {
   const v = h.trim().toLowerCase();
-  if (v === "all") return { all: true };
+  // empty is all too
+  if (v === "" || v === "all") return { all: true };
   if (/^\d+$/.test(v)) {
     const n = Number(v);
     return n > 0 ? { tail: n } : "the number of lines must be at least 1";

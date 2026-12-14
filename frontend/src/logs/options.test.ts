@@ -15,10 +15,11 @@ describe("log dialog form", () => {
     expect(parseHistory("1h30m")).toEqual({ since: "1h30m" });
     expect(parseHistory("1.5h")).toEqual({ since: "1.5h" });
     expect(parseHistory("All")).toEqual({ all: true });
+    expect(parseHistory("")).toEqual({ all: true });
+    expect(parseHistory("  ")).toEqual({ all: true });
     expect(parseHistory("0")).toBe("the number of lines must be at least 1");
     expect(parseHistory("0m")).toMatch(/duration/);
     expect(parseHistory("10 minutes")).toMatch(/duration/);
-    expect(parseHistory("")).toMatch(/duration/);
   });
 
   it("toggles containers, keeping their order", () => {

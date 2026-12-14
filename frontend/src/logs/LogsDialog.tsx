@@ -149,7 +149,7 @@ function Dialog({ paneId, serverId, rowKey, scope }: { paneId: string; serverId:
               placeholder="100, 10m or all"
               className={`${field} ${error ? "border-deleted" : ""}`}
             />
-            <span className="text-small">the last lines per container (100), since a duration ago (10m, 1h30m), or all</span>
+            <span className="text-small">the last lines per container (100), since a duration ago (10m, 1h30m), or all (also empty)</span>
           </label>
           <div className="flex gap-4">
             <label className={`flex items-center gap-1.5 ${form.previous ? "text-fg-muted" : "text-fg"}`} title={form.previous ? "the previous instance's logs are read once" : undefined}>
