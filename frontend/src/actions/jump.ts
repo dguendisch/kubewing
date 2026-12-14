@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { ClusterEntry, ObservabilityLinks, OwnedScan, Relation, Relations } from "../transport/types";
+import type { ClusterEntry, JumpTarget, ObservabilityLinks, OwnedScan, Relation, Relations } from "../transport/types";
 
 /**
  * The jump menu (⌘J): where a row leads, as Go computed it (see
@@ -32,6 +32,8 @@ export interface JumpItem {
   indent?: number;
   /** A cluster to open (resolved only when chosen: the garden may ask to log in). */
   cluster?: ClusterEntry;
+  /** Where that cluster lands (a Shoot in its garden); unset: listing nothing, ⌘O over it. */
+  land?: JumpTarget;
   /** Explicitly search for a field manager's controller / pods. */
   managers?: string[];
   /** The Observability Links entry: ⏎ opens or closes its links. */
@@ -103,6 +105,7 @@ export function jumpItems(rel: Relations, scan: Pick<JumpState, "scanning" | "sc
     label: c.label,
     type: c.type,
     cluster: c.entry,
+    land: c.target,
     detail: scan.resolving === c.id ? "resolving…" : undefined,
     disabled: c.entry.disabled,
     note: scan.clusterError?.id === c.id ? scan.clusterError.message : undefined,

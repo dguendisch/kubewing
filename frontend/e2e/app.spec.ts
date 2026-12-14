@@ -10670,6 +10670,36 @@ test.describe("⌘⇧O: open a cluster", () => {
     await expect(jump.getByRole("menuitem", { name: /^Seed links/ })).toContainText("seed soil isn't a managed seed");
     await page.keyboard.press("Escape");
   });
+
+  test("⌘J on a row in a shoot's control plane namespace: the Shoot in its garden, listed narrowed to it; ⌘← goes back", async ({ page }) => {
+    const jump = page.getByRole("menu", { name: /^jump from/ });
+    await ready(page);
+    // the managed seed loam's cluster (its shoot garden/loam), on managed resources of bar's control plane
+    await page.keyboard.press("ControlOrMeta+Shift+O");
+    await page.getByRole("combobox", { name: "cluster" }).fill("https://dashboard.tape.example/namespace/garden/shoots/loam");
+    await expect(options(page)).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    await page.getByRole("combobox", { name: "resource" }).fill("e2e-managedresources");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => { const p = await focused(page); return p.spec.resource === "e2e-managedresources" && p.status?.synced ? p.total : -1; }).toBe(4);
+    const seed = (await focused(page)).spec as { context?: string };
+
+    await page.keyboard.press("g");
+    await page.keyboard.press("ControlOrMeta+J");
+    await expect(jump.getByRole("separator").first()).toHaveAccessibleName("clusters");
+    await expect(jump.getByRole("menuitem").first()).toHaveText("shoot foo/bar in the garden");
+    await expect(jump.locator("[data-active]")).toHaveText("shoot foo/bar in the garden");
+    // ⏎: the garden in bar's project, on shoots narrowed to bar (no ⌘O over it)
+    await page.keyboard.press("Enter");
+    await expect(jump).toHaveCount(0);
+    await expect.poll(async () => { const p = await focused(page); return p.status?.synced ? { ...p.spec, total: p.total } : undefined; }).toMatchObject({
+      context: expect.stringMatching(/^@\d+\/tape-garden$/), resource: "shoots", namespace: "garden-foo", filter: 'o.metadata.name == "bar"', total: 1,
+    });
+    expect((await focused(page)).rows.map((r) => r.key)).toEqual(["shoot-bar"]);
+    expect((await inspect(page)).overlays).toEqual([]);
+    await page.keyboard.press("ControlOrMeta+ArrowLeft");
+    await expect.poll(async () => (await focused(page)).spec).toMatchObject({ context: seed.context, resource: "e2e-managedresources" });
+  });
 });
 
 // e2e-batch, by name: b-del-0, b-del-1, b-pod-0, b-pod-1, b-scale-0, b-scale-1. Deletes and

@@ -13,6 +13,7 @@ import (
 
 	"github.com/dguendisch/kubewing/internal/config"
 	"github.com/dguendisch/kubewing/internal/gardener"
+	"github.com/dguendisch/kubewing/internal/relations"
 	"github.com/dguendisch/kubewing/internal/source"
 	"github.com/dguendisch/kubewing/internal/tape"
 )
@@ -346,7 +347,7 @@ func TestClusterJumps(t *testing.T) {
 	root, _ := filepath.Abs("../..")
 	t.Chdir(root)
 	op := &tape.Opener{Tapes: map[string]*tape.Tape{}}
-	for _, n := range []string{"garden-shoots", "garden-projects", "garden-cas", "garden-seeds", "garden-managedseeds", "e2e-static"} {
+	for _, n := range []string{"garden-shoots", "garden-projects", "garden-cas", "garden-seeds", "garden-managedseeds", "e2e-static", "e2e-managedresources"} {
 		tp, err := tape.Load("testdata/tapes/" + n + ".yaml")
 		if err != nil {
 			t.Fatal(err)
@@ -408,6 +409,37 @@ func TestClusterJumps(t *testing.T) {
 		if l := svc.Location(cp.Cluster, ns); l.Plane != "seed" || l.Seed != "loam" || l.SeedKind != "managed" || l.Shoot != "" {
 			t.Errorf("location in %q: %+v", ns, l)
 		}
+	}
+	// a row in a shoot's control plane namespace on the seed (another shoot's too): that Shoot in the garden
+	mrs := openSynced(t, svc, "source: {cluster: \""+cp.Cluster+"\", namespace: shoot--foo--baz, resource: managedresources}", 4)
+	rel, err := svc.Relations(mrs.Pane, "mr-ok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTarget := relations.Target{Resource: "shoots", Filter: `o.metadata.name == "bar"`}
+	if c := rel.Clusters; len(c) != 1 || c[0].ID != "cluster:gardenShoot" || c[0].Label != "shoot foo/bar in the garden" || c[0].Type != "shoot" ||
+		c[0].Entry.Garden != "tape-garden" || c[0].Entry.Project != "foo" || c[0].Entry.Shoot != "" || c[0].Entry.From != "jump" || c[0].Target == nil || *c[0].Target != wantTarget {
+		t.Fatalf("garden shoot: %+v", c)
+	}
+	if o, err := svc.OpenCluster(rel.Clusters[0].Entry); err != nil || o.Cluster != g.Cluster || o.Namespace != "garden-foo" {
+		t.Errorf("garden shoot opened: %+v %v", o, err)
+	}
+	// the namespace's own row too; not another namespace's, nor on the garden
+	nsRow := func(name string) *unstructured.Unstructured {
+		u := &unstructured.Unstructured{}
+		u.SetAPIVersion("v1")
+		u.SetKind("Namespace")
+		u.SetName(name)
+		return u
+	}
+	if j, ok := svc.gardenShootJump(cp.Cluster, "", nsRow("shoot--foo--baz"), "Namespace", ""); !ok || j.Target.Filter != `o.metadata.name == "baz"` {
+		t.Errorf("namespace row: %+v %v", j, ok)
+	}
+	if _, ok := svc.gardenShootJump(cp.Cluster, "", nsRow("kube-system"), "Namespace", ""); ok {
+		t.Error("another namespace's row")
+	}
+	if _, ok := svc.gardenShootJump(g.Cluster, "", nsRow("shoot--foo--baz"), "Namespace", ""); ok {
+		t.Error("on the garden")
 	}
 	// ⌘⇧P works on what ⌘J opened, as on a ⌘⇧O pick
 	o, err := svc.OtherPlane(cp.Cluster, cp.Namespace)
@@ -474,7 +506,11 @@ func TestClusterJumps(t *testing.T) {
 	}
 
 	// not a garden: nothing (tape's own cluster), nor other kinds
-	res := openSynced(t, svc, "source: {resource: shoots}", 3)
+	res := openSynced(t, svc, "source: {resource: managedresources}", 4)
+	if rel, _ := svc.Relations(res.Pane, "mr-ok"); rel.Clusters != nil {
+		t.Errorf("a shoot's namespace elsewhere: %+v", rel.Clusters)
+	}
+	res = openSynced(t, svc, "source: {resource: shoots}", 3)
 	if rel, _ := svc.Relations(res.Pane, "shoot-baz"); rel.Clusters != nil {
 		t.Errorf("not a garden: %+v", rel.Clusters)
 	}
@@ -518,7 +554,7 @@ func TestManagedSeedNavigation(t *testing.T) {
 		"apiVersion": "core.gardener.cloud/v1beta1", "kind": "Seed",
 		"metadata": map[string]any{"name": "registered-loam"},
 	}}
-	jumps := svc.clusterJumps(t.Context(), garden.Cluster, row, "Seed", "core.gardener.cloud")
+	jumps := svc.clusterJumps(t.Context(), garden.Cluster, "", row, "Seed", "core.gardener.cloud")
 	if len(jumps) != 2 || jumps[0].Entry.Seed != "registered-loam" || jumps[1].Entry.Shoot != "loam" || jumps[1].Entry.Namespace != "garden" || !jumps[1].Entry.ControlPlane {
 		t.Fatalf("managed seed jumps: %+v", jumps)
 	}
@@ -557,7 +593,7 @@ func TestManagedSeedNavigation(t *testing.T) {
 	}
 	withoutLookup := newService()
 	withoutLookup.opts.Gardener.Lookup = nil
-	if got := withoutLookup.clusterJumps(t.Context(), garden.Cluster, row, "Seed", "core.gardener.cloud"); len(got) != 1 || got[0].Entry.Seed != "registered-loam" {
+	if got := withoutLookup.clusterJumps(t.Context(), garden.Cluster, "", row, "Seed", "core.gardener.cloud"); len(got) != 1 || got[0].Entry.Seed != "registered-loam" {
 		t.Errorf("seed without ManagedSeed lookup: %+v", got)
 	}
 }

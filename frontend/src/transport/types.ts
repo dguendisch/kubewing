@@ -897,6 +897,8 @@ export interface ClusterJump {
   /** The start of label naming the kind of cluster ("shoot", "control plane", "seed"). */
   type?: string;
   entry: ClusterEntry;
+  /** Where the opened cluster lands (namespace unset: the one it opens in); unset: listing nothing, ⌘O over it. */
+  target?: JumpTarget;
 }
 
 /** Mirrors bridge.OwnedScanResult. */

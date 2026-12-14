@@ -131,7 +131,7 @@ func (s *Service) Relations(paneID, key string) (Relations, error) {
 		out.Scan = true
 		out.ScanAll = obj.GetNamespace() == ""
 	}
-	out.Clusters = s.clusterJumps(ctx, cluster, obj, kind, res.GVR.Group)
+	out.Clusters = s.clusterJumps(ctx, cluster, p.Source.Namespace, obj, kind, res.GVR.Group)
 	out.Observability = s.observable(cluster, p.Source.Namespace, obj, kind, res.GVR.Group)
 	return out, nil
 }

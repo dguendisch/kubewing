@@ -180,6 +180,17 @@ describe("jump menu clusters", () => {
     const field = [{ id: "f", section: "field" as const, label: "seed soil", target: { resource: "seeds" } }];
     expect(jumpItems(shoot, { field }).map((i) => i.section).slice(0, 2)).toEqual(["field", "clusters"]);
   });
+
+  it("a row of a shoot's control plane namespace: its Shoot in the garden, where it lands kept apart from pipeline targets", () => {
+    const land = { resource: "shoots", filter: 'o.metadata.name == "bar"' };
+    const mr: Relations = { kind: "ManagedResource", name: "kube-proxy", namespace: "shoot--foo--bar", items: [], clusters: [
+      { id: "cluster:gardenShoot", label: "shoot foo/bar in the garden", type: "shoot", entry: entry({ project: "foo" }), target: land },
+    ] };
+    const [it] = jumpItems(mr);
+    expect(it).toMatchObject({ section: "clusters", label: "shoot foo/bar in the garden", type: "shoot", land });
+    expect(it!.cluster?.project).toBe("foo");
+    expect(it!.target).toBeUndefined();
+  });
 });
 
 describe("jump menu observability links", () => {

@@ -7,6 +7,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/dguendisch/kubewing/internal/gardener"
+	"github.com/dguendisch/kubewing/internal/relations"
 	"github.com/dguendisch/kubewing/internal/source"
 )
 
@@ -19,16 +20,24 @@ type ClusterJump struct {
 	// Type is the start of Label naming the kind of cluster ("shoot", "control plane", "seed").
 	Type  string       `json:"type,omitempty"`
 	Entry ClusterEntry `json:"entry"`
+	// Target is where the opened cluster lands (its namespace "" = the one
+	// it opens in); nil: listing nothing, ⌘O over it.
+	Target *relations.Target `json:"target,omitempty"`
 }
 
 // clusterJumps are the clusters a Gardener object of a garden leads to: a
 // shoot's own and its control plane, a seed's (and a managed seed's shoot's
-// control plane too). Nothing for other kinds or clusters that aren't a
-// garden of gardenctl's config. A Seed row looks up its ManagedSeed in the
-// current garden; OpenCluster resolves the destination only when picked.
-func (s *Service) clusterJumps(ctx context.Context, cluster string, obj *unstructured.Unstructured, kind, group string) []ClusterJump {
+// control plane too). On a seed's cluster, a row in a shoot's control plane
+// namespace (or that namespace's row) leads to the shoot's Shoot object in
+// its garden. Nothing for other rows or clusters gardenctl's config doesn't
+// tell. A Seed row looks up its ManagedSeed in the current garden;
+// OpenCluster resolves the destination only when picked.
+func (s *Service) clusterJumps(ctx context.Context, cluster, paneNamespace string, obj *unstructured.Unstructured, kind, group string) []ClusterJump {
 	if g, _, ok := strings.Cut(obj.GetAPIVersion(), "/"); ok {
 		group = g
+	}
+	if j, ok := s.gardenShootJump(cluster, paneNamespace, obj, kind, group); ok {
+		return []ClusterJump{j}
 	}
 	var seed string
 	switch {
@@ -82,6 +91,38 @@ func (s *Service) clusterJumps(ctx context.Context, cluster string, obj *unstruc
 	}
 	out = append(out, shoot(ms.GetNamespace(), name, true, "control plane", " of shoot "+name))
 	return out
+}
+
+// gardenShootJump: from a row in a shoot's control plane namespace
+// (shoot--<project>--<name>), or that namespace's own row, on a seed's
+// cluster (a seed, a control plane), the Shoot object in its garden: the
+// garden opened in the project's namespace (looked up when picked), on
+// shoots narrowed to the one. Connects nowhere.
+func (s *Service) gardenShootJump(cluster, paneNamespace string, obj *unstructured.Unstructured, kind, group string) (ClusterJump, bool) {
+	ns := obj.GetNamespace()
+	if kind == "Namespace" && group == "" {
+		ns = obj.GetName()
+	}
+	project, name, ok := gardener.ShootOfNamespace(ns)
+	if !ok {
+		return ClusterJump{}, false
+	}
+	l := s.Location(cluster, paneNamespace)
+	if l.Garden == "" || l.Plane == "garden" {
+		return ClusterJump{}, false
+	}
+	cfg, err := s.gardenConfig()
+	if err != nil {
+		return ClusterJump{}, false
+	}
+	t := gardener.Target{Garden: l.Garden, Project: project}
+	return ClusterJump{
+		ID:     "cluster:gardenShoot",
+		Label:  "shoot " + project + "/" + name + " in the garden",
+		Type:   "shoot",
+		Entry:  s.entry(cfg, targetCluster(t), "jump"),
+		Target: &relations.Target{Resource: "shoots", Filter: relations.NameFilter(name)},
+	}, true
 }
 
 // gardenOf is the garden of gardenctl's config a cluster is: the one ⌘⇧O

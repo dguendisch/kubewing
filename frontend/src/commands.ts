@@ -1834,7 +1834,7 @@ export async function runJump(index: number, where: S.ClusterTarget) {
   if (!pane) return;
   if (item.relationships) return void openRelationships(pane.id, o.key, where);
   if (item.managers && o.key) return openManagerJump(pane.id, o.key, item.managers, o.at);
-  if (item.cluster) return void jumpToCluster(pane.id, item.id, item.cluster, where);
+  if (item.cluster) return void jumpToCluster(pane.id, item.id, item.cluster, where, item.land);
   if (!item.target) return;
   setUI(S.closeOverlay);
   if (where === "tab") {
@@ -1850,7 +1850,7 @@ export async function runJump(index: number, where: S.ClusterTarget) {
  * errors stay on the entry) and opened as one: here (⌘← goes back), in a
  * split below or a new tab, listing nothing yet with ⌘O over it.
  */
-async function jumpToCluster(paneId: string, id: string, entry: ClusterEntry, where: S.ClusterTarget) {
+async function jumpToCluster(paneId: string, id: string, entry: ClusterEntry, where: S.ClusterTarget, land?: JumpTarget) {
   const st = useJump.getState();
   if (st.resolving || !st.rel) return;
   const rel = st.rel;
@@ -1867,7 +1867,7 @@ async function jumpToCluster(paneId: string, id: string, entry: ClusterEntry, wh
     if (o.choices?.length) return update({ resolving: undefined, clusterError: { id, message: `${entry.shoot} exists in several projects: pick it in ⌘⇧O` } });
     update({ resolving: undefined });
     setUI(S.closeOverlay);
-    await openCluster(paneId, o.cluster, o.namespace ?? "", where);
+    await openCluster(paneId, o.cluster, o.namespace ?? "", where, land);
   } catch (e) {
     if (still()) update({ resolving: undefined, clusterError: { id, message: String((e as Error)?.message ?? e) } });
   }
@@ -1910,12 +1910,15 @@ export async function openSource(paneId: string, spec: S.PaneSpec) {
  * ⌘⇧O ⏎: a cluster opened (Go resolved it: a kubeconfig's context, a
  * Gardener target's kubeconfig) where the dialog says: in a new tab, in a
  * new pane below the pane (⌘D) or in the pane, as a ⌘O context switch is.
- * It lists a favorite's resource right away; else nothing yet: ⌘O opens
- * over it, to pick what.
+ * It lists a favorite's resource (or a jump's target: a Shoot in its
+ * garden, in the namespace opened unless it names one) right away; else
+ * nothing yet: ⌘O opens over it, to pick what.
  */
-export async function openCluster(paneId: string, cluster: string, namespace: string, where: S.ClusterTarget, resource = "") {
+export async function openCluster(paneId: string, cluster: string, namespace: string, where: S.ClusterTarget, start: string | JumpTarget = "") {
   clearLocations(); // resolving may have told Go more (a seed managed or not): headers ask again
-  const spec = { ...S.clusterSpec(cluster, namespace), resource };
+  const base = S.clusterSpec(cluster, namespace);
+  const spec = typeof start === "string" ? { ...base, resource: start } : S.jumpSpec(base, { ...start, namespace: start.namespace || namespace });
+  const resource = spec.resource;
   const pane = useUI.getState().panes[paneId];
   if (where === "here" && pane && S.unsaved(pane)) return flash(pane.id, "unsaved changes in the editor: esc to discard them first", true);
   // a shell or log tail isn't a source to switch: a new tab keeps it
