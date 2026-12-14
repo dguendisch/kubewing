@@ -9,7 +9,7 @@ export function searchRows(rows: Iterable<TextRow>, query: string, opts: SearchO
   if (!query) return [];
   let re: RegExp;
   try {
-    const source = opts.regex ? query : query.replace(/[|\{}()[\]^$+*?.]/g, "\\$&");
+    const source = opts.regex ? query : query.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
     re = new RegExp(opts.wholeWord ? "(?<![\\p{L}\\p{N}_])(?:" + source + ")(?![\\p{L}\\p{N}_])" : source, opts.caseSensitive ? "gu" : "giu");
   } catch { return []; }
   const found: Highlight[] = [];
@@ -85,6 +85,8 @@ export class Search {
   private matches: Highlight[] = [];
   private index = -1;
   private timer?: ReturnType<typeof setTimeout>;
+  /** How long the last scan took (ms): rescans on output wait ten times that, so a big history doesn't hog the main thread. */
+  private cost = 0;
   private results = new EventEmitter<{ resultIndex: number; resultCount: number }>();
   readonly onDidChangeResults = this.results.event;
   private sub;
@@ -93,13 +95,15 @@ export class Search {
     this.rows = new Rows(terminal);
     this.sub = terminal.onChange(() => {
       if (!this.query || this.timer) return;
-      this.timer = setTimeout(() => { this.timer = undefined; this.scan(false); }, 100);
+      this.timer = setTimeout(() => { this.timer = undefined; this.scan(false); }, Math.min(2000, Math.max(100, 10 * this.cost)));
     });
   }
   private scan(reveal: boolean) {
     const t = this.terminal;
     const old = this.matches[this.index];
+    const started = performance.now();
     this.matches = searchRows(this.rows.read(), this.query, this.opts);
+    this.cost = performance.now() - started;
     this.index = old ? this.matches.findIndex((m) => m.start.row === old.start.row && m.start.col === old.start.col) : -1;
     if (this.index < 0 && this.matches.length) {
       this.index = this.matches.findIndex((m) => m.start.row >= t.viewportY);

@@ -62,6 +62,10 @@ func TestAccessTargetAndReviewScope(t *testing.T) {
 			t.Fatalf("collection scope: %+v %v", result, err)
 		}
 	}
+	// a cluster-scoped resource: its namespace is dropped, the review can't count RoleBindings there
+	if result, err = s.CheckAccess(p.Pane, AccessCheck{Resource: "rel-nodes", Namespace: "shop", Verb: "delete"}, AccessIdentity{Kind: "self"}, t.Name()); err != nil || got.Namespace != "" || result.Check.Namespace != "" {
+		t.Fatalf("cluster-scoped: %+v %+v %v", got, result, err)
+	}
 	if _, err := s.CheckAccess("no-pane", check, AccessIdentity{Kind: "self"}, t.Name()); err == nil {
 		t.Fatal("accepted a missing connection")
 	}

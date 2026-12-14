@@ -38,7 +38,19 @@ func TestRecentClusterLimit(t *testing.T) {
 			} else if len(e.Errors) != 0 {
 				t.Fatalf("errors: %v", e.Errors)
 			}
+			if want := map[bool]int{false: tt.want, true: MaxRecentClusters}[tt.bad]; e.StoreLimit() != want {
+				t.Fatalf("store limit %d, want %d", e.StoreLimit(), want)
+			}
 		})
+	}
+}
+
+func TestStoreLimitKeepsClustersOnBrokenConfig(t *testing.T) {
+	if e := Load(write(t, map[string]string{File: "clusters: {recentLimit: 2000\n"})); len(e.Errors) == 0 || e.StoreLimit() != MaxRecentClusters {
+		t.Fatalf("unparsable config: limit %d, errors %v", e.StoreLimit(), e.Errors)
+	}
+	if e := Load(write(t, map[string]string{})); e.StoreLimit() != DefaultRecentClusters {
+		t.Fatalf("no config: limit %d", e.StoreLimit())
 	}
 }
 

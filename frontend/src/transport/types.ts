@@ -738,7 +738,7 @@ export interface Batch {
   /** The count of objects to type (strict mode, big deletes). */
   typeToConfirm?: string;
   rows: MarkedRow[];
-  /** Marked rows the action doesn't apply to (scale: no replicas; debug: not a pod; restart: not a deployment, stateful set or daemon set). */
+  /** Marked rows the action doesn't apply to (scale: no replicas; debug: not a pod; restart: not a deployment, stateful set or daemon set); apply: objects whose dry run fails, left out. */
   skipped?: string[];
 }
 
@@ -764,11 +764,19 @@ export interface ApplyObject {
   kind: string;
   name: string;
   namespace?: string;
-  /** Unset if it failed (error). */
-  op?: "create" | "configure" | "unchanged";
+  /** Unset if it failed (error). "apply": applied, but it couldn't be read first, so created or configured is unknown. */
+  op?: "create" | "configure" | "unchanged" | "apply";
   error?: string;
   /** error lists fields other field managers own: force takes them over. */
   conflict?: boolean;
+  /** It names a namespace other than the pane's. */
+  otherNamespace?: boolean;
+}
+
+/** Mirrors bridge.ReconnectResult: how many watches restarted, and a problem it went on despite (an unreachable garden: the previous kubeconfig is used). */
+export interface ReconnectResult {
+  restarted: number;
+  warning?: string;
 }
 
 /** Mirrors bridge.ApplyPreview: what an apply would do, as the server's dry run reports it. */
@@ -1430,7 +1438,7 @@ export interface Transport {
   /** Writes the file and reloads the config (as ⌘⇧,); resolves to it, problems included. */
   saveConfig(file: EditableFile, text: string): Promise<Config>;
   /** Drops the connection to a cluster ("" = current) and restarts its watches; resolves to how many restarted. */
-  reconnect(cluster: string): Promise<number>;
+  reconnect(cluster: string): Promise<ReconnectResult>;
   /** Traffic on an existing shared API client; null when unavailable. Does not connect. */
   connectionStats(cluster: string): Promise<ConnectionStats | null>;
   /** Lists a listing pane's source again (refused for live panes). */

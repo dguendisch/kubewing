@@ -42,12 +42,24 @@ func TestImportKubeconfig(t *testing.T) {
 	if again, _, err := ImportKubeconfig(" \n" + clipboardKubeconfig); err != nil || again != cluster {
 		t.Fatalf("retry must reuse the import: %q %v", again, err)
 	}
+	markTrusted(cluster) // as after an approved review
 	other, _, err := ImportKubeconfig(strings.ReplaceAll(clipboardKubeconfig, "clipboard.example", "other.example"))
 	if err != nil || other == cluster {
 		t.Fatalf("different contents must not replace an import: %q %v", other, err)
 	}
 	if server, err := Server(cluster); err != nil || server != "https://clipboard.example" {
 		t.Fatalf("original import changed: %q %v", server, err)
+	}
+	// A later paste drops earlier ones that were never approved.
+	third, _, err := ImportKubeconfig(strings.ReplaceAll(clipboardKubeconfig, "clipboard.example", "third.example"))
+	if err != nil || third == other {
+		t.Fatalf("third import: %q %v", third, err)
+	}
+	if _, err := Server(other); err == nil || !strings.Contains(err.Error(), "unknown kubeconfig") {
+		t.Fatalf("an unapproved earlier paste must be released: %v", err)
+	}
+	if server, err := Server(cluster); err != nil || server != "https://clipboard.example" {
+		t.Fatalf("an approved paste must stay: %q %v", server, err)
 	}
 	json := `{"apiVersion":"v1","kind":"Config","clusters":[{"name":"c","cluster":{"server":"https://json.example"}}],"contexts":[{"name":"only","context":{"cluster":"c"}}]}`
 	if got, _, err := ImportKubeconfig(json); err != nil || !strings.HasSuffix(got, "/only") {

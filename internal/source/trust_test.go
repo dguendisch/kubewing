@@ -470,3 +470,14 @@ func TestKubeconfigTrustMalformedAndRelativeConfigs(t *testing.T) {
 		})
 	}
 }
+
+// Without a source file, a relative executable path would depend on
+// kubewing's working directory: refused, as relative file references are.
+func TestRelativeExecWithoutSourceFile(t *testing.T) {
+	trustStoreForTest(t, "")
+	raw := trustConfig()
+	raw.AuthInfos["u"].Exec = &clientcmdapi.ExecConfig{Command: "./login", APIVersion: "client.authentication.k8s.io/v1", InteractiveMode: clientcmdapi.NeverExecInteractiveMode}
+	if _, err := approvedConfig(RegisterConfig(t.Name(), raw) + "/"); err == nil || !strings.Contains(err.Error(), "absolute path or a command name") {
+		t.Fatalf("relative exec command: %v", err)
+	}
+}

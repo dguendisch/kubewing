@@ -197,11 +197,15 @@ func approvedConfig(cluster string) (*clientcmdapi.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !KubeconfigTrust.allowsExec(r, clusterEnvironment(cluster)) {
+	// Pasted kubeconfigs come from untrusted places (chats, tickets); the
+	// allowlist is meant for the user's own kubeconfig files.
+	pasted := strings.HasPrefix(ConfigKey(cluster), "clipboard:")
+	if pasted || !KubeconfigTrust.allowsExec(r, clusterEnvironment(cluster)) {
 		if err := KubeconfigTrust.require(r); err != nil {
 			return nil, err
 		}
 	}
+	markTrusted(cluster)
 	return raw, nil
 }
 
@@ -295,6 +299,11 @@ func inspectConfig(cluster string, raw *clientcmdapi.Config) (TrustReview, error
 		r.Authentication = append(r.Authentication, "username/password")
 	}
 	if e := u.Exec; e != nil {
+		// Without a source file a relative path would resolve against
+		// kubewing's working directory, which depends on how it was started.
+		if len(files) == 0 && strings.ContainsRune(e.Command, filepath.Separator) && !filepath.IsAbs(e.Command) {
+			return r, fmt.Errorf("credential executable must be an absolute path or a command name in a kubeconfig without a source file")
+		}
 		// Resolve once and use that very path after approval, including in shells.
 		path, err := credentialExecutable(e.Command, clusterEnvironment(cluster))
 		if err != nil {
@@ -343,9 +352,5 @@ func inspectConfig(cluster string, raw *clientcmdapi.Config) (TrustReview, error
 	}
 	sum := sha256.Sum256(b)
 	r.ID = hex.EncodeToString(sum[:])
-	// Avoid control characters making the displayed endpoint misleading.
-	if strings.ContainsAny(r.Server, "\r\n\t") {
-		return r, fmt.Errorf("invalid kubeconfig server URL")
-	}
 	return r, nil
 }

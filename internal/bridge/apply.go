@@ -23,6 +23,9 @@ const (
 	ApplyCreate    = "create"
 	ApplyConfigure = "configure"
 	ApplyUnchanged = "unchanged"
+	// ApplyUnknown: applied, but the object couldn't be read first (no get
+	// permission), so whether it was created or changed is unknown.
+	ApplyUnknown = "apply"
 )
 
 // ApplyOpened is an apply pane's cluster, checked: its context name.
@@ -54,6 +57,11 @@ type ApplyObject struct {
 	Error string `json:"error,omitempty"`
 	// Conflict: Error lists fields other field managers own (force takes them over).
 	Conflict bool `json:"conflict,omitempty"`
+	// OtherNamespace: the object names a namespace other than the pane's.
+	OtherNamespace bool `json:"otherNamespace,omitempty"`
+
+	unresolved bool  // its kind isn't known to the cluster (yet)
+	cause      error // why it failed
 }
 
 // ApplyPreview is what an apply would do, as the server's dry run reports
@@ -168,8 +176,14 @@ func (s *Service) ApplyCheck(req ApplyRequest) (ApplyPreview, error) {
 // (the same on both sides, so they line up), with what happens to it.
 func applyHeading(o ApplyObject) string {
 	what := o.Op
-	if o.Error != "" {
+	switch {
+	case o.Error != "":
 		what = "fails"
+	case o.Op == ApplyUnknown:
+		what = "apply (it can't be read: created or configured is unknown)"
+	}
+	if o.OtherNamespace {
+		what += ", in another namespace than the pane's"
 	}
 	head := fmt.Sprintf("# %s %s: %s\n", o.Kind, nsName(o.Namespace, o.Name), what)
 	if o.Error != "" {
@@ -186,7 +200,7 @@ func (s *Service) applyOne(ctx context.Context, cluster string, obj *unstructure
 	o = ApplyObject{APIVersion: obj.GetAPIVersion(), Kind: obj.GetKind(), Name: obj.GetName(), Namespace: obj.GetNamespace()}
 	res, _, err := s.rowType(cluster, obj)
 	if err != nil {
-		o.Error = err.Error()
+		o.Error, o.cause, o.unresolved = err.Error(), err, true
 		if o.Namespace == "" {
 			o.Namespace = namespace
 		}
@@ -204,28 +218,36 @@ func (s *Service) applyOne(ctx context.Context, cluster string, obj *unstructure
 		u.SetNamespace(namespace)
 	}
 	o.Namespace = u.GetNamespace()
+	o.OtherNamespace = res.Namespaced && obj.GetNamespace() != "" && obj.GetNamespace() != namespace
+	// kubectl apply --server-side needs no get permission: without it the
+	// apply still goes ahead, its outcome unknown.
+	unreadable := false
 	prev, err = s.opts.Actor.Get(ctx, cluster, res, o.Namespace, o.Name)
 	switch {
 	case apierrors.IsNotFound(err):
 		prev = nil
+	case apierrors.IsForbidden(err):
+		prev, unreadable = nil, true
 	case err != nil:
-		o.Error = err.Error()
+		o.Error, o.cause = err.Error(), err
 		return o, nil, nil
 	}
 	body, err := json.Marshal(u.Object)
 	if err != nil {
-		o.Error = err.Error()
+		o.Error, o.cause = err.Error(), err
 		return o, prev, nil
 	}
 	cur, err = s.opts.Actor.Apply(ctx, cluster, res, o.Namespace, o.Name, body, dryRun, force)
 	if err != nil {
-		o.Error, o.Conflict = err.Error(), apierrors.IsConflict(err) && !force
+		o.Error, o.cause, o.Conflict = err.Error(), err, apierrors.IsConflict(err) && !force
 		return o, prev, nil
 	}
 	s.mu.Lock()
 	norm := s.norm
 	s.mu.Unlock()
 	switch {
+	case unreadable:
+		o.Op = ApplyUnknown
 	case prev == nil:
 		o.Op = ApplyCreate
 	case same(norm.Normalize(prev), norm.Normalize(cur)):
@@ -244,10 +266,11 @@ func same(a, b *unstructured.Unstructured) bool {
 
 // PrepareApply checks an apply against the safety policy: a token per
 // object (in the order of the text, as Rows), under one decision (one
-// confirmation). Each token is bound to its object as read here, so the
-// writes are what was confirmed. An object whose kind isn't known yet (its
-// CRD comes first in the same text) is prepared too: it's resolved when
-// it's written, after the ones before it.
+// confirmation). Each object is dry-run again first: one that fails is left
+// out (Skipped), unless it only fails because its namespace or its kind (a
+// CRD) is created earlier in the same text; it's resolved when it's written,
+// after the ones before it. Each token is bound to its object as read here,
+// so the writes are what was confirmed.
 func (s *Service) PrepareApply(req ApplyRequest) (MarkedBatch, error) {
 	ctxName, err := s.applyContext(req.Cluster)
 	if err != nil {
@@ -261,27 +284,73 @@ func (s *Service) PrepareApply(req ApplyRequest) (MarkedBatch, error) {
 	var b MarkedBatch
 	as := make([]safety.Action, 0, len(objs))
 	targets := make([]any, 0, len(objs))
+	var kept []*unstructured.Unstructured
 	for i, m := range objs {
 		u := m.Object
-		resource, ns := strings.ToLower(u.GetKind()), u.GetNamespace()
-		if res, typed, err := s.rowType(req.Cluster, u); err == nil {
-			resource = resourceName(res, typed)
-			if !res.Namespaced {
-				ns = ""
-			} else if ns == "" {
-				ns = req.Namespace
-			}
-		} else if ns == "" {
-			ns = req.Namespace
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		o, _, _ := s.applyOne(ctx, req.Cluster, u, req.Namespace, true, req.Force)
+		cancel()
+		if o.Error != "" && !createdBefore(kept, u, o) {
+			b.Skipped = append(b.Skipped, fmt.Sprintf("%s %s: %s", u.GetKind(), nsName(o.Namespace, o.Name), firstLine(o.Error)))
+			continue
 		}
+		resource, ns, rowNS := strings.ToLower(u.GetKind()), o.Namespace, o.Namespace
+		if o.unresolved {
+			// whether it's namespaced is known only once its CRD exists: the
+			// row shows only a namespace the text names; the policy checks the
+			// one it would go to if namespaced
+			rowNS = u.GetNamespace()
+		} else if res, typed, err := s.rowType(req.Cluster, u); err == nil {
+			resource = resourceName(res, typed)
+		}
+		kept = append(kept, u)
 		as = append(as, safety.Action{Kind: safety.Apply, Context: ctxName, Landscape: landscape, Resource: resource, Namespace: ns, Name: u.GetName()})
 		targets = append(targets, applyTarget{cluster: req.Cluster, obj: u, namespace: req.Namespace, force: req.Force})
-		b.Rows = append(b.Rows, MarkedRow{Key: strconv.Itoa(i), Kind: u.GetKind(), Name: u.GetName(), Namespace: ns})
+		kind := u.GetKind()
+		if o.unresolved {
+			kind += " (new kind)"
+		}
+		b.Rows = append(b.Rows, MarkedRow{Key: strconv.Itoa(i), Kind: kind, Name: u.GetName(), Namespace: rowNS})
+	}
+	if len(as) == 0 {
+		return MarkedBatch{}, errors.New("nothing to apply: every object fails the dry run")
 	}
 	if b.Batch, err = s.guard.PrepareBatch(as, targets); err != nil {
 		return MarkedBatch{}, err
 	}
+	if req.Force {
+		b.Summary += ", forcing conflicts (taking over fields other managers own)"
+	}
 	return b, nil
+}
+
+// createdBefore: o (u's dry run) fails only because what it needs is
+// created by an earlier object of the same text that is applied too: its
+// CRD, or its namespace.
+func createdBefore(earlier []*unstructured.Unstructured, u *unstructured.Unstructured, o ApplyObject) bool {
+	gv, _ := schema.ParseGroupVersion(u.GetAPIVersion())
+	var status apierrors.APIStatus
+	nsMissing := apierrors.IsNotFound(o.cause) && errors.As(o.cause, &status) &&
+		status.Status().Details != nil && status.Status().Details.Kind == "namespaces"
+	for _, p := range earlier {
+		egv, _ := schema.ParseGroupVersion(p.GetAPIVersion())
+		switch {
+		case o.unresolved && egv.Group == "apiextensions.k8s.io" && p.GetKind() == "CustomResourceDefinition":
+			group, _, _ := unstructured.NestedString(p.Object, "spec", "group")
+			kind, _, _ := unstructured.NestedString(p.Object, "spec", "names", "kind")
+			if group == gv.Group && kind == u.GetKind() {
+				return true
+			}
+		case nsMissing && egv.Group == "" && p.GetKind() == "Namespace" && p.GetName() == o.Namespace:
+			return true
+		}
+	}
+	return false
+}
+
+func firstLine(s string) string {
+	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
+	return s
 }
 
 // Apply redeems a prepared apply and writes its object (a server-side

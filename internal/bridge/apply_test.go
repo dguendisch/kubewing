@@ -2,11 +2,14 @@ package bridge
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/dguendisch/kubewing/internal/config"
 	"github.com/dguendisch/kubewing/internal/source"
@@ -259,5 +262,94 @@ func TestApplyGoesToTheTextsVersion(t *testing.T) {
 	}
 	if got := strings.Join(op.versions, ", "); got != "get v1, apply v1" {
 		t.Errorf("requests: %s", got)
+	}
+}
+
+// Objects whose dry run fails are left out of the write, never applied blind.
+func TestPrepareApplySkipsFailingObjects(t *testing.T) {
+	svc, _, _ := applySetup(t, nil)
+	text := `apiVersion: e2e.kubewing/v1
+kind: Setting
+metadata: {name: locked, namespace: settings}
+spec: {value: open}
+---
+apiVersion: example.com/v1
+kind: Gadget
+metadata: {name: g}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: pv-new}
+`
+	b, err := svc.PrepareApply(ApplyRequest{Namespace: "settings", YAML: text})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Pending) != 1 || b.Rows[0].Name != "pv-new" || len(b.Skipped) != 2 ||
+		!strings.Contains(b.Skipped[0], "Setting settings/locked: ") || !strings.Contains(b.Skipped[1], `no matches for kind "Gadget"`) {
+		t.Errorf("batch: %+v", b)
+	}
+	if _, err := svc.PrepareApply(ApplyRequest{Namespace: "settings", YAML: strings.Split(text, "---")[0]}); err == nil || !strings.Contains(err.Error(), "every object fails") {
+		t.Errorf("all failing: %v", err)
+	}
+	f, err := svc.PrepareApply(ApplyRequest{Namespace: "settings", Force: true, YAML: settings})
+	if err != nil || !strings.Contains(f.Summary, "forcing conflicts") {
+		t.Errorf("force must be in the confirmation: %+v, %v", f, err)
+	}
+}
+
+func TestApplyCreatedBefore(t *testing.T) {
+	obj := func(y string) *unstructured.Unstructured {
+		u := &unstructured.Unstructured{}
+		if err := u.UnmarshalJSON([]byte(y)); err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	crd := obj(`{"apiVersion":"apiextensions.k8s.io/v1","kind":"CustomResourceDefinition","metadata":{"name":"gadgets.example.com"},"spec":{"group":"example.com","names":{"kind":"Gadget"}}}`)
+	ns := obj(`{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"new"}}`)
+	gadget := obj(`{"apiVersion":"example.com/v1","kind":"Gadget","metadata":{"name":"g"}}`)
+	cm := obj(`{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"c","namespace":"new"}}`)
+	nsGone := apierrors.NewNotFound(schema.GroupResource{Resource: "namespaces"}, "new")
+	for _, tt := range []struct {
+		name    string
+		earlier []*unstructured.Unstructured
+		u       *unstructured.Unstructured
+		o       ApplyObject
+		want    bool
+	}{
+		{"kind from an earlier CRD", []*unstructured.Unstructured{crd}, gadget, ApplyObject{unresolved: true}, true},
+		{"kind without its CRD", []*unstructured.Unstructured{ns}, gadget, ApplyObject{unresolved: true}, false},
+		{"namespace created earlier", []*unstructured.Unstructured{ns}, cm, ApplyObject{Namespace: "new", cause: nsGone}, true},
+		{"namespace not in the text", []*unstructured.Unstructured{crd}, cm, ApplyObject{Namespace: "new", cause: nsGone}, false},
+		{"another failure", []*unstructured.Unstructured{ns, crd}, cm, ApplyObject{Namespace: "new", cause: errors.New("webhook denied")}, false},
+	} {
+		if got := createdBefore(tt.earlier, tt.u, tt.o); got != tt.want {
+			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// forbiddenGet can apply but not read, as a typical deploy identity.
+type forbiddenGet struct{ *tape.Opener }
+
+func (forbiddenGet) Get(context.Context, string, source.Resolved, string, string) (*unstructured.Unstructured, error) {
+	return nil, apierrors.NewForbidden(schema.GroupResource{Resource: "e2e-apply"}, "x", errors.New("no get"))
+}
+
+func TestApplyWithoutGetPermission(t *testing.T) {
+	tp, err := tape.Load("../../testdata/tapes/e2e-apply.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	op := forbiddenGet{&tape.Opener{Tapes: map[string]*tape.Tape{"e2e-apply": tp}}}
+	cfg := config.Defaults("")
+	svc := New(source.NewRegistry(op.Opener), &eventLog{events: map[string][]any{}}, Options{Actor: op, Config: &cfg})
+	pv, err := svc.ApplyCheck(ApplyRequest{Namespace: "dev", YAML: "apiVersion: e2e.kubewing/v1\nkind: Setting\nmetadata: {name: existing, namespace: settings}\nspec: {value: one}\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := pv.Objects[0]; o.Error != "" || o.Op != ApplyUnknown || !o.OtherNamespace || !strings.Contains(pv.CurNorm, "another namespace than the pane's") {
+		t.Errorf("object: %+v\n%s", o, pv.CurNorm)
 	}
 }

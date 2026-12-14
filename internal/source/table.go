@@ -9,11 +9,11 @@ import (
 	"github.com/dguendisch/kubewing/internal/humantime"
 )
 
-// DateColumn reports columns whose values represent timestamps, not fixed
-// durations. CRD printer columns use type date; OpenAPI also allows a string
-// with a date or date-time format.
+// DateColumn reports columns shown as ages, as kubectl does: CRD printer
+// columns of type date. A string with a date or date-time format is often a
+// point in the future (an expiry, a next run): it's shown as it is.
 func DateColumn(c metav1.TableColumnDefinition) bool {
-	return c.Type == "date" || c.Type == "string" && (c.Format == "date" || c.Format == "date-time")
+	return c.Type == "date"
 }
 
 // tableDecoder keeps the definitions across list pages and watch events,

@@ -34,6 +34,17 @@ func (c Clusters) Limit() int {
 	return c.RecentLimit
 }
 
+// StoreLimit is the limit for the saved clusters: the configured one, or
+// while config.yaml has an error that may hide it, the maximum, so that a
+// typo doesn't permanently drop the older entries (the list still shows only
+// Config.Clusters.Limit()).
+func (e Effective) StoreLimit() int {
+	if e.KeepClusters {
+		return MaxRecentClusters
+	}
+	return e.Config.Clusters.Limit()
+}
+
 // Cluster is a cluster opened before: a kubeconfig's context, or a Gardener
 // target (Garden set): a garden, project, shoot, control plane or seed.
 type Cluster struct {

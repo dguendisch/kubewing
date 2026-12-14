@@ -799,9 +799,9 @@ async function prepareAction(kind: ActionKind) {
     if (kind === "debug") return setUI((x) => S.openOverlay(x, { kind: "debug", pane: pane.id, key, pending }));
     if (kind === "label" || kind === "annotate" || kind === "scale") return setUI((x) => S.openOverlay(S.closeOverlay(x), { kind: "meta", pane: pane.id, key, pending }));
     if (kind === "drain") {
-      // already draining: its progress again (the new token just expires)
+      // already draining (from any pane): its progress again (the new token just expires)
       const what = `${pending.action.resource}/${pending.action.name}`;
-      const running = Object.values(useDrains.getState()).find((d) => d.pane === pane.id && d.what === what && d.exit === undefined);
+      const running = Object.values(useDrains.getState()).find((d) => d.context === pending.action.context && d.what === what && d.exit === undefined);
       return setUI((x) => S.openOverlay(S.closeOverlay(x), running ? { kind: "drain", pane: pane.id, key, session: running.session } : { kind: "drain", pane: pane.id, key, pending }));
     }
     if (kind === "exec") {
@@ -1199,7 +1199,7 @@ async function submitApply(paneId: string) {
   await runApply(paneId, batch, a.yaml);
 }
 
-const applied = { create: "created", configure: "configured", unchanged: "unchanged" } as const;
+const applied = { create: "created", configure: "configured", unchanged: "unchanged", apply: "applied" } as const;
 
 /**
  * A prepared apply's objects written one by one, in the text's order (a
@@ -1209,7 +1209,8 @@ const applied = { create: "created", configure: "configured", unchanged: "unchan
  */
 async function runApply(paneId: string, b: Batch, text: string) {
   const count: Partial<Record<keyof typeof applied, number>> = {};
-  const failed: string[] = [];
+  // objects whose dry run failed again are left out: listed, the text kept
+  const failed: string[] = (b.skipped ?? []).map((x) => `${x} (not applied)`);
   for (const [i, p] of b.pending.entries()) {
     const r = b.rows[i]!;
     try {
@@ -1488,8 +1489,8 @@ export async function submitDrain(opts: DrainOptions): Promise<string | undefine
  * it goes on and its end is said in the pane's status line. Ended, it's
  * forgotten, except a failure its dialog still shows (until closed).
  */
-function startDrain(paneId: string, what: string, session: string) {
-  useDrains.setState({ [session]: { session, pane: paneId, what, lines: [], partial: "" } });
+function startDrain(paneId: string, what: string, context: string, session: string) {
+  useDrains.setState({ [session]: { session, pane: paneId, what, context, lines: [], partial: "" } });
   setUI((x) => S.openOverlay(S.closeOverlay(x), { kind: "drain", pane: paneId, session }));
   const update = (f: (d: Drain) => Drain) => useDrains.setState((s) => (s[session] ? { [session]: f(s[session]) } : s));
   const decoder = new TextDecoder();
@@ -1610,7 +1611,7 @@ async function execute(paneId: string, p: Pending, { container = "", debug, ops,
     case "drain": {
       if (!drain) return;
       const r = await bridge().drainStart(p.token, drain);
-      return startDrain(paneId, `${p.action.resource}/${p.action.name}`, r.session);
+      return startDrain(paneId, `${p.action.resource}/${p.action.name}`, p.action.context, r.session);
     }
     case "exec": {
       const r = await bridge().execStart(p.token, container, 80, 24);
@@ -2166,10 +2167,12 @@ export async function reconnect(paneId: string) {
   // message until the request finishes, then replace it with its outcome.
   setUI((x) => S.updatePane(x, paneId, (p) => ({ ...p, flash: { text: `reconnecting ${S.clusterLabel(context)}…` } })));
   try {
-    const n = await bridge().reconnect(context);
+    const r = await bridge().reconnect(context);
     const failed = S.failedPanes(useUI.getState(), context);
     for (const id of failed) void applySpec(id, useUI.getState().panes[id]!.spec);
-    const what = n + failed.length === 1 ? "1 view" : `${n + failed.length} views`;
+    const n = r.restarted + failed.length;
+    const what = n === 1 ? "1 view" : `${n} views`;
+    if (r.warning) return flash(paneId, `reconnected ${S.clusterLabel(context)}: ${what} reloading; ${r.warning}`, true);
     flash(paneId, `reconnected ${S.clusterLabel(context)}: ${what} reloading`);
   } catch (e) {
     flash(paneId, errorText(e), true);

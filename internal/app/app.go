@@ -117,7 +117,9 @@ func (a *App) SaveConfig(file, text string) (config.Effective, error) {
 	}
 	return cfg, err
 }
-func (a *App) Reconnect(cluster string) (int, error) { return a.svc.Reconnect(cluster) }
+func (a *App) Reconnect(cluster string) (bridge.ReconnectResult, error) {
+	return a.svc.Reconnect(cluster)
+}
 func (a *App) ConnectionStats(cluster string) *source.ConnectionStats {
 	return a.svc.ConnectionStats(cluster)
 }

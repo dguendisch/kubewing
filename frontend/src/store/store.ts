@@ -55,23 +55,36 @@ function followCursors(serverId: string, prev: PaneData, next: PaneData) {
 const lookups = new Map<string, string>();
 
 /** The selected row left the window: Go knows its index, or that it's gone (deleted, filtered out), leaving the row now at its place selected. */
-function lookupCursor(paneId: string, serverId: string, key: string) {
+function lookupCursor(paneId: string, serverId: string, key: string, attempt = 0) {
   if (lookups.get(paneId) === key) return;
   lookups.set(paneId, key);
+  const seq = paneData.get(serverId).seq;
+  let again = false;
   bridge()
     .rowIndex(serverId, key)
     .then((i) =>
       useUI.setState((s) => {
         const q = s.panes[paneId];
         if (q?.serverId !== serverId || q.cursor !== key) return s; // moved on meanwhile
-        if (i >= 0) return settle(updatePane(s, paneId, (x) => ({ ...x, selected: i })));
         const d = paneData.get(serverId);
+        // frames may have come meanwhile, the answer stale: back in the
+        // window, the row is where the window has it; else ask again (a few times)
+        const w = d.order.indexOf(key);
+        if (w >= 0) return settle(updatePane(s, paneId, (x) => ({ ...x, selected: d.offset + w })));
+        if (d.seq !== seq && attempt < 3) {
+          again = true;
+          return s;
+        }
+        if (i >= 0) return settle(updatePane(s, paneId, (x) => ({ ...x, selected: i })));
         const selected = Math.max(0, Math.min(q.selected, d.total - 1));
         return settle(updatePane(s, paneId, (x) => ({ ...x, selected, cursor: keyAt(d, selected) })));
       }, true),
     )
     .catch(() => {})
-    .finally(() => lookups.get(paneId) === key && lookups.delete(paneId));
+    .finally(() => {
+      if (lookups.get(paneId) === key) lookups.delete(paneId);
+      if (again) lookupCursor(paneId, serverId, key, attempt + 1);
+    });
 }
 
 type Listener = (d: PaneData) => void;

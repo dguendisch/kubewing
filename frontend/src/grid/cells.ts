@@ -26,6 +26,8 @@ export interface CellLayout {
 export function formatAge(iso: string, now: number): string {
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return iso;
+  // a date in the future (an expiry): how long until; a few seconds ahead is clock skew
+  if (t - now >= 60_000) return `in ${formatAge(new Date(now).toISOString(), t)}`;
   let s = Math.max(0, Math.floor((now - t) / 1000));
   const d = Math.floor(s / 86400);
   if (d >= 10) return `${d}d`;

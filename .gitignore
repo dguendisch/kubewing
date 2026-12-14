@@ -4,6 +4,7 @@
 /build/bin/
 node_modules/
 /frontend/dist/
+/frontend/tsconfig.tsbuildinfo
 .DS_Store
 /frontend/test-results/
 /frontend/playwright-report/

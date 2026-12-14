@@ -19,6 +19,15 @@ describe("terminal find", () => {
     expect(searchRows(lines, "^", { regex: true })).toEqual([]);
   });
 
+  it("treats backslashes literally unless regex is on", () => {
+    const lines = [row('{"msg":"a \\"error\\" at C:\\temp"} a5')];
+    expect(searchRows(lines, '\\"error', {})).toHaveLength(1);
+    expect(searchRows(lines, "C:\\temp", {})).toHaveLength(1);
+    expect(searchRows(lines, "a\\d", {})).toEqual([]);
+    expect(searchRows(lines, "a\\d", { regex: true })).toHaveLength(1);
+    expect(searchRows(lines, "temp\\", {})).toEqual([]);
+  });
+
   it("finds across soft wraps, keeps hard line boundaries and bounds highlight work", () => {
     const lines = [{ ...row("hello"), wrapped: true }, row("world"), row("hello"), row("world")];
     expect(searchRows(lines, "lowo", {})).toEqual([{ start: { row: 0, col: 3 }, end: { row: 1, col: 2 } }]);

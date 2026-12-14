@@ -426,6 +426,9 @@ type Effective struct {
 	// and style tokens (styleTokens) to their values.
 	Theme  map[string]string `json:"theme"`
 	Errors []string          `json:"errors"`
+	// KeepClusters: config.yaml couldn't be read or its recentLimit is
+	// invalid, so the default limit isn't what the user configured.
+	KeepClusters bool `json:"-"`
 	// Refs are the field reference rules: refs.yaml's before the built-in
 	// ones; nil without refs.yaml (see Rules).
 	Refs *relations.Rules `json:"-"`
@@ -591,7 +594,10 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 	read := func(file string, v any) bool { return decode(readFile, file, v, errf) }
 
 	var c Config
-	if read(File, &c) {
+	errs := len(e.Errors)
+	if !read(File, &c) {
+		e.KeepClusters = len(e.Errors) > errs
+	} else {
 		for i, r := range c.Diff.Ignore {
 			if r.Path == "" {
 				errf("config.yaml", "diff.ignore[%d]: path is required", i)
@@ -707,6 +713,9 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 			case f.val == 0: // unset: the default stays
 			case f.val < f.min || f.val > f.max:
 				errf("config.yaml", "%s: %d is not between %d and %d", f.name, f.val, f.min, f.max)
+				if f.to == &e.Config.Clusters.RecentLimit {
+					e.KeepClusters = true
+				}
 			default:
 				*f.to = f.val
 			}

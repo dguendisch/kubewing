@@ -74,7 +74,11 @@ func TestExecAllowlistBoundaries(t *testing.T) {
 		}, true},
 		{"changing environment", func(_ *clientcmdapi.Cluster, u *clientcmdapi.AuthInfo) {
 			u.Exec.Env = []clientcmdapi.ExecEnvVar{{Name: "PATH", Value: filepath.Dir(impostor)}}
-		}, true},
+		}, false},
+		{"proxy", func(c *clientcmdapi.Cluster, _ *clientcmdapi.AuthInfo) { c.ProxyURL = "http://proxy.test:3128" }, false},
+		{"token file", func(_ *clientcmdapi.Cluster, u *clientcmdapi.AuthInfo) {
+			u.TokenFile = filepath.Join(t.TempDir(), "token")
+		}, false},
 		{"changing embedded CA", func(c *clientcmdapi.Cluster, _ *clientcmdapi.AuthInfo) {
 			c.CertificateAuthorityData = []byte("rotated CA")
 		}, true},
@@ -316,5 +320,27 @@ func TestExecAllowlistLaunchPathAndSymlinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := approvedConfig(cluster)
+	requireReview(t, err)
+}
+
+func TestExecAllowlistIgnoresPastedKubeconfigs(t *testing.T) {
+	store := trustStoreForTest(t, "")
+	plugin := allowlistPlugin(t)
+	raw := trustConfig()
+	raw.Clusters["c"].Server = "https://api.example.com"
+	raw.AuthInfos["u"].Exec = &clientcmdapi.ExecConfig{Command: plugin, APIVersion: "client.authentication.k8s.io/v1", InteractiveMode: clientcmdapi.NeverExecInteractiveMode}
+	b, err := clientcmd.Write(*raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.SetExecAllowlist([]config.ExecTrustRule{{Command: plugin, Domains: []string{"api.example.com"}}})
+	if _, err := approvedConfig(RegisterConfig(t.Name(), raw) + "/"); err != nil {
+		t.Fatalf("the rule must match the same config from elsewhere: %v", err)
+	}
+	cluster, _, err := ImportKubeconfig(string(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = approvedConfig(cluster)
 	requireReview(t, err)
 }

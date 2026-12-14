@@ -124,7 +124,9 @@ func evictAndWait(ctx context.Context, t DrainTarget, p *corev1.Pod, o DrainOpti
 	for {
 		fmt.Fprintf(out, "%s pod %s/%s\n", verb, p.Namespace, p.Name)
 		err := t.Evict(ctx, p, o)
-		if err == nil || apierrors.IsNotFound(err) {
+		// Conflict: the UID precondition failed, the pod was replaced under
+		// the same name (a StatefulSet's) and the listed one is gone
+		if err == nil || apierrors.IsNotFound(err) || apierrors.IsConflict(err) {
 			break
 		}
 		if !apierrors.IsTooManyRequests(err) {

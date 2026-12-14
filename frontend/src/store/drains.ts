@@ -6,6 +6,8 @@ export interface Drain {
   pane: string;
   /** resource/name, as the status line names it. */
   what: string;
+  /** The kubeconfig context it runs on: with what, which node it drains. */
+  context: string;
   lines: string[];
   /** Output after the last newline. */
   partial: string;

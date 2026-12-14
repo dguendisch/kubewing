@@ -6,6 +6,24 @@
 
 ### Changed
 - an empty history field in the log dialog shows all of the log, as `all` does
+- exec-plugin allowlist rules no longer skip the trust review for kubeconfigs that set credential-program environment variables, a proxy, or local token, key or certificate files, nor for kubeconfigs opened from the clipboard
+- applying YAML leaves out objects whose dry run fails instead of writing them without a preview (except ones waiting for a namespace or CRD created earlier in the same text)
+- applying YAML works without permission to read the objects, as `kubectl apply --server-side` does; the preview then says **apply**
+- the apply preview marks objects that go to another namespace than the pane's, and the confirmation says when force is on
+- custom resource columns holding a timestamp as text (an expiry, a next run) show the timestamp again instead of an age; dates in the future show how long until them (`in 5d`)
+- `kw` from another terminal tab or directory reuses the open connections instead of opening new ones
+- Reconnect (`⌘⇧R`) on a Gardener target also works while its garden can't be reached, with the kubeconfig it has
+
+### Fixed
+- a typo in `config.yaml` no longer deletes saved recent clusters beyond the default 100
+- a drain no longer fails when a pod is recreated under the same name (a StatefulSet's) while it's being evicted
+- find in a shell or log treats `\` literally unless regex is on
+- find in a long, busy log no longer slows the app down
+- pausing log following no longer leaves a line cut off for good
+- drain… on a node already draining from another pane shows that drain instead of starting a second one
+- "check access" no longer reports access to a cluster-scoped resource as allowed by a RoleBinding in the namespace given
+- the selected row and the row actions act on no longer disagree after a list re-sorts quickly
+- kubeconfigs opened from the clipboard and then rejected no longer stay in memory
 
 ## [1.3.0] - 2026-12-14
 

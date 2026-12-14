@@ -28,7 +28,8 @@ kubeconfigTrust:            # skip trust review for matching exec plugins; no ru
       argsPrefix: [gardenlogin, get-client-certificate]   # optional, exact leading arguments; remaining arguments are allowed
       domains: [api.example.com, "*.example.org"]        # exact host or any nested subdomain; *. excludes the base domain
                             # HTTPS with verification only; a TLS server-name override must also match
-                            # trusts the whole matching config, including CA changes; TLS settings are kept
+                            # trusts the matching config, including CA changes; TLS settings are kept
+                            # env overrides, a proxy, token/key/cert files or a pasted kubeconfig still need review
 
 clusters:
   recentLimit: 100          # recent entries kept and listed in ⌘⇧O, 1 … 10000; 0 or omitted: 100

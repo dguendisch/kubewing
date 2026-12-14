@@ -35,6 +35,10 @@ type kubeconfigEntry struct {
 	key     string
 	raw     *clientcmdapi.Config
 	environ []string // nil: this process's environment; otherwise a launch snapshot
+	// trusted: the config passed the trust check once (a pasted one may then
+	// have open panes). released: a pasted config dropped unapproved; its
+	// reference stays taken but resolves to nothing.
+	trusted, released bool
 }
 
 // KubeconfigFiles lists the files kubectl reads with $KUBECONFIG = env in
@@ -74,13 +78,18 @@ func RegisterKubeconfig(files []string) string {
 // kubeconfig. Different environments get separate connections and watches, even
 // for the same files. nil retains the process environment (older launchers).
 // Snapshots stay in memory; neither cluster references nor recent files hold them.
+//
+// Variables that differ between terminals and directories without changing
+// what credentials resolve to (PWD, SHLVL, a terminal's session id …) are
+// left out of the comparison: kw from another tab or directory reuses the
+// same connections.
 func RegisterKubeconfigEnvironment(files, environ []string) string {
 	if environ != nil {
 		environ = slices.Clone(environ)
 		slices.Sort(environ)
 		own := os.Environ()
 		slices.Sort(own)
-		if slices.Equal(environ, own) {
+		if slices.Equal(stableEnvironment(environ), stableEnvironment(own)) {
 			environ = nil
 		}
 	}
@@ -89,14 +98,35 @@ func RegisterKubeconfigEnvironment(files, environ []string) string {
 	}
 	kubeconfigs.mu.Lock()
 	defer kubeconfigs.mu.Unlock()
+	stable := stableEnvironment(environ)
 	i := slices.IndexFunc(kubeconfigs.entries, func(e kubeconfigEntry) bool {
-		return e.raw == nil && slices.Equal(e.files, files) && (e.environ == nil) == (environ == nil) && slices.Equal(e.environ, environ)
+		return !e.released && e.raw == nil && slices.Equal(e.files, files) && (e.environ == nil) == (environ == nil) && slices.Equal(stableEnvironment(e.environ), stable)
 	})
 	if i < 0 {
 		kubeconfigs.entries = append(kubeconfigs.entries, kubeconfigEntry{files: slices.Clone(files), environ: environ})
 		i = len(kubeconfigs.entries) - 1
 	}
 	return "@" + strconv.Itoa(i+1)
+}
+
+// volatileEnvironment are variables a shell or terminal sets per tab,
+// directory or command.
+var volatileEnvironment = map[string]bool{
+	"PWD": true, "OLDPWD": true, "SHLVL": true, "_": true,
+	"TERM_SESSION_ID": true, "ITERM_SESSION_ID": true, "WINDOWID": true,
+	"TMUX_PANE": true, "KITTY_WINDOW_ID": true, "WEZTERM_PANE": true,
+	"GHOSTTY_SURFACE_ID": true, "VSCODE_GIT_IPC_HANDLE": true,
+}
+
+// stableEnvironment is a sorted environment without its volatile variables.
+func stableEnvironment(environ []string) []string {
+	if environ == nil {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(environ), func(v string) bool {
+		name, _, _ := strings.Cut(v, "=")
+		return volatileEnvironment[name]
+	})
 }
 
 func clusterEnvironment(cluster string) []string {
@@ -158,8 +188,36 @@ func ImportKubeconfig(text string) (cluster, namespace string, err error) {
 		return "", "", fmt.Errorf("clipboard kubeconfig has no user %q", ctx.AuthInfo)
 	}
 	key := fmt.Sprintf("clipboard:%x", sha256.Sum256([]byte(text)))
+	releasePasted(key)
 	ref := RegisterConfig(key, raw)
 	return JoinCluster(ref, raw.CurrentContext), ctx.Namespace, nil
+}
+
+// releasePasted drops the credentials of earlier pastes that never passed the
+// trust check (rejected or abandoned reviews), so they don't pile up in memory.
+// Approved pastes stay: panes may use them.
+func releasePasted(keep string) {
+	kubeconfigs.mu.Lock()
+	defer kubeconfigs.mu.Unlock()
+	for i, e := range kubeconfigs.entries {
+		if e.raw != nil && !e.trusted && e.key != keep && strings.HasPrefix(e.key, "clipboard:") {
+			kubeconfigs.entries[i] = kubeconfigEntry{released: true}
+		}
+	}
+}
+
+// markTrusted records that cluster's kubeconfig passed the trust check.
+func markTrusted(cluster string) {
+	ref, _ := SplitCluster(cluster)
+	if ref == "" {
+		return
+	}
+	n, _ := strconv.Atoi(ref[1:])
+	kubeconfigs.mu.Lock()
+	defer kubeconfigs.mu.Unlock()
+	if n >= 1 && n <= len(kubeconfigs.entries) {
+		kubeconfigs.entries[n-1].trusted = true
+	}
 }
 
 // ConfigKey returns the key of a cluster's in-memory kubeconfig ("" for
@@ -180,7 +238,7 @@ func entry(cluster string) (kubeconfigEntry, bool) {
 	n, _ := strconv.Atoi(ref[1:])
 	kubeconfigs.mu.Lock()
 	defer kubeconfigs.mu.Unlock()
-	if n < 1 || n > len(kubeconfigs.entries) {
+	if n < 1 || n > len(kubeconfigs.entries) || kubeconfigs.entries[n-1].released {
 		return kubeconfigEntry{}, false
 	}
 	return kubeconfigs.entries[n-1], true

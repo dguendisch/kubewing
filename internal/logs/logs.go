@@ -190,7 +190,15 @@ func (t *Tailer) Pause() {
 // Resume follows the current pods from the retained cursors. This also works
 // after the initial, non-following read has completed.
 func (t *Tailer) Resume(ev source.Event) {
-	t.Pause()
+	t.mu.Lock()
+	running := false
+	for _, f := range t.followers {
+		running = running || f.cancel != nil
+	}
+	t.mu.Unlock()
+	if running { // a caller that paused first doesn't pause (and report the streams ended) twice
+		t.Pause()
+	}
 	t.mu.Lock()
 	t.opts.NoFollow = false
 	t.mu.Unlock()
@@ -372,10 +380,12 @@ func (t *Tailer) run(ctx context.Context, f *follower) {
 		w := &lineWriter{tailer: t, f: f, cap: t.opts.LineCap, resume: lo.SinceTime, skip: f.lastCount}
 		t.mu.Unlock()
 		err := t.actor.Logs(ctx, t.opts.Cluster, f.stream.Namespace, f.stream.Pod, f.stream.Container, lo, w)
-		w.flush()
 		if ctx.Err() != nil {
-			return // stopped
+			// stopped (paused, say) mid-line: the partial line isn't emitted,
+			// so its timestamp doesn't count as shown; a resume sends it whole
+			return
 		}
+		w.flush()
 		if t.opts.NoFollow {
 			if err != nil {
 				t.emitMarker(f, fmt.Sprintf("— log stream error: %v —", err))

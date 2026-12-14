@@ -164,7 +164,7 @@ func (s *Service) setConfig(cfg config.Effective) {
 	s.norm = normalize.New(cfg.Config.Diff.Ignore...)
 	s.guard.SetPolicy(safety.NewPolicy(cfg.Config.Contexts))
 	source.KubeconfigTrust.SetExecAllowlist(cfg.Config.KubeconfigTrust.ExecAllowlist)
-	_ = s.opts.Clusters.SetLimit(cfg.Config.Clusters.Limit())
+	_ = s.opts.Clusters.SetLimit(cfg.StoreLimit())
 }
 
 // viewOptions are the view options for a new pane on sub.
@@ -314,24 +314,40 @@ func (s *Service) ConnectionStats(cluster string) *source.ConnectionStats {
 // watch got stuck): the panes keep their objects, a list that differs
 // shows as changes. Open shells, port-forwards and log streams keep their
 // own connection. It returns how many watches restarted.
-func (s *Service) Reconnect(cluster string) (int, error) {
+//
+// A Gardener target is resolved anew from its garden first. If that fails
+// (the garden unreachable, say) it reconnects with the kubeconfig it has,
+// whose credentials may still work, and says why in Warning. A gcloud
+// login that's needed stays an error: the frontend logs in and retries.
+func (s *Service) Reconnect(cluster string) (ReconnectResult, error) {
+	var r ReconnectResult
 	if err := s.refreshKubeconfig(cluster); err != nil {
-		return 0, fmt.Errorf("refresh kubeconfig: %w", err)
+		if _, login := errors.AsType[*gardener.GCloudLoginRequired](err); login {
+			return r, err
+		}
+		r.Warning = fmt.Sprintf("refreshing the kubeconfig failed, reconnected with the previous one: %v", err)
 	}
 	if err := s.checkKubeconfig(cluster); err != nil {
-		return 0, err
+		return ReconnectResult{}, err
 	}
 	names := []string{cluster}
 	if rc, ok := s.reg.Opener().(source.Reconnector); ok {
 		names = rc.Reconnect(cluster)
 	}
-	n := s.reg.Restart(names...)
+	r.Restarted = s.reg.Restart(names...)
 	if cat := s.opts.Catalog; cat != nil {
 		for _, c := range names {
 			cat.Restart(c)
 		}
 	}
-	return n, nil
+	return r, nil
+}
+
+// ReconnectResult is what a reconnect did: how many watches restarted, and
+// a problem it went on despite.
+type ReconnectResult struct {
+	Restarted int    `json:"restarted"`
+	Warning   string `json:"warning,omitempty"`
 }
 
 // Surface trust reviews in the initiating RPC, including listings whose

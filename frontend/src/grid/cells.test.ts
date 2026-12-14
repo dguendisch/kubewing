@@ -12,6 +12,10 @@ describe("formatAge", () => {
     expect(formatAge("2025-12-30T10:00:00Z", now)).toBe("2d2h");
     expect(formatAge("2025-11-01T12:00:00Z", now)).toBe("61d");
   });
+  it("shows a date in the future as how long until, a little clock skew as 0s", () => {
+    expect(formatAge("2026-01-01T12:00:20Z", now)).toBe("0s");
+    expect(formatAge("2026-01-06T13:00:00Z", now)).toBe("in 5d1h");
+  });
 });
 
 describe("layout", () => {

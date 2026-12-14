@@ -28,7 +28,16 @@ func (s *TrustStore) SetExecAllowlist(rules []config.ExecTrustRule) {
 }
 
 func (s *TrustStore) allowsExec(r TrustReview, environ []string) bool {
-	if r.Command == "" || r.Insecure {
+	// A rule pins the executable and the destination. Settings that change
+	// what the program runs (environment overrides such as PATH or DYLD_*) or
+	// where traffic and credentials go (a proxy; local token, client key or
+	// certificate files, whose contents are sent) are outside what it pins and
+	// always need review. A CA, embedded or as a file, only selects whom to
+	// trust at the pinned destination and may rotate.
+	if r.Command == "" || r.Insecure || len(r.Env) > 0 || r.Proxy != "" {
+		return false
+	}
+	if slices.ContainsFunc(r.Files, func(f TrustFileRef) bool { return f.Kind != "certificate-authority" }) {
 		return false
 	}
 	server, err := url.Parse(r.Server)

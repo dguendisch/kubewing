@@ -11,6 +11,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	k8stypes "k8s.io/apimachinery/pkg/types"
 )
 
@@ -93,6 +94,7 @@ type fakeDrain struct {
 	refuse   map[string]int
 	fail     map[string]error
 	stay     map[string]bool // evicted, but never go
+	replaced map[string]bool // recreated under the same name before the eviction
 }
 
 func (f *fakeDrain) Cordon(context.Context, string) (bool, error) {
@@ -115,6 +117,14 @@ func (f *fakeDrain) Evict(_ context.Context, p *corev1.Pod, _ DrainOptions) erro
 	if err := f.fail[p.Name]; err != nil {
 		return err
 	}
+	if f.replaced[p.Name] {
+		for i := range f.pods {
+			if f.pods[i].Name == p.Name {
+				f.pods[i].UID += "-new"
+			}
+		}
+		return apierrors.NewConflict(schema.GroupResource{Resource: "pods"}, p.Name, errors.New("the UID in the precondition does not match"))
+	}
 	if f.refuse[p.Name] > 0 {
 		f.refuse[p.Name]--
 		return apierrors.NewTooManyRequests("Cannot evict pod as it would violate the pod's disruption budget.", 0)
@@ -135,7 +145,7 @@ func (f *fakeDrain) PodGone(_ context.Context, p *corev1.Pod) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, x := range f.pods {
-		if x.Name == p.Name {
+		if x.Name == p.Name && x.UID == p.UID {
 			return false, nil
 		}
 	}
@@ -178,6 +188,17 @@ func TestRunDrain(t *testing.T) {
 	}
 	if !strings.HasPrefix(out.String(), "node/n1 already cordoned\n") || !strings.HasSuffix(out.String(), "node/n1 drained\n") {
 		t.Errorf("output:\n%s", out.String())
+	}
+}
+
+// A pod replaced under the same name (a StatefulSet's) fails the UID
+// precondition: the listed one is gone, the drain goes on.
+func TestRunDrainReplacedPod(t *testing.T) {
+	fastDrain(t)
+	f := &fakeDrain{pods: []corev1.Pod{drainPod("web-0", "StatefulSet", nil)}, replaced: map[string]bool{"web-0": true}}
+	var out strings.Builder
+	if err := RunDrain(context.Background(), f, "n1", DrainOptions{Timeout: 5}, &out); err != nil {
+		t.Fatalf("err = %v\n%s", err, out.String())
 	}
 }
 

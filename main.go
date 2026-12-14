@@ -106,7 +106,7 @@ func main() {
 	opts.Columns = config.OpenColumns(*stateDir)
 	cfg := config.Load(opts.ConfigDir)
 	opts.Config = &cfg
-	opts.Clusters = config.OpenClusters(*stateDir, cfg.Config.Clusters.Limit())
+	opts.Clusters = config.OpenClusters(*stateDir, cfg.StoreLimit())
 	// the config directory, not the state's: favorites are carried along with config.yaml
 	opts.Favorites = config.OpenFavorites(opts.ConfigDir)
 	source.KubeconfigTrust = source.NewTrustStore(*stateDir)

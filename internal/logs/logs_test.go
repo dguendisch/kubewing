@@ -25,6 +25,9 @@ type fakeActor struct {
 	follow  bool
 	// release, if non-nil, is closed to end every blocking stream at once.
 	gate chan struct{}
+	// cut, if set, is written after the lines without a newline: the start
+	// of the next line, cut off where a stop interrupts the stream. Once.
+	cut string
 }
 
 type logCall struct {
@@ -50,6 +53,12 @@ func (f *fakeActor) Logs(ctx context.Context, _, _, pod, container string, o sou
 		}
 		fmt.Fprintf(w, "%s %s\n", ts.Format(time.RFC3339Nano), l)
 	}
+	f.mu.Lock()
+	if f.cut != "" {
+		fmt.Fprintf(w, "%s %s", base.Add(time.Duration(len(lines))*time.Second).Format(time.RFC3339Nano), f.cut)
+		f.cut = ""
+	}
+	f.mu.Unlock()
 	if !follow || o.NoFollow {
 		return nil
 	}
@@ -212,6 +221,34 @@ func TestPauseResume(t *testing.T) {
 				t.Fatalf("resumed stale pods: %+v", st)
 			}
 		})
+	}
+}
+
+// A pause in the middle of a line doesn't show it cut off: the resume sends
+// it whole, and it isn't skipped as already shown.
+func TestPauseMidLine(t *testing.T) {
+	fa := newFakeActor()
+	fa.follow = true
+	fa.streams["p/app"] = []string{"one"}
+	fa.cut = "tw"
+	sink := &recordSink{}
+	tl := New(context.Background(), fa, Options{}, sink)
+	defer func() { tl.Close(); tl.Wait() }()
+	pods := source.Event{Type: source.Relist, Items: []source.Item{item(pod("u1", "ns", "p", map[string]bool{"app": true}, ""))}}
+	tl.Apply(pods)
+	eventually(t, func() bool {
+		fa.mu.Lock()
+		defer fa.mu.Unlock()
+		return fa.cut == "" && len(sink.texts()) == 1 // the cut-off part is in the writer
+	}, "first line")
+	tl.Pause()
+	fa.mu.Lock()
+	fa.streams["p/app"] = []string{"one", "two"}
+	fa.mu.Unlock()
+	tl.Resume(pods)
+	eventually(t, func() bool { return slices.Contains(sink.texts(), "two") }, "the whole line after resume")
+	if got := sink.texts(); !slices.Equal(got, []string{"one", "two"}) {
+		t.Fatalf("lines = %q", got)
 	}
 }
 

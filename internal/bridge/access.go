@@ -174,6 +174,18 @@ func (s *Service) CheckAccess(paneID string, check AccessCheck, identity AccessI
 	if check.Verb == "list" || check.Verb == "watch" || check.Verb == "deletecollection" || (check.Verb == "create" && check.Subresource == "") {
 		check.Name = ""
 	}
+	// A cluster-scoped resource has no namespace: with one, the review would
+	// count RoleBindings there, which never grant it. The form clears it only
+	// for types it knows, so resolve it here too.
+	if check.Namespace != "" {
+		name := check.Resource
+		if check.Group != "" {
+			name += "." + check.Group
+		}
+		if res, err := s.reg.Opener().Resolve(cluster, name); err == nil && !res.Namespaced {
+			check.Namespace = ""
+		}
+	}
 	reviewer, ok := s.opts.Actor.(source.AccessReviewer)
 	if !ok {
 		return AccessResult{}, errors.New("access reviews are unavailable")

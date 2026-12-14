@@ -167,8 +167,9 @@ func TestReconnectRefreshesGardenerKubeconfig(t *testing.T) {
 	}
 	check("new")
 	garden.err = errors.New("garden is unavailable")
-	if _, err := svc.Reconnect(o.Cluster); err == nil || !strings.Contains(err.Error(), garden.err.Error()) {
-		t.Fatalf("refresh error lost: %v", err)
+	// an unreachable garden: reconnect with the kubeconfig it has, and say why
+	if r, err := svc.Reconnect(o.Cluster); err != nil || !strings.Contains(r.Warning, garden.err.Error()) {
+		t.Fatalf("refresh error lost: %+v, %v", r, err)
 	}
 	check("new") // Failed lookups must not discard a working connection.
 }

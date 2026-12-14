@@ -181,10 +181,12 @@ func TestServerDateColumnsUseTheClock(t *testing.T) {
 		r.item(item("unknown", "<unknown>"), t0),
 	}}, t0)
 	f, _ := v.Frame(t0)
-	for _, i := range []int{1, 2} {
-		if f.Columns[i].Type != "age" {
-			t.Fatalf("%s must use the frontend clock: %+v", f.Columns[i].Name, f.Columns[i])
-		}
+	if f.Columns[1].Type != "age" {
+		t.Fatalf("%s must use the frontend clock: %+v", f.Columns[1].Name, f.Columns[1])
+	}
+	// a date-time string (an expiry, a next run: often in the future) is shown as sent
+	if f.Columns[2].Type != "" {
+		t.Fatalf("%s must not become an age: %+v", f.Columns[2].Name, f.Columns[2])
 	}
 	if f.Columns[3].Type != "" || v.Cells("old")[3] != "40s" {
 		t.Fatal("a fixed duration became a ticking age")

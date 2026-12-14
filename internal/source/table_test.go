@@ -44,7 +44,8 @@ func TestTableDatesKeepHeadersAndAnchorBeforeCaching(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []any{"2026-01-01T11:59:20Z", "40s", "2026-01-01T11:59:30.125Z", "2026-01-01T00:00:00Z"}
+	// only type date is an age; formatted strings (often in the future) stay as sent
+	want := []any{"2026-01-01T11:59:20Z", "40s", "2026-01-01T12:59:30.125+01:00", "2026-01-01"}
 	if got := first.items[0].Cells; !slices.Equal(got, want) {
 		t.Fatalf("first cells = %v, want %v", got, want)
 	}

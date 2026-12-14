@@ -95,6 +95,13 @@ printf '{"apiVersion":"client.authentication.k8s.io/v1","kind":"ExecCredential",
 	if RegisterKubeconfigEnvironment([]string{file}, environ) != ref {
 		t.Fatal("environment order changed connection identity")
 	}
+	// another tab or directory: the same connection
+	if RegisterKubeconfigEnvironment([]string{file}, append(slices.Clone(environ), "PWD=/elsewhere", "SHLVL=7", "TERM_SESSION_ID=w1t2")) != ref {
+		t.Fatal("a terminal's volatile variables changed connection identity")
+	}
+	if RegisterKubeconfigEnvironment([]string{file}, append(slices.Clone(environ), "CLOUDSDK_CORE_PROJECT=other")) == ref {
+		t.Fatal("a different credential variable reused the connection")
+	}
 	cluster := JoinCluster(ref, raw.CurrentContext)
 	for range 2 { // also exercise reconnect's credential cache
 		c, err := Connect(cluster)
