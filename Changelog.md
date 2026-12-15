@@ -16,6 +16,7 @@
 - Reconnect (`⌘⇧R`) on a Gardener target also works while its garden can't be reached, with the kubeconfig it has
 
 ### Fixed
+- completion in the open dialog (`⌘O`) and other dialogs comes back on its own once the network does, instead of staying empty after a failed load
 - a typo in `config.yaml` no longer deletes saved recent clusters beyond the default 100
 - a drain no longer fails when a pod is recreated under the same name (a StatefulSet's) while it's being evicted
 - find in a shell or log treats `\` literally unless regex is on

@@ -9,10 +9,13 @@ const empty = (context: string): CatalogState => ({ context, resources: [], name
 
 /** Poll interval while the backend is still fetching. */
 const LOADING_POLL_MS = 250;
+/** Poll interval while a list failed (e.g. offline): the backend retries, an open dialog picks it up. */
+const ERROR_POLL_MS = 2000;
 
 /**
  * Completion data for a context while `active` (e.g. the dialog is open).
- * The backend fills it in asynchronously; this polls only while it loads.
+ * The backend fills it in asynchronously; this polls only while it loads
+ * or a list failed (the backend retries those, e.g. once the network is back).
  * The catalog is sent whole: a few hundred types, filtered client-side.
  */
 export function useCatalog(context: string, active: boolean): CatalogState {
@@ -30,8 +33,13 @@ export function useCatalog(context: string, active: boolean): CatalogState {
             // lists Go sent as null (none yet) are empty ones
             setCat((prev) => (prev.context === c.context && prev.gen === c.gen && c.gen !== 0 ? prev : { ...c, resources: c.resources ?? [], namespaces: c.namespaces ?? [], ready: true }));
             if (c.loading) timer = setTimeout(load, LOADING_POLL_MS);
+            else if (c.errors && Object.keys(c.errors).length > 0) timer = setTimeout(load, ERROR_POLL_MS);
           },
-          () => !stop && setCat({ ...empty(context), ready: true }),
+          () => {
+            if (stop) return;
+            setCat({ ...empty(context), ready: true });
+            timer = setTimeout(load, ERROR_POLL_MS);
+          },
         );
     setCat((prev) => (prev.context === context ? prev : empty(context)));
     load();

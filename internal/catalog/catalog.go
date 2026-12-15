@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+
 	"github.com/dguendisch/kubewing/internal/source"
 )
 
@@ -30,6 +32,8 @@ type Snapshot struct {
 	Errors map[string]string `json:"errors,omitempty"`
 	// Gen increases with every change, so clients can skip identical refetches.
 	Gen uint64 `json:"gen"`
+
+	errs map[string]error // the errors behind Errors
 }
 
 // Options configure the catalog.
@@ -41,6 +45,9 @@ type Options struct {
 	Debounce time.Duration
 	// Idle drops contexts nobody asked about for this long. Default 30m.
 	Idle time.Duration
+	// RetryMin and RetryMax bound the backoff for retrying a list that
+	// failed with nothing to show (e.g. while offline). Default 1s, 30s.
+	RetryMin, RetryMax time.Duration
 	Now  func() time.Time
 }
 
@@ -71,6 +78,12 @@ func New(l source.Lister, opts Options) *Catalog {
 	}
 	if opts.Idle <= 0 {
 		opts.Idle = 30 * time.Minute
+	}
+	if opts.RetryMin <= 0 {
+		opts.RetryMin = time.Second
+	}
+	if opts.RetryMax < opts.RetryMin {
+		opts.RetryMax = max(30*time.Second, opts.RetryMin)
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
@@ -166,8 +179,40 @@ func (c *Catalog) gc() {
 
 func (c *Catalog) run(ctx context.Context, cluster string, e *entry) {
 	changes := make(chan source.Change, 16)
+	// watchDone closes when the change watches end early (the context didn't
+	// connect); they're restarted after the next successful fetch
+	var watchDone chan struct{}
+	watch := func() {
+		done := make(chan struct{})
+		watchDone = done
+		go func() {
+			defer close(done)
+			c.lister.Changes(ctx, cluster, changes)
+		}()
+	}
+	watchDown := false
+
+	// a list that failed with nothing to show (network down, cluster
+	// unreachable) is retried with backoff instead of waiting for the refresh
+	backoff := c.opts.RetryMin
+	var retry <-chan time.Time
+	afterFetch := func() {
+		failed, ok := c.failed(e)
+		if failed != 0 {
+			retry = time.After(backoff)
+			backoff = min(2*backoff, c.opts.RetryMax)
+		} else {
+			retry, backoff = nil, c.opts.RetryMin
+		}
+		if watchDown && ok {
+			watchDown = false
+			watch()
+		}
+	}
+
 	c.fetch(ctx, cluster, e, source.ResourcesChanged|source.NamespacesChanged, false)
-	go c.lister.Changes(ctx, cluster, changes)
+	watch()
+	afterFetch()
 
 	refresh := time.NewTicker(c.opts.Refresh)
 	defer refresh.Stop()
@@ -177,22 +222,53 @@ func (c *Catalog) run(ctx context.Context, cluster string, e *entry) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-watchDone:
+			watchDone, watchDown = nil, true
+			continue
 		case ch := <-changes:
 			pending |= ch
 		case ch := <-e.kick:
 			pending |= ch
 		case <-refresh.C:
 			pending |= source.ResourcesChanged | source.NamespacesChanged
+		case <-retry:
+			retry = nil
+			failed, _ := c.failed(e)
+			pending |= failed
 		case <-debounce:
 			what := pending
 			pending, debounce = 0, nil
 			c.fetch(ctx, cluster, e, what, true)
+			afterFetch()
 			continue
 		}
-		if debounce == nil {
+		if debounce == nil && pending != 0 {
 			debounce = time.After(c.opts.Debounce)
 		}
 	}
+}
+
+// failed returns the lists that have an error worth retrying soon, and
+// whether any list was fetched fine (so the cluster is reachable).
+func (c *Catalog) failed(e *entry) (what source.Change, ok bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for list, ch := range map[string]source.Change{"resources": source.ResourcesChanged, "namespaces": source.NamespacesChanged} {
+		_, bad := e.snap.Errors[list]
+		switch {
+		case !bad:
+			ok = true
+		case !permanent(e.snap.errs[list]):
+			what |= ch
+		}
+	}
+	return what, ok
+}
+
+// permanent reports errors a quick retry won't fix (no permission); the
+// periodic refresh still picks up a granted one.
+func permanent(err error) bool {
+	return apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err)
 }
 
 func (c *Catalog) fetch(ctx context.Context, cluster string, e *entry, what source.Change, refresh bool) {
@@ -231,15 +307,16 @@ func (c *Catalog) fetch(ctx context.Context, cluster string, e *entry, what sour
 	defer c.mu.Unlock()
 	s := &e.snap
 	if s.Errors == nil {
-		s.Errors = map[string]string{}
+		s.Errors, s.errs = map[string]string{}, map[string]error{}
 	}
 	if what&source.ResourcesChanged != 0 {
 		switch {
 		case r.resErr == nil || r.partial:
 			s.Resources, s.Partial = r.res, r.partial
 			delete(s.Errors, "resources")
+			delete(s.errs, "resources")
 		case len(s.Resources) == 0:
-			s.Errors["resources"] = r.resErr.Error()
+			s.Errors["resources"], s.errs["resources"] = r.resErr.Error(), r.resErr
 		}
 		// on a failed refresh the last good list stays
 	}
@@ -249,8 +326,9 @@ func (c *Catalog) fetch(ctx context.Context, cluster string, e *entry, what sour
 			sort.Strings(r.ns)
 			s.Namespaces = r.ns
 			delete(s.Errors, "namespaces")
+			delete(s.errs, "namespaces")
 		case len(s.Namespaces) == 0:
-			s.Errors["namespaces"] = r.nsErr.Error()
+			s.Errors["namespaces"], s.errs["namespaces"] = r.nsErr.Error(), r.nsErr
 		}
 	}
 	if s.Resources == nil {
@@ -260,7 +338,7 @@ func (c *Catalog) fetch(ctx context.Context, cluster string, e *entry, what sour
 		s.Namespaces = []string{}
 	}
 	if len(s.Errors) == 0 {
-		s.Errors = nil
+		s.Errors, s.errs = nil, nil
 	}
 	s.Loading = false
 	s.Gen++
@@ -277,5 +355,6 @@ func (s Snapshot) clone() Snapshot {
 			out.Errors[k] = v
 		}
 	}
+	out.errs = nil // backend-only; the snapshot is a copy for clients
 	return out
 }

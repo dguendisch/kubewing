@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/discovery"
 
@@ -25,6 +26,8 @@ type fakeLister struct {
 	refresh  []bool
 	changes  chan source.Change
 	watching chan struct{}
+	// noWatch makes Changes return at once, as when the context can't connect
+	noWatch bool
 }
 
 func newFake() *fakeLister {
@@ -53,7 +56,13 @@ func (f *fakeLister) Namespaces(_ context.Context, cluster string) ([]string, er
 }
 
 func (f *fakeLister) Changes(ctx context.Context, _ string, out chan<- source.Change) {
+	f.mu.Lock()
+	no := f.noWatch
+	f.mu.Unlock()
 	f.watching <- struct{}{}
+	if no {
+		return
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -222,6 +231,52 @@ func TestFailedRefreshKeepsLastGoodState(t *testing.T) {
 	s := c.Get("dev", false)
 	if len(s.Resources) != 1 || len(s.Namespaces) != 2 || s.Errors != nil {
 		t.Fatalf("after failed refresh: %+v, want last good lists and no error", s)
+	}
+}
+
+func TestFailedLoadIsRetried(t *testing.T) {
+	f := newFake()
+	offline := errors.New("dial tcp: connect: network is unreachable")
+	f.resErr, f.nsErr, f.res, f.ns, f.noWatch = offline, offline, nil, nil, true
+	c := New(f, Options{Debounce: time.Millisecond, RetryMin: time.Millisecond, RetryMax: 5 * time.Millisecond})
+	defer c.Close()
+	c.Track("dev")
+	waitFor(t, "failed load", func() bool { return c.Get("dev", false).Errors["resources"] != "" })
+	<-f.watching // gave up: not connected
+
+	// network back: lists fill in without any trigger, watches restart
+	f.set(func(f *fakeLister) {
+		f.resErr, f.nsErr, f.noWatch = nil, nil, false
+		f.res, f.ns = []source.ResourceType{{Name: "pods", Version: "v1", Namespaced: true}}, []string{"a"}
+	})
+	waitFor(t, "retry", func() bool {
+		s := c.Get("dev", false)
+		return len(s.Resources) == 1 && len(s.Namespaces) == 1 && s.Errors == nil
+	})
+	select {
+	case <-f.watching:
+	case <-time.After(2 * time.Second):
+		t.Fatal("change watches not restarted after reconnecting")
+	}
+
+	// no more retries once it's loaded
+	n := f.count("res:dev")
+	time.Sleep(20 * time.Millisecond)
+	if f.count("res:dev") != n {
+		t.Fatal("still retrying after a successful load")
+	}
+}
+
+func TestForbiddenIsNotRetried(t *testing.T) {
+	f := newFake()
+	f.nsErr = apierrors.NewForbidden(schema.GroupResource{Resource: "namespaces"}, "", errors.New("no"))
+	c := New(f, Options{Debounce: time.Millisecond, RetryMin: time.Millisecond, RetryMax: time.Millisecond})
+	defer c.Close()
+	c.Track("dev")
+	waitFor(t, "load", loaded(c, "dev", 2))
+	time.Sleep(20 * time.Millisecond)
+	if n := f.count("ns:dev"); n != 1 {
+		t.Fatalf("forbidden namespaces fetched %d times, want once", n)
 	}
 }
 
