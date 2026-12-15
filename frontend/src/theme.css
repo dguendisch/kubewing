@@ -437,17 +437,21 @@ input { user-select: text; }
 :root[data-kw-panels] div[data-hover-card].shadow-dialog {
   --color-fg: var(--kw-fg);
   --color-fg-muted: var(--kw-fg-muted);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--color-bg) 88%, var(--color-accent)), var(--color-bg) 45%);
+  /* a display a shade lighter and bluer than the tables' under it, so the card stands apart from them */
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-bg) 82%, var(--color-accent)), color-mix(in srgb, var(--color-bg) 89%, var(--color-accent)));
   border-color: color-mix(in srgb, black 90%, transparent);
   border-radius: calc(8px * var(--kw-round));
   text-shadow: 0 0 6px color-mix(in srgb, currentColor 65%, transparent);
   box-shadow: inset 0 0 12px color-mix(in srgb, black 85%, transparent), 0 0 0 1px color-mix(in srgb, var(--color-metal) 70%, transparent), var(--shadow-dialog);
 }
+/* the card's head as a table's column headers: metal with a faint sheen (not the darkening metal gradient, which ran into
+   the dark display below), set off from the display by a crisp dark line */
 :root[data-kw-surface] .kw-cardhead {
   --color-fg: var(--color-metal-fg);
   --color-fg-muted: color-mix(in srgb, var(--color-metal-fg) 70%, var(--color-metal));
-  background: var(--kw-brush), var(--kw-metal), var(--color-metal);
-  border-color: color-mix(in srgb, black 70%, transparent);
+  background: linear-gradient(color-mix(in srgb, var(--color-metal) 90%, var(--color-metal-fg)), color-mix(in srgb, var(--color-metal) 96%, var(--color-metal-fg)) 60%, color-mix(in srgb, var(--color-metal) 92%, black));
+  border-color: color-mix(in srgb, black 90%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 7%, transparent);
   text-shadow: var(--kw-engraved);
 }
 
