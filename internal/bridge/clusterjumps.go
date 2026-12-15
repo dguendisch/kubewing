@@ -29,7 +29,7 @@ type ClusterJump struct {
 // shoot's own and its control plane, a seed's (and a managed seed's shoot's
 // control plane too). On a seed's cluster, a row in a shoot's control plane
 // namespace (or that namespace's row) leads to the shoot's Shoot object in
-// its garden. Nothing for other rows or clusters gardenctl's config doesn't
+// its garden, and on a shoot's own cluster any row to that shoot's. Nothing for other rows or clusters gardenctl's config doesn't
 // tell. A Seed row looks up its ManagedSeed in the current garden;
 // OpenCluster resolves the destination only when picked.
 func (s *Service) clusterJumps(ctx context.Context, cluster, paneNamespace string, obj *unstructured.Unstructured, kind, group string) []ClusterJump {
@@ -95,20 +95,21 @@ func (s *Service) clusterJumps(ctx context.Context, cluster, paneNamespace strin
 
 // gardenShootJump: from a row in a shoot's control plane namespace
 // (shoot--<project>--<name>), or that namespace's own row, on a seed's
-// cluster (a seed, a control plane), the Shoot object in its garden: the
-// garden opened in the project's namespace (looked up when picked), on
-// shoots narrowed to the one. Connects nowhere.
+// cluster (a seed, a control plane), the Shoot object in its garden; from
+// any other row on a shoot's own cluster, that shoot's. The garden opens in
+// the project's namespace (looked up when picked), on shoots narrowed to
+// the one. Connects nowhere.
 func (s *Service) gardenShootJump(cluster, paneNamespace string, obj *unstructured.Unstructured, kind, group string) (ClusterJump, bool) {
 	ns := obj.GetNamespace()
 	if kind == "Namespace" && group == "" {
 		ns = obj.GetName()
 	}
 	project, name, ok := gardener.ShootOfNamespace(ns)
-	if !ok {
-		return ClusterJump{}, false
-	}
 	l := s.Location(cluster, paneNamespace)
-	if l.Garden == "" || l.Plane == "garden" {
+	if !ok && l.Plane == "shoot" {
+		project, name, ok = l.Project, l.Shoot, l.Project != "" && l.Shoot != ""
+	}
+	if !ok || l.Garden == "" || l.Plane == "garden" {
 		return ClusterJump{}, false
 	}
 	cfg, err := s.gardenConfig()

@@ -450,6 +450,28 @@ func TestClusterJumps(t *testing.T) {
 	if l := svc.Location(o.Cluster, ""); l != (Location{Garden: "tape-garden", Plane: "shoot", Project: "foo", Shoot: "baz", Seed: "loam", SeedKind: "managed", SeedShoot: "loam", SeedHost: "soil"}) {
 		t.Errorf("location of the shoot: %+v", l)
 	}
+	// any row on the shoot's own cluster (a namespaced row, a node, a namespace): its Shoot in the garden
+	pod := &unstructured.Unstructured{}
+	pod.SetAPIVersion("v1")
+	pod.SetKind("Pod")
+	pod.SetNamespace("kube-system")
+	pod.SetName("coredns")
+	node := &unstructured.Unstructured{}
+	node.SetAPIVersion("v1")
+	node.SetKind("Node")
+	node.SetName("worker-1")
+	for _, row := range []*unstructured.Unstructured{pod, node, nsRow("kube-system")} {
+		j, ok := svc.gardenShootJump(o.Cluster, "", row, row.GetKind(), "")
+		if !ok || j.Label != "shoot foo/baz in the garden" || j.Entry.Garden != "tape-garden" || j.Entry.Project != "foo" || j.Entry.Shoot != "" ||
+			j.Target == nil || *j.Target != (relations.Target{Resource: "shoots", Filter: `o.metadata.name == "baz"`}) {
+			t.Errorf("shoot's %s: %+v %v", row.GetKind(), j, ok)
+		}
+	}
+	if j, ok := svc.gardenShootJump(o.Cluster, "kube-system", pod, "Pod", ""); !ok {
+		t.Error("shoot's pod in a namespace pane")
+	} else if o, err := svc.OpenCluster(j.Entry); err != nil || o.Cluster != g.Cluster || o.Namespace != "garden-foo" {
+		t.Errorf("shoot's Shoot opened: %+v %v", o, err)
+	}
 	// the garden: its project by the pane's namespace
 	if l := svc.Location(g.Cluster, "garden-foo"); l != (Location{Garden: "tape-garden", Plane: "garden", Project: "foo"}) {
 		t.Errorf("location of the garden: %+v", l)
@@ -503,6 +525,13 @@ func TestClusterJumps(t *testing.T) {
 	}
 	if l := svc.Location(ls.Cluster, ""); l.Plane != "shoot" || l.Project != "garden" || l.Shoot != "loam" || l.IsSeed != "loam" || l.Seed != "soil" || l.SeedKind != "" {
 		t.Errorf("location of the seed's shoot: %+v", l)
+	}
+	// on the managed seed's shoot: its own Shoot, but a hosted control plane's row still its shoot's
+	if j, ok := svc.gardenShootJump(ls.Cluster, "", pod, "Pod", ""); !ok || j.Label != "shoot garden/loam in the garden" || j.Entry.Project != "garden" {
+		t.Errorf("seed's shoot's row: %+v %v", j, ok)
+	}
+	if j, ok := svc.gardenShootJump(ls.Cluster, "", nsRow("shoot--foo--bar"), "Namespace", ""); !ok || j.Label != "shoot foo/bar in the garden" {
+		t.Errorf("seed's shoot's control plane row: %+v %v", j, ok)
 	}
 
 	// not a garden: nothing (tape's own cluster), nor other kinds

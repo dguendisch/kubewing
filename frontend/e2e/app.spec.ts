@@ -10702,6 +10702,35 @@ test.describe("⌘⇧O: open a cluster", () => {
     await page.keyboard.press("ControlOrMeta+ArrowLeft");
     await expect.poll(async () => (await focused(page)).spec).toMatchObject({ context: seed.context, resource: "e2e-managedresources" });
   });
+
+  test("⌘J on any row of a shoot's own cluster: its Shoot in the garden, listed narrowed to it; ⌘← goes back", async ({ page }) => {
+    const jump = page.getByRole("menu", { name: /^jump from/ });
+    await ready(page);
+    // shoot bar's cluster, on any resource of it
+    await page.keyboard.press("ControlOrMeta+Shift+O");
+    await page.getByRole("combobox", { name: "cluster" }).fill("https://dashboard.tape.example/namespace/garden-foo/shoots/bar");
+    await expect(options(page)).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => { const p = await focused(page); return p.spec.resource === "e2e-static" && p.status?.synced; }).toBe(true);
+    const shoot = (await focused(page)).spec as { context?: string };
+    expect(shoot.context).toMatch(/\/tape-garden\/shoot--foo--bar$/);
+
+    await page.keyboard.press("g");
+    await page.keyboard.press("ControlOrMeta+J");
+    await expect(jump.getByRole("separator").first()).toHaveAccessibleName("clusters");
+    await expect(jump.getByRole("menuitem").first()).toHaveText("shoot foo/bar in the garden");
+    await expect(jump.locator("[data-active]")).toHaveText("shoot foo/bar in the garden");
+    await page.keyboard.press("Enter");
+    await expect(jump).toHaveCount(0);
+    await expect.poll(async () => { const p = await focused(page); return p.status?.synced ? { ...p.spec, total: p.total } : undefined; }).toMatchObject({
+      context: expect.stringMatching(/^@\d+\/tape-garden$/), resource: "shoots", namespace: "garden-foo", filter: 'o.metadata.name == "bar"', total: 1,
+    });
+    expect((await focused(page)).rows.map((r) => r.key)).toEqual(["shoot-bar"]);
+    await page.keyboard.press("ControlOrMeta+ArrowLeft");
+    await expect.poll(async () => (await focused(page)).spec).toMatchObject({ context: shoot.context, resource: "e2e-static" });
+  });
 });
 
 // e2e-batch, by name: b-del-0, b-del-1, b-pod-0, b-pod-1, b-scale-0, b-scale-1. Deletes and
