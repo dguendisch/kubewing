@@ -301,6 +301,15 @@ input { user-select: text; }
 }
 :root[data-kw-surface] .kw-tab { color: var(--color-metal-fg); border-color: transparent; border-radius: calc(6px * var(--kw-round)); }
 :root[data-kw-surface] .kw-button { padding-inline: 7px; }
+/* a pane's ← and → joined into one rocker: square where they meet */
+:root[data-kw-surface] .kw-button[data-history$=":back"] { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+:root[data-kw-surface] .kw-button[data-history$=":forward"] { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+/* the cheat sheet's ? ring cut into the metal as a groove: dark, lit on its lower outer and upper inner edge */
+:root[data-kw-surface] [data-help-button] {
+  border-color: color-mix(in srgb, black 55%, transparent);
+  box-shadow: 0 1px 0 color-mix(in srgb, white 16%, transparent), inset 0 1px 0 color-mix(in srgb, white 16%, transparent);
+}
+:root[data-kw-surface] [data-help-button]:hover { border-color: color-mix(in srgb, black 75%, transparent); }
 :root[data-kw-surface] :is(.kw-tab, .kw-button):hover { filter: brightness(1.15); }
 /* tabs (and a group, lit when it holds the active tab): the active one a flat, darker plate set into the metal, its text bright,
    the others nearly flat, in about the metal's own grey, so they don't stand out (a faint gradient and highlight, a soft edge) */

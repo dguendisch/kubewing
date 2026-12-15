@@ -242,6 +242,7 @@ function BarControls() {
       <button
         type="button"
         aria-label="keyboard shortcuts"
+        data-help-button
         title={`keyboard shortcuts${helpKeyText ? ` (${helpKeyText})` : ""}`}
         className="mr-1 flex size-5 items-center justify-center self-center rounded-full border border-fg-muted/60 text-small leading-none text-fg-muted hover:border-fg hover:text-fg"
         onClick={() => dispatch("help.toggle")}
