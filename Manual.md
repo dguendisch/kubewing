@@ -1125,7 +1125,7 @@ Double-click a divider to center it between its two adjacent panes (or pane grou
 | Key | Action |
 |---|---|
 | `⌘T` | new tab, right after the current one (in its group, if it's in one) |
-| `⌥⌘T` | new tab outside any group (right after the current tab, or after its group) |
+| `⌥⌘T` | in a group: new tab outside it, right after the group; outside one: the current tab becomes a group, with a new tab in it right after it |
 | `⌘N` | new window, its tab showing what the current pane shows |
 | `⌘W` | close the tab (asks if it holds more than one pane) |
 | `⌘1`–`⌘8`, `⌘9` | go to that tab or group, `⌘9` to the last |
@@ -1158,8 +1158,8 @@ A group holds tabs together under a name, for example everything about one incid
 
 **Ungroup** (the tabs stay where they are, in no group) and **Name Group…** are in the **Tab** menu and in a group's right-click menu. `⌥⌘I` or a double-click on a group names it, as `⌘⇧I` or a double-click does for a tab; left empty, the group shows the title of its most recently used tab.
 
-- **New groups:** `⌥⌘G`, or drop a tab onto the middle of another one outside any group.
-- **New tabs** opened while you're in a group join it, right after the current tab (last in the group with `tabs.newTab: last`): `⌘T`, a cluster or a jump into a new tab, log and debug-shell tabs; the group's **+** opens one last in it. `⌥⌘T` opens one outside any group, right after the group (last with `tabs.newTab: last`); the **+** outside the group and a launch from a terminal open one last.
+- **New groups:** `⌥⌘G`, `⌥⌘T` outside a group (the tab and a new one), or drop a tab onto the middle of another one outside any group.
+- **New tabs** opened while you're in a group join it, right after the current tab (last in the group with `tabs.newTab: last`): `⌘T`, a cluster or a jump into a new tab, log and debug-shell tabs; the group's **+** opens one last in it. `⌥⌘T` opens one outside the group, right after it (last with `tabs.newTab: last`); outside a group, `⌥⌘T` makes the current tab a group and opens a new tab in it, right after it, the group's name field open; the **+** outside the group and a launch from a terminal open one last.
 - **Switching:** `⌘1`–`⌘9` count a group as one; going to it, or clicking it, shows the tab you used last there. Inside a group, `⌥⌘1`–`⌥⌘9` go to its tabs, as its tabs show; outside a group they do nothing. `⌘⇧[` / `⌘⇧]` step through every tab, a group's too.
 - **Closing:** a group ends with its last tab. Its **✕** (on hover) or `⌥⌘W` closes all its tabs.
 - **Dragging** a group moves it with all its tabs, also to another window or out of every window (a window of its own); it stays a group there.

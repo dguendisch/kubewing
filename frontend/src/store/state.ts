@@ -1100,6 +1100,17 @@ export function newTab(s: UIState, place: TabPlace = newTabPlace(s)): UIState {
 }
 
 /**
+ * ⌥⌘T: in a group, a new tab outside it (right after the group); outside
+ * one, the tab becomes a group with a new tab in it (right after it), the
+ * group's name field open.
+ */
+export function newTabOutsideGroup(s: UIState): UIState {
+  if (s.tabs[s.activeTab]?.group) return newTab(s, newTabPlace(s, {}));
+  const grouped = newGroup(s);
+  return renameGroup(newTab(grouped, newTabPlace(grouped)));
+}
+
+/**
  * Closes a tab. The last tab closes its window if another window remains;
  * otherwise start fresh with the cluster picker and no listing.
  */

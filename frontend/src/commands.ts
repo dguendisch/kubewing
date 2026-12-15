@@ -85,7 +85,7 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
     case "tab.new":
       return setUI(S.newTab);
     case "tab.newTopLevel":
-      return setUI((x) => S.newTab(x, S.newTabPlace(x, {})));
+      return setUI(S.newTabOutsideGroup);
     case "window.new":
       return void newWindow();
     case "tab.close":

@@ -780,8 +780,18 @@ describe("tab groups", () => {
     n = apply(apply(s, show("t2")), (x) => S.newTab(x));
     expect(shape(n)).toEqual(["t1", "t2:G", "t6:G", "t4:G", "t5"]);
     // ⌥⌘T in a group: right after the group, not inside it
-    n = apply(apply(s, show("t2")), (x) => S.newTab(x, S.newTabPlace(x, {})));
+    n = apply(apply(s, show("t2")), S.newTabOutsideGroup);
     expect(shape(n)).toEqual(["t1", "t2:G", "t4:G", "t6", "t5"]);
+    expect(n.overlay).toBeUndefined();
+    // ⌥⌘T outside a group: the tab becomes a group, the new tab in it right after it, its name field open
+    n = apply(apply(s, show("t1")), S.newTabOutsideGroup);
+    const h = S.activeTab(n).group!;
+    expect(h).toBeDefined();
+    expect(h).not.toBe(g);
+    expect(n.tabs.map((t) => [t.id, t.group === g ? "G" : t.group === h ? "H" : undefined])).toEqual([["t1", "H"], ["t7", "H"], ["t2", "G"], ["t4", "G"], ["t5", undefined]]);
+    expect(S.activeTab(n).id).toBe("t7");
+    expect(n.overlay).toMatchObject({ kind: "renameGroup", groupId: h });
+    invariants(n);
     // tabs opened from a tab (a jump, logs) follow it too
     n = apply(apply(s, show("t1")), (x) => S.launchTab(x, "kind"));
     expect(shape(n)).toEqual(["t1", "t6", "t2:G", "t4:G", "t5"]);
@@ -799,8 +809,13 @@ describe("tab groups", () => {
     expect(shape(n)).toEqual(["t1", "t2:G", "t4:G", "t5", "t6"]);
     n = apply(apply(last, show("t2")), (x) => S.newTab(x));
     expect(shape(n)).toEqual(["t1", "t2:G", "t4:G", "t6:G", "t5"]);
-    n = apply(apply(last, show("t2")), (x) => S.newTab(x, S.newTabPlace(x, {})));
+    n = apply(apply(last, show("t2")), S.newTabOutsideGroup);
     expect(shape(n)).toEqual(["t1", "t2:G", "t4:G", "t5", "t6"]);
+    // (last in the new group: still right after the tab)
+    n = apply(apply(last, show("t1")), S.newTabOutsideGroup);
+    expect(n.tabs.slice(0, 2).map((t) => t.id)).toEqual(["t1", "t7"]);
+    expect(n.tabs[1]!.group).toBe(n.tabs[0]!.group);
+    expect(n.tabs[0]!.group).toBeDefined();
     invariants(n);
   });
 

@@ -7,6 +7,7 @@
 
 ### Changed
 - new app icon
+- `⌥⌘T` outside a group makes the current tab a group with a new tab in it (the group's name field open), instead of doing what `⌘T` does
 - an empty history field in the log dialog shows all of the log, as `all` does
 - exec-plugin allowlist rules no longer skip the trust review for kubeconfigs that set credential-program environment variables, a proxy, or local token, key or certificate files, nor for kubeconfigs opened from the clipboard
 - applying YAML leaves out objects whose dry run fails instead of writing them without a preview (except ones waiting for a namespace or CRD created earlier in the same text)
