@@ -135,15 +135,15 @@ lint:
 	@test -z "$$(gofmt -l main.go internal)" || (gofmt -l main.go internal; exit 1)
 	cd frontend && node scripts/lint-tokens.mjs
 
-# build/appicon.svg is the source; the PNG and .icns are committed so builds need no rsvg-convert.
+# build/appicon.png (1024x1024, transparent margin per the macOS icon grid) is the source;
+# the favicon and .icns derived from it are committed, so builds need only the PNG.
 # iconutil needs the system temp dir, so this cannot run inside the macOS sandbox.
 icon:
-	rsvg-convert -w 1024 -h 1024 build/appicon.svg -o build/appicon.png
-	cp build/appicon.svg frontend/public/favicon.svg
+	sips -z 64 64 build/appicon.png --out frontend/public/favicon.png >/dev/null
 	rm -rf bin/icons.iconset && mkdir -p bin/icons.iconset
 	for s in 16 32 128 256 512; do \
-	  rsvg-convert -w $$s -h $$s build/appicon.svg -o bin/icons.iconset/icon_$${s}x$${s}.png; \
-	  rsvg-convert -w $$((s*2)) -h $$((s*2)) build/appicon.svg -o bin/icons.iconset/icon_$${s}x$${s}@2x.png; \
+	  sips -z $$s $$s build/appicon.png --out bin/icons.iconset/icon_$${s}x$${s}.png >/dev/null; \
+	  sips -z $$((s*2)) $$((s*2)) build/appicon.png --out bin/icons.iconset/icon_$${s}x$${s}@2x.png >/dev/null; \
 	done
 	iconutil -c icns bin/icons.iconset -o build/darwin/icons.icns
 	rm -rf bin/icons.iconset

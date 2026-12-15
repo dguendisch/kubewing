@@ -20,7 +20,7 @@ make e2e ARGS=e2e/app.spec.ts:123   # anything else for `playwright test` (a lin
 make e2e WORKERS=8     # parallel workers (default 2; 8 for the full suite), each with its own backend and Vite server
 make headless          # backend over WebSocket on :7777 replaying tapes + testdata/catalog.yaml (TAPES= for your real kubeconfig)
 make golden-update     # regenerate the view goldens, then review the diff on its own
-make icon              # regenerate the app icon from build/appicon.svg
+make icon              # regenerate the favicon and .icns from build/appicon.png
 make dist              # the release zip: bin/kubewing-<version>-macos-arm64.zip (+ .sha256)
 make sign              # its signature for the updater (.sig), key in $KUBEWING_SIGNING_KEY (see Release signing)
 make release BUMP=…    # tag the next release (see Releases)
