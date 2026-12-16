@@ -599,7 +599,7 @@ The YAML viewer and editor initially collapse `kubectl.kubernetes.io/last-applie
 
 `b` in the YAML view shows **who set each line**, like [kubectl-blame](https://github.com/knight42/kubectl-blame): beside the YAML, in place of the line numbers, the field manager that owns the field there and how long ago it last wrote (`kube-controller-manager 3d`, `helm 5h`). It's dimmed and read-only, only there to look at.
 
-- `b` again turns it off. It holds for the session: on, it shows for every object and in the editor too.
+- `b` again turns it off. It holds while the object stays open, in its editor too; the next object you open (or the same one opened again) starts without it.
 - Hover a name for every manager owning that field, each with its operation (Apply or Update), subresource (`status`, `scale`) and time. `+1` after a name means one more owner.
 - Blank lines have no owner of their own: a map such as `spec:` that nobody set as a whole, or a field the server defaulted.
 - It reads the object's `managedFields` fresh from the API server. The YAML still doesn't show them (they're noise everywhere else). An object without any says so in the header.

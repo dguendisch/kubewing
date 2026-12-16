@@ -43,7 +43,7 @@ interface Props {
   viewState?: ViewState;
   /** The object's YAML viewer state: used for a new edit session, updated when the editor closes. */
   sharedViewState?: ViewState;
-  /** The object edited: while blame is on (⌘B), each line's field manager in the gutter, following the text as typed. */
+  /** The object edited, only while blame is on (⌘B): each line's field manager in the gutter, following the text as typed. */
   blame?: BlameOf;
   /** What the blame found: no managedFields, or why the text can't be blamed (it doesn't parse). */
   onBlame?: (s: BlameState) => void;
@@ -63,7 +63,7 @@ export function Editor({ initial, value, language = "yaml", colorDecorators = fa
   const cb = useRef({ onChange, onSubmit, onSave, onFocus, refs, onBlame, value });
   cb.current = { onChange, onSubmit, onSave, onFocus, refs, onBlame, value };
   const editor = useRef<Monaco.editor.IStandaloneCodeEditor>(undefined);
-  const blaming = useUI((s) => !!s.blame) && !!blame;
+  const blaming = !!blame;
   const wrap = useUI((s) => s.wrap);
   const blamed = useRef<ReturnType<typeof showBlame>>(undefined);
   const setBlaming = useRef<() => void>(undefined);

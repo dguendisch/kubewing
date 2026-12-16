@@ -122,6 +122,8 @@ export interface ObjectView {
   edit?: EditState;
   /** Opened by the editor (e in the table, ⇧E): the editor closing goes back to the table, or closes the split. */
   viaEdit?: boolean;
+  /** The YAML (viewer and editor) shows each line's field manager in the gutter, toggled with b (⌘B in the editor); this opening's only, off for the next. */
+  blame?: boolean;
 }
 
 /** A view in a pane's jump history, holding its live table until the entry is dropped. */
@@ -439,8 +441,6 @@ export interface UIState {
   switcher?: { index: number; restore: FocusContext };
   /** The YAML viewer and editor (Monaco) wrap long lines; session-wide, toggled with w (viewer) or ⌃W (editor), config.yaml's editor.wrap at the start. */
   wrap: boolean;
-  /** Object YAML (viewer and editor) shows each line's field manager in the gutter; session-wide, toggled with b (⌘B in the editor). */
-  blame?: boolean;
   /** A window a pane was detached into (not the main one). */
   detached?: boolean;
   /** Another window is open: closing the last tab closes this window. */

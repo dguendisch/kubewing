@@ -298,7 +298,7 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
   const blameKey = useKey("detail.toggleBlame", "detail");
   const freezeKey = useKey("detail.toggleFreeze");
   const freezeHint = `${freezeKey ? `${prettyKey(freezeKey)}: ` : ""}${frozen ? "unfreeze" : "freeze"}`;
-  const blaming = useUI((s) => !!s.blame);
+  const blaming = !!o.blame;
   const [blamed, setBlamed] = useState<BlameState>({});
   const diff = !!o.diff;
   // the field at the cursor: its values over time (needs recorded history)
@@ -398,7 +398,7 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
           // one diff editor and its models across versions and followed rows
           <Viewer key="diff" label="diff" original={data.prevNorm} value={data.curNorm} contextActions={actions} refs={refs} {...viewer} />
         ) : (
-          <Viewer key="yaml" initialLine={o.initialLine} label="yaml" value={data.yaml} viewState={viewState} contextActions={actions} refs={refs} blame={serverId ? { serverId, key: data.key, jump: (m, at) => openManagerJump(pane.id, data.key, m, at) } : undefined} onBlame={setBlamed} {...viewer} />
+          <Viewer key="yaml" initialLine={o.initialLine} label="yaml" value={data.yaml} viewState={viewState} contextActions={actions} refs={refs} blame={blaming && serverId ? { serverId, key: data.key, jump: (m, at) => openManagerJump(pane.id, data.key, m, at) } : undefined} onBlame={setBlamed} {...viewer} />
         )}
       </div>
     </div>
@@ -683,7 +683,7 @@ function EditView({ pane, e, focused, sharedViewState }: { pane: S.PaneState; e:
   const blameKey = useKey("detail.toggleBlame", "edit");
   const decodeKey = useKey("edit.decode");
   const wrapKey = useKey("detail.toggleWrap", "edit");
-  const blaming = useUI((s) => !!s.blame);
+  const blaming = !!pane.object?.blame;
   const [blamed, setBlamed] = useState<BlameState>({});
   const levels = e.levels ?? [];
   const top = levels.at(-1);
@@ -727,7 +727,7 @@ function EditView({ pane, e, focused, sharedViewState }: { pane: S.PaneState; e:
                 onFocus={focus}
                 slot={`${pane.id}/edit`}
                 refs={refs}
-                blame={pane.serverId ? { serverId: pane.serverId, key: e.key, jump: (m, at) => openManagerJump(pane.id, e.key, m, at) } : undefined}
+                blame={blaming && pane.serverId ? { serverId: pane.serverId, key: e.key, jump: (m, at) => openManagerJump(pane.id, e.key, m, at) } : undefined}
                 onBlame={setBlamed}
                 contextActions={decodeAction}
                 onChange={(yaml) => setUI((x) => S.setEditText(x, pane.id, yaml))}

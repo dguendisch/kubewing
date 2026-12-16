@@ -1372,7 +1372,7 @@ describe("panes moving between windows", () => {
   });
 
   it.each([false, true])("the only window starts fresh with the cluster picker (detached: %s)", (detached) => {
-    const s = S.updatePane({ ...S.initialState("old-cluster", "old-namespace"), detached, otherWindows: false, wrap: false, blame: true }, "v1", (p) => ({
+    const s = S.updatePane({ ...S.initialState("old-cluster", "old-namespace"), detached, otherWindows: false, wrap: false }, "v1", (p) => ({
       ...p, serverId: "old-watch", name: "old-name", spec: { ...p.spec, resource: "secrets", grep: "old-filter" },
     }));
     for (const op of [S.closePane, S.requestCloseTab]) {
@@ -1383,7 +1383,6 @@ describe("panes moving between windows", () => {
       expect(fresh.overlay).toMatchObject({ kind: "clusters", pane: "v2", restore: "table" });
       expect(fresh.focus).toBe("dialog");
       expect(fresh.wrap).toBe(false);
-      expect(fresh.blame).toBe(true);
       expect(S.orphanedServerPanes(s, fresh)).toEqual(["old-watch"]);
       const again = apply(S.closeOverlay(fresh), op);
       expect(ids(again)).toEqual(["v3"]);

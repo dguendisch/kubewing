@@ -418,7 +418,7 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
     case "detail.toggleBlame":
       // an apply pane's text has no field managers
       if (pane.apply) return;
-      return setUI((x) => ({ ...x, blame: !x.blame }));
+      return setUI((x) => S.setObject(x, pane.id, (o) => ({ ...o, blame: !o.blame })));
     case "detail.refresh":
       // re-run describe: the last run becomes the baseline of the diff
       return setUI((x) => S.setObject(x, pane.id, (o) => (o.view === "describe" ? { ...o, describeGen: (o.describeGen ?? 0) + 1 } : o)));
@@ -1750,7 +1750,7 @@ function openJump() {
   const yaml = fieldAtCursor(pane);
   // from an object's YAML: below the cursor's line (scrolled out of view: below the header)
   const at = o?.kind === "menu" ? o.at : ((yaml && cursorOf(yamlSlot(pane)).at?.()) ?? belowHeader(pane));
-  const blame = !!s.blame && !!yaml && (!pane.object?.diff || !!pane.object?.edit) && !pane.object?.edit?.levels?.length;
+  const blame = !!pane.object?.blame && !!yaml && (!pane.object?.diff || !!pane.object?.edit) && !pane.object?.edit?.levels?.length;
   setUI((x) => S.openOverlay(S.closeOverlay(x), { kind: "jump", pane: pane.id, key, index: 0, rowIndex: pane.object ? undefined : pane.selected, at, yaml, blame }));
 }
 

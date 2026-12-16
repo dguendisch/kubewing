@@ -196,7 +196,7 @@ interface Props {
   initialLine?: number;
   /** An object's YAML (the diff: its right side): its references are marked, ⌘-click jumps to one (see useFieldRefs). */
   refs?: FieldRefs;
-  /** The object's YAML (single viewer only): while blame is on (b), each line's field manager in the gutter. */
+  /** The object's YAML (single viewer only), only while blame is on (b): each line's field manager in the gutter. */
   blame?: BlameOf;
   /** What the blame found: no managedFields, or why it failed. */
   onBlame?: (s: BlameState) => void;
@@ -281,7 +281,7 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
   // the latest callbacks and texts, for the editor created once per mode
   const live = useRef({ onFocus, value, original, refs, onBlame });
   live.current = { onFocus, value, original, refs, onBlame };
-  const blaming = useUI((s) => !!s.blame) && !!blame && original === undefined;
+  const blaming = !!blame && original === undefined;
   // the single viewer's editor and its text, for the blame toggled on and off without a new editor
   const single = useRef<Monaco.editor.ICodeEditor>(undefined);
   const blamed = useRef<ReturnType<typeof showBlame>>(undefined);

@@ -7790,7 +7790,7 @@ test.describe("blame (b)", () => {
     }, text);
   }
 
-  test("b names each line's field manager beside the YAML, for the session; ⌘B in the editor follows the text as typed", async ({ page }) => {
+  test("b names each line's field manager beside the YAML, for this opening only; ⌘B in the editor follows the text as typed", async ({ page }) => {
     await openBlame(page);
     await select(page, "b-web");
     await page.keyboard.press("Enter");
@@ -7808,20 +7808,36 @@ test.describe("blame (b)", () => {
     // the gutter is read-only: dimmed, not text
     await expect(page.locator(yaml).locator(".monaco-editor.kw-blame")).toHaveCount(1);
 
-    // the session's: on for the next object too, which has no managedFields
+    // the editor of the same opening: still on
+    await page.keyboard.press("e");
+    const ed = "[data-editor=yaml]";
+    await expect(page.getByRole("region", { name: "edit object" }).getByRole("status", { name: "blame" })).toBeVisible();
+    await expect.poll(() => labelOf(page, ed, "replicas: 3")).toMatch(/^autoscaler /);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("region", { name: "edit object" })).toHaveCount(0);
+
+    // this opening's only: off for the next object (and the same one opened again)
     await page.keyboard.press("Escape");
     await select(page, "b-bare");
     await page.keyboard.press("Enter");
+    await expect(page.locator(yaml).locator(".view-lines")).toContainText("name: bare");
+    await expect(page.getByRole("status", { name: "blame" })).toHaveCount(0);
+    // an object without managedFields says so
+    await page.keyboard.press("b");
     await expect(page.getByRole("status", { name: "blame" })).toHaveText("blame: no managedFields on this object");
+    await page.keyboard.press("Escape");
+    await select(page, "b-web");
+    await page.keyboard.press("Enter");
+    await expect(page.locator(yaml).locator(".view-lines")).toContainText("replicas: 3");
+    await expect(page.getByRole("status", { name: "blame" })).toHaveCount(0);
+    await expect.poll(() => labelOf(page, yaml, "replicas: 3")).toMatch(/^\d+$/);
     await page.keyboard.press("Escape");
 
     // the editor: ⌘B (b is text); an edited value keeps its owner until applied, a new line has none
     await select(page, "b-web");
     await page.keyboard.press("e");
-    const ed = "[data-editor=yaml]";
-    await expect(page.getByRole("region", { name: "edit object" }).getByRole("status", { name: "blame" })).toBeVisible();
-    await expect.poll(() => labelOf(page, ed, "replicas: 3")).toMatch(/^autoscaler /);
-    await page.keyboard.press("ControlOrMeta+B");
+    await expect(page.locator(ed).locator(".view-lines")).toContainText("replicas: 3");
+    await expect(page.getByRole("region", { name: "edit object" }).getByRole("status", { name: "blame" })).toHaveCount(0);
     await expect.poll(() => labelOf(page, ed, "replicas: 3")).toMatch(/^\d+$/);
     await page.keyboard.press("ControlOrMeta+B");
     await expect.poll(() => labelOf(page, ed, "replicas: 3")).toMatch(/^autoscaler /);
@@ -7851,10 +7867,10 @@ test.describe("blame (b)", () => {
     await expect(page.getByLabel("message")).toHaveText("edited e2e-blame/web");
     await page.keyboard.press("Enter");
     await expect(page.locator(yaml).locator(".view-lines")).toContainText("paused: true");
-    await expect.poll(() => labelOf(page, yaml, "paused: true")).toMatch(/^kubewing \d+s$/);
-    // off again for what follows
-    await page.keyboard.press("b");
+    // opened anew: off until b
     await expect(page.getByRole("status", { name: "blame" })).toHaveCount(0);
+    await page.keyboard.press("b");
+    await expect.poll(() => labelOf(page, yaml, "paused: true")).toMatch(/^kubewing \d+s$/);
   });
 });
 
