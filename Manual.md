@@ -1175,7 +1175,7 @@ A group holds tabs together under a name, for example everything about one incid
 - **Dragging** a group moves it with all its tabs, also to another window or out of every window (a window of its own); it stays a group there.
 - Groups aren't saved across restarts.
 
-In the top tab bar, a group is a chip in the first row, with how many tabs it holds; it's highlighted while you're in it. While you're in a group, a second row lists its tabs: set off by a divider (so it doesn't pass for more top-level tabs wrapping), it ends with a **+** that opens a tab in the group (the first row's **+** opens one outside any group). Only the group you're in lists its tabs. Hovering a chip shows its **✕** at its left, as on a tab. Dropping a tab onto a group's chip puts it into the group, last; beside the chip, it goes before or after the group. Dropped between the second row's tabs, it joins the group there.
+In the top tab bar, a group is a chip in the first row, with how many tabs it holds; it's highlighted while you're in it. While you're in a group, a second row lists its tabs: set off by a divider (so it doesn't pass for more top-level tabs wrapping), it ends with a **+** that opens a tab in the group (the first row's **+** opens one outside any group). Only the group you're in lists its tabs. Hovering a chip shows its **✕** at its left, as on a tab. Dropping a tab onto a group's chip puts it into the group, last; beside the chip, it goes before or after the group; just before the first row's **+**, last, in no group. Dropped between the second row's tabs, it joins the group there.
 
 ### Side tab bar
 

@@ -3001,6 +3001,29 @@ test.describe("tab groups", () => {
     expect((await inspect(page)).tabs.map((t) => t.id)).toEqual([b, c, a]);
   });
 
+  test("the only tab, in the only group, drags out of it: in the top bar to the +, in the side bar to its last row", async ({ page }) => {
+    await openTape(page);
+    await page.keyboard.press("Alt+ControlOrMeta+G");
+    await page.keyboard.press("Enter");
+    expect(await grouped(page)).toEqual([true]);
+    const [a] = (await inspect(page)).tabs.map((t) => t.id);
+    const target = page.getByLabel("drop target");
+    // top bar: from the group's row up to the first row's +: a line before it; released, out of the group
+    await drag(page, page.locator(`[data-tabbar=top] [data-tab="${a}"]`), await center(page.locator('[data-tabbar=top] [data-row="1"] > [data-new-tab=""]')));
+    await expect(target).toHaveAttribute("data-drop", "between");
+    await page.mouse.up();
+    expect(await grouped(page)).toEqual([false]);
+    // side bar: grouped again, to the last row (the end, in no group)
+    await page.keyboard.press("Alt+ControlOrMeta+G");
+    await page.keyboard.press("Enter");
+    expect(await grouped(page)).toEqual([true]);
+    await setPosition(page, "left");
+    await drag(page, page.locator(`[data-tabbar=side] [data-tab="${a}"]`), await center(page.locator('[data-tabbar=side] [data-new-tab=""]')));
+    await expect(target).toHaveAttribute("data-drop", "between");
+    await page.mouse.up();
+    expect(await grouped(page)).toEqual([false]);
+  });
+
   test("side bar (tabs.position: left): a row per tab, a group's below its header; back to the top, live", async ({ page }) => {
     await withGroup(page, true);
     await setPosition(page, "left");

@@ -146,7 +146,7 @@ function sideSpots(s: S.UIState, without: string | undefined): { spots: Spot[]; 
   return { spots, own };
 }
 
-/** The top bar's row the pointer is in, as laid out now: the first row's tabs and chips, or the shown group's tabs. */
+/** The top bar's row the pointer is in, as laid out now: the first row's tabs, chips and + (the end), or the shown group's tabs. */
 function topSpots(s: S.UIState, without: string | undefined, y: number): { spots: Spot[]; own?: Box } {
   const { rest, index } = others(s, without);
   const two = rowTwo();
@@ -173,6 +173,9 @@ function topSpots(s: S.UIState, without: string | undefined, y: number): { spots
     if (r) spots.push({ box, item: { group: g, ...r } });
     else own = box;
   }
+  // the row's +: the end, in no group (as the side bar's last row); with the dragged tab alone in the bar's only group, the one place out of it
+  const plus = boxOf(document.querySelector('[data-tabbar=top] [data-row="1"] > [data-new-tab=""]'));
+  if (plus) spots.push({ box: plus, item: { end: rest.length } });
   return { spots, own };
 }
 
@@ -231,7 +234,7 @@ function tabDropAt(s: S.UIState, x: number, y: number, without?: string, remote 
     const g = target.group ? s.groups?.[target.group] : undefined;
     return { target, box: rect(b), hint: target.pair ? "＋ new group" : `→ ${g?.name ?? "the group"}` };
   }
-  if (!vertical) return { target, line: vline(b, zone === "before" ? b.left : b.right) };
+  if (!vertical) return { target, line: vline(b, zone === "before" || "end" in spot.item ? b.left : b.right) };
   const top = "end" in spot.item || zone === "before";
   return { target, line: hline(b, top ? b.top : b.bottom, target.group ? 16 : 0) };
 }
