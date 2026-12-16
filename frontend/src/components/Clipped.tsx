@@ -1,8 +1,20 @@
 import type { HTMLAttributes, ReactNode, RefObject } from "react";
 import type { CellTooltipHandle } from "../grid/CellTooltip";
 
-/** Whether an element's text is cut off (an ellipsis): measured now. */
-export const isCut = (el: HTMLElement) => el.scrollWidth > el.clientWidth;
+/**
+ * Whether an element's text is cut off (an ellipsis): measured now. Its text's
+ * own width too, as scrollWidth and clientWidth are whole pixels: a fraction of
+ * one short (a flex item that gave way by a sliver) is cut off as well.
+ */
+export function isCut(el: HTMLElement): boolean {
+  if (el.scrollWidth > el.clientWidth) return true;
+  const text = document.createRange();
+  text.selectNodeContents(el);
+  const box = el.getBoundingClientRect();
+  const s = getComputedStyle(el);
+  const inner = box.width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - parseFloat(s.borderLeftWidth) - parseFloat(s.borderRightWidth);
+  return text.getBoundingClientRect().width > inner + 0.01;
+}
 
 /**
  * A one-line span cut off with an ellipsis that shows its whole text in the

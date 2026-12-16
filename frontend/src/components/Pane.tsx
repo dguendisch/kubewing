@@ -657,14 +657,14 @@ export function usePlainLabel(rule: SafetyRule | undefined): boolean {
 }
 
 /** The safety label and RO; plain: the label as plain text (usePlainLabel), for lists such as the clusters dialog. */
-export function Badges({ rule, pane, plain }: { rule?: SafetyRule; pane?: S.PaneState; plain?: boolean }) {
+export function Badges({ rule, pane, plain, titled = true }: { rule?: SafetyRule; pane?: S.PaneState; plain?: boolean; titled?: boolean }) {
   // safety.label: landscape: the label is the landscape crumb's, not a chip of its own
   const onLandscape = useLabelOnLandscape(pane, rule);
   return (
     <>
-      {onLandscape ? null : <SafetyLabel rule={rule} plain={plain} />}
+      {onLandscape ? null : <SafetyLabel rule={rule} plain={plain} titled={titled} />}
       {rule?.readOnly ? (
-        <span aria-label="read-only" title="read-only context: mutations are refused" className="kw-chip kw-label shrink-0 border border-fg-muted px-1 leading-4 text-fg-muted">
+        <span aria-label="read-only" title={titled ? "read-only context: mutations are refused" : undefined} className="kw-chip kw-label shrink-0 border border-fg-muted px-1 leading-4 text-fg-muted">
           RO
         </span>
       ) : null}

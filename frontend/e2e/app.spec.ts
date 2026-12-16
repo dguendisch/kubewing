@@ -9796,7 +9796,9 @@ test.describe("logs", () => {
 
 test.describe("⌘⇧O: open a cluster", () => {
   const dialog = (page: Page) => page.getByRole("dialog", { name: "open cluster" });
-  const options = (page: Page) => dialog(page).getByRole("option");
+  // the clusters, not the groups' headers
+  const options = (page: Page) => dialog(page).locator('[role="option"]:not([data-header])');
+  const headers = (page: Page) => dialog(page).locator('[role="option"][data-header]');
   // e2e-static's object count depends on the delete tests before: synced is enough
   async function openStatic(page: Page) {
     await ready(page);
@@ -9902,23 +9904,38 @@ test.describe("⌘⇧O: open a cluster", () => {
     expect((await inspect(page)).overlays).toEqual(["clusters"]);
     await expect(page.getByRole("combobox", { name: "cluster" })).toBeFocused();
     // empty: the clusters panes opened on (this one: kubewing's own kubeconfig) first, then the
-    // gardenctl session's target (its predicted name gets the rule's badge), then the gardens
+    // gardenctl session's target (its predicted name gets the rule's label), then the gardens
     await expect(options(page).first()).toContainText("tape");
-    await expect(options(page).first()).toContainText("just now");
+    await expect(options(page).first().getByLabel("used")).toHaveText("now");
     const old = options(page).filter({ has: page.getByText("old", { exact: true }) });
-    await expect(old).toContainText("gardenctl");
-    await expect(old).toContainText("GARDEN");
+    await expect(old).toContainText("session");
+    await expect(old).toContainText("foo @ tape-garden");
+    await expect(old.getByLabel("context label")).toHaveText("GARDEN");
     await expect(options(page).filter({ hasText: "tape-missing" })).toHaveAttribute("aria-disabled", "true");
+    // the label comes first: it starts at the same place on every line; the highlighted line's buttons
+    // come after the rest, never over it, and the time stays in its column
+    const labelled = options(page).getByLabel("context label");
+    await expect.poll(() => labelled.count()).toBeGreaterThan(1);
+    // polled: the list may still be filling in
+    await expect.poll(() => labelled.evaluateAll((els) => new Set(els.map((el) => Math.round(el.getBoundingClientRect().left))).size)).toBe(1);
+    const label = (await old.getByLabel("context label").boundingBox())!;
+    await old.hover({ position: { x: 30, y: 5 } });
+    await old.hover({ position: { x: 40, y: 5 } });
+    await expect(old).toHaveAttribute("aria-selected", "true");
+    const star = (await old.getByRole("button", { name: /^star / }).boundingBox())!;
+    expect(star.x).toBeGreaterThanOrEqual(label.x + label.width);
+    const used = (await old.getByLabel("used").boundingBox())!;
+    expect(star.x + star.width).toBeLessThanOrEqual(used.x);
 
     await page.getByRole("combobox", { name: "cluster" }).fill("https://dashboard.tape.example/namespace/garden-foo/shoots/bar");
     // a shoot is one line: ⇥ cycles it to its control plane, its Shoot in the garden and back; ⇧⇥ the other way
     await expect(options(page)).toHaveCount(1);
-    await expect(options(page).nth(0)).toContainText(/bar.*foo · tape-garden/);
+    await expect(options(page).nth(0)).toContainText(/bar.*foo @ tape-garden/);
     await page.keyboard.press("Tab");
     await expect(options(page).nth(0)).toContainText("bar · control plane");
     await expect(dialog(page).getByRole("radio", { name: "control plane" })).toHaveAttribute("aria-checked", "true");
     await page.keyboard.press("Tab");
-    await expect(options(page).nth(0)).toContainText(/bar · in the garden.*foo · tape-garden/);
+    await expect(options(page).nth(0)).toContainText(/bar · in the garden.*foo @ tape-garden/);
     await expect(dialog(page).getByRole("radio", { name: "garden" })).toHaveAttribute("aria-checked", "true");
     await page.keyboard.press("Shift+Tab");
     await expect(options(page).nth(0)).toContainText("bar · control plane");
@@ -9961,7 +9978,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     // remembered: first in the list next time, with a ✕ to forget it
     await page.keyboard.press("ControlOrMeta+Shift+O");
     await expect(options(page).first()).toContainText("bar");
-    await expect(options(page).first()).toContainText("just now");
+    await expect(options(page).first().getByLabel("used")).toHaveText("now");
     await options(page).first().getByRole("button", { name: "forget bar" }).dispatchEvent("mousedown");
     await expect(options(page).filter({ has: page.getByText("bar", { exact: true }) })).toHaveCount(0);
     // typing ranks: a session target by its shoot's technical id
@@ -10093,6 +10110,46 @@ test.describe("⌘⇧O: open a cluster", () => {
     }
   });
 
+  test("the empty field groups recent clusters and gardens under headers: ←/→, ⏎ or a click collapse and expand them", async ({ page }) => {
+    const field = () => page.getByRole("combobox", { name: "cluster" });
+    const header = (name: string) => headers(page).and(page.locator(`[data-header="${name}"]`));
+    await openStatic(page);
+    await page.keyboard.press("ControlOrMeta+Shift+O");
+    await expect(headers(page)).toHaveText([/^▾\s*recent\s*\d+$/, /^▾\s*gardens\s*\d+$/]);
+    const gardens = options(page).filter({ hasText: "tape-missing" });
+    await expect(gardens).toHaveCount(1);
+    const recent = await options(page).count();
+    // the first cluster is highlighted, not a header
+    await expect(options(page).first()).toHaveAttribute("aria-selected", "true");
+    // ←: its group collapses, the highlight on its header; ↓ to the gardens' header, ⏎ collapses it too
+    await page.keyboard.press("ArrowLeft");
+    await expect(header("recent")).toHaveAttribute("aria-expanded", "false");
+    await expect(header("recent")).toHaveAttribute("aria-selected", "true");
+    await expect(header("recent")).toContainText("▸");
+    await expect(options(page).first()).toContainText("tape-");
+    await expect(options(page).filter({ hasText: "old" })).toHaveCount(0);
+    await page.keyboard.press("ArrowDown");
+    await expect(header("gardens")).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(dialog(page)).toBeVisible();
+    await expect(options(page)).toHaveCount(0);
+    // typing lists every match, without headers
+    await field().fill("tape-missing");
+    await expect(headers(page)).toHaveCount(0);
+    await expect(options(page)).toHaveCount(1);
+    await field().fill("");
+    await expect(options(page)).toHaveCount(0);
+    // →: the highlighted header's group expands; a click on a header too
+    await page.keyboard.press("ArrowRight");
+    await expect(header("gardens")).toHaveAttribute("aria-expanded", "true");
+    await expect(gardens).toHaveCount(1);
+    await header("recent").dispatchEvent("mousedown");
+    await expect(header("recent")).toHaveAttribute("aria-expanded", "true");
+    await expect(options(page)).toHaveCount(recent);
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toHaveCount(0);
+  });
+
   test("a typed kubeconfig path opens that file at its current context", async ({ page }, info) => {
     await ready(page);
     // the test garden's kubeconfig, by its absolute path (the dialog takes /… and ~/… only)
@@ -10135,16 +10192,18 @@ test.describe("⌘⇧O: open a cluster", () => {
     await page.setViewportSize({ width: 1400, height: 170 });
     await page.keyboard.press("ControlOrMeta+Shift+O");
     const list = dialog(page).getByRole("listbox", { name: "clusters" });
+    // every line, the groups' headers too (the first line is one)
+    const lines = list.getByRole("option");
     await expect.poll(() => list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
-    // the mouse really moves onto the first entry: hover picks it
-    const first = (await options(page).first().boundingBox())!;
+    // the mouse really moves onto the first line: hover picks it
+    const first = (await lines.first().boundingBox())!;
     await page.mouse.move(first.x + 20, first.y + first.height / 2);
     await page.mouse.move(first.x + 40, first.y + first.height / 2, { steps: 2 });
-    await expect(options(page).first()).toHaveAttribute("aria-selected", "true");
+    await expect(lines.first()).toHaveAttribute("aria-selected", "true");
     // ↑ wraps to the last, scrolling the list under the resting mouse. WebKit then sends a
     // mousemove without movement (Chromium doesn't: sent by hand), which is no hover
     await page.keyboard.press("ArrowUp");
-    const last = options(page).last();
+    const last = lines.last();
     await expect(last).toHaveAttribute("aria-selected", "true");
     await page.mouse.move(first.x + 40, first.y + first.height / 2);
     await page.waitForTimeout(200);
@@ -10417,7 +10476,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     await page.keyboard.press("Escape");
   });
 
-  test("a line's hover card: its context name, and its name and details where they're cut off; none over its buttons", async ({ page }) => {
+  test("a line's hover card: on any hover, everything about the cluster as key: value lines; over its buttons their hints instead", async ({ page }) => {
     await openStatic(page);
     await page.keyboard.press("ControlOrMeta+Shift+O");
     await page.getByRole("combobox", { name: "cluster" }).fill("tg/shoot--foo--bar");
@@ -10425,31 +10484,66 @@ test.describe("⌘⇧O: open a cluster", () => {
     const line = options(page).first();
     await expect(line).not.toHaveAttribute("title");
     const name = line.locator('[data-clip="label"]');
-    const detail = line.locator('[data-clip="detail"]');
     const card = page.getByRole("dialog", { name: "cluster details" });
+    // nothing cut off, still a card: label, type, context, garden, project, source, nickname, when opened
     await name.hover();
-    await expect(card).toContainText(/tape-garden\/shoot--foo--bar$/);
-    await expect(card).not.toContainText((await detail.textContent())!);
-    // squeezed: hovered again, both are measured anew
+    for (const kv of [/label:\s+GARDEN/, /type:\s+shoot/, /context:\s+tape-garden\/shoot--foo--bar/, /garden:\s+tape-garden/, /project:\s+foo/, /shoot:\s+bar/, /source:\s+gardenctl/, /nickname:\s+—/, /opened:\s+/]) await expect(card).toContainText(kv);
+    // the line's marks and label have no native titles of their own: the card shows over them too
+    const mark = line.getByRole("img", { name: "shoot" });
+    await expect(mark).not.toHaveAttribute("title");
+    await expect(line.getByLabel("context label")).not.toHaveAttribute("title");
     await page.mouse.move(0, 0);
     await expect(card).toHaveCount(0);
-    await line.evaluate((el) => el.querySelectorAll<HTMLElement>("[data-clip]").forEach((c) => { c.style.maxWidth = "2ch"; }));
-    await detail.hover();
-    await expect(card).toContainText((await name.textContent())!);
-    await expect(card).toContainText((await detail.textContent())!);
-    // the star button keeps its own (native) title
+    await mark.hover();
+    await expect(card).toContainText(/type:\s+shoot/);
+    // the buttons: no native titles, a hint instead (the card without header or Copy all), no line card
     await page.mouse.move(0, 0);
     await expect(card).toHaveCount(0);
-    await line.getByRole("button", { name: /^star / }).hover();
-    await page.waitForTimeout(400);
+    const hint = page.getByRole("tooltip", { name: "hint" });
+    const star = line.getByRole("button", { name: /^star / });
+    await expect(star).not.toHaveAttribute("title");
+    await star.hover();
+    await expect(hint).toHaveText(/^star…/);
+    await expect(hint.getByRole("button")).toHaveCount(0);
     await expect(card).toHaveCount(0);
+    await page.mouse.move(0, 0);
+    await expect(hint).toHaveCount(0);
+    const clip = dialog(page).getByRole("button", { name: "from clipboard" });
+    await expect(clip).not.toHaveAttribute("title");
+    await clip.hover();
+    await expect(hint).toHaveText("use kubeconfig from clipboard");
+    await page.mouse.move(0, 0);
+    await expect(hint).toHaveCount(0);
+    // a kubeconfig file: its path as the source
+    await page.getByRole("combobox", { name: "cluster" }).fill("~/.kube/other");
+    await options(page).first().hover({ position: { x: 40, y: 5 } });
+    await expect(card).toContainText(/type:\s+kubeconfig context/);
+    await expect(card).toContainText(/source:\s+~\/\.kube\/other/);
+    await page.mouse.move(0, 0);
+    await expect(card).toHaveCount(0);
+    // the footer's keys: a card only while cut off, a fraction of a pixel too (whole-pixel widths can't tell)
+    const keys = dialog(page).getByLabel("keys");
+    const unseen = await keys.evaluate((el) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      const w = r.getBoundingClientRect().width;
+      el.style.flex = "none";
+      for (const d of [0.05, 0.1, 0.2, 0.3, 0.4]) {
+        el.style.width = `${w - d}px`;
+        if (el.scrollWidth === el.clientWidth) return true;
+      }
+      return false;
+    });
+    expect(unseen).toBe(true);
+    await keys.hover();
+    await expect(card).toContainText((await keys.textContent())!);
   });
 
   test("the viewer's header starts as its table's: labels, name, where (the location), resource, namespace; resource.chip and landscape.chip apply live to both", async ({ page }) => {
     await ready(page);
     await page.keyboard.press("ControlOrMeta+Shift+O");
     await page.getByRole("combobox", { name: "cluster" }).fill("tape-garden");
-    await options(page).filter({ has: page.getByText("tape-garden", { exact: true }) }).first().click();
+    await options(page).filter({ has: page.locator('[data-clip="label"]').filter({ hasText: /^tape-garden$/ }) }).first().click();
     await page.getByRole("combobox", { name: "resource" }).fill("shoots");
     await page.keyboard.press("Enter");
     await expect.poll(async () => { const p = await focused(page); return p.spec.resource === "shoots" && p.status?.synced ? p.total : -1; }).toBe(3);
@@ -10535,7 +10629,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     await page.keyboard.press("ControlOrMeta+Shift+O");
     await page.getByRole("combobox", { name: "cluster" }).fill("tape-garden");
     // the garden's own line (its shoots, remembered by earlier tests, match the text too)
-    await options(page).filter({ has: page.getByText("tape-garden", { exact: true }) }).first().click();
+    await options(page).filter({ has: page.locator('[data-clip="label"]').filter({ hasText: /^tape-garden$/ }) }).first().click();
     await expect(page.getByRole("combobox", { name: "resource" })).toBeVisible();
     await page.keyboard.press("Escape");
     const garden = ((await focused(page)).spec as { context?: string }).context;
@@ -10761,7 +10855,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     const opened = () => page.evaluate(() => (window as unknown as W).__opened);
     await page.keyboard.press("ControlOrMeta+Shift+O");
     await page.getByRole("combobox", { name: "cluster" }).fill("tape-garden");
-    await options(page).filter({ has: page.getByText("tape-garden", { exact: true }) }).first().click();
+    await options(page).filter({ has: page.locator('[data-clip="label"]').filter({ hasText: /^tape-garden$/ }) }).first().click();
     await expect(page.getByRole("combobox", { name: "resource" })).toBeVisible();
     await page.keyboard.press("Escape");
     await list("shoots", 3);
@@ -10996,7 +11090,7 @@ test("a local cluster refusing the connection: the error hints at it, its button
   await expect(dialog).toBeVisible();
   // the test garden (the tape backend's own contexts aren't in a kubeconfig ⌘⇧O can open)
   await page.getByRole("combobox", { name: "cluster" }).fill("tape-garden");
-  await dialog.getByRole("option").filter({ has: page.getByText("tape-garden", { exact: true }) }).first().click();
+  await dialog.getByRole("option").filter({ has: page.locator('[data-clip="label"]').filter({ hasText: /^tape-garden$/ }) }).first().click();
   // the pane is on it, listing nothing yet (⌘O open over it), the error gone; one tab still
   await expect(page.getByRole("combobox", { name: "resource" })).toBeVisible();
   const s = await inspect(page);

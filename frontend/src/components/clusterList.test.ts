@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClusterEntry, ClusterList } from "../transport/types";
-import { cyclePlane, entryDetail, entryLabel, isPath, items, keepIndex, onPlane, sameLine, since, startOf } from "./clusterList";
+import { cyclePlane, entryCard, entryDetail, entryLabel, entryWhere, isHeader, isPath, items, keepIndex, lines, onPlane, sameLine, shortSince, since, startOf } from "./clusterList";
 
 const now = new Date("2026-11-02T12:00:00Z");
 const rule = { context: "", confirm: [] };
@@ -110,6 +110,59 @@ describe("cluster list", () => {
     const got = items(list, [], "~/.kube/other", now);
     expect(got).toHaveLength(1);
     expect(got[0]!.entry.kubeconfig).toEqual(["~/.kube/other"]);
+  });
+
+  it("columns: where it lives (no kind words), when, gardenctl", () => {
+    const seed = e({ garden: "live", seed: "soil" });
+    expect([shoot, cp, kc, project, garden, seed].map(entryWhere)).toEqual(["foo @ live", "foo @ live", "~/.kube/config", "live", "gardenctl", "live"]);
+    expect(entryWhere(e({}))).toBe("kubeconfig");
+    expect(["2026-11-02T11:59:30Z", "2026-11-02T11:55:00Z", "2026-11-02T09:00:00Z", "2026-10-30T12:00:00Z", "0001-01-01T00:00:00Z"].map((t) => shortSince(t, now))).toEqual(["now", "5m", "3h", "3d", ""]);
+    // a shoot line: the latest use of either plane, gardenctl if either is a session's
+    expect(items(list, [], "", now)[0]).toMatchObject({ where: "foo @ live", used: "now", gardenctl: true });
+    expect(items(list, [], "", now)[2]).toMatchObject({ where: "~/.kube/config", used: "3d", gardenctl: false });
+  });
+
+  it("a line's card: every property, one key: value per line, the values lined up", () => {
+    const labelled = { ...paired, alt: { ...shoot, rule: { context: "live/shoot--foo--bar", label: "LIVE", readOnly: true, confirm: [] } } };
+    const its = items({ recent: [{ ...labelled, alt: { ...labelled.alt, nickname: "fb" } }, kc], gardens: [{ ...garden, disabled: "kubeconfig gone" }] }, [], "", now);
+    expect(entryCard(its[0]!, now).split("\n")).toEqual([
+      "label:    LIVE · read-only",
+      "type:     shoot",
+      "context:  live/shoot--foo--bar",
+      "garden:   live",
+      "project:  foo",
+      "shoot:    bar",
+      "source:   gardenctl, session (a terminal's gardenctl target)",
+      "nickname: —",
+      "opened:   just now",
+    ]);
+    expect(entryCard(its[1]!, now)).toBe(["label:    —", "type:     kubeconfig context", "context:  kind-dev", "source:   ~/.kube/config", "nickname: —", "opened:   3d ago"].join("\n"));
+    expect(entryCard(its[2]!, now).split("\n")).toEqual(["label:       —", "type:        garden", "context:     (current context)", "garden:      live", "source:      gardenctl", "nickname:    —", "opened:      never", "unavailable: kubeconfig gone"]);
+    const seed = e({ garden: "live", seed: "soil", name: "live/seed--soil" });
+    expect(entryCard(items({ recent: [seed], gardens: [] }, [], "", now)[0]!, now)).toMatch(/type: +seed\ncontext: +live\/seed--soil\ngarden: +live\nseed: +soil\n/);
+    // a shoot's control plane and its Shoot resource in the garden: their own type, the line's last use
+    expect(entryCard(items(list, [], "", now, "controlPlane")[0]!, now)).toContain("type:     control plane");
+    expect(entryCard(items({ recent: [paired], gardens: [] }, [], "", now, "garden")[0]!, now)).toMatch(/type: +shoot resource in the garden[^]*opened: +just now/);
+  });
+
+  it("the empty field's groups: a header above each one with entries, collapsed ones' entries left out", () => {
+    const withFav: ClusterList = { ...list, favorites: [{ ...shoot, shoot: "baz", favorite: true }] };
+    const its = items(withFav, [], "", now);
+    expect(its.map((i) => i.section)).toEqual(["recent", "recent", "recent", "favorites", "gardens"]);
+    const all = lines(its, true, new Set());
+    expect(all.map((l) => (isHeader(l) ? `[${l.header} ${l.count}]` : l.label))).toEqual(["[recent 3]", "bar", "project garden", "kind-dev", "[favorites 1]", "baz", "[gardens 1]", "live"]);
+    const shut = lines(its, true, new Set(["recent", "gardens"] as const));
+    expect(shut.map((l) => (isHeader(l) ? `[${l.header}${l.collapsed ? " +" : ""}]` : l.label))).toEqual(["[recent +]", "[favorites]", "baz", "[gardens +]"]);
+    // no group without entries; typing ranks one list, without headers
+    expect(lines(items(list, [], "", now), true, new Set()).filter(isHeader).map((h) => h.header)).toEqual(["recent", "gardens"]);
+    expect(lines(its, false, new Set(["recent"])).some(isHeader)).toBe(false);
+    // a line without a group (a pane's cluster) stays on top
+    expect(lines([{ ...its[0]!, section: undefined }, ...its.slice(1)], true, new Set())[0]).toMatchObject({ label: "bar" });
+    // the highlight: a header stays on its header, a line of a group collapsed goes to its header, else the first pickable line
+    expect(keepIndex({ header: "favorites" }, shut)).toBe(1);
+    expect(keepIndex(its[1], shut)).toBe(0);
+    expect(keepIndex(undefined, shut)).toBe(2);
+    expect(keepIndex(undefined, lines(its, true, new Set(["recent", "favorites", "gardens"] as const)))).toBe(0);
   });
 
   it("highlight follows its entry (on either plane), else the first pickable", () => {

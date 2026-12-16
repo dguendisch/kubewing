@@ -8,6 +8,7 @@
 - table tooltips can be pinned with the pin at their top left: the pinned card stays open, keeps showing the cell's live text (to watch a shoot's status change, say), can be dragged and resized, and closes with its pin or `Esc`
 
 ### Changed
+- **reworked the open cluster dialog (`⌘⇧O`)**: it shows each line as kind, name, where it lives, star and nickname, recentness
 - new app icon
 - the open cluster dialog's **from clipboard** button is now a clipboard icon next to the field
 - `⌥⌘T` outside a group makes the current tab a group with a new tab in it (the group's name field open), instead of doing what `⌘T` does
@@ -19,7 +20,6 @@
 - custom resource columns holding a timestamp as text (an expiry, a next run) show the timestamp again instead of an age; dates in the future show how long until them (`in 5d`)
 - `kw` from another terminal tab or directory reuses the open connections instead of opening new ones
 - Reconnect (`⌘⇧R`) on a Gardener target also works while its garden can't be reached, with the kubeconfig it has
-- consistent tooltip styling now also on the status/error msgs in the footer, the connection details and their `?` explanations
 - blame (`b`) is no longer remembered across objects: it stays on while the object is open (and in its editor), and the next object opens without it
 
 ### Fixed

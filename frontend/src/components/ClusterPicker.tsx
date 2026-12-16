@@ -6,12 +6,14 @@ import { bridge, setUI, useUI } from "../store/store";
 import { useResizable } from "./Resizable";
 import * as S from "../store/state";
 import type { ClusterEntry, ClusterList, ClusterOpen } from "../transport/types";
-import { cyclePlane, item as listItem, items as listItems, keepIndex, sameLine, startOf, type Item, type Plane } from "./clusterList";
+import { cyclePlane, entryCard, isHeader, item as listItem, items as listItems, keepIndex, lines as listLines, sameLine, startOf, type Item, type Line, type Plane, type Section } from "./clusterList";
 import { clusterPickerKeys } from "./clusterPickerKeys";
 import { planeColor, planes as planeMarks } from "./location";
 import { Badges, usePlainLabel } from "./Pane";
-import { Clipped, isCut } from "./Clipped";
+import { Clipped } from "./Clipped";
+import { hintProps } from "./hint";
 import { CellTooltip, type CellTooltipHandle } from "../grid/CellTooltip";
+import type { RefObject } from "react";
 import { useRealPointerMove } from "./realPointer";
 
 /** ⌘⇧O: a cluster for the focused pane, a split below or a new tab. */
@@ -24,12 +26,12 @@ export function ClusterPicker() {
 
 const errorText = (e: unknown) => String((e as Error)?.message ?? e);
 
-/** An entry's safety label and RO; a landscape's label as plain text under safety.chip: false, as in the pane header. */
+/** An entry's safety label and RO; a landscape's label as plain text under safety.chip: false, as in the pane header. Untitled: the line's card says it. */
 function EntryBadges({ rule }: { rule: ClusterEntry["rule"] }) {
-  return <Badges rule={rule} plain={usePlainLabel(rule)} />;
+  return <Badges rule={rule} plain={usePlainLabel(rule)} titled={false} />;
 }
 
-/** The header's plane mark, kept small and quiet beside each cluster name. */
+/** A line's plane mark, kept small and quiet beside its cluster name; untitled: the line's card says it. */
 function EntryMark({ entry }: { entry: ClusterEntry }) {
   const plane = entry.garden ? (entry.shoot ? (entry.controlPlane ? "controlPlane" : "shoot") : entry.seed ? "seed" : "garden") : undefined;
   const { icon, word } = plane ? planeMarks[plane] : { icon: "○", word: "cluster" };
@@ -37,8 +39,7 @@ function EntryMark({ entry }: { entry: ClusterEntry }) {
     <span
       role="img"
       aria-label={word}
-      title={word}
-      className="w-4 shrink-0 text-center text-fg-muted opacity-75"
+      className="w-4 shrink-0 text-center text-fg-muted"
       style={{ color: plane ? planeColor[plane] : undefined }}
     >
       {icon}
@@ -80,6 +81,8 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
   const id = useId();
   // the whole text of what is cut short (Clipped)
   const tooltip = useRef<CellTooltipHandle>(null);
+  // the buttons' hints: a card of their own, without a header (hint)
+  const hints = useRef<CellTooltipHandle>(null);
   const moved = useRealPointerMove();
   const [list, setList] = useState<ClusterList>();
   const [text, setText] = useState("");
@@ -136,32 +139,47 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
   }, [text, marked]);
 
   const shown: Item[] = useMemo(() => {
-    if (choices) return choices.map((e) => ({ ...listItem(e, plane, now), detail: `project ${e.project || e.namespace?.replace(/^garden-/, "")} · ${e.garden}` }));
+    if (choices) return choices.map((e) => listItem(e, plane, now));
     const its = listItems(list, matches, text, now, plane);
     // a pane's cluster neither recent, starred nor a garden (a terminal's gardenctl target): listed on top
     const all = [...(list?.recent ?? []), ...(list?.favorites ?? []), ...(list?.gardens ?? [])];
     return favorite && list && !all.some((e) => sameLine(e, favorite)) ? [listItem(favorite, plane, now), ...its] : its;
   }, [list, matches, text, choices, now, plane, favorite]);
+  // the empty field's groups (recent, favorites, gardens), each collapsible: expanded at every open
+  const [collapsed, setCollapsed] = useState<ReadonlySet<Section>>(new Set());
+  const grouped = !choices && !text.trim();
+  const lines: Line[] = useMemo(() => listLines(shown, grouped, collapsed), [shown, grouped, collapsed]);
   // a new list (typed text, matches arriving, a forgotten entry): the highlight stays on its
   // entry while the text is empty (browsing), else goes to the first pickable match; a toggled
   // plane keeps it on its line, as does a star or a nickname
-  const [prev, setPrev] = useState({ shown, plane });
-  if (prev.shown !== shown) {
-    setPrev({ shown, plane });
-    const was = keep.current ? { row: keep.current } : text.trim() && prev.plane === plane ? undefined : prev.shown[active];
-    setActive(keepIndex(was, shown));
+  const [prev, setPrev] = useState({ lines, plane });
+  if (prev.lines !== lines) {
+    setPrev({ lines, plane });
+    const was = keep.current ? { row: keep.current } : text.trim() && prev.plane === plane ? undefined : prev.lines[active];
+    setActive(keepIndex(was, lines));
   }
-  const cur = shown[active];
+  const at = lines[active];
+  const cur = isHeader(at) ? undefined : at;
+  // a group's header: ⏎ (or a click) toggles it, ← collapses the highlighted line's group, → expands it
+  const fold = (section: Section, shut: boolean) =>
+    setCollapsed((c) => {
+      if (c.has(section) === shut) return c;
+      const next = new Set(c);
+      if (shut) next.add(section);
+      else next.delete(section);
+      return next;
+    });
 
   useEffect(() => {
     const want = opening.current;
     if (!want || !list) return;
     opening.current = undefined;
-    const i = shown.findIndex((x) => sameLine(x.row, want));
-    if (i < 0) return;
+    const i = lines.findIndex((x) => !isHeader(x) && sameLine(x.row, want));
+    const line = lines[i];
+    if (isHeader(line) || !line) return;
     setActive(i);
-    setForm(formOf(shown[i]!.row, want));
-  }, [list, shown]);
+    setForm(formOf(line.row, want));
+  }, [list, lines]);
 
   const close = () => setUI(S.closeOverlay);
   const finishOpen = async (o: ClusterOpen, to: S.ClusterTarget, e?: ClusterEntry) => {
@@ -255,7 +273,7 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
     };
   });
   const move = (d: number) => {
-    const n = shown.length;
+    const n = lines.length;
     keep.current = undefined;
     setForm(undefined);
     if (n) setActive((a) => (a + d + n) % n);
@@ -265,25 +283,21 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
   // the form stars the shoot line (with its control plane): its Shoot in the garden is no plane of its own
   const formLine = form && listItem(form.row, plane === "garden" ? "shoot" : plane, now);
   const hint = busy ?? error ?? (list?.errors?.length ? list.errors.join("; ") : text.trim() && !shown.length ? "nothing matches: gardenctl's patterns are in ~/.garden/gardenctl-v2.yaml" : undefined);
-  useEffect(() => { tooltip.current?.hide(); }, [shown]);
-  /** A line's card: its context name (unless that's its label), and its label and details where they're cut off; none over what has a title of its own (a button, a mark). */
-  const rowTip = (it: Item, e: React.MouseEvent<HTMLLIElement>) => {
-    const li = e.currentTarget;
-    const own = e.target instanceof Element ? e.target.closest("[title]") : null;
-    const cut = (part: string) => {
-      const el = li.querySelector<HTMLElement>(`[data-clip="${part}"]`);
-      return !!el && isCut(el);
-    };
-    const lines = [
-      it.entry.name && it.entry.name !== it.label ? it.entry.name : "",
-      cut("label") ? it.label : "",
-      cut("detail") ? it.detail : "",
-    ].filter((l, k, all) => l && all.indexOf(l) === k);
-    if (own && li.contains(own) || !lines.length) tooltip.current?.leave();
-    else tooltip.current?.show(lines.join("\n"), li.getBoundingClientRect());
+  useEffect(() => {
+    tooltip.current?.hide();
+    hints.current?.hide();
+  }, [lines]);
+  /** A line's card, whenever it's hovered: all it knows of the cluster (entryCard); none over its buttons, which show their hints instead. */
+  const rowTip = (it: Item, li: HTMLElement, target: EventTarget | null) => {
+    const button = target instanceof Element ? target.closest("button") : null;
+    if (button && li.contains(button)) tooltip.current?.leave();
+    else tooltip.current?.show(entryCard(it, now), li.getBoundingClientRect());
   };
   useEffect(() => {
-    const hide = () => tooltip.current?.hide();
+    const hide = () => {
+      tooltip.current?.hide();
+      hints.current?.hide();
+    };
     window.addEventListener("resize", hide);
     window.addEventListener("blur", hide);
     return () => {
@@ -313,10 +327,10 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
           ref={field}
           role="combobox"
           aria-label="cluster"
-          aria-expanded={shown.length > 0}
+          aria-expanded={lines.length > 0}
           aria-controls={`${id}-list`}
           aria-autocomplete="list"
-          aria-activedescendant={cur ? `${id}-${active}` : undefined}
+          aria-activedescendant={at ? `${id}-${active}` : undefined}
           autoFocus
           autoComplete="off"
           spellCheck={false}
@@ -342,7 +356,16 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
               e.preventDefault();
               keep.current = undefined;
               setForm(undefined);
-              setActive(e.key === "ArrowUp" ? 0 : Math.max(0, shown.length - 1));
+              setActive(e.key === "ArrowUp" ? 0 : Math.max(0, lines.length - 1));
+            } else if (grouped && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+              // the field is empty: no caret to move
+              const section = isHeader(at) ? at.header : at?.section;
+              if (!section) return;
+              e.preventDefault();
+              keep.current = undefined;
+              setForm(undefined);
+              if (e.key === "ArrowLeft") setActive(lines.findIndex((x) => isHeader(x) && x.header === section));
+              fold(section, e.key === "ArrowLeft");
             } else if (e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey) {
               e.preventDefault();
               setPlane((p) => cyclePlane(p, e.shiftKey ? -1 : 1));
@@ -355,7 +378,8 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
               if (!to) return;
               e.preventDefault();
               e.stopPropagation();
-              void pick(cur, to);
+              if (isHeader(at)) fold(at.header, !at.collapsed);
+              else void pick(cur, to);
             }
           }}
         />
@@ -363,7 +387,7 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
           type="button"
           disabled={!!busy}
           aria-label="from clipboard"
-          title="use kubeconfig from clipboard"
+          {...hintProps(hints, "use kubeconfig from clipboard")}
           className="flex shrink-0 items-center self-stretch rounded border border-border px-2 text-fg-muted hover:border-accent hover:text-fg focus-visible:outline-accent disabled:opacity-50"
           onClick={(e) => void importClipboard(e.shiftKey ? "pane" : e.metaKey ? "tab" : "here")}
         >
@@ -418,81 +442,178 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
           </div>
         </div>
       )}
-      <ul id={`${id}-list`} role="listbox" aria-label="clusters" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto border-t border-border" onScroll={() => tooltip.current?.hide()}>
-        {shown.map((it, i) => (
-          <li
-            key={`${i}\u0000${it.label}\u0000${it.detail}`}
-            id={`${id}-${i}`}
-            role="option"
-            aria-selected={i === active}
-            aria-disabled={it.entry.disabled ? true : undefined}
-            ref={i === active ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
-            onMouseDown={(e) => {
-              e.preventDefault();
-              setActive(i);
-              void pick(it, e.shiftKey ? "pane" : e.metaKey ? "tab" : "here");
-            }}
-            onMouseMove={(e) => {
-              if (moved(e)) setActive(i);
-              rowTip(it, e);
-            }}
-            onMouseLeave={() => tooltip.current?.leave()}
-            className={`flex cursor-default items-center gap-3 px-2 py-0.5 ${i === active ? "bg-bg-hover text-fg" : "text-fg-muted"} ${it.entry.disabled ? "opacity-50" : ""}`}
-          >
-            <EntryMark entry={it.entry} />
-            {it.row.nickname && (
-              <span aria-label="nickname" className="shrink-0 rounded border border-border px-1 leading-tight text-fg">
-                {highlight(it.row.nickname, it.nickHits ?? [])}
-              </span>
-            )}
-            <span data-clip="label" className="min-w-0 shrink truncate text-fg">{highlight(it.label, it.hits)}</span>
-            <span className="flex shrink-0 gap-1">
-              <EntryBadges rule={it.entry.rule} />
-            </span>
-            <span data-clip="detail" className="min-w-0 shrink-[1000] truncate">{it.detail}</span>
-            {it.entry.disabled && <span className="shrink-0 italic">{it.entry.disabled}</span>}
-            <span className="ml-auto flex shrink-0 items-center gap-1">
-              {!choices && it.row.favorite && i === active && (
-                <RowButton
-                  label={`edit favorite ${it.label}`}
-                  title={`nickname, namespace, resource${starKey ? ` (${prettyKey(starKey)})` : ""}`}
-                  onPress={() => {
-                    setActive(i);
-                    openForm(it);
-                  }}
-                >
-                  ✎
-                </RowButton>
-              )}
-              {!choices && (it.row.favorite || i === active) && (
-                <RowButton
-                  label={`${it.row.favorite ? "unstar" : "star"} ${it.label}`}
-                  title={it.row.favorite ? "unstar" : `star…${starKey ? ` (${prettyKey(starKey)})` : ""}`}
-                  pressed={!!it.row.favorite}
-                  onPress={() => {
-                    setActive(i);
-                    if (it.row.favorite) void unstar(it.row);
-                    else openForm(it);
-                  }}
-                >
-                  {it.row.favorite ? "★" : "☆"}
-                </RowButton>
-              )}
-              {it.row.from === "recent" && (
-                <RowButton label={`forget ${it.label}`} title="forget" danger onPress={() => forget(it)}>
-                  ✕
-                </RowButton>
-              )}
-            </span>
-          </li>
-        ))}
+      <ul
+        id={`${id}-list`}
+        role="listbox"
+        aria-label="clusters"
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto border-t border-border"
+        onScroll={() => {
+          tooltip.current?.hide();
+          hints.current?.hide();
+        }}
+      >
+        {lines.map((line, i) =>
+          isHeader(line) ? (
+            <li
+              key={`\u0000${line.header}`}
+              id={`${id}-${i}`}
+              role="option"
+              aria-selected={i === active}
+              aria-expanded={!line.collapsed}
+              aria-label={`${line.header}, ${line.count}`}
+              data-header={line.header}
+              ref={i === active ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                setActive(i);
+                fold(line.header, !line.collapsed);
+              }}
+              onMouseMove={(e) => {
+                if (moved(e)) setActive(i);
+                tooltip.current?.leave();
+              }}
+              className={`flex cursor-default items-center gap-1.5 px-2 pt-1 text-tiny tracking-wide uppercase ${i === active ? "bg-bg-hover text-fg" : "text-fg-muted"} ${i > 0 ? "mt-1 border-t border-border" : ""}`}
+            >
+              <span aria-hidden className="w-4 text-center">{line.collapsed ? "▸" : "▾"}</span>
+              {line.header}
+              <span className="opacity-60">{line.count}</span>
+            </li>
+          ) : (
+            <ClusterLine
+              key={`${i}\u0000${line.label}\u0000${line.detail}`}
+              id={`${id}-${i}`}
+              it={line}
+              active={i === active}
+              choosing={!!choices}
+              starKey={starKey}
+              hints={hints}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                setActive(i);
+                void pick(line, e.shiftKey ? "pane" : e.metaKey ? "tab" : "here");
+              }}
+              onMouseMove={(e) => {
+                if (moved(e)) setActive(i);
+                rowTip(line, e.currentTarget, e.target);
+              }}
+              onMouseLeave={() => tooltip.current?.leave()}
+              onEdit={() => {
+                setActive(i);
+                openForm(line);
+              }}
+              onStar={() => {
+                setActive(i);
+                if (line.row.favorite) void unstar(line.row);
+                else openForm(line);
+              }}
+              onForget={() => forget(line)}
+            />
+          ),
+        )}
       </ul>
       <div className="flex items-center gap-3 border-t border-border px-2 py-0.5 text-fg-muted">
-        <Toggle label="gardener shoot" keyHint="⇥" options={planes} value={plane} onChange={setPlane} dim={!cur?.row.shoot} />
+        <Toggle hints={hints} label="gardener shoot" keyHint="⇥" options={planes} value={plane} onChange={setPlane} dim={!cur?.row.shoot} />
         <Clipped tooltip={tooltip} aria-label="keys" className="ml-auto" text={`${pretty(keyOf("menu.run"), "⏎")} here · ${pretty(keyOf("menu.runSplit"), "⇧⏎")} split · ${pretty(keyOf("menu.runTab"), "⌘⏎")} tab${starKey ? ` · ${prettyKey(starKey)} star` : ""} · esc close`} />
       </div>
       <CellTooltip ref={tooltip} label="cluster details" />
+      <CellTooltip ref={hints} label="hint" />
     </div>
+  );
+}
+
+/**
+ * A cluster's line, flowing: its safety label, kind, name, where it lives (a
+ * gardenctl session's marked), ★ and nickname if starred, the highlighted
+ * line's buttons (✎ ☆/★ ✕); then when it was last opened, at the line's end. Where gives way first, then the name; the label, marks, nickname,
+ * buttons and time never do.
+ */
+function ClusterLine({ id, it, active, choosing, starKey, hints, onMouseDown, onMouseMove, onMouseLeave, onEdit, onStar, onForget }: {
+  id: string;
+  it: Item;
+  active: boolean;
+  choosing: boolean;
+  starKey: string | undefined;
+  hints: RefObject<CellTooltipHandle | null>;
+  onMouseDown: (e: React.MouseEvent<HTMLLIElement>) => void;
+  onMouseMove: (e: React.MouseEvent<HTMLLIElement>) => void;
+  onMouseLeave: () => void;
+  onEdit: () => void;
+  onStar: () => void;
+  onForget: () => void;
+}) {
+  const { row, entry } = it;
+  const buttons = active && (!choosing || row.from === "recent");
+  return (
+    <li
+      id={id}
+      role="option"
+      aria-selected={active}
+      aria-disabled={entry.disabled ? true : undefined}
+      ref={active ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
+      onMouseDown={onMouseDown}
+      onMouseMove={onMouseMove}
+      onMouseLeave={onMouseLeave}
+      className={`flex cursor-default items-center gap-2 px-2 py-0.5 ${active ? "bg-bg-hover text-fg" : "text-fg-muted"} ${entry.disabled ? "opacity-50" : ""}`}
+    >
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        {entry.rule.label || entry.rule.readOnly ? (
+          <span className="flex shrink-0 gap-1 whitespace-nowrap">
+            <EntryBadges rule={entry.rule} />
+          </span>
+        ) : null}
+        <EntryMark entry={entry} />
+        <span data-clip="label" className="min-w-0 truncate text-fg">{highlight(it.label, it.hits)}</span>
+        {/* a path cut at its start: its end tells the files apart */}
+        {/* only the room the name leaves (basis 0, up to its own width): a shrink of its own would take
+            a sliver off the name too, cutting it with an ellipsis that's too small to measure */}
+        <span data-clip="detail" className={`ml-1 max-w-max min-w-0 flex-[1_1_0] truncate ${entry.kubeconfig?.length ? "[direction:rtl] text-left" : ""}`}>
+          {entry.kubeconfig?.length ? `\u200e${it.where}\u200e` : it.where}
+        </span>
+        {it.gardenctl && <span className="shrink-0 rounded border border-border px-1 text-tiny leading-tight">session</span>}
+        {entry.disabled && <span className="max-w-max min-w-0 flex-[1_1_0] truncate italic">{entry.disabled}</span>}
+        {(row.favorite || row.nickname) && (
+          <span className="flex shrink-0 items-center gap-1">
+            {row.favorite && (
+              <span role="img" aria-label="favorite" className="text-accent">
+                <span className={glyphLift["★"]}>★</span>
+              </span>
+            )}
+            {row.nickname && (
+              <span aria-label="nickname" className="rounded border border-border px-1 leading-tight text-fg">
+                {highlight(row.nickname, it.nickHits ?? [])}
+              </span>
+            )}
+          </span>
+        )}
+        {buttons && (
+          <span className="ml-auto flex shrink-0 items-center gap-1">
+            {!choosing && row.favorite && (
+              <RowButton hints={hints} label={`edit favorite ${it.label}`} title={`edit favorite${starKey ? ` (${prettyKey(starKey)})` : ""}`} onPress={onEdit}>
+                ✎
+              </RowButton>
+            )}
+            {!choosing && (
+              <RowButton
+                hints={hints}
+                label={`${row.favorite ? "unstar" : "star"} ${it.label}`}
+                title={row.favorite ? "unstar" : `star…${starKey ? ` (${prettyKey(starKey)})` : ""}`}
+                pressed={!!row.favorite}
+                onPress={onStar}
+              >
+                {row.favorite ? "★" : "☆"}
+              </RowButton>
+            )}
+            {row.from === "recent" && (
+              <RowButton hints={hints} label={`forget ${it.label}`} title="forget" danger onPress={onForget}>
+                ✕
+              </RowButton>
+            )}
+          </span>
+        )}
+      </span>
+      {/* at the line's end, so times line up on their right edge; never cut */}
+      <span aria-label="used" className="shrink-0 whitespace-nowrap tabular-nums opacity-75">{it.used}</span>
+    </li>
   );
 }
 
@@ -545,15 +666,15 @@ function ClipboardIcon() {
   );
 }
 
-/** A small button at a line's end; a press doesn't pick the line, and the field keeps the focus. */
-function RowButton({ label, title, pressed, danger, onPress, children }: { label: string; title: string; pressed?: boolean; danger?: boolean; onPress: () => void; children: string }) {
+/** A small button at a line's end, its title as a hint; a press doesn't pick the line, and the field keeps the focus. */
+function RowButton({ hints, label, title, pressed, danger, onPress, children }: { hints: RefObject<CellTooltipHandle | null>; label: string; title: string; pressed?: boolean; danger?: boolean; onPress: () => void; children: string }) {
   return (
     <button
       type="button"
       tabIndex={-1}
       aria-label={label}
       aria-pressed={pressed}
-      title={title}
+      {...hintProps(hints, title)}
       onMouseDown={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -567,9 +688,9 @@ function RowButton({ label, title, pressed, danger, onPress, children }: { label
 }
 
 /** A segmented toggle in the footer: clicked, or cycled by its key in the field. */
-function Toggle<T extends string>({ label, keyHint, options, value, onChange, dim }: { label: string; keyHint: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; dim?: boolean }) {
+function Toggle<T extends string>({ hints, label, keyHint, options, value, onChange, dim }: { hints: RefObject<CellTooltipHandle | null>; label: string; keyHint: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; dim?: boolean }) {
   return (
-    <span role="radiogroup" aria-label={label} title={`${label} (${keyHint}, ⇧${keyHint} back)`} className={`flex items-center gap-1 ${dim ? "opacity-50" : ""}`}>
+    <span role="radiogroup" aria-label={label} {...hintProps(hints, `${label} (${keyHint}, ⇧${keyHint} back)`)} className={`flex items-center gap-1 ${dim ? "opacity-50" : ""}`}>
       <span className="mr-0.5">{keyHint}</span>
       {options.map((o) => (
         <button
@@ -599,7 +720,7 @@ function highlight(text: string, hits: number[]) {
   const set = new Set(hits);
   return [...text].map((ch, i) =>
     set.has(i) ? (
-      <b key={i} className="font-normal text-accent">
+      <b key={i} className="font-bold text-accent">
         {ch}
       </b>
     ) : (

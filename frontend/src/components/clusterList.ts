@@ -13,12 +13,36 @@ export interface Item {
   /** The line as listed (Go's entry, the other plane its alt). */
   row: ClusterEntry;
   label: string;
+  /** Where and when, in one text: the hover card, the favorite form, typing's matches. */
   detail: string;
+  /** Where it lives: a shoot's project @ garden, a seed's or project's garden, a context's kubeconfig files; "" for a garden. */
+  where: string;
+  /** When it was last opened, short ("now", "5m", "3h", "2d"); "" never. */
+  used: string;
+  /** A gardenctl session's target. */
+  gardenctl: boolean;
+  /** The empty field's group it's listed in; none for a pane's cluster listed on top. */
+  section?: Section;
   /** Indexes into label to highlight. */
   hits: number[];
   /** Indexes into the row's nickname to highlight (it matched). */
   nickHits?: number[];
 }
+
+/** The empty field's groups, in their order: each one collapsible. */
+export type Section = "recent" | "favorites" | "gardens";
+export const sections: Section[] = ["recent", "favorites", "gardens"];
+
+/** A group's header line in the empty field's list. */
+export interface Header {
+  header: Section;
+  count: number;
+  collapsed: boolean;
+}
+
+/** A line of the list: a cluster, or a group's header. */
+export type Line = Item | Header;
+export const isHeader = (l: Line | undefined): l is Header => !!l && "header" in l;
 
 /** ⌘⇧O's toggle: a shoot line opens the shoot, its control plane or its Shoot object in the garden. */
 export type Plane = "shoot" | "controlPlane" | "garden";
@@ -45,13 +69,67 @@ export function onPlane(e: ClusterEntry, plane: Plane): ClusterEntry {
   return e.alt ?? { ...e, controlPlane: !e.controlPlane, name: undefined, rule: { context: "", confirm: [] }, used: neverUsed };
 }
 
-/** A shoot line's details: the latest use of either plane, gardenctl if either is a session's. */
-function lineDetail(row: ClusterEntry, shown: ClusterEntry, now: Date): string {
+/** A shoot line as detailed: the latest use of either plane, gardenctl if either is a session's. */
+function lineShown(row: ClusterEntry, shown: ClusterEntry): ClusterEntry {
   const alt = row.alt;
-  if (!alt) return entryDetail(shown, now);
+  if (!alt) return shown;
   const used = (Date.parse(alt.used) || 0) > (Date.parse(row.used) || 0) ? alt.used : row.used;
   const from = row.from === "gardenctl" || alt.from === "gardenctl" ? "gardenctl" : shown.from;
-  return entryDetail({ ...shown, used, from }, now);
+  return { ...shown, used, from };
+}
+
+/** The columns of a line shown as e: where, when, gardenctl, and all of it as one detail. */
+function columns(e: ClusterEntry, now: Date): Pick<Item, "detail" | "where" | "used" | "gardenctl"> {
+  return { detail: entryDetail(e, now), where: entryWhere(e), used: shortSince(e.used, now), gardenctl: e.from === "gardenctl" };
+}
+
+/** Where an entry lives: a shoot's project @ garden, a seed's or project's garden, a context's kubeconfig files; a garden: gardenctl (its config, not a file of its own). */
+export function entryWhere(e: ClusterEntry): string {
+  if (!e.garden) return e.kubeconfig?.length ? e.kubeconfig.map(shortPath).join(", ") : "kubeconfig";
+  if (e.shoot) return projectOf(e) ? `${projectOf(e)} @ ${e.garden}` : e.garden;
+  if (e.seed || e.project || e.namespace) return e.garden;
+  return "gardenctl";
+}
+
+/** What kind of cluster an item opens, in words: as its mark says, a shoot's Shoot resource in the garden its own. */
+export function entryKind(it: Pick<Item, "entry" | "row">): string {
+  const e = it.entry;
+  if (!e.garden) return "kubeconfig context";
+  if (it.row.shoot && !e.shoot) return "shoot resource in the garden";
+  if (e.shoot) return e.controlPlane ? "control plane" : "shoot";
+  if (e.seed) return "seed";
+  if (e.project || e.namespace) return "project";
+  return "garden";
+}
+
+/**
+ * A line's hover card: all it knows of the cluster, one "key: value" per line
+ * (keys padded so the values line up): its safety label, kind, context name,
+ * garden, project, shoot or seed, source (its kubeconfig files, or
+ * gardenctl; a terminal's gardenctl target is a session's), nickname,
+ * when it was last opened, and why it can't be opened.
+ */
+export function entryCard(it: Pick<Item, "entry" | "row">, now: Date): string {
+  const e = it.entry;
+  const rule = e.rule;
+  const label = [rule.label, rule.readOnly ? "read-only" : ""].filter(Boolean).join(" · ");
+  const source = e.garden ? ([e, it.row, it.row.alt].some((x) => x?.from === "gardenctl") ? "gardenctl, session (a terminal's gardenctl target)" : "gardenctl") : e.kubeconfig?.length ? e.kubeconfig.map(shortPath).join(", ") : "~/.kube/config";
+  const used = since(lineShown(it.row, it.row.shoot && !e.shoot ? onPlane(it.row, "shoot") : e).used, now);
+  const rows: [string, string][] = [
+    ["label", label || "—"],
+    ["type", entryKind(it)],
+    ["context", e.name || e.context || "(current context)"],
+  ];
+  if (e.garden) rows.push(["garden", e.garden]);
+  if (e.garden && projectOf(e)) rows.push(["project", projectOf(e)]);
+  // the name it's listed by (a shoot's Shoot resource in the garden: its shoot's)
+  const shoot = e.shoot ?? it.row.shoot;
+  if (e.garden && shoot) rows.push(["shoot", shoot]);
+  if (e.seed) rows.push(["seed", e.seed]);
+  rows.push(["source", source], ["nickname", it.row.nickname || "—"], ["opened", used || "never"]);
+  if (e.disabled) rows.push(["unavailable", e.disabled]);
+  const w = Math.max(...rows.map(([k]) => k.length)) + 1;
+  return rows.map(([k, v]) => `${`${k}:`.padEnd(w)} ${v}`).join("\n");
 }
 
 /** What an entry is called in the list: a shoot (or its control plane), a seed, a project, a garden, a context. */
@@ -94,6 +172,12 @@ export function since(used: string, now: Date): string {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
+/** since, short for a column: "now", "5m", "3h", "2d"; "" for the zero time. */
+export function shortSince(used: string, now: Date): string {
+  const s = since(used, now);
+  return s === "just now" ? "now" : s.replace(/ ago$/, "");
+}
+
 /** The words an entry is found by: shoot, seed, project, garden (and its alias), context, files. */
 function aliases(e: ClusterEntry): string[] {
   const out = [e.name, e.context, e.shoot, e.seed, e.project, e.namespace, e.garden, projectOf(e), ...(e.kubeconfig ?? [])];
@@ -120,6 +204,9 @@ export function items(list: ClusterList | undefined, matches: ClusterEntry[], te
   const out: Item[] = [];
   const q = text.trim();
   const all = [...(list?.recent ?? []), ...(list?.favorites ?? []), ...(list?.gardens ?? [])];
+  const nRecent = list?.recent?.length ?? 0;
+  const nFav = nRecent + (list?.favorites?.length ?? 0);
+  const sectionOf = (i: number): Section => (i < nRecent ? "recent" : i < nFav ? "favorites" : "gardens");
   const nicked = q ? nicknameMatches(all, q) : [];
   for (const { row, hits } of nicked) out.push({ ...item(row, plane, now), nickHits: hits });
   const listed = (e: ClusterEntry) => nicked.some((n) => sameLine(n.row, e));
@@ -129,7 +216,7 @@ export function items(list: ClusterList | undefined, matches: ClusterEntry[], te
     // starred as typed (Go has the home directory expanded)
     const fav = all.find((x) => x.favorite && !x.garden && !x.context && x.kubeconfig?.length === 1 && shortPath(x.kubeconfig[0]!) === shortPath(q));
     if (fav) Object.assign(e, { favorite: true, nickname: fav.nickname, start: fav.start });
-    out.push({ entry: e, row: e, label: `kubeconfig ${q}`, detail: "its current context", hits: [] });
+    out.push({ entry: e, row: e, label: `kubeconfig ${q}`, detail: "its current context", where: "its current context", used: "", gardenctl: false, hits: [] });
   }
   // a pasted URL offers only its targets (its letters would match everything fuzzily)
   if (matches.length && /[/:]/.test(q)) return out;
@@ -144,7 +231,8 @@ export function items(list: ClusterList | undefined, matches: ClusterEntry[], te
   for (const m of filtered) {
     const row = all[Number(m.candidate.value)]!;
     if (nicked.some((n) => n.row === row)) continue;
-    out.push({ entry: onPlane(row, plane), row, label: m.candidate.label, detail: m.candidate.detail ?? "", hits: m.hits });
+    const i = Number(m.candidate.value);
+    out.push({ ...item(row, plane, now), label: m.candidate.label, hits: m.hits, section: sectionOf(i) });
   }
   return out;
 }
@@ -190,18 +278,43 @@ export function item(row: ClusterEntry, plane: Plane, now: Date): Item {
   const entry = onPlane(row, plane);
   if (row.shoot && plane === "garden") {
     const shoot = onPlane(row, "shoot");
-    return { entry, row, label: `${row.shoot} · in the garden`, detail: lineDetail(row, shoot, now), hits: [] };
+    return { entry, row, label: `${row.shoot} · in the garden`, ...columns(lineShown(row, shoot), now), hits: [] };
   }
-  return { entry, row, label: entryLabel(entry), detail: lineDetail(row, entry, now), hits: [] };
+  return { entry, row, label: entryLabel(entry), ...columns(lineShown(row, entry), now), hits: [] };
 }
 
-/** The highlight after the list changed (or the plane toggled): kept on the same line if it's still there, else the first pickable one. */
-export function keepIndex(prev: Pick<Item, "row"> | undefined, next: Item[]): number {
-  if (prev) {
-    const i = next.findIndex((x) => sameEntry(x.row, prev.row));
-    if (i >= 0) return i;
+/**
+ * The lines shown: grouped (the empty field), a header above each group that
+ * has entries, a collapsed group's entries left out; else the items as they
+ * are (typing ranks them as one list). Entries of no group stay on top.
+ */
+export function lines(its: Item[], grouped: boolean, collapsed: ReadonlySet<Section>): Line[] {
+  if (!grouped) return its;
+  const out: Line[] = its.filter((it) => !it.section);
+  for (const header of sections) {
+    const of = its.filter((it) => it.section === header);
+    if (!of.length) continue;
+    const shut = collapsed.has(header);
+    out.push({ header, count: of.length, collapsed: shut });
+    if (!shut) out.push(...of);
   }
-  const i = next.findIndex((x) => !x.entry.disabled);
+  return out;
+}
+
+/**
+ * The highlight after the list changed (or the plane toggled): kept on the
+ * same line (a header on its group's) if it's still there, else on the
+ * header of its group if that's collapsed, else the first pickable one.
+ */
+export function keepIndex(prev: Pick<Item, "row" | "section"> | Pick<Header, "header"> | undefined, next: Line[]): number {
+  if (prev) {
+    const i = next.findIndex((x) => ("header" in prev ? isHeader(x) && x.header === prev.header : !isHeader(x) && sameEntry(x.row, prev.row)));
+    if (i >= 0) return i;
+    const section = "header" in prev ? undefined : prev.section;
+    const h = section ? next.findIndex((x) => isHeader(x) && x.header === section && x.collapsed) : -1;
+    if (h >= 0) return h;
+  }
+  const i = next.findIndex((x) => !isHeader(x) && !x.entry.disabled);
   return Math.max(0, i);
 }
 
