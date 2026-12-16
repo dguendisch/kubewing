@@ -10,6 +10,8 @@ import { cyclePlane, item as listItem, items as listItems, keepIndex, sameLine, 
 import { clusterPickerKeys } from "./clusterPickerKeys";
 import { planeColor, planes as planeMarks } from "./location";
 import { Badges, usePlainLabel } from "./Pane";
+import { Clipped, isCut } from "./Clipped";
+import { CellTooltip, type CellTooltipHandle } from "../grid/CellTooltip";
 import { useRealPointerMove } from "./realPointer";
 
 /** ⌘⇧O: a cluster for the focused pane, a split below or a new tab. */
@@ -76,6 +78,8 @@ const runs: [string, S.ClusterTarget][] = [
  */
 function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry }) {
   const id = useId();
+  // the whole text of what is cut short (Clipped)
+  const tooltip = useRef<CellTooltipHandle>(null);
   const moved = useRealPointerMove();
   const [list, setList] = useState<ClusterList>();
   const [text, setText] = useState("");
@@ -261,6 +265,33 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
   // the form stars the shoot line (with its control plane): its Shoot in the garden is no plane of its own
   const formLine = form && listItem(form.row, plane === "garden" ? "shoot" : plane, now);
   const hint = busy ?? error ?? (list?.errors?.length ? list.errors.join("; ") : text.trim() && !shown.length ? "nothing matches: gardenctl's patterns are in ~/.garden/gardenctl-v2.yaml" : undefined);
+  useEffect(() => { tooltip.current?.hide(); }, [shown]);
+  /** A line's card: its context name (unless that's its label), and its label and details where they're cut off; none over what has a title of its own (a button, a mark). */
+  const rowTip = (it: Item, e: React.MouseEvent<HTMLLIElement>) => {
+    const li = e.currentTarget;
+    const own = e.target instanceof Element ? e.target.closest("[title]") : null;
+    const cut = (part: string) => {
+      const el = li.querySelector<HTMLElement>(`[data-clip="${part}"]`);
+      return !!el && isCut(el);
+    };
+    const lines = [
+      it.entry.name && it.entry.name !== it.label ? it.entry.name : "",
+      cut("label") ? it.label : "",
+      cut("detail") ? it.detail : "",
+    ].filter((l, k, all) => l && all.indexOf(l) === k);
+    if (own && li.contains(own) || !lines.length) tooltip.current?.leave();
+    else tooltip.current?.show(lines.join("\n"), li.getBoundingClientRect());
+  };
+  useEffect(() => {
+    const hide = () => tooltip.current?.hide();
+    window.addEventListener("resize", hide);
+    window.addEventListener("blur", hide);
+    return () => {
+      window.removeEventListener("resize", hide);
+      window.removeEventListener("blur", hide);
+    };
+  }, []);
+
   return (
     <div
       ref={root}
@@ -368,9 +399,9 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
         >
           <div className="flex items-center gap-2">
             <span className={form.row.favorite ? "text-accent" : undefined}>{form.row.favorite ? "★" : "☆"}</span>
-            <span className="min-w-0 truncate">
+            <Clipped tooltip={tooltip} text={`${formLine.label} · ${formLine.detail}`}>
               <span className="text-fg">{formLine.label}</span> · {formLine.detail}
-            </span>
+            </Clipped>
             {form.row.favorite && (
               <button type="button" className="ml-auto shrink-0 rounded border border-border px-1.5 leading-tight hover:border-deleted hover:text-deleted" onClick={() => void unstar(form.row)}>
                 unstar
@@ -387,7 +418,7 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
           </div>
         </div>
       )}
-      <ul id={`${id}-list`} role="listbox" aria-label="clusters" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto border-t border-border">
+      <ul id={`${id}-list`} role="listbox" aria-label="clusters" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto border-t border-border" onScroll={() => tooltip.current?.hide()}>
         {shown.map((it, i) => (
           <li
             key={`${i}\u0000${it.label}\u0000${it.detail}`}
@@ -395,14 +426,17 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
             role="option"
             aria-selected={i === active}
             aria-disabled={it.entry.disabled ? true : undefined}
-            title={it.entry.disabled ?? it.entry.name}
             ref={i === active ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
             onMouseDown={(e) => {
               e.preventDefault();
               setActive(i);
               void pick(it, e.shiftKey ? "pane" : e.metaKey ? "tab" : "here");
             }}
-            onMouseMove={(e) => moved(e) && setActive(i)}
+            onMouseMove={(e) => {
+              if (moved(e)) setActive(i);
+              rowTip(it, e);
+            }}
+            onMouseLeave={() => tooltip.current?.leave()}
             className={`flex cursor-default items-center gap-3 px-2 py-0.5 ${i === active ? "bg-bg-hover text-fg" : "text-fg-muted"} ${it.entry.disabled ? "opacity-50" : ""}`}
           >
             <EntryMark entry={it.entry} />
@@ -411,11 +445,11 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
                 {highlight(it.row.nickname, it.nickHits ?? [])}
               </span>
             )}
-            <span className="min-w-0 shrink truncate text-fg">{highlight(it.label, it.hits)}</span>
+            <span data-clip="label" className="min-w-0 shrink truncate text-fg">{highlight(it.label, it.hits)}</span>
             <span className="flex shrink-0 gap-1">
               <EntryBadges rule={it.entry.rule} />
             </span>
-            <span className="min-w-0 shrink-[1000] truncate">{it.detail}</span>
+            <span data-clip="detail" className="min-w-0 shrink-[1000] truncate">{it.detail}</span>
             {it.entry.disabled && <span className="shrink-0 italic">{it.entry.disabled}</span>}
             <span className="ml-auto flex shrink-0 items-center gap-1">
               {!choices && it.row.favorite && i === active && (
@@ -455,10 +489,9 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
       </ul>
       <div className="flex items-center gap-3 border-t border-border px-2 py-0.5 text-fg-muted">
         <Toggle label="gardener shoot" keyHint="⇥" options={planes} value={plane} onChange={setPlane} dim={!cur?.row.shoot} />
-        <span aria-label="keys" className="ml-auto min-w-0 truncate">
-          {pretty(keyOf("menu.run"), "⏎")} here · {pretty(keyOf("menu.runSplit"), "⇧⏎")} split · {pretty(keyOf("menu.runTab"), "⌘⏎")} tab{starKey ? ` · ${prettyKey(starKey)} star` : ""} · esc close
-        </span>
+        <Clipped tooltip={tooltip} aria-label="keys" className="ml-auto" text={`${pretty(keyOf("menu.run"), "⏎")} here · ${pretty(keyOf("menu.runSplit"), "⇧⏎")} split · ${pretty(keyOf("menu.runTab"), "⌘⏎")} tab${starKey ? ` · ${prettyKey(starKey)} star` : ""} · esc close`} />
       </div>
+      <CellTooltip ref={tooltip} label="cluster details" />
     </div>
   );
 }

@@ -160,7 +160,7 @@ The hints at the bottom of the dialog list these keys. The cluster opens with no
 
 **Gardener shoot** (`⇥` cycles forward, `⇧⇥` back, or click the toggle at the bottom): a shoot is listed once, and opens as the **shoot**, its **control plane**, or **garden**: its `Shoot` resource in the garden, which opens the garden in the shoot's project namespace, listing `shoots` narrowed to that one shoot (as `⌘J`'s "shoot … in the garden"). Each opening of the dialog starts on the shoot. Recent entries and labels follow the toggle: opening a control plane also lists its shoot; opening the shoot in its garden lists the project in its garden.
 
-Entries that can't be opened (a garden whose kubeconfig is missing) are greyed out, with the reason. Safety labels show next to the entries already, as far as the name is known. `✕` on a shoot forgets both its shoot and its control plane.
+Entries that can't be opened (a garden whose kubeconfig is missing) are greyed out, with the reason. Safety labels show next to the entries already, as far as the name is known. Hovering a line shows a card (with **Copy all**) with its context name, the name safety rules match on, and its name and details in full where they are cut short; the hints at the bottom show in full the same way. `✕` on a shoot forgets both its shoot and its control plane.
 
 #### Favorites: `⌘B`
 

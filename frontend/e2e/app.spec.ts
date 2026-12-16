@@ -10394,6 +10394,34 @@ test.describe("⌘⇧O: open a cluster", () => {
     await page.keyboard.press("Escape");
   });
 
+  test("a line's hover card: its context name, and its name and details where they're cut off; none over its buttons", async ({ page }) => {
+    await openStatic(page);
+    await page.keyboard.press("ControlOrMeta+Shift+O");
+    await page.getByRole("combobox", { name: "cluster" }).fill("tg/shoot--foo--bar");
+    await expect(options(page)).toHaveCount(1);
+    const line = options(page).first();
+    await expect(line).not.toHaveAttribute("title");
+    const name = line.locator('[data-clip="label"]');
+    const detail = line.locator('[data-clip="detail"]');
+    const card = page.getByRole("dialog", { name: "cluster details" });
+    await name.hover();
+    await expect(card).toContainText(/tape-garden\/shoot--foo--bar$/);
+    await expect(card).not.toContainText((await detail.textContent())!);
+    // squeezed: hovered again, both are measured anew
+    await page.mouse.move(0, 0);
+    await expect(card).toHaveCount(0);
+    await line.evaluate((el) => el.querySelectorAll<HTMLElement>("[data-clip]").forEach((c) => { c.style.maxWidth = "2ch"; }));
+    await detail.hover();
+    await expect(card).toContainText((await name.textContent())!);
+    await expect(card).toContainText((await detail.textContent())!);
+    // the star button keeps its own (native) title
+    await page.mouse.move(0, 0);
+    await expect(card).toHaveCount(0);
+    await line.getByRole("button", { name: /^star / }).hover();
+    await page.waitForTimeout(400);
+    await expect(card).toHaveCount(0);
+  });
+
   test("the viewer's header starts as its table's: labels, name, where (the location), resource, namespace; resource.chip and landscape.chip apply live to both", async ({ page }) => {
     await ready(page);
     await page.keyboard.press("ControlOrMeta+Shift+O");
