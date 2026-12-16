@@ -4,6 +4,7 @@
 ### Added
 - the label and annotate dialogs can be resized by dragging their edges or corners
 - `⌘J` jump menu: from any resource in a shoot's cluster -> the shoot's `Shoot` resource in its garden
+- table tooltips can be pinned with the pin at their top left: the pinned card stays open, keeps showing the cell's live text (to watch a shoot's status change, say), can be dragged and resized, and closes with its pin or `Esc`
 
 ### Changed
 - new app icon

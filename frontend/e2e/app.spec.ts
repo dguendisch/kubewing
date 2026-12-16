@@ -680,6 +680,95 @@ test.describe("columns (per resource type)", () => {
     await expect(tip).toBeHidden();
   });
 
+  test("a pinned table tooltip stays open, follows its cell's live text and closes on unpin", async ({ page }) => {
+    let changeDetails: (text: string) => void = () => { throw new Error("no frame received"); };
+    let seq = 2_000_000;
+    await page.routeWebSocket(/\/kw-ws$/, (ws) => {
+      const server = ws.connectToServer();
+      server.onMessage((m) => {
+        const msg = JSON.parse(String(m));
+        if (msg.event === "kw:frame") {
+          const data = msg.data as FramePayload;
+          const row = data.frame.rows?.find((r) => r.key === "w-web-0");
+          if (row) {
+            row.tooltips = { 0: "reconciling 10%" };
+            changeDetails = (text) => ws.send(JSON.stringify({ event: "kw:frame", data: {
+              pane: data.pane,
+              frame: { ...data.frame, columns: undefined, seq: seq++, rows: [{ ...row, tooltips: { 0: text } }] },
+            } }));
+          }
+        }
+        ws.send(JSON.stringify(msg));
+      });
+    });
+    await openTape(page, "e2e-wide", 2);
+    const box = (await page.locator("section[data-pane] canvas").first().boundingBox())!;
+    const tip = page.getByRole("dialog", { name: "cell details" });
+    await page.mouse.move(box.x + 20, box.y + 34);
+    await expect(tip.locator(".select-text")).toHaveText("reconciling 10%");
+    // the icon button is as high as the text one, the pin inset in it
+    const pinHeight = (await tip.getByRole("button", { name: "Pin" }).boundingBox())!.height;
+    expect(Math.abs(pinHeight - (await tip.getByRole("button", { name: "Copy all" }).boundingBox())!.height)).toBeLessThan(1);
+    expect(pinHeight).toBeGreaterThan(15);
+    const at = (await tip.boundingBox())!;
+    await tip.getByRole("button", { name: "Pin" }).click();
+    await expect(tip).toBeHidden();
+    const pinned = page.locator("[data-pinned-card]");
+    await expect(pinned).toHaveCount(1);
+    const pinnedBox = (await pinned.boundingBox())!;
+    expect(Math.abs(pinnedBox.x - at.x)).toBeLessThan(2);
+    expect(Math.abs(pinnedBox.y - at.y)).toBeLessThan(2);
+    // leaving the cell and clicking the table don't close it; its text stays live
+    await page.mouse.move(box.x + 10, box.y - 10);
+    await page.waitForTimeout(400);
+    await expect(pinned).toBeVisible();
+    changeDetails("reconciling 60%");
+    await expect(pinned.locator(".select-text")).toHaveText("reconciling 60%");
+    await page.mouse.click(box.x + 20, box.y + 34); // the cell itself (the card covers the rows below it)
+    await expect(pinned).toBeVisible();
+    await page.mouse.move(box.x + 10, box.y - 10);
+    // dragging its head moves it
+    const head = pinned.locator(".kw-cardhead");
+    const hb = (await head.boundingBox())!;
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2); // the title, not the pin
+    await page.mouse.down();
+    await page.mouse.move(hb.x + hb.width / 2 + 100, hb.y + hb.height / 2 + 40, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(async () => (await pinned.boundingBox())!.x).toBeGreaterThan(pinnedBox.x + 90);
+    // hovering the cell again still shows its own hover card beside the pinned one
+    await page.mouse.move(box.x + 20, box.y + 34);
+    await expect(tip).toBeVisible();
+    await expect(pinned).toBeVisible();
+    await page.mouse.move(box.x + 10, box.y - 10);
+    await expect(tip).toBeHidden();
+    await page.screenshot({ path: test.info().outputPath("pinned-tooltip.png") });
+    // it lives in its tab and over its table: hidden and shown again with either at once
+    await page.keyboard.press("ControlOrMeta+t");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("tab")).toHaveCount(2);
+    await expect(pinned).toBeHidden({ timeout: 50 });
+    await page.getByRole("tab").first().click();
+    await expect(pinned).toBeVisible({ timeout: 50 });
+    await page.mouse.click(box.x + 20, box.y + 34);
+    await page.keyboard.press("y");
+    const detail = page.getByRole("region", { name: "object detail" });
+    await expect(detail).toBeVisible();
+    await expect(pinned).toBeHidden({ timeout: 50 });
+    await page.keyboard.press("Escape");
+    await expect(detail).toBeHidden();
+    await expect(pinned).toBeVisible({ timeout: 50 });
+    await pinned.getByRole("button", { name: "Unpin" }).click();
+    await expect(pinned).toHaveCount(0);
+    // Esc in a pinned card closes it
+    await page.mouse.move(box.x + 10, box.y - 10);
+    await page.mouse.move(box.x + 20, box.y + 34);
+    await tip.getByRole("button", { name: "Pin" }).click();
+    await expect(pinned).toHaveCount(1);
+    await pinned.locator(".select-text").click();
+    await page.keyboard.press("Escape");
+    await expect(pinned).toHaveCount(0);
+  });
+
   for (const { resource, count, conditions } of [
     { resource: "managedseeds", count: 1, conditions: ["SeedRegistered"] },
     { resource: "managedresources", count: 4, conditions: ["ResourcesApplied", "ResourcesHealthy", "ResourcesProgressing"] },

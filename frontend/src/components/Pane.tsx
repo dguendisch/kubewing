@@ -696,6 +696,7 @@ function TablePane({
             grep={pane.spec.grep}
             selected={pane.selected}
             focused={tableFocused}
+            covered={!!pane.object}
             type={pane.type}
             onHeaderMenu={() => void openColumns(id)}
             onColumnMoved={(from, to) => void moveColumn(id, from, to)}

@@ -24,6 +24,8 @@ export function useKeys() {
     const onKey = (e: KeyboardEvent) => {
       if (useKubeconfigTrust.getState().requests.length || useGCloudLogin.getState().request) return;
       const c = chord(e);
+      // a pinned hover card takes its own keys: Esc closes it, ⌘C copies its selection
+      if (e.target instanceof Element && e.target.closest("[data-pinned-card]") && (fieldReserved(c) || c === "Meta+C")) return;
       // A focused status entry uses the button's native activation, not the
       // table's Enter (open object) or Space (mark row).
       if ((c === "Enter" || c === "Space") && e.target instanceof Element && e.target.closest("button[data-error-anchor]")) return;

@@ -2,11 +2,14 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import { createPortal } from "react-dom";
 import { placeMenu, type Box } from "../actions/anchor";
 import { bridge } from "../store/store";
+import { PinIcon } from "./PinnedCards";
 import { tooltipKeys } from "./tooltipKeys";
 
 interface TooltipOptions {
   /** false: a passive hint, without copy controls or persistence outside its source. */
   interactive?: boolean;
+  /** Offers a pin button (with onPin): the card becomes a pinned one that stays and updates. */
+  pinnable?: boolean;
 }
 
 export interface CellTooltipHandle {
@@ -17,12 +20,13 @@ export interface CellTooltipHandle {
   interacting(): boolean;
 }
 
-type Tip = { text: string; bounds: Box; interactive: boolean };
+type Tip = { text: string; bounds: Box; interactive: boolean; pinnable: boolean };
+const tipOf = (text: string, bounds: Box, options?: TooltipOptions): Tip => ({ text, bounds, interactive: options?.interactive !== false, pinnable: !!options?.pinnable });
 const sameBox = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 const inBox = (e: MouseEvent, b: Box) => e.clientX >= b.x && e.clientX < b.x + b.width && e.clientY >= b.y && e.clientY < b.y + b.height;
 
 /** A hover card outside the canvas: native text selection, without re-rendering the table. */
-export function CellTooltip({ ref, label = "cell details" }: { ref: Ref<CellTooltipHandle>; label?: string }) {
+export function CellTooltip({ ref, label = "cell details", onPin }: { ref: Ref<CellTooltipHandle>; label?: string; onPin?: (at: DOMRect) => void }) {
   const [tip, setTip] = useState<Tip>();
   const [position, setPosition] = useState({ x: 0, y: 0, maxHeight: window.innerHeight - 16 });
   const [copyStatus, setCopyStatus] = useState("");
@@ -81,7 +85,7 @@ export function CellTooltip({ ref, label = "cell details" }: { ref: Ref<CellTool
   const update = (next: Tip) => {
     if (interacting()) return; // live frames must not replace the text being read or selected
     const prev = current.current;
-    if (prev?.text === next.text && prev.interactive === next.interactive && sameBox(prev.bounds, next.bounds)) return;
+    if (prev?.text === next.text && prev.interactive === next.interactive && prev.pinnable === next.pinnable && sameBox(prev.bounds, next.bounds)) return;
     current.current = next;
     setTip(current.current);
     setCopyStatus("");
@@ -90,7 +94,7 @@ export function CellTooltip({ ref, label = "cell details" }: { ref: Ref<CellTool
     show(text, bounds, options) {
       if (interacting()) return;
       if (dismissed.current && sameBox(dismissed.current, bounds)) return;
-      const next = { text, bounds, interactive: options?.interactive !== false };
+      const next = tipOf(text, bounds, options);
       if (current.current && current.current.interactive === next.interactive && sameBox(current.current.bounds, bounds)) {
         sourceInside.current = true;
         cancelClose();
@@ -112,7 +116,7 @@ export function CellTooltip({ ref, label = "cell details" }: { ref: Ref<CellTool
       }, 250);
     },
     update(text, bounds, options) {
-      const next = { text, bounds, interactive: options?.interactive !== false };
+      const next = tipOf(text, bounds, options);
       if (pending.current) pending.current = next;
       else if (current.current) update(next);
     },
@@ -186,8 +190,19 @@ export function CellTooltip({ ref, label = "cell details" }: { ref: Ref<CellTool
       }}
       onWheel={(e) => e.stopPropagation()}
     >
-      {tip.interactive && <div className="kw-cardhead flex shrink-0 items-center justify-end gap-3 border-b border-border px-3 py-1">
-        <span role="status" className="text-fg-muted">{copyStatus}</span>
+      {tip.interactive && <div className="kw-cardhead flex shrink-0 items-center gap-3 border-b border-border px-3 py-1">
+        {tip.pinnable && onPin && <button
+          type="button"
+          aria-label="Pin"
+          title="Pin: keep this card open and updating"
+          className="kw-button shrink-0 text-fg-muted hover:text-fg focus-visible:outline focus-visible:outline-accent"
+          onClick={() => {
+            const at = element.current?.getBoundingClientRect();
+            hide();
+            if (at) onPin(at);
+          }}
+        ><PinIcon /></button>}
+        <span role="status" className="ml-auto text-fg-muted">{copyStatus}</span>
         <button type="button" className="kw-button shrink-0 text-fg-muted hover:text-fg focus-visible:outline focus-visible:outline-accent" onClick={() => copy(tip.text)}>Copy all</button>
       </div>}
       <div className={`min-h-0 overflow-auto overscroll-contain px-3 py-2 whitespace-pre-wrap break-words ${tip.interactive ? "select-text cursor-text" : "select-none"}`}>{tip.text}</div>

@@ -313,6 +313,8 @@ The selection stays on its object while the table changes under it: pods coming 
 
 A cell whose text doesn't fit shows it whole as a tooltip. Table tooltips appear after hovering a cell for 100 ms. Move into a table tooltip to select text and copy it with `⌘C`, or click **Copy all**. Long details scroll inside the card. It stays open while the pointer is over the cell or card, or while dragging a selection; moving away closes it after a short delay. `Esc` closes it immediately until you leave and re-enter the cell.
 
+**Pinning a tooltip:** click the pin at the top left of a cell's tooltip to keep it open, to watch a message that changes, such as a shoot's last operation or a condition. The pinned card stays where the tooltip was and follows its cell as the table updates, even when the row moves. Its header names the row and column and shows when the text last changed. It shows **not in view** with the last text it had when the row is scrolled far away or deleted. Drag the header to move it, or its corner to resize it. You can pin several cells at once and still hover other cells as usual. While you select text in a pinned card, its text holds still. Its pin, now filled, unpins and closes it, as does `Esc` while it has focus. Pinned cards hide while their pane's tab isn't shown or an object is open over the table. They close when the pane shows another list.
+
 Last operation and error columns show the full details on hover: operation type, state, progress, descriptions, task IDs, error codes and update timestamps when present. Multiple errors appear as separate blocks. This also works for custom field columns reading `status.lastOperation`, `status.lastError` or `status.lastErrors`, including their subfields.
 
 ### Columns

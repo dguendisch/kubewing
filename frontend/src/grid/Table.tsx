@@ -26,6 +26,7 @@ import { barBox, decor, drawMarker, drawReadyBar, textInset } from "./decor";
 import { columnTitle } from "./columns";
 import { drawGauge, metricGauge } from "./gauge";
 import { CellTooltip, type CellTooltipHandle } from "./CellTooltip";
+import { PinnedCards, type PinnedCardsHandle, type PinSource } from "./PinnedCards";
 import { grepRanges, parseGrep, type Range } from "../components/grep";
 import { metricSummary } from "../components/nodeExporterForm";
 import { nowOf, rowAt, type PaneData } from "./rowcache";
@@ -80,6 +81,8 @@ interface Props {
   grep: string;
   selected: number;
   focused: boolean;
+  /** An object is open over the table: its pinned cards hide. */
+  covered?: boolean;
   /** Resource type (pods, deployments.apps): its dragged column widths apply, and a drag saves them. */
   type?: string;
   onSelect: (row: number) => void;
@@ -116,11 +119,12 @@ const saveWidthsAfter = 300;
  * Live table. Data flows bridge → paneData → updateCells (no React render).
  * Only visible rows (+ overscan) are requested from Go.
  */
-export function Table({ serverId, grep, selected, focused, type, onSelect, onMark, onContextMenu, onHeaderMenu, onColumnMoved, sort, onSort }: Props) {
+export function Table({ serverId, grep, selected, focused, covered = false, type, onSelect, onMark, onContextMenu, onHeaderMenu, onColumnMoved, sort, onSort }: Props) {
   const ref = useRef<DataEditorRef>(null);
   const gauges = useConfig((s) => s.config?.config.metrics?.gauges ?? "segments");
   const data = useRef<PaneData>(paneData.get(serverId));
   const refreshTooltip = useRef<(show?: boolean) => void>(() => {});
+  const refreshPins = useRef<() => void>(() => {});
   const [, force] = useReducer((x: number) => x + 1, 0);
   // the canvas can't use CSS variables: re-read the tokens whenever the theme changes
   const themeGen = useConfig((s) => s.themeGen);
@@ -171,6 +175,7 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
       const prev = data.current;
       data.current = d;
       refreshTooltip.current();
+      refreshPins.current();
       if (prev.columns !== d.columns || prev.total !== d.total || prev.status !== d.status) {
         force();
         return;
@@ -305,10 +310,39 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
     const switched = gaugeTip.current !== gauge;
     gaugeTip.current = gauge;
     if (tip && h) {
-      if (show || switched) tooltip.current?.show(tip, h.bounds, { interactive: !gauge });
-      else tooltip.current?.update(tip, h.bounds, { interactive: !gauge });
+      const options = { interactive: !gauge, pinnable: !gauge && h.kind === "cell" };
+      if (show || switched) tooltip.current?.show(tip, h.bounds, options);
+      else tooltip.current?.update(tip, h.bounds, options);
     } else if (show) tooltip.current?.leave();
     else tooltip.current?.hide();
+  };
+  // Pinned cards: a cell's details kept open, following its row and column through new frames.
+  const pins = useRef<PinnedCardsHandle>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const pinAnchor = useRef<HTMLElement | null>(null);
+  const pinText = (d: PaneData, { key, column }: PinSource) => {
+    const col = d.columns.findIndex((c) => c.name === column);
+    const row = d.rows.get(key);
+    if (col < 0 || !row) return undefined;
+    return row.tooltips?.[col] || layout(row, col, d.columns[col]!, nowOf(d)).text;
+  };
+  refreshPins.current = () => {
+    const d = data.current;
+    pins.current?.refresh((s) => pinText(d, s));
+  };
+  const pin = (at: DOMRect) => {
+    const h = hovered.current;
+    if (h?.kind !== "cell") return;
+    const d = data.current;
+    const source = { key: h.key, column: h.column };
+    const text = pinText(d, source);
+    if (text === undefined) return;
+    const name = d.columns.findIndex((c) => c.name === "NAME");
+    const row = d.rows.get(h.key);
+    const title = `${(name >= 0 && row?.cells[name]) || h.key} · ${h.column}`;
+    pinAnchor.current = grid.current?.parentElement ?? null;
+    pins.current?.pin(source, title, text, at);
+    hovered.current = undefined;
   };
   const onItemHovered = (args: GridMouseEventArgs) => {
     if (args.kind !== "cell" && args.kind !== "header") return leaveTooltip();
@@ -336,7 +370,7 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
       window.removeEventListener("blur", clearTooltip);
     };
   }, []);
-  useEffect(() => clearTooltip(), [serverId]);
+  useEffect(() => { clearTooltip(); pins.current?.clear(); }, [serverId]);
 
   // mousedown on a cell: 2 clicks select a word, 3 the cell; a drag from a single click a range
   const onMouseDown = (e: React.MouseEvent) => {
@@ -591,7 +625,7 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
   };
 
   return (
-    <div className="kw-grid contents" onMouseDown={onMouseDown} onMouseLeave={leaveTooltip}>
+    <div ref={grid} className="kw-grid contents" onMouseDown={onMouseDown} onMouseLeave={leaveTooltip}>
     <DataEditor
       ref={ref}
       width="100%"
@@ -642,7 +676,8 @@ export function Table({ serverId, grep, selected, focused, type, onSelect, onMar
       keybindings={{ search: false, selectAll: false, copy: true, downFill: false, rightFill: false, clear: false }}
       getCellsForSelection
     />
-    <CellTooltip ref={tooltip} />
+    <CellTooltip ref={tooltip} onPin={pin} />
+    <PinnedCards ref={pins} anchor={pinAnchor} covered={covered} />
     </div>
   );
 }
