@@ -239,6 +239,12 @@ input { user-select: text; }
   box-shadow: var(--shadow-dialog), 0 0 calc(var(--kw-glow) * 32px) color-mix(in srgb, var(--color-accent) 22%, transparent), 0 0 0 100vmax color-mix(in srgb, black 45%, transparent);
 }
 :root[data-kw-surface] :is(nav[data-tabbar], aside[data-tabbar]) { background: transparent; }
+/* the group's tabs row: its lighter tint fades out downwards rather than ending in a faint edge just above the panes' bevel;
+   no padding below, as the panes' 3px margin already spaces it like the padding above */
+:root[data-kw-surface] nav[data-tabbar] [data-row="2"] {
+  background: linear-gradient(color-mix(in srgb, var(--color-fg) 6%, transparent), transparent);
+  padding-bottom: 0;
+}
 :root[data-kw-surface] .kw-dock { --dv-group-view-background-color: transparent; }
 :root[data-kw-surface] section[data-pane] {
   margin: 3px;
