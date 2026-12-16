@@ -9888,13 +9888,20 @@ test.describe("⌘⇧O: open a cluster", () => {
     await expect(options(page).filter({ hasText: "tape-missing" })).toHaveAttribute("aria-disabled", "true");
 
     await page.getByRole("combobox", { name: "cluster" }).fill("https://dashboard.tape.example/namespace/garden-foo/shoots/bar");
-    // a shoot is one line: ⇥ toggles it to its control plane and back
+    // a shoot is one line: ⇥ cycles it to its control plane, its Shoot in the garden and back; ⇧⇥ the other way
     await expect(options(page)).toHaveCount(1);
     await expect(options(page).nth(0)).toContainText(/bar.*foo · tape-garden/);
     await page.keyboard.press("Tab");
     await expect(options(page).nth(0)).toContainText("bar · control plane");
     await expect(dialog(page).getByRole("radio", { name: "control plane" })).toHaveAttribute("aria-checked", "true");
     await page.keyboard.press("Tab");
+    await expect(options(page).nth(0)).toContainText(/bar · in the garden.*foo · tape-garden/);
+    await expect(dialog(page).getByRole("radio", { name: "garden" })).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Shift+Tab");
+    await expect(options(page).nth(0)).toContainText("bar · control plane");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(dialog(page).getByRole("radio", { name: "shoot", exact: true })).toHaveAttribute("aria-checked", "true");
     await expect(options(page).nth(0)).toHaveAttribute("aria-selected", "true");
     // where it opens, by key as in the ⌘J menu: ⏎ here, ⇧⏎ a split, ⌘⏎ a new tab (no toggle)
     await expect(dialog(page).getByRole("radiogroup", { name: "open in" })).toHaveCount(0);
@@ -10358,7 +10365,7 @@ test.describe("⌘⇧O: open a cluster", () => {
     await page.keyboard.press("Enter");
     await expect(dialog(page).getByRole("status", { name: "cluster status" })).toContainText("soil");
     await expect(dialog(page)).toBeVisible();
-    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("ControlOrMeta+Enter");
     await expect(dialog(page)).toHaveCount(0);
     let s = await inspect(page);
@@ -10813,6 +10820,22 @@ test.describe("⌘⇧O: open a cluster", () => {
     expect((await inspect(page)).overlays).toEqual([]);
     await page.keyboard.press("ControlOrMeta+ArrowLeft");
     await expect.poll(async () => (await focused(page)).spec).toMatchObject({ context: seed.context, resource: "e2e-managedresources" });
+  });
+
+  test("⌘⇧O's third plane: a shoot's Shoot in the garden, in its project's namespace, listed narrowed to it", async ({ page }) => {
+    await ready(page);
+    await page.keyboard.press("ControlOrMeta+Shift+O");
+    await page.getByRole("combobox", { name: "cluster" }).fill("https://dashboard.tape.example/namespace/garden-foo/shoots/bar");
+    await expect(options(page)).toHaveCount(1);
+    await page.keyboard.press("Shift+Tab");
+    await expect(options(page).nth(0)).toContainText("bar · in the garden");
+    await page.keyboard.press("Enter");
+    await expect(dialog(page)).toHaveCount(0);
+    await expect.poll(async () => { const p = await focused(page); return p.status?.synced ? { ...p.spec, total: p.total } : undefined; }).toMatchObject({
+      context: expect.stringMatching(/^@\d+\/tape-garden$/), resource: "shoots", namespace: "garden-foo", filter: 'o.metadata.name == "bar"', total: 1,
+    });
+    // it lands on a resource: no ⌘O over it
+    expect((await inspect(page)).overlays).toEqual([]);
   });
 
   test("⌘J on any row of a shoot's own cluster: its Shoot in the garden, listed narrowed to it; ⌘← goes back", async ({ page }) => {

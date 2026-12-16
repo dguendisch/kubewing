@@ -5,10 +5,10 @@
  * URL …) adds its targets on top of the rest, a path a kubeconfig file.
  */
 import { rank, score, type Candidate } from "../complete/complete";
-import { neverUsed, type ClusterEntry, type ClusterList, type ClusterOpen } from "../transport/types";
+import { neverUsed, type ClusterEntry, type ClusterList, type ClusterOpen, type JumpTarget } from "../transport/types";
 
 export interface Item {
-  /** What's opened: the line's shoot or its control plane, as toggled. */
+  /** What's opened: the line's shoot, its control plane or its Shoot object in the garden, as toggled. */
   entry: ClusterEntry;
   /** The line as listed (Go's entry, the other plane its alt). */
   row: ClusterEntry;
@@ -20,11 +20,27 @@ export interface Item {
   nickHits?: number[];
 }
 
-/** ⌘⇧O's toggle: a shoot line opens the shoot or its control plane. */
-export type Plane = "shoot" | "controlPlane";
+/** ⌘⇧O's toggle: a shoot line opens the shoot, its control plane or its Shoot object in the garden. */
+export type Plane = "shoot" | "controlPlane" | "garden";
 
-/** The entry a line opens on a plane: a shoot's (or control plane's) other plane is its alt. */
+/** The toggle's order, cycled by ⇥ (⇧⇥ back). */
+export const planeOrder: Plane[] = ["shoot", "controlPlane", "garden"];
+
+/** The plane d steps from p in the toggle's order. */
+export const cyclePlane = (p: Plane, d: 1 | -1): Plane => planeOrder[(planeOrder.indexOf(p) + d + planeOrder.length) % planeOrder.length]!;
+
+/** The shoots narrowed to one (as Go's relations.NameFilter). */
+const nameFilter = (name: string) => `o.metadata.name == ${JSON.stringify(name)}`;
+
+/**
+ * The entry a line opens on a plane: a shoot's (or control plane's) other
+ * plane is its alt, its Shoot object Go's inGarden (made up if missing: the
+ * garden in its project, landing on the shoots narrowed to it).
+ */
 export function onPlane(e: ClusterEntry, plane: Plane): ClusterEntry {
+  if (e.shoot && plane === "garden") {
+    return e.inGarden ?? { garden: e.garden, project: e.project, namespace: e.namespace, from: e.from, used: neverUsed, rule: { context: "", confirm: [] }, land: { resource: "shoots", filter: nameFilter(e.shoot) } };
+  }
   if (!e.shoot || !!e.controlPlane === (plane === "controlPlane")) return e;
   return e.alt ?? { ...e, controlPlane: !e.controlPlane, name: undefined, rule: { context: "", confirm: [] }, used: neverUsed };
 }
@@ -158,18 +174,24 @@ export function sameLine(a: ClusterEntry, b: ClusterEntry): boolean {
 }
 
 /**
- * Where a pick opens: a favorite in its start's namespace ("*": all; a control
- * plane always in its shoot's, as Go says), listing its resource right away;
- * else where Go says, listing nothing ("": ⌘O picks).
+ * Where a pick opens: where it lands (a shoot's Shoot object in the garden,
+ * in the namespace Go says); a favorite in its start's namespace ("*": all; a
+ * control plane always in its shoot's, as Go says), listing its resource
+ * right away; else where Go says, listing nothing ("": ⌘O picks).
  */
-export function startOf(e: ClusterEntry, o: ClusterOpen): { namespace: string; resource: string } {
+export function startOf(e: ClusterEntry, o: ClusterOpen): { namespace: string; resource: string | JumpTarget } {
+  if (e.land) return { namespace: o.namespace ?? "", resource: e.land };
   const ns = e.start?.namespace && !e.controlPlane ? e.start.namespace : undefined;
   return { namespace: ns === undefined ? (o.namespace ?? "") : ns === "*" ? "" : ns, resource: e.start?.resource ?? "" };
 }
 
-/** A line of the list: its row, shown on a plane. */
+/** A line of the list: its row, shown on a plane (a shoot's Shoot object in the garden: named and detailed as the shoot). */
 export function item(row: ClusterEntry, plane: Plane, now: Date): Item {
   const entry = onPlane(row, plane);
+  if (row.shoot && plane === "garden") {
+    const shoot = onPlane(row, "shoot");
+    return { entry, row, label: `${row.shoot} · in the garden`, detail: lineDetail(row, shoot, now), hits: [] };
+  }
   return { entry, row, label: entryLabel(entry), detail: lineDetail(row, entry, now), hits: [] };
 }
 

@@ -170,6 +170,10 @@ func TestClusters(t *testing.T) {
 	if err != nil || len(m) != 1 || m[0].Name != "tape-garden/shoot--foo--bar" || m[0].Alt == nil || !m[0].Alt.ControlPlane || m[0].Rule.Label != "TG" {
 		t.Fatalf("match: %+v %v", m, err)
 	}
+	// and its Shoot object in the garden: the project's namespace, on the shoots narrowed to it
+	if g := m[0].InGarden; g == nil || g.Garden != "tape-garden" || g.Shoot != "" || g.Namespace != "garden-foo" || g.Name != "tape-garden" || g.Land == nil || g.Land.Resource != "shoots" || g.Land.Filter != relations.NameFilter("bar") {
+		t.Fatalf("in garden: %+v", g)
+	}
 	if m, _ := svc.MatchTarget("missing/x"); len(m) != 1 || !strings.Contains(m[0].Disabled, "not found") || m[0].Alt == nil || m[0].Alt.Disabled == "" {
 		t.Errorf("missing kubeconfig: %+v", m)
 	}

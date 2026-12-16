@@ -116,13 +116,15 @@ func (s *Service) gardenShootJump(cluster, paneNamespace string, obj *unstructur
 	if err != nil {
 		return ClusterJump{}, false
 	}
-	t := gardener.Target{Garden: l.Garden, Project: project}
+	e := s.gardenShoot(cfg, l.Garden, project, "", name, "jump")
+	land := e.Land
+	e.Land = nil
 	return ClusterJump{
 		ID:     "cluster:gardenShoot",
 		Label:  "shoot " + project + "/" + name + " in the garden",
 		Type:   "shoot",
-		Entry:  s.entry(cfg, targetCluster(t), "jump"),
-		Target: &relations.Target{Resource: "shoots", Filter: relations.NameFilter(name)},
+		Entry:  e,
+		Target: land,
 	}, true
 }
 

@@ -4,10 +4,12 @@
 ### Added
 - the label and annotate dialogs can be resized by dragging their edges or corners
 - `⌘J` jump menu: from any resource in a shoot's cluster -> the shoot's `Shoot` resource in its garden
+- the open cluster dialog (`⌘⇧O`) can open a shoot's `shoot` resource in its garden as a third choice besides shoot and control plane (`⇥` cycles through them, `⇧⇥` goes back)
 - table tooltips can be pinned with the pin at their top left: the pinned card stays open, keeps showing the cell's live text (to watch a shoot's status change, say), can be dragged and resized, and closes with its pin or `Esc`
 
 ### Changed
 - new app icon
+- the open cluster dialog's **from clipboard** button is now a clipboard icon next to the field
 - `⌥⌘T` outside a group makes the current tab a group with a new tab in it (the group's name field open), instead of doing what `⌘T` does
 - an empty history field in the log dialog shows all of the log, as `all` does
 - exec-plugin allowlist rules no longer skip the trust review for kubeconfigs that set credential-program environment variables, a proxy, or local token, key or certificate files, nor for kubeconfigs opened from the clipboard

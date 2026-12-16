@@ -12,6 +12,7 @@ import (
 
 	"github.com/dguendisch/kubewing/internal/config"
 	"github.com/dguendisch/kubewing/internal/gardener"
+	"github.com/dguendisch/kubewing/internal/relations"
 	"github.com/dguendisch/kubewing/internal/safety"
 	"github.com/dguendisch/kubewing/internal/source"
 )
@@ -48,6 +49,12 @@ type ClusterEntry struct {
 	// Alt is a shoot's other plane (its control plane, or the shoot of a
 	// control plane): the dialog lists a shoot once and toggles between them.
 	Alt *ClusterEntry `json:"alt,omitempty"`
+	// InGarden is a shoot line's Shoot object in its garden: the garden in
+	// the shoot's project, landing on the shoots narrowed to the one (the
+	// dialog's third plane).
+	InGarden *ClusterEntry `json:"inGarden,omitempty"`
+	// Land is where the cluster lands once opened (nil: as any pick).
+	Land *relations.Target `json:"land,omitempty"`
 	// Favorite: its line is starred (a shoot with its control plane), with
 	// a Nickname to type and where it starts (Start; nil: as any pick).
 	Favorite bool          `json:"favorite,omitempty"`
@@ -456,7 +463,8 @@ func (s *Service) entry(cfg gardener.Config, c config.Cluster, from string) Clus
 // pair makes a shoot and its control plane one entry, kept at the earlier
 // one's place (the list's order: the latest first), the other one its Alt.
 // A shoot whose other plane isn't in the list gets it made up (never used,
-// from the same source), so the dialog can toggle on every shoot.
+// from the same source), so the dialog can toggle on every shoot; every
+// shoot line gets its Shoot object in the garden (InGarden) too.
 func (s *Service) pair(cfg gardener.Config, list []ClusterEntry) []ClusterEntry {
 	out := make([]ClusterEntry, 0, len(list))
 	for _, e := range list {
@@ -479,8 +487,21 @@ func (s *Service) pair(cfg gardener.Config, list []ClusterEntry) []ClusterEntry 
 			alt := s.entry(cfg, other, e.From)
 			out[i].Alt = &alt
 		}
+		if e.Shoot != "" {
+			g := s.gardenShoot(cfg, e.Garden, e.Project, e.Namespace, e.Shoot, e.From)
+			out[i].InGarden = &g
+		}
 	}
 	return out
+}
+
+// gardenShoot is a shoot's Shoot object in its garden: the garden in the
+// shoot's project (all namespaces if neither project nor namespace is
+// known), landing on the shoots narrowed to the one. Connects nowhere.
+func (s *Service) gardenShoot(cfg gardener.Config, garden, project, namespace, shoot, from string) ClusterEntry {
+	e := s.entry(cfg, config.Cluster{Garden: garden, Project: project, Namespace: namespace}, from)
+	e.Land = &relations.Target{Resource: "shoots", Filter: relations.NameFilter(shoot)}
+	return e
 }
 
 // predictedName is the context name a target will get, before it's

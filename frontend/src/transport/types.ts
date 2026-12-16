@@ -323,6 +323,10 @@ export interface ClusterEntry {
   disabled?: string;
   /** A shoot's other plane (its control plane, or the shoot of a control plane): one line, toggled. */
   alt?: ClusterEntry;
+  /** A shoot line's Shoot object in its garden: the garden in the shoot's project, landing on the shoots narrowed to it. */
+  inGarden?: ClusterEntry;
+  /** Where it lands once opened; unset: as any pick. */
+  land?: JumpTarget;
   /** Its line is starred (favorites.yaml; a shoot with its control plane). */
   favorite?: boolean;
   /** A favorite's nickname, typed in ⌘⇧O (matches it first). */

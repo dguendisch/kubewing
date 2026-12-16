@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClusterEntry, ClusterList } from "../transport/types";
-import { entryDetail, entryLabel, isPath, items, keepIndex, onPlane, sameLine, since, startOf } from "./clusterList";
+import { cyclePlane, entryDetail, entryLabel, isPath, items, keepIndex, onPlane, sameLine, since, startOf } from "./clusterList";
 
 const now = new Date("2026-11-02T12:00:00Z");
 const rule = { context: "", confirm: [] };
@@ -42,6 +42,22 @@ describe("cluster list", () => {
     expect(onPlane(shoot, "controlPlane")).toMatchObject({ shoot: "bar", controlPlane: true, name: undefined, rule: { context: "", confirm: [] } });
     expect(onPlane(kc, "controlPlane")).toBe(kc);
     expect(onPlane(paired, "shoot")).toBe(shoot);
+  });
+
+  it("a shoot's Shoot object in the garden: Go's inGarden, named and detailed as the shoot, landing on it", () => {
+    const land = { resource: "shoots", filter: 'o.metadata.name == "bar"' };
+    const inGarden = e({ garden: "live", namespace: "garden-foo", name: "live", land });
+    const it0 = items({ recent: [{ ...paired, inGarden }], gardens: [] }, [], "", now, "garden")[0]!;
+    expect(it0.entry).toBe(inGarden);
+    expect([it0.label, it0.detail]).toEqual(["bar · in the garden", "foo · live · gardenctl · just now"]);
+    // made up without Go's: the garden in the shoot's project, no rule
+    expect(onPlane(shoot, "garden")).toMatchObject({ garden: "live", project: "foo", namespace: "garden-foo", land, rule: { context: "", confirm: [] } });
+    expect(onPlane(shoot, "garden").shoot).toBeUndefined();
+    expect(onPlane(kc, "garden")).toBe(kc);
+    expect(onPlane(project, "garden")).toBe(project);
+    // it opens where Go says (the project's namespace), on the shoots narrowed to it, a favorite's start aside
+    expect(startOf({ ...inGarden, start: { namespace: "*", resource: "pods" } }, { cluster: "c", namespace: "garden-foo" })).toEqual({ namespace: "garden-foo", resource: land });
+    expect([cyclePlane("shoot", 1), cyclePlane("controlPlane", 1), cyclePlane("garden", 1), cyclePlane("shoot", -1)]).toEqual(["controlPlane", "garden", "shoot", "garden"]);
   });
 
   it("typing filters by shoot, project, context, technical id", () => {

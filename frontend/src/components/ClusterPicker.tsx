@@ -6,7 +6,7 @@ import { bridge, setUI, useUI } from "../store/store";
 import { useResizable } from "./Resizable";
 import * as S from "../store/state";
 import type { ClusterEntry, ClusterList, ClusterOpen } from "../transport/types";
-import { item as listItem, items as listItems, keepIndex, sameLine, startOf, type Item, type Plane } from "./clusterList";
+import { cyclePlane, item as listItem, items as listItems, keepIndex, sameLine, startOf, type Item, type Plane } from "./clusterList";
 import { clusterPickerKeys } from "./clusterPickerKeys";
 import { planeColor, planes as planeMarks } from "./location";
 import { Badges, usePlainLabel } from "./Pane";
@@ -47,6 +47,7 @@ function EntryMark({ entry }: { entry: ClusterEntry }) {
 const planes: { value: Plane; label: string }[] = [
   { value: "shoot", label: "shoot" },
   { value: "controlPlane", label: "control plane" },
+  { value: "garden", label: "garden" },
 ];
 // where a pick opens, by the jump menu's keys (⏎ here, ⇧⏎ split, ⌘⏎ tab: rebindable together)
 const runs: [string, S.ClusterTarget][] = [
@@ -63,8 +64,10 @@ const runs: [string, S.ClusterTarget][] = [
  * match (a dashboard URL, an API host, shoot--project--name) adds its targets
  * on top of the rest, a path (/…, ~/…) a kubeconfig file. ↑/↓ move; as in the
  * ⌘J menu, ⏎ opens in the focused pane, ⇧⏎ in a split below, ⌘⏎ in a new tab
- * (a click, ⇧-click, ⌘-click too); a shoot or its control plane as the toggle
- * says (⇥), Esc closes. ⌘B (F2, ☆, ✎) opens the highlighted line's favorite
+ * (a click, ⇧-click, ⌘-click too); a shoot, its control plane or its Shoot
+ * object in the garden as the footer's toggle says (⇥, ⇧⇥ back), Esc
+ * closes; the clipboard button beside the field imports a kubeconfig. ⌘B
+ * (F2, ☆, ✎) opens the highlighted line's favorite
  * form above the list: nickname, namespace and resource it starts in; ⏎
  * stars it (saves), Esc cancels, ★ unstars. It opens listing nothing, with
  * ⌘O over it (in a favorite's namespace), a favorite with a resource listing
@@ -88,7 +91,7 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
   const bindings = useConfig((s) => s.bindings);
   const recentLimit = useConfig((s) => s.config?.config.clusters?.recentLimit);
   const keyOf = (cmd: string) => keyFor(bindings, cmd, "menu");
-  // a shoot line opens the shoot or its control plane: shoot at every open
+  // a shoot line opens the shoot, its control plane or its Shoot in the garden: shoot at every open
   const [plane, setPlane] = useState<Plane>("shoot");
   const [error, setError] = useState<string>();
   const now = useMemo(() => new Date(), [list]);
@@ -255,7 +258,8 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
   };
 
   const starKey = keyFor(bindings, "cluster.favorite", "dialog");
-  const formLine = form && listItem(form.row, plane, now);
+  // the form stars the shoot line (with its control plane): its Shoot in the garden is no plane of its own
+  const formLine = form && listItem(form.row, plane === "garden" ? "shoot" : plane, now);
   const hint = busy ?? error ?? (list?.errors?.length ? list.errors.join("; ") : text.trim() && !shown.length ? "nothing matches: gardenctl's patterns are in ~/.garden/gardenctl-v2.yaml" : undefined);
   return (
     <div
@@ -273,56 +277,68 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
       }}
     >
       {grips}
-      <input
-        ref={field}
-        role="combobox"
-        aria-label="cluster"
-        aria-expanded={shown.length > 0}
-        aria-controls={`${id}-list`}
-        aria-autocomplete="list"
-        aria-activedescendant={cur ? `${id}-${active}` : undefined}
-        autoFocus
-        autoComplete="off"
-        spellCheck={false}
-        placeholder="nickname, recent cluster, gardener dashboard URL, shoot--project--name, kubeconfig path"
-        className="m-2 rounded border border-border bg-bg px-2 py-1 text-fg outline-none focus:border-accent"
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          setChoices(undefined);
-          setError(undefined);
-          setForm(undefined);
-          keep.current = undefined;
-        }}
-        onKeyDown={(e) => {
-          const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
-          if (e.key === "ArrowDown" || (ctrl && e.key === "n")) {
-            e.preventDefault();
-            move(1);
-          } else if (e.key === "ArrowUp" || (ctrl && e.key === "p")) {
-            e.preventDefault();
-            move(-1);
-          } else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
-            e.preventDefault();
-            keep.current = undefined;
+      <div className="m-2 flex shrink-0 items-center gap-2">
+        <input
+          ref={field}
+          role="combobox"
+          aria-label="cluster"
+          aria-expanded={shown.length > 0}
+          aria-controls={`${id}-list`}
+          aria-autocomplete="list"
+          aria-activedescendant={cur ? `${id}-${active}` : undefined}
+          autoFocus
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="nickname, recent cluster, gardener dashboard URL, shoot--project--name, kubeconfig path"
+          className="min-w-0 flex-1 rounded border border-border bg-bg px-2 py-1 text-fg outline-none focus:border-accent"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setChoices(undefined);
+            setError(undefined);
             setForm(undefined);
-            setActive(e.key === "ArrowUp" ? 0 : Math.max(0, shown.length - 1));
-          } else if (e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-            e.preventDefault();
-            setPlane((p) => (p === "shoot" ? "controlPlane" : "shoot"));
-          } else if (e.key === "F2") {
-            e.preventDefault();
-            openForm(cur);
-          } else {
-            const c = chord(e);
-            const to = runs.find(([cmd]) => keyOf(cmd) === c)?.[1] ?? (c === "Enter" ? "here" : undefined);
-            if (!to) return;
-            e.preventDefault();
-            e.stopPropagation();
-            void pick(cur, to);
-          }
-        }}
-      />
+            keep.current = undefined;
+          }}
+          onKeyDown={(e) => {
+            const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
+            if (e.key === "ArrowDown" || (ctrl && e.key === "n")) {
+              e.preventDefault();
+              move(1);
+            } else if (e.key === "ArrowUp" || (ctrl && e.key === "p")) {
+              e.preventDefault();
+              move(-1);
+            } else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+              e.preventDefault();
+              keep.current = undefined;
+              setForm(undefined);
+              setActive(e.key === "ArrowUp" ? 0 : Math.max(0, shown.length - 1));
+            } else if (e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+              e.preventDefault();
+              setPlane((p) => cyclePlane(p, e.shiftKey ? -1 : 1));
+            } else if (e.key === "F2") {
+              e.preventDefault();
+              openForm(cur);
+            } else {
+              const c = chord(e);
+              const to = runs.find(([cmd]) => keyOf(cmd) === c)?.[1] ?? (c === "Enter" ? "here" : undefined);
+              if (!to) return;
+              e.preventDefault();
+              e.stopPropagation();
+              void pick(cur, to);
+            }
+          }}
+        />
+        <button
+          type="button"
+          disabled={!!busy}
+          aria-label="from clipboard"
+          title="use kubeconfig from clipboard"
+          className="flex shrink-0 items-center self-stretch rounded border border-border px-2 text-fg-muted hover:border-accent hover:text-fg focus-visible:outline-accent disabled:opacity-50"
+          onClick={(e) => void importClipboard(e.shiftKey ? "pane" : e.metaKey ? "tab" : "here")}
+        >
+          <ClipboardIcon />
+        </button>
+      </div>
       {hint && (
         <div role="status" aria-label="cluster status" className={`mx-2 mb-1 max-h-[30vh] shrink-0 overflow-auto whitespace-pre-wrap break-words ${error ? "text-deleted" : "text-fg-muted"} select-text`}>
           {hint}
@@ -439,16 +455,7 @@ function Picker({ paneId, favorite }: { paneId: string; favorite?: ClusterEntry 
       </ul>
       <div className="flex items-center gap-3 border-t border-border px-2 py-0.5 text-fg-muted">
         <Toggle label="gardener shoot" keyHint="⇥" options={planes} value={plane} onChange={setPlane} dim={!cur?.row.shoot} />
-        <button
-          type="button"
-          disabled={!!busy}
-          title="Import a kubeconfig for this session only; Shift-click to split, Cmd-click for a new tab"
-          className="mx-auto shrink-0 rounded border border-border px-1.5 leading-tight hover:text-fg focus-visible:outline-accent disabled:opacity-50"
-          onClick={(e) => void importClipboard(e.shiftKey ? "pane" : e.metaKey ? "tab" : "here")}
-        >
-          from clipboard
-        </button>
-        <span aria-label="keys">
+        <span aria-label="keys" className="ml-auto min-w-0 truncate">
           {pretty(keyOf("menu.run"), "⏎")} here · {pretty(keyOf("menu.runSplit"), "⇧⏎")} split · {pretty(keyOf("menu.runTab"), "⌘⏎")} tab{starKey ? ` · ${prettyKey(starKey)} star` : ""} · esc close
         </span>
       </div>
@@ -495,6 +502,16 @@ function FormField({ label, value, placeholder, autoFocus, onChange }: { label: 
 /** How far a glyph's ink sits below the middle of its line box (SF Mono and its fallbacks). */
 const glyphLift: Record<string, string> = { "★": "relative -top-[0.07em]", "☆": "relative -top-[0.07em]", "✕": "relative -top-[0.04em]" };
 
+/** The field's clipboard button: a kubeconfig copied there, imported. */
+function ClipboardIcon() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="8" y="2" width="8" height="4" rx="1" />
+      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+    </svg>
+  );
+}
+
 /** A small button at a line's end; a press doesn't pick the line, and the field keeps the focus. */
 function RowButton({ label, title, pressed, danger, onPress, children }: { label: string; title: string; pressed?: boolean; danger?: boolean; onPress: () => void; children: string }) {
   return (
@@ -519,7 +536,7 @@ function RowButton({ label, title, pressed, danger, onPress, children }: { label
 /** A segmented toggle in the footer: clicked, or cycled by its key in the field. */
 function Toggle<T extends string>({ label, keyHint, options, value, onChange, dim }: { label: string; keyHint: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; dim?: boolean }) {
   return (
-    <span role="radiogroup" aria-label={label} title={`${label} (${keyHint})`} className={`flex items-center gap-1 ${dim ? "opacity-50" : ""}`}>
+    <span role="radiogroup" aria-label={label} title={`${label} (${keyHint}, ⇧${keyHint} back)`} className={`flex items-center gap-1 ${dim ? "opacity-50" : ""}`}>
       <span className="mr-0.5">{keyHint}</span>
       {options.map((o) => (
         <button
