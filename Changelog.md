@@ -23,6 +23,7 @@
 - a drain no longer fails when a pod is recreated under the same name (a StatefulSet's) while it's being evicted
 - find in a shell or log treats `\` literally unless regex is on
 - find in a long, busy log no longer slows the app down
+- usage columns (`m`) read the metrics-server's stable `metrics.k8s.io/v1` API where it has one, so they keep working once `v1beta1` is gone
 - pausing log following no longer leaves a line cut off for good
 - drain… on a node already draining from another pane shows that drain instead of starting a second one
 - "check access" no longer reports access to a cluster-scoped resource as allowed by a RoleBinding in the namespace given

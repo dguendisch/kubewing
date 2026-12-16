@@ -109,6 +109,14 @@ Launching kubewing again while one is running **opens a new tab in the running o
 | `-headless <addr>` | No window: serve the UI's backend over WebSocket (for development and tests). |
 | `-version` | Print the version and exit. |
 
+### Supported Kubernetes versions
+
+kubewing is built against Kubernetes 1.37, and new Kubernetes releases are checked as they come out. It asks each cluster which resources and API versions it serves and uses the version the cluster prefers, so it works with older and newer clusters too, and custom resources need nothing extra. A cluster that lacks something shows that in place: without a metrics-server, for example, usage columns are empty and the status line says why.
+
+Usage metrics (`m`) are read from `metrics.k8s.io/v1` where the cluster's metrics-server serves it, else from `v1beta1`.
+
+Gardener shoots older than Kubernetes 1.20 aren't supported.
+
 ---
 
 ## 2. Basics: tabs, panes, sources
@@ -355,7 +363,7 @@ Columns and widths are kept in `columns.yaml` across restarts. Changing columns 
 | Pods | `CPU` (millicores, as `kubectl top`), `%CPU/R` and `%CPU/L` (of the pod's requests and limits), `MEM`, `%MEM/R`, `%MEM/L` |
 | Nodes | `m`: `CPU`, `%CPU` (of the node's allocatable), `MEM`, `%MEM`, `LOAD1`, `LOAD5`, `LOAD15` (node-exporter). `⇧M`: `%CPU REQ`, `%CPU LIM`, `%MEM REQ`, `%MEM LIM`, `%EPH REQ`, `%EPH LIM` (ephemeral storage), what the pods on it request and are limited to, of its allocatable (kubectl describe node's "Allocated resources"); `PODS` and `%PODS`, the pods on it and their share of the pods it allows (a node with room left takes no more pods once that's full); `%<resource> REQ` for extended resources and huge pages (`%nvidia.com/gpu REQ`, `%hugepages-2Mi REQ`), offered only once a node of the context has some (their limits always equal their requests) |
 
-- The usage comes from the cluster's metrics-server. It is read every 15 s, and only while a pane shows a usage column; panes on the same source share the reads.
+- The usage comes from the cluster's metrics-server (its `v1` API where it has one, else `v1beta1`). It is read every 15 s, and only while a pane shows a usage column; panes on the same source share the reads.
 - A pod's requests and limits are counted as the scheduler and kubectl count them: its containers summed, sidecars added, an init container as the larger of it and the rest (it runs alone), pod-level resources and the runtime's overhead included. A node's are the sum over its pods that haven't finished; a pod without a limit adds nothing to the limits, so they can be below what the node may really use (and above 100%: overcommitted).
 - The nodes' requests and limits follow the pods live (one watch of the context's pods, while a pane shows such a column), and need no metrics-server. They're separate from `m` because they list every pod of the context first, which takes a few seconds on a big cluster: meanwhile the status line says **loading requests/limits…**. If the pods can't be listed (no permission across namespaces), the status line says why.
 - `metrics.gauges` in `config.yaml` selects `segments` (the default: rounded segmented bars), `dial` (a compact circular gauge), or `text` (whole-number percentages). Both gauge styles use green for the lower 70% of the scale, orange from 70–90%, and red from 90–100%, with the unused portion muted. Hover a cell for 250 ms for its whole-number percentage in a tooltip without copy controls; it disappears immediately when the pointer leaves the cell. Values above 100% fill the gauge and add a red `+` (`++` above 200%), with the full value in the tooltip. Absolute CPU and memory values stay as text. Text mode colors percentages orange from 70% and red from 90%. Saving applies to open panes immediately. Use `segments` or `text` in place of the old `true` or `false` settings.
