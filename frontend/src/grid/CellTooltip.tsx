@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
+import { card, cardBody, cardButton, cardHead } from "./card";
 import { placeMenu, type Box } from "../actions/anchor";
 import { bridge } from "../store/store";
 import { PinIcon } from "./PinnedCards";
@@ -173,7 +174,7 @@ export function CellTooltip({ ref, label = "cell details", onPin }: { ref: Ref<C
       data-hover-card
       aria-label={label}
       tabIndex={tip.interactive ? -1 : undefined}
-      className="fixed z-50 flex max-w-[min(40rem,calc(100vw-16px))] flex-col overflow-hidden rounded border border-border bg-bg-elev text-small text-fg shadow-dialog outline-none"
+      className={`fixed z-50 max-w-[min(40rem,calc(100vw-16px))] ${card}`}
       style={{ left: position.x, top: position.y, maxHeight: position.maxHeight, pointerEvents: tip.interactive ? undefined : "none" }}
       onMouseEnter={() => { cardInside.current = true; sourceInside.current = false; cancelClose(); }}
       onMouseLeave={() => { cardInside.current = false; scheduleClose(); }}
@@ -190,12 +191,12 @@ export function CellTooltip({ ref, label = "cell details", onPin }: { ref: Ref<C
       }}
       onWheel={(e) => e.stopPropagation()}
     >
-      {tip.interactive && <div className="kw-cardhead flex shrink-0 items-center gap-3 border-b border-border px-3 py-1">
+      {tip.interactive && <div className={cardHead}>
         {tip.pinnable && onPin && <button
           type="button"
           aria-label="Pin"
           title="Pin: keep this card open and updating"
-          className="kw-button shrink-0 text-fg-muted hover:text-fg focus-visible:outline focus-visible:outline-accent"
+          className={cardButton}
           onClick={() => {
             const at = element.current?.getBoundingClientRect();
             hide();
@@ -203,9 +204,9 @@ export function CellTooltip({ ref, label = "cell details", onPin }: { ref: Ref<C
           }}
         ><PinIcon /></button>}
         <span role="status" className="ml-auto text-fg-muted">{copyStatus}</span>
-        <button type="button" className="kw-button shrink-0 text-fg-muted hover:text-fg focus-visible:outline focus-visible:outline-accent" onClick={() => copy(tip.text)}>Copy all</button>
+        <button type="button" className={cardButton} onClick={() => copy(tip.text)}>Copy all</button>
       </div>}
-      <div className={`min-h-0 overflow-auto overscroll-contain px-3 py-2 whitespace-pre-wrap break-words ${tip.interactive ? "select-text cursor-text" : "select-none"}`}>{tip.text}</div>
+      <div className={`${cardBody} whitespace-pre-wrap break-words ${tip.interactive ? "select-text cursor-text" : "select-none"}`}>{tip.text}</div>
     </div>,
     document.body,
   );

@@ -1956,7 +1956,7 @@ test("an error in the status line: its first line, a click shows all of it above
   // "copy all" takes the whole message
   await page.evaluate(() => navigator.clipboard.writeText(""));
   await pop.getByRole("button", { name: "copy all" }).click();
-  await expect(pop.getByRole("button", { name: "copied" })).toBeVisible();
+  await expect(pop.getByRole("status")).toHaveText("Copied");
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("HTTP 400 BadRequest");
   // esc closes, back on the table
   await page.keyboard.press("Escape");

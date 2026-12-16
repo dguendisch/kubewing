@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { bridge } from "../store/store";
+import { card, cardBody, cardButton, cardHead } from "./card";
 
 /** Where a pinned card's text comes from: a cell, by row key and column name (rows and columns move). */
 export interface PinSource { key: string; column: string }
@@ -144,7 +145,7 @@ function PinnedCard({ pin, hidden, onClose, onRaise, onMove }: { pin: Pin; hidde
       data-pinned-card
       aria-label={`pinned ${pin.title}`}
       tabIndex={-1}
-      className="fixed z-40 flex max-w-[calc(100vw-16px)] min-w-48 flex-col overflow-hidden rounded border border-border bg-bg-elev text-small text-fg shadow-dialog outline-none"
+      className={`fixed z-40 max-w-[calc(100vw-16px)] min-w-48 ${card}`}
       style={{ left: clampX(pin.x, pin.width), top: clampY(pin.y), width: pin.width, maxHeight: `calc(100vh - ${clampY(pin.y) + 8}px)`, resize: "both", visibility: hidden ? "hidden" : undefined }}
       onMouseEnter={() => { inside.current = true; }}
       onMouseLeave={() => { inside.current = false; release(); }}
@@ -162,15 +163,15 @@ function PinnedCard({ pin, hidden, onClose, onRaise, onMove }: { pin: Pin; hidde
         onClose();
       }}
     >
-      <div className="kw-cardhead flex shrink-0 cursor-move items-center gap-3 border-b border-border px-3 py-1" onMouseDown={drag}>
-        <button type="button" aria-label="Unpin" title="Unpin (Esc)" className="kw-button shrink-0 text-fg-muted hover:text-fg focus-visible:outline focus-visible:outline-accent" onClick={onClose}><PinIcon pinned /></button>
+      <div className={`cursor-move ${cardHead}`} onMouseDown={drag}>
+        <button type="button" aria-label="Unpin" title="Unpin (Esc)" className={cardButton} onClick={onClose}><PinIcon pinned /></button>
         <span className="min-w-0 flex-1 truncate font-medium" title={pin.title}>{pin.title}</span>
         <span role="status" className="shrink-0 text-fg-muted" title={pin.gone ? "The row is out of view: this is its last text" : "When the text last changed (or was pinned)"}>
           {copyStatus || (pin.gone ? "not in view" : clock(pin.changed))}
         </span>
-        <button type="button" className="kw-button shrink-0 text-fg-muted hover:text-fg focus-visible:outline focus-visible:outline-accent" onClick={copy}>Copy all</button>
+        <button type="button" className={cardButton} onClick={copy}>Copy all</button>
       </div>
-      <div ref={body} className={`min-h-0 flex-1 cursor-text overflow-auto overscroll-contain px-3 py-2 whitespace-pre-wrap break-words select-text ${pin.gone ? "opacity-60" : ""}`}>{text}</div>
+      <div ref={body} className={`${cardBody} flex-1 cursor-text whitespace-pre-wrap break-words select-text ${pin.gone ? "opacity-60" : ""}`}>{text}</div>
     </div>
   );
 }

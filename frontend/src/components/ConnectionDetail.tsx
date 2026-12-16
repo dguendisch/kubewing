@@ -3,6 +3,7 @@ import { reconnect, toggleConnection } from "../commands";
 import { formatAge, syncProgress } from "../grid/cells";
 import type { PaneData } from "../grid/rowcache";
 import { prettyKey } from "../keys/keymap";
+import { card, cardBody, cardButton, cardHead } from "../grid/card";
 import * as S from "../store/state";
 import { bridge, setUI, useUI } from "../store/store";
 import type { ConnectionStats } from "../transport/types";
@@ -115,18 +116,19 @@ function Detail({ pane, at }: { pane: S.PaneState; at?: { x: number; y: number }
     <div
       ref={el}
       role="dialog"
+      data-hover-card
       aria-label="connection details"
       tabIndex={-1}
-      className="absolute z-40 w-[30rem] max-w-[calc(100vw-8px)] overflow-auto border border-border bg-bg-elev text-fg shadow-menu outline-none"
+      className={`absolute z-40 w-[30rem] max-w-[calc(100vw-8px)] ${card}`}
       style={pos ?? { visibility: "hidden" }}
       onMouseDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setUI(S.closeOverlay); } }}
     >
-      <div className="flex items-center border-b border-border px-3 py-1">
-        <span>Connection · {stateName(st, sourceError)}</span>
-        <button type="button" aria-label="close connection details" className="ml-auto text-fg-muted hover:text-fg" onClick={() => setUI(S.closeOverlay)}>×</button>
+      <div className={cardHead}>
+        <span className="min-w-0 flex-1 truncate font-medium">Connection · {stateName(st, sourceError)}</span>
+        <button type="button" aria-label="close connection details" title="Close (Esc)" className={cardButton} onClick={() => setUI(S.closeOverlay)}>×</button>
       </div>
-      <div className="space-y-3 px-3 py-2">
+      <div className={`${cardBody} space-y-3`}>
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 select-text">
             <dt className="text-fg-muted">Context</dt><dd className="break-all">{S.clusterLabel(pane.context || pane.spec.context)}</dd>
@@ -223,10 +225,10 @@ function Explanation({ label, children }: { label: string; children: ReactNode }
           setOpen(!open);
         }}
       >?</button>
-      {open && <div ref={panel} id={id} role="dialog" aria-label={label} tabIndex={-1}
-        className="fixed z-50 max-h-[calc(100vh-8px)] w-96 max-w-[calc(100vw-8px)] space-y-2 overflow-auto border border-border bg-bg-elev px-3 py-2 text-fg-muted shadow-menu outline-none select-text"
+      {open && <div ref={panel} id={id} role="dialog" data-hover-card aria-label={label} tabIndex={-1}
+        className={`fixed z-50 max-h-[calc(100vh-8px)] w-96 max-w-[calc(100vw-8px)] ${card}`}
         style={pos ?? { visibility: "hidden" }}
-      >{children}</div>}
+      ><div className={`${cardBody} space-y-2 text-fg-muted select-text`}>{children}</div></div>}
     </div>
   );
 }

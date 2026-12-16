@@ -19,6 +19,7 @@
 - custom resource columns holding a timestamp as text (an expiry, a next run) show the timestamp again instead of an age; dates in the future show how long until them (`in 5d`)
 - `kw` from another terminal tab or directory reuses the open connections instead of opening new ones
 - Reconnect (`⌘⇧R`) on a Gardener target also works while its garden can't be reached, with the kubeconfig it has
+- consistent tooltip styling now also on the status/error msgs in the footer, the connection details and their `?` explanations
 
 ### Fixed
 - in the tab bar, a group's only tab can now also be dragged out of the group even when nothing else is open (by dropping it next to the group)

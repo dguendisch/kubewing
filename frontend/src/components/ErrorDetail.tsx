@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { bridge, setUI, useUI } from "../store/store";
 import * as S from "../store/state";
+import { card, cardBody, cardButton, cardHead } from "../grid/card";
 
 const labels = { source: "pane error", filter: "filter errors", flash: "message", skipped: "skipped types", metrics: "metrics hint", allocation: "requests/limits hint", message: "message" };
 const titles = { source: "error", filter: "filter error", flash: "error", skipped: "not listed", metrics: "metrics error", allocation: "requests/limits error", message: "message" };
@@ -93,7 +94,7 @@ export function ErrorDetail() {
   const o = useUI((s) => s.overlay);
   const el = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; bottom: number; maxHeight: number }>();
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState("");
   const open = o?.kind === "error";
 
   useLayoutEffect(() => {
@@ -120,7 +121,7 @@ export function ErrorDetail() {
 
   useEffect(() => {
     if (!open) return;
-    setCopied(false);
+    setCopyStatus("");
     const away = (e: MouseEvent) => {
       const t = e.target instanceof Element ? e.target : null;
       if (t && (el.current?.contains(t) || t.closest("[data-error-anchor]"))) return;
@@ -138,33 +139,35 @@ export function ErrorDetail() {
     <div
       ref={el}
       role="dialog"
+      data-hover-card
       aria-label={`${label} detail`}
       tabIndex={-1}
-      className={`fixed z-40 flex w-[42rem] max-w-[calc(100vw-8px)] flex-col border ${message ? "border-border" : "border-deleted"} bg-bg-elev shadow-menu outline-none`}
+      className={`fixed z-40 w-[42rem] max-w-[calc(100vw-8px)] ${card}`}
       style={pos ?? { visibility: "hidden" }}
       onMouseDown={(e) => e.stopPropagation()} // a press here is a selection, not a pane focus
       onKeyDown={(e) => {
         if (e.key === "Escape") setUI(S.closeOverlay);
       }}
     >
-      <div className="flex shrink-0 items-center gap-2 border-b border-border px-2 py-1 text-fg-muted">
-        <span>{titles[o.view ?? "source"]}</span>
+      <div className={cardHead}>
+        <span className={`min-w-0 flex-1 truncate font-medium ${message ? "" : "text-deleted"}`}>{titles[o.view ?? "source"]}</span>
+        <span role="status" className="shrink-0 text-fg-muted">{copyStatus}</span>
         <button
           type="button"
-          className="ml-auto text-accent hover:underline"
+          className={cardButton}
           onClick={() =>
             void bridge()
               .copyText(text)
-              .then(() => setCopied(true), () => {})
+              .then(() => setCopyStatus("Copied"), () => setCopyStatus("Copy failed"))
           }
         >
-          {copied ? "copied" : "copy all"}
+          Copy all
         </button>
-        <button type="button" aria-label={`close ${label} detail`} title="close (Esc)" className="px-1 hover:text-fg" onClick={() => setUI(S.closeOverlay)}>×</button>
+        <button type="button" aria-label={`close ${label} detail`} title="Close (Esc)" className={cardButton} onClick={() => setUI(S.closeOverlay)}>×</button>
       </div>
-      {o.view === "metrics" ? <p className="shrink-0 px-2 py-1 text-fg-muted">Some metric values are unavailable. Reads retry automatically while metric columns are shown.</p> : null}
-      {o.view === "allocation" ? <p className="shrink-0 px-2 py-1 text-fg-muted">Requests and limits could not be read. The pod watch retries automatically.</p> : null}
-      <pre aria-label={`${label} text`} className="min-h-0 overflow-auto overscroll-contain px-2 py-1 whitespace-pre-wrap break-words text-fg select-text">
+      {o.view === "metrics" ? <p className="shrink-0 px-3 pt-2 text-fg-muted">Some metric values are unavailable. Reads retry automatically while metric columns are shown.</p> : null}
+      {o.view === "allocation" ? <p className="shrink-0 px-3 pt-2 text-fg-muted">Requests and limits could not be read. The pod watch retries automatically.</p> : null}
+      <pre aria-label={`${label} text`} className={`${cardBody} font-[inherit] whitespace-pre-wrap break-words text-fg select-text`}>
         {text}
       </pre>
     </div>
