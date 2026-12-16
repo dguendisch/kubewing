@@ -16,9 +16,10 @@ import { windowDrag, type WindowDrag } from "./windowDrag";
  * outline around what it joins. Esc cancels. A press that doesn't move
  * stays a click (and a double-click names it).
  *
- * The first and last fifth of a tab put the dragged tab before or after it
- * (in its group, if it's in one); its middle drops it onto the tab: into
- * the tab's group, or a new group of the two. Onto a group's chip or
+ * The first and last fifth of a tab put the dragged tab before or after it;
+ * its middle drops it onto the tab, a new group of the two. A tab in a group
+ * has no middle (groups don't nest): its halves put the dragged tab before
+ * or after it, in the group. Onto a group's chip or
  * header: into the group. A group moves as a whole, among the bar's
  * top-level entries.
  *
@@ -84,8 +85,8 @@ export type BarItem = { tab: number; id: string; group?: string } | { group: str
 
 /**
  * Where a tab dropped at `zone` of `item` goes. Before or after a tab:
- * there, in the tab's group; onto it: into its group right after it, or (an
- * ungrouped tab) a new group of the two. Before a group: before it; onto
+ * there, in the tab's group; onto it: a new group of the two (tabDropAt
+ * never drops onto a grouped tab; if it did: into its group right after it). Before a group: before it; onto
  * it: last in it; after it: after it (below a side bar header: first in it).
  */
 export function dropFor(item: BarItem, zone: Zone): S.TabTarget {
@@ -228,7 +229,10 @@ function tabDropAt(s: S.UIState, x: number, y: number, without?: string, remote 
   // nothing else there (the dragged tab alone in its row): nowhere to go
   if (!spot) return remote ? endDrop(s) : undefined;
   const b = spot.box;
-  const zone = vertical ? zoneOf(y - b.top, b.bottom - b.top) : zoneOf(x - b.left, b.right - b.left);
+  const pos = vertical ? y - b.top : x - b.left;
+  const size = vertical ? b.bottom - b.top : b.right - b.left;
+  // a tab in a group is no target to drop onto (groups don't nest): its halves are before and after it
+  const zone = "tab" in spot.item && spot.item.group ? (pos < size / 2 ? "before" : "after") : zoneOf(pos, size);
   const target = dropFor(spot.item, zone);
   if (zone === "on" && !("end" in spot.item)) {
     const g = target.group ? s.groups?.[target.group] : undefined;

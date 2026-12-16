@@ -2983,6 +2983,13 @@ test.describe("tab groups", () => {
     await page.keyboard.press("Enter");
     expect((await inspect(page)).tabs.map((t) => t.id)).toEqual([a, b, c]);
     expect(await grouped(page)).toEqual([false, true, true]);
+    // c onto b's middle in the group's row: groups don't nest, so a line beside b, no outline
+    await drag(page, tab(c!), await center(tab(b!)));
+    await expect(target).toHaveAttribute("data-drop", "between");
+    await expect(moving).not.toContainText("→");
+    await page.mouse.up();
+    expect((await inspect(page)).tabs.map((t) => t.id)).toEqual([a, b, c]);
+    expect(await grouped(page)).toEqual([false, true, true]);
     // a onto the group's chip: into it, last; it's shown
     const chip = page.locator("[data-tabbar=top] [data-group-item]");
     await drag(page, tab(a!), await center(chip));

@@ -23,6 +23,7 @@
 
 ### Fixed
 - in the tab bar, a group's only tab can now also be dragged out of the group even when nothing else is open (by dropping it next to the group)
+- removed no-op tab drop target (i.e. tab in a group can't be dragged onto another tab in a group, there are no "sub groups")
 - completion in the open dialog (`⌘O`) and other dialogs comes back on its own once the network does, instead of staying empty after a failed load
 - a typo in `config.yaml` no longer deletes saved recent clusters beyond the default 100
 - a drain no longer fails when a pod is recreated under the same name (a StatefulSet's) while it's being evicted
