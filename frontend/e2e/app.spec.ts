@@ -8638,8 +8638,7 @@ test.describe("jump to (⌘J)", () => {
     await page.keyboard.press("j");
     await page.keyboard.press("j");
     await page.keyboard.press("Space");
-    // the menu is for the marks Go has: both, before it opens
-    await expect.poll(async () => (await focused(page)).status?.marked).toBe(2);
+    // ⌘⏎ right away: the menu waits for the second mark, still on its way (regression: it offered 1 marked)
     await page.keyboard.press("ControlOrMeta+Enter");
     await expect(menu.locator("[data-active]")).toContainText("view YAML");
     await menu.getByRole("menuitem", { name: /diff the 2 marked revisions/ }).click();

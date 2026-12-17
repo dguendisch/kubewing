@@ -546,7 +546,9 @@ function openObjectView(pane: S.PaneState, v: Pick<S.ObjectView, "view" | "diff"
  * diff is the cursor row's).
  */
 async function diffMarked(pane: S.PaneState): Promise<boolean> {
-  if (pane.object || !pane.serverId || markedCount(pane) !== 2) return false;
+  if (pane.object || !pane.serverId) return false;
+  await marksSettled(pane.serverId); // Space, Space, d in quick succession: the second mark is still on its way
+  if (markedCount(pane) !== 2) return false;
   try {
     const rows = await bridge().marked(pane.serverId);
     if (rows.length !== 2 || !rows.every((r) => r.revision)) return false;
@@ -1688,6 +1690,9 @@ function markedCount(pane: S.PaneState): number {
   if (!pane.serverId || pane.object || pane.term || pane.logs) return 0;
   return marking.get(pane.serverId)?.count ?? paneData.get(pane.serverId).status.marked ?? 0;
 }
+
+/** Once the mark calls on their way for a server pane are through (a menu asking Go for the marks waits for them). */
+export const marksSettled = (serverId: string): Promise<void> => marking.get(serverId)?.done ?? Promise.resolve();
 
 /** Whether rows are marked, once the mark calls on their way are through. */
 async function hasMarks(pane: S.PaneState): Promise<boolean> {

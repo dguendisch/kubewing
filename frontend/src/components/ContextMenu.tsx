@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { placeMenu, rowLocators, type Anchor } from "../actions/anchor";
 import { menuFor, useMenu } from "../actions/registry";
-import { dispatch } from "../commands";
+import { dispatch, marksSettled } from "../commands";
 import { useConfig } from "../store/config";
 import { ruleKey, useRules } from "../store/rules";
 import { bridge, setUI, useUI } from "../store/store";
@@ -51,8 +51,9 @@ function Menu({ paneId, serverId, rowKey }: { paneId: string; serverId: string; 
 
   useEffect(() => {
     useMenu.setState({ items: [], row: undefined }, true);
-    // asked, not taken from the frame: a mark just made may not have reached it yet
-    const many = inObject ? Promise.resolve([]) : bridge().marked(serverId).catch(() => []);
+    // asked, not taken from the frame: a mark just made may not have reached it yet; asked once
+    // the marks on their way are through (Space, Space, ⌘⏎ in quick succession: the second one is still queued)
+    const many = inObject ? Promise.resolve([]) : marksSettled(serverId).then(() => bridge().marked(serverId)).catch(() => []);
     Promise.all([bridge().rowInfo(serverId, rowKey), many]).then(
       ([r, m]) => useMenu.setState({ row: r, marked: m.length ? m : undefined, items: menuFor(r, rule, bindings, m) }, true),
       () => setUI(S.closeOverlay),
