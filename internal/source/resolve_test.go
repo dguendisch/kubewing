@@ -23,7 +23,7 @@ func TestResolveDiscoveryFailureReturnsWithoutRetry(t *testing.T) {
 		t.Run(resource, func(t *testing.T) {
 			var dials atomic.Int32
 			timeout := &net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 443}, Err: os.ErrDeadlineExceeded}
-			c, err := newCluster("offline", &rest.Config{
+			c, err := newCluster("", "offline", &rest.Config{
 				Host: "https://192.0.2.1", Proxy: http.ProxyURL(nil),
 				Dial: func(context.Context, string, string) (net.Conn, error) {
 					dials.Add(1)
@@ -82,7 +82,7 @@ func TestResolvePartialDiscoveryAndNewResource(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	c, err := newCluster("test", &rest.Config{Host: srv.URL}, nil)
+	c, err := newCluster("", "test", &rest.Config{Host: srv.URL}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

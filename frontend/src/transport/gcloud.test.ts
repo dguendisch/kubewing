@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { useGCloudLogin, withGCloudLogin } from "./gcloud";
+import { gcloudSignIn, useGCloudLogin, withGCloudLogin } from "./gcloud";
 import { useKubeconfigTrust, withKubeconfigTrust } from "./trust";
 
 type Call = <T>(method: string, ...args: unknown[]) => Promise<T>;
@@ -96,4 +96,24 @@ it("still requires kubeconfig trust after recovering login", async () => {
   expect(trusted).toBe(false);
   await useKubeconfigTrust.getState().requests[0]!.approve(false);
   expect(await result).toBe("connected");
+});
+
+it("signs in for a connected cluster's credentials, sharing a dialog already open", async () => {
+  const raw = vi.fn(async (method: string) => {
+    if (method === "GCloudLoginStart") return "login-session";
+    if (method === "SessionClose") return;
+    throw blocked();
+  });
+  const call = withGCloudLogin(raw as Call);
+  const opening = call("OpenCluster").catch((e: Error) => e.message);
+  const login = await request();
+  const offered = gcloudSignIn("plugin: please run gcloud auth login");
+  expect(useGCloudLogin.getState().request).toBe(login);
+  expect(login.message).toBe(diagnostic);
+  login.complete();
+  await expect(offered).resolves.toBeUndefined();
+  await opening;
+  const cancelled = gcloudSignIn("plugin: please run gcloud auth login");
+  (await request()).cancel();
+  await expect(cancelled).rejects.toThrow("plugin: please run gcloud auth login");
 });

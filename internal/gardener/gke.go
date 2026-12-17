@@ -14,6 +14,7 @@ import (
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 
 	"github.com/dguendisch/kubewing/internal/config"
+	"github.com/dguendisch/kubewing/internal/credentialexec"
 )
 
 // GCloudLoginRequired marks a failed provider lookup that gcloud explicitly
@@ -61,7 +62,7 @@ func gkeKubeconfig(ctx context.Context, g config.GKECluster) (*clientcmdapi.Conf
 			err = ctx.Err()
 		}
 		failure := fmt.Errorf("GKE cluster %s (project %s, region %s): gcloud get-credentials: %w\n%s", g.Cluster, g.Project, g.Region, err, strings.TrimSpace(diagnostic.String()))
-		if ctx.Err() == nil && strings.Contains(diagnostic.String(), "gcloud auth login") {
+		if ctx.Err() == nil && credentialexec.GCloudLoginNeeded(diagnostic.String()) {
 			return nil, &GCloudLoginRequired{Err: failure}
 		}
 		return nil, failure

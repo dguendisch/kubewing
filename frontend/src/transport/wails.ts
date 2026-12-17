@@ -1,6 +1,6 @@
 import { Call, Clipboard, Events } from "@wailsio/runtime";
 import { withKubeconfigTrust } from "./trust";
-import { withGCloudLogin } from "./gcloud";
+import { withGCloudLogin, type GCloudLoginOffer } from "./gcloud";
 import type { Config, FramePayload, Launch, LogsPayload, PortForward, SessionPayload, Transport, TypeView, UpdateStatus, WindowMessage } from "./types";
 
 const svc = "github.com/dguendisch/kubewing/internal/app.App";
@@ -152,5 +152,6 @@ export function wailsTransport(): Transport {
     onCommand: (cb) => Events.On("kw:command", (ev) => cb(ev.data as string)),
     onLaunch: (cb) => Events.On("kw:launch", (ev) => cb(ev.data as Launch)),
     onUpdate: (cb) => Events.On("kw:update", (ev) => cb(ev.data as UpdateStatus)),
+    onGCloudLogin: (cb) => Events.On("kw:gcloudlogin", (ev) => cb(ev.data as GCloudLoginOffer)),
   };
 }

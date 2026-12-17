@@ -2,10 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { bridge } from "../store/store";
 import { Terminal } from "../term/Terminal";
 import { b64encode, sessions } from "../term/sessions";
-import { useGCloudLogin, type GCloudLoginRequest } from "../transport/gcloud";
+import { gcloudSignIn, useGCloudLogin, type GCloudLoginRequest } from "../transport/gcloud";
+import { reconnectCluster } from "../commands";
 
 export function GCloudLogin() {
   const request = useGCloudLogin((s) => s.request);
+  // A connected cluster's credentials expired: sign in, then reconnect it.
+  // Cancelled, the panes keep the error; Reconnect offers the login again.
+  useEffect(() => bridge().onGCloudLogin((o) => {
+    gcloudSignIn(o.message).then(() => reconnectCluster(o.cluster), () => {});
+  }), []);
   return request ? <Login request={request} /> : null;
 }
 

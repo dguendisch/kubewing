@@ -2,6 +2,7 @@ package credentialexec
 
 import (
 	"crypto/sha256"
+	"errors"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"k8s.io/client-go/pkg/apis/clientauthentication"
 	"k8s.io/client-go/rest"
@@ -24,6 +27,71 @@ var captures = struct {
 
 type Capture struct {
 	dir, executable string
+	// While gcloud waits for an interactive login, every request would run the
+	// plugin again (several a second across watches) and fail the same way:
+	// requests fail with held instead, until a login, a reconnect or holdUntil.
+	mu        sync.Mutex
+	held      string
+	holdUntil time.Time
+	// offered: the login was offered since the plugin last worked.
+	offered atomic.Bool
+}
+
+// loginHold is how long a gcloud login failure is reused before the plugin
+// runs again (a login in an outside terminal recovers by then).
+var loginHold = 30 * time.Second
+
+var loginHandler atomic.Pointer[func(cluster, message string)]
+
+// GCloudLoginNeeded reports whether gcloud's diagnostic asks for an
+// interactive `gcloud auth login`.
+func GCloudLoginNeeded(diagnostic string) bool {
+	return strings.Contains(diagnostic, "gcloud auth login")
+}
+
+// SetLoginHandler sets what learns of a credential plugin that needs a gcloud
+// login: once per cluster connection until the plugin works again or
+// ResumeLogins. It runs on its own goroutine; nil stops the notifications.
+func SetLoginHandler(f func(cluster, message string)) {
+	if f == nil {
+		loginHandler.Store(nil)
+		return
+	}
+	loginHandler.Store(&f)
+}
+
+// ResumeLogins lets every held plugin run again on the next request, and
+// offer a login again if it still needs one: after a login or a reconnect.
+func ResumeLogins() {
+	captures.Lock()
+	defer captures.Unlock()
+	for _, c := range captures.byConfig {
+		c.mu.Lock()
+		c.held = ""
+		c.mu.Unlock()
+		c.offered.Store(false)
+	}
+}
+
+func (c *Capture) heldError() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.held != "" && time.Now().After(c.holdUntil) {
+		c.held = ""
+	}
+	return c.held
+}
+
+func (c *Capture) hold(cluster, message string) {
+	c.mu.Lock()
+	c.held, c.holdUntil = message, time.Now().Add(loginHold)
+	c.mu.Unlock()
+	if c.offered.Swap(true) {
+		return
+	}
+	if h := loginHandler.Load(); h != nil {
+		go (*h)(cluster, message)
+	}
 }
 
 // Configure wraps an already approved invocation. It must never be used before
@@ -104,19 +172,27 @@ func Cleanup() {
 
 // Wrap sits outside client-go's authentication transport, so both initial login
 // errors and failures to refresh credentials after a 401 reach the caller.
-func (c *Capture) Wrap(base http.RoundTripper) http.RoundTripper {
+// cluster names the connection to SetLoginHandler.
+func (c *Capture) Wrap(base http.RoundTripper, cluster string) http.RoundTripper {
 	if c == nil {
 		return base
 	}
-	return &diagnosticTransport{base: base, capture: c}
+	return &diagnosticTransport{base: base, capture: c, cluster: cluster}
 }
 
 type diagnosticTransport struct {
 	base    http.RoundTripper
 	capture *Capture
+	cluster string
 }
 
 func (t *diagnosticTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if held := t.capture.heldError(); held != "" {
+		if req != nil && req.Body != nil {
+			req.Body.Close()
+		}
+		return nil, errors.New(held)
+	}
 	res, err := t.base.RoundTrip(req)
 	// Other failures (TLS, connectivity, authorization) must keep their own
 	// explanation, even if a previous credential attempt failed.
@@ -130,9 +206,16 @@ func (t *diagnosticTransport) RoundTrip(req *http.Request) (*http.Response, erro
 				if res != nil {
 					res.Body.Close()
 				}
+				// Only a plugin that just failed: a 401 may find an older diagnostic.
+				if failed && GCloudLoginNeeded(string(b)) {
+					t.capture.hold(t.cluster, string(b))
+				}
 				return nil, fmt.Errorf("%s", b)
 			}
 		}
+	}
+	if err == nil && res.StatusCode != http.StatusUnauthorized && t.capture.offered.Load() {
+		t.capture.offered.Store(false)
 	}
 	return res, err
 }

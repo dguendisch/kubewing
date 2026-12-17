@@ -36,6 +36,7 @@
 - "check access" no longer reports access to a cluster-scoped resource as allowed by a RoleBinding in the namespace given
 - the selected row and the row actions act on no longer disagree after a list re-sorts quickly
 - kubeconfigs opened from the clipboard and then rejected no longer stay in memory
+- more robust handling of expired gcloud authentication (GKE)
 
 ## [1.3.0] - 2026-12-14
 

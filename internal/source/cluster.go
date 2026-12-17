@@ -82,7 +82,7 @@ func Connect(cluster string) (*Cluster, error) {
 	}
 	cfg.QPS, cfg.Burst = 50, 100
 	cfg.UserAgent = "kubewing"
-	c, err := newCluster(ctxName, cfg, clusterEnvironment(cluster))
+	c, err := newCluster(cluster, ctxName, cfg, clusterEnvironment(cluster))
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +90,8 @@ func Connect(cluster string) (*Cluster, error) {
 	return c, nil
 }
 
-func newCluster(ctxName string, cfg *rest.Config, environ []string) (*Cluster, error) {
+// cluster is the connection's name for credential login offers.
+func newCluster(cluster, ctxName string, cfg *rest.Config, environ []string) (*Cluster, error) {
 	cfg = rest.CopyConfig(cfg)
 	counts := newTraffic(cfg.Host)
 	// Count raw socket bytes below TLS, HTTP framing and decompression.
@@ -105,7 +106,7 @@ func newCluster(ctxName string, cfg *rest.Config, environ []string) (*Cluster, e
 	if err != nil {
 		return nil, err
 	}
-	hc.Transport = &trafficTransport{base: diagnostics.Wrap(hc.Transport), traffic: counts}
+	hc.Transport = &trafficTransport{base: diagnostics.Wrap(hc.Transport, cluster), traffic: counts}
 	dc, err := discovery.NewDiscoveryClientForConfigAndClient(cfg, hc)
 	if err != nil {
 		return nil, err

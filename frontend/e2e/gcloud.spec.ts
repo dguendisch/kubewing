@@ -86,3 +86,41 @@ test("gcloud login failure stays visible, can retry and cancels its session", as
   await expect.poll(() => gate.calls.filter((m) => m === "SessionClose").length).toBe(2);
   expect(gate.calls.filter((m) => m === "Reconnect")).toHaveLength(1);
 });
+
+test("expired credentials of a connected cluster offer gcloud login, then reconnect it", async ({ page }) => {
+  const reconnects: unknown[] = [];
+  let push!: (event: unknown) => void;
+  let exit!: (code: string) => void;
+  await page.routeWebSocket("**/kw-ws", (route) => {
+    const server = route.connectToServer();
+    push = (event) => route.send(JSON.stringify(event));
+    route.onMessage((data) => {
+      const req = JSON.parse(String(data)) as { id: number; method: string; args: unknown[] };
+      const reply = (message: Record<string, unknown>) => route.send(JSON.stringify({ id: req.id, ...message }));
+      if (req.method === "Reconnect") reconnects.push(req.args[0]);
+      if (req.method === "GCloudLoginStart") {
+        reply({ result: "gcloud-test-1" });
+        exit = (code) => route.send(JSON.stringify({ event: "kw:session", data: { id: "gcloud-test-1", seq: 1, exit: code } }));
+      } else if (["SessionInput", "SessionResize", "SessionClose"].includes(req.method) && String(req.args[0]).startsWith("gcloud-test-")) {
+        reply({ result: null });
+      } else server.send(data);
+    });
+  });
+  await page.goto("/");
+  await expect.poll(() => page.evaluate(() => {
+    const kw = (window as unknown as TestWindow).__kw;
+    return kw && Object.values(kw.inspect().panes).some((p) => p.serverId);
+  })).toBe(true);
+  const context = await page.evaluate(() => Object.values((window as unknown as TestWindow).__kw.inspect().panes).find((p) => p.serverId)!.spec.context);
+  const message = 'Credential plugin "gke-gcloud-auth-plugin" failed: exit status 1\n\nReauthentication failed. Please run:\n\n  $ gcloud auth login';
+  push({ event: "kw:gcloudlogin", data: { cluster: context, message } });
+  const dialog = page.getByRole("dialog", { name: "Google Cloud sign-in required" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("pre")).toHaveText(message);
+  await dialog.getByRole("button", { name: "Run gcloud auth login" }).click();
+  await expect(dialog.locator('[data-terminal="gcloud-test-1"]')).toBeVisible();
+  exit("0");
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => reconnects).toEqual([context]);
+  await expect(page.getByText(/reconnected .*reloading/).first()).toBeVisible();
+});

@@ -22,6 +22,7 @@ import (
 
 	"github.com/dguendisch/kubewing/internal/catalog"
 	"github.com/dguendisch/kubewing/internal/config"
+	"github.com/dguendisch/kubewing/internal/credentialexec"
 	"github.com/dguendisch/kubewing/internal/gardener"
 	"github.com/dguendisch/kubewing/internal/health"
 	"github.com/dguendisch/kubewing/internal/history"
@@ -137,6 +138,9 @@ func New(reg *source.Registry, emit Emitter, opts Options) *Service {
 	win := NewWindows(emit)
 	s := &Service{reg: reg, emit: win, win: win, opts: opts, panes: map[string]*pane{}, sessions: map[string]*session{}, leased: map[watchKey]*leasedWatch{}, forwards: map[string]*forward{}, backoff: forwardBackoff, described: map[string]*describeSnap{}, edits: map[string]*editSession{}, feeds: map[feedKey]*feed{}, opened: map[string]gardener.Target{}, seeds: map[string]gardener.Seed{}, shoots: map[string]shootInfo{}}
 	s.guard = safety.NewGuard(safety.NewPolicy(nil), opts.Clock.Now)
+	if gcloudLoginSupported {
+		credentialexec.SetLoginHandler(s.offerGCloudLogin)
+	}
 	if s.opts.History == nil {
 		s.opts.History = config.OpenHistory("")
 	}
@@ -321,6 +325,8 @@ func (s *Service) ConnectionStats(cluster string) *source.ConnectionStats {
 // login that's needed stays an error: the frontend logs in and retries.
 func (s *Service) Reconnect(cluster string) (ReconnectResult, error) {
 	var r ReconnectResult
+	// A credential plugin waiting for a gcloud login runs again (and offers it again).
+	credentialexec.ResumeLogins()
 	if err := s.refreshKubeconfig(cluster); err != nil {
 		if _, login := errors.AsType[*gardener.GCloudLoginRequired](err); login {
 			return r, err

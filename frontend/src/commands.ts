@@ -2179,6 +2179,18 @@ export async function reconnect(paneId: string) {
   }
 }
 
+/**
+ * Reconnects a cluster after its credentials work again (a gcloud login):
+ * through the focused pane if it's on it, else another pane on it.
+ */
+export async function reconnectCluster(cluster: string) {
+  const s = useUI.getState();
+  const focused = S.focusedPane(s);
+  const pane = focused?.spec.context === cluster ? focused : Object.values(s.panes).find((p) => p.spec.context === cluster);
+  if (pane) return reconnect(pane.id);
+  await bridge().reconnect(cluster).catch(() => {});
+}
+
 /** Record changes on/off for a pane's source; the status line shows it once the next frame says so. */
 export async function toggleRecording(paneId: string) {
   const pane = useUI.getState().panes[paneId];

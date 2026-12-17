@@ -1,3 +1,4 @@
+import type { GCloudLoginOffer } from "./gcloud";
 // Mirrors internal/view/frame.go and internal/bridge/bridge.go.
 import type { Menu as AppMenu } from "../keys/appMenu";
 /** restarts: a pod's server column "3 (<RFC 3339>)", shown as "3 (5m ago)" (Go's pipeline.TypeRestarts). */
@@ -1486,6 +1487,8 @@ export interface Transport {
   /** kubewing was launched again from a terminal: open a tab on its kubeconfig. */
   onLaunch(cb: (l: Launch) => void): () => void;
   onUpdate(cb: (s: UpdateStatus) => void): () => void;
+  /** A connected cluster's credential plugin needs a gcloud login (sent to one window). */
+  onGCloudLogin(cb: (o: GCloudLoginOffer) => void): () => void;
 }
 
 /** TCP stream totals and decompressed response bodies, since this context's API client was created. */

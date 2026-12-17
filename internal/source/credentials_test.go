@@ -217,6 +217,12 @@ printf '%s' '{"apiVersion":"client.authentication.k8s.io/v1","kind":"ExecCredent
 	if err := os.WriteFile(loggedIn, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// Waiting for a gcloud login, requests don't run the plugin again
+	// until a login or reconnect resumes it.
+	if err := get(c); err == nil || !strings.Contains(err.Error(), loginDiagnostic) {
+		t.Fatalf("held login failure: %v", err)
+	}
+	credentialexec.ResumeLogins()
 	if err := get(c); err != nil {
 		t.Fatalf("recovery: %v", err)
 	}
@@ -243,6 +249,7 @@ printf '%s' '{"apiVersion":"client.authentication.k8s.io/v1","kind":"ExecCredent
 	if err := os.WriteFile(loggedIn, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	credentialexec.ResumeLogins()
 	if err := get(next); err != nil {
 		t.Fatalf("successful refresh retained an old failure: %v", err)
 	}

@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"runtime"
 	"strings"
 	"time"
 
+	"github.com/dguendisch/kubewing/internal/credentialexec"
 	"github.com/dguendisch/kubewing/internal/gardener"
 	"github.com/dguendisch/kubewing/internal/safety"
 	"github.com/dguendisch/kubewing/internal/source"
@@ -33,8 +35,39 @@ func (s *Service) GCloudLoginStart(ctx context.Context, cols, rows int) (string,
 		}()
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		defer cancel()
-		return source.RunGCloudLogin(ctx, st)
+		err := source.RunGCloudLogin(ctx, st)
+		if err == nil {
+			credentialexec.ResumeLogins()
+		}
+		return err
 	}), nil
+}
+
+// GCloudLoginEvent offers a gcloud login for a connected cluster whose
+// credential plugin needs one (GCloudLoginOffer).
+const GCloudLoginEvent = "kw:gcloudlogin"
+
+// GCloudLoginOffer is a cluster ("" = current) and the plugin's diagnostic.
+type GCloudLoginOffer struct {
+	Cluster string `json:"cluster"`
+	Message string `json:"message"`
+}
+
+var gcloudLoginSupported = runtime.GOOS != "windows"
+
+// offerGCloudLogin asks the front window (one dialog, not one per window)
+// unless a login is running already: the reconnect after it covers this too.
+func (s *Service) offerGCloudLogin(cluster, message string) {
+	s.mu.Lock()
+	running := s.gcloudLogin
+	s.mu.Unlock()
+	if running {
+		return
+	}
+	offer := GCloudLoginOffer{Cluster: cluster, Message: message}
+	if !s.win.EmitWindow(s.win.Front(), GCloudLoginEvent, offer) {
+		s.emit.Emit(GCloudLoginEvent, offer)
+	}
 }
 
 // PrepareTerminal checks a local terminal on a cluster ("" = current)

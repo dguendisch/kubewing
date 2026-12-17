@@ -65,7 +65,7 @@ func TestConnectionTrafficHTTP(t *testing.T) {
 		_, err := io.WriteString(server, wire)
 		done <- result{request: request.String(), err: err}
 	}()
-	c, err := newCluster("test", &rest.Config{Host: "http://example.test", Timeout: 5 * time.Second, Proxy: http.ProxyURL(nil),
+	c, err := newCluster("", "test", &rest.Config{Host: "http://example.test", Timeout: 5 * time.Second, Proxy: http.ProxyURL(nil),
 		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
 			if network != "tcp" || address != "example.test:80" {
 				t.Errorf("dial = %s %s", network, address)
@@ -134,7 +134,7 @@ func TestConnectionTrafficTLS(t *testing.T) {
 	cfg := &rest.Config{Host: srv.URL, Timeout: 5 * time.Second, Proxy: http.ProxyURL(nil), TLSClientConfig: rest.TLSClientConfig{
 		CAData: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}),
 	}}
-	c, err := newCluster("tls", cfg, nil)
+	c, err := newCluster("", "tls", cfg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestConnectionTrafficStreamingBody(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	defer srv.Close()
-	c, err := newCluster("stream", &rest.Config{Host: srv.URL, Timeout: 5 * time.Second, Proxy: http.ProxyURL(nil)}, nil)
+	c, err := newCluster("", "stream", &rest.Config{Host: srv.URL, Timeout: 5 * time.Second, Proxy: http.ProxyURL(nil)}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

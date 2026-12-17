@@ -1,6 +1,6 @@
 import type { Config, FramePayload, LogsPayload, PortForward, SessionPayload, Transport, TypeView, UpdateStatus, WindowMessage } from "./types";
 import { withKubeconfigTrust } from "./trust";
-import { withGCloudLogin } from "./gcloud";
+import { withGCloudLogin, type GCloudLoginOffer } from "./gcloud";
 
 /** WebSocket transport to the headless Go backend (tests, browser dev). */
 export function wsTransport(url: string): Transport {
@@ -14,6 +14,7 @@ export function wsTransport(url: string): Transport {
   const forwardListeners = new Set<(l: PortForward[]) => void>();
   const updateListeners = new Set<(s: UpdateStatus) => void>();
   const windowListeners = new Set<(m: WindowMessage) => void>();
+  const gcloudListeners = new Set<(o: GCloudLoginOffer) => void>();
   let ws: WebSocket;
   const ready = new Promise<void>((resolve, reject) => {
     ws = new WebSocket(url);
@@ -47,6 +48,10 @@ export function wsTransport(url: string): Transport {
       }
       if (msg.event === "kw:update") {
         updateListeners.forEach((cb) => cb(msg.data));
+        return;
+      }
+      if (msg.event === "kw:gcloudlogin") {
+        gcloudListeners.forEach((cb) => cb(msg.data));
         return;
       }
       if (msg.event === "kw:window") {
@@ -248,6 +253,10 @@ export function wsTransport(url: string): Transport {
     onUpdate: (cb) => {
       updateListeners.add(cb);
       return () => updateListeners.delete(cb);
+    },
+    onGCloudLogin: (cb) => {
+      gcloudListeners.add(cb);
+      return () => gcloudListeners.delete(cb);
     },
     // no native menu in the browser, and no second launch to hand over
     onCommand: () => () => {},

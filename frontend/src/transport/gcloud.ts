@@ -9,7 +9,22 @@ export interface GCloudLoginRequest {
   cancel(): void;
 }
 
+/** A connected cluster ("" = current) whose credential plugin needs a gcloud login. */
+export interface GCloudLoginOffer {
+  cluster: string;
+  message: string;
+}
+
 export const useGCloudLogin = create<{ request?: GCloudLoginRequest }>(() => ({}));
+let signIn: ((message: string) => Promise<void>) | undefined;
+
+/**
+ * The sign-in dialog for a connected cluster's failing credentials (or the
+ * one open already): resolves after a successful login, rejects when cancelled.
+ */
+export function gcloudSignIn(message: string): Promise<void> {
+  return signIn ? signIn(message) : Promise.reject(new Error(message));
+}
 const marker = "[gcloud-login-required] ";
 // These operations stop at provider resolution, before opening/replacing a
 // connection. Never replay mutations, session starts or background watches.
@@ -51,6 +66,7 @@ export function withGCloudLogin(call: Call): Call {
     }).finally(() => { pending = undefined; });
     return pending;
   };
+  signIn = login;
   return async <T>(method: string, ...args: unknown[]): Promise<T> => {
     try {
       return await call<T>(method, ...args);
