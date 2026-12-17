@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { Transport } from "../transport/types";
-import { applyFrame, emptyPane, followCursor, keyAt, type PaneData } from "../grid/rowcache";
+import { applyFrame, emptyPane, followCursor, inversePerm, keyAt, permuteColumns, permuteRow, type PaneData } from "../grid/rowcache";
 import { b64decode, sessions } from "../term/sessions";
 import type { ContextList, PortForward, TypeView } from "../transport/types";
 import { menuSpec } from "../keys/appMenu";
@@ -92,6 +92,8 @@ type Listener = (d: PaneData) => void;
 class PaneDataStore {
   private data = new Map<string, PaneData>();
   private listeners = new Map<string, Set<Listener>>();
+  // a column move shown before Go has it (perm[new] = old): rows of frames without columns come in the old order
+  private moves = new Map<string, number[]>();
 
   get(serverId: string): PaneData {
     return this.data.get(serverId) ?? emptyPane();
@@ -99,11 +101,40 @@ class PaneDataStore {
 
   apply(serverId: string, f: Parameters<typeof applyFrame>[1]) {
     const prev = this.get(serverId);
+    const perm = this.moves.get(serverId);
+    if (f.columns) this.moves.delete(serverId); // Go's order, the move in it (or not, if it failed)
+    else if (perm && f.rows) f = { ...f, rows: f.rows.map((r) => permuteRow(r, perm)) };
     const next = applyFrame(prev, f);
     this.data.set(serverId, next);
     // before the listeners: a split following the table reads the moved selection
     if (next !== prev) followCursors(serverId, prev, next);
     this.listeners.get(serverId)?.forEach((l) => l(next));
+  }
+
+  /**
+   * A header drag: the columns move at once (perm: see columnMove), not when
+   * Go's frame with the saved order comes. undo puts them back (the save failed).
+   */
+  moveColumns(serverId: string, perm: number[]): { undo: () => void } {
+    const prev = this.get(serverId);
+    const next = permuteColumns(prev, perm);
+    if (next === prev) return { undo: () => {} };
+    const before = this.moves.get(serverId);
+    const total = before ? perm.map((i) => before[i]!) : perm;
+    this.moves.set(serverId, total);
+    this.set(serverId, next);
+    return {
+      undo: () => {
+        if (this.moves.get(serverId) !== total) return; // Go's order came meanwhile, or another move
+        before ? this.moves.set(serverId, before) : this.moves.delete(serverId);
+        this.set(serverId, permuteColumns(this.get(serverId), inversePerm(perm)));
+      },
+    };
+  }
+
+  private set(serverId: string, d: PaneData) {
+    this.data.set(serverId, d);
+    this.listeners.get(serverId)?.forEach((l) => l(d));
   }
 
   subscribe(serverId: string, l: Listener): () => void {
@@ -115,6 +146,7 @@ class PaneDataStore {
 
   drop(serverId: string) {
     this.data.delete(serverId);
+    this.moves.delete(serverId);
     this.listeners.delete(serverId);
   }
 }

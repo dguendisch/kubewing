@@ -74,6 +74,9 @@ func (a *App) SetTypeColumns(typ string, cols []pipeline.Column) error {
 func (a *App) SetTypeMetrics(typ, group string, cols []pipeline.Column, place *config.MetricsPlace) error {
 	return a.svc.SetTypeMetrics(typ, group, cols, place)
 }
+func (a *App) SetTypeMatch(typ string, after *string) error {
+	return a.svc.SetTypeMatch(typ, after)
+}
 func (a *App) SetColumnWidths(typ string, widths map[string]int) error {
 	return a.svc.SetColumnWidths(typ, widths)
 }

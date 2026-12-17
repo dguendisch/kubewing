@@ -131,3 +131,18 @@ func has(sorted []int, x int) bool {
 	_, ok := slices.BinarySearch(sorted, x)
 	return ok
 }
+
+// Hit reports whether a term that has to occur (Not false) occurs in one
+// cell, respecting its anchors: where a match shows (the cells highlighted,
+// a find's hits). Negated terms never hit.
+func Hit(terms []GrepTerm, cell string) bool {
+	c := strings.ToLower(cell)
+	bounds := []int{0}
+	ends := []int{len(c)}
+	for _, t := range terms {
+		if !t.Not && occurs(c, bounds, ends, t) {
+			return true
+		}
+	}
+	return false
+}

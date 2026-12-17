@@ -479,9 +479,9 @@ Each object still gets its own safety check, its UID precondition and its own re
 
 ## 4. Filtering
 
-The filter bar in each pane's header has three fields: grep (`/`), label selector and CEL. `/` lands in grep with its text selected (typing replaces it, `→` keeps it), `⇥` moves on to the label selector and CEL (`⇧⇥` back); the fields can also be clicked, or reached from the menu bar (**View → Filter by Labels / Filter by CEL**).
+The filter bar in each pane's header has three fields: grep (`/`), label selector and CEL. `/` lands in grep with its text selected (typing replaces it, `→` keeps it), `⇥` moves on to the label selector and CEL (`⇧⇥` back); the fields can also be clicked, or reached from the menu bar (**View → Filter by Labels / Filter by CEL**). A fourth field, the [full-YAML search](#full-yaml-search-), appears with `⌥/`.
 
-Filter changes keep the watch and the diff state. `⏎` and `Esc` go back to the table from any of the three fields.
+Filter changes keep the watch and the diff state. `⏎` and `Esc` go back to the table from any of the fields.
 
 ### Grep: `/`
 
@@ -497,6 +497,17 @@ Matches the rendered row text, applied as you type, fzf-style:
 | `\!` `\^` `\$` `\|` | literal characters |
 
 A negated term or an alternative after `|` applies once it's finished (a following space, `⏎`, or leaving the field), so the table doesn't blank and refill while you type `!c`, `!co`, … `Esc` restores the grep the field had when it got focus. Matches are highlighted in the cells. Age columns are matched as timestamps (and not highlighted).
+
+### Full-YAML search: `⌥/`
+
+Grep matches what the row shows; the full-YAML search matches the **whole object**: every key and value in its YAML, `spec` and `status` included (`⌥/`, or **View → Search Full YAML**). It has the same syntax as grep (`nginx !1.27`, `^web$`, `a | b`) and applies as you type, a term matching a key or a value (`^x` / `x$` anchor to either).
+
+- **Its own field:** `⌥/` opens it before grep, and both apply together (`⇥` goes on to grep). It stays while it holds a search; left empty (or emptied), it goes again.
+- **MATCH column:** while it's on, the table shows where each row hit: how many hits, then the first as `path: value` (`3× spec.containers[name=web].image: nginx:1.25`). Hover it for all the hits. It sorts like any other column (by the count), and goes with the search.
+- **Where it goes:** right after NAME. Drag it elsewhere and it stays there, for all panes of the resource type, the next search too (it follows the column it was dropped after).
+- **In the YAML** (`⏎` on a row), the hits are highlighted and the view opens on the first one. `n` and `⇧N` go to the next and previous one (or the arrows above the YAML, which count them: `hit 2 / 5`). On a hit, `=` and `!` [filter by its field](#filtering-from-the-yaml) as usual.
+- **Not searched:** `metadata.managedFields` and the `kubectl.kubernetes.io/last-applied-configuration` annotation, which would match nearly everything. A secret's values are matched as stored (base64), not decoded.
+- It searches the objects the pane has loaded, after the label selector and CEL, so narrow with those first on big sources. In a namespace's everything listing (`all`), that's only what the listing read.
 
 ### Label selector
 

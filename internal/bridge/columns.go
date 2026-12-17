@@ -170,6 +170,27 @@ func (s *Service) SetTypeMetrics(typ, group string, cols []pipeline.Column, plac
 	return nil
 }
 
+// SetTypeMatch saves where a type's MATCH column (the full-YAML search's)
+// goes: after the shown column after ("" = first); nil = right after NAME.
+// Its open panes move it there.
+func (s *Service) SetTypeMatch(typ string, after *string) error {
+	var place *config.MetricsPlace
+	if after != nil {
+		place = &config.MetricsPlace{After: *after}
+	}
+	if err := s.opts.Columns.SetMatch(typ, place); err != nil {
+		return fmt.Errorf("save %s: %w", config.ColumnsFile, err)
+	}
+	for _, pn := range s.typePanes(typ) {
+		pn.mu.Lock()
+		pn.view.SetFindAfter(after)
+		pn.mu.Unlock()
+		pn.poke()
+	}
+	s.emit.Emit(ColumnsEvent, s.opts.Columns.All())
+	return nil
+}
+
 // SetColumnWidths sets a resource type's dragged column widths by column
 // name (nil = the defaults), saved and sent to all clients.
 func (s *Service) SetColumnWidths(typ string, widths map[string]int) error {

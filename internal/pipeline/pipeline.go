@@ -39,6 +39,11 @@ type Stage struct {
 	// terms that must all occur, "!x" for must not, "^x"/"x$" anchored to a
 	// cell, "a | b" for either (see ParseGrep).
 	Grep string `json:"grep,omitempty"`
+	// Find matches the whole object instead of the row, with grep's syntax:
+	// its keys and values are the cells (every field but
+	// metadata.managedFields and the last-applied-configuration
+	// annotation). The view shows each row's hits in a MATCH column.
+	Find string `json:"find,omitempty"`
 	// Sort lists column names; a leading "-" sorts descending.
 	Sort []string `json:"sort,omitempty"`
 	// HideHealthy drops pods that are Running with every container ready,
@@ -61,6 +66,9 @@ func (s Stage) Kind() (string, error) {
 	if s.Grep != "" {
 		kinds = append(kinds, "grep")
 	}
+	if s.Find != "" {
+		kinds = append(kinds, "find")
+	}
 	if len(s.Sort) > 0 {
 		kinds = append(kinds, "sort")
 	}
@@ -71,7 +79,7 @@ func (s Stage) Kind() (string, error) {
 		kinds = append(kinds, "revisions")
 	}
 	if len(kinds) != 1 {
-		return "", fmt.Errorf("stage must set exactly one of filter, grep, sort, hideHealthy, revisions (got %v)", kinds)
+		return "", fmt.Errorf("stage must set exactly one of filter, grep, find, sort, hideHealthy, revisions (got %v)", kinds)
 	}
 	return kinds[0], nil
 }

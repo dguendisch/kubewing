@@ -64,6 +64,9 @@ type Options struct {
 	// NodeExporter are the available exporter columns; nil uses load averages.
 	NodeExporter       []nodeexporter.Column
 	CustomNodeExporter []nodeexporter.Column
+	// FindAfter is the shown column the MATCH column follows ("" = first);
+	// nil, or a column not shown, = right after NAME.
+	FindAfter *string
 }
 
 // Versions reads an object's recorded versions (source.History).
@@ -120,6 +123,8 @@ type colSpec struct {
 	condition *conditionColumn
 	// tooltip reads details from the same raw object version as the row.
 	tooltip func(obj map[string]any) string
+	// find: the MATCH column of a find stage (see View.findCol)
+	find bool
 }
 
 type entry struct {
@@ -129,7 +134,11 @@ type entry struct {
 	prev  *unstructured.Unstructured // previous normalized version, for the detail diff without history
 	hash  string
 	cells []string
-	nums  []float64 // parsed numeric cells (NaN if not numeric)
+	// findCells: the object's keys and values, while there's a find stage;
+	// findTip: the MATCH cell's tooltip (all hits)
+	findCells []string
+	findTip   string
+	nums      []float64 // parsed numeric cells (NaN if not numeric)
 	ns    string
 	name  string
 	match bool
@@ -157,6 +166,9 @@ type View struct {
 
 	filters     []*expr.Program
 	greps       []pipeline.GrepTerm
+	finds       []pipeline.GrepTerm
+	// findCol: the MATCH column's index while there's a find stage, else -1
+	findCol     int
 	hideHealthy bool
 	// revisions: the detail diff compares revisions (see revisions.go)
 	revisions bool
@@ -231,13 +243,14 @@ func New(p pipeline.Pipeline, opts Options) (*View, error) {
 		p:       p,
 		entries: map[string]*entry{},
 		limit:   100,
+		findCol: -1,
 		sent:    map[string]string{},
 	}
 	st, err := compileStages(p.Stages)
 	if err != nil {
 		return nil, err
 	}
-	v.filters, v.greps, v.hideHealthy, v.revisions, v.sortBy = st.filters, st.greps, st.hideHealthy, st.revisions, st.sortBy
+	v.filters, v.greps, v.finds, v.hideHealthy, v.revisions, v.sortBy = st.filters, st.greps, st.finds, st.hideHealthy, st.revisions, st.sortBy
 	cols, err := v.resolveColumns(p.Render.Columns, nil)
 	if err != nil {
 		return nil, err
@@ -267,6 +280,7 @@ func (v *View) SetRender(r pipeline.Render) error {
 type stages struct {
 	filters     []*expr.Program
 	greps       []pipeline.GrepTerm
+	finds       []pipeline.GrepTerm
 	hideHealthy bool
 	revisions   bool
 	sortBy      [][]string
@@ -284,6 +298,8 @@ func compileStages(in []pipeline.Stage) (stages, error) {
 			st.filters = append(st.filters, prg)
 		case s.Grep != "":
 			st.greps = append(st.greps, pipeline.ParseGrep(s.Grep)...)
+		case s.Find != "":
+			st.finds = append(st.finds, pipeline.ParseGrep(s.Find)...)
 		case len(s.Sort) > 0:
 			st.sortBy = append(st.sortBy, s.Sort)
 		case s.HideHealthy:
@@ -309,15 +325,26 @@ func (v *View) SetStages(in []pipeline.Stage) error {
 		return err
 	}
 	v.p.Stages = in
-	v.filters, v.greps, v.hideHealthy, v.revisions = st.filters, st.greps, st.hideHealthy, st.revisions
-	if !slices.EqualFunc(v.sortBy, st.sortBy, slices.Equal) {
-		v.sortBy = st.sortBy
-		v.resolveSort()
-	}
+	findsChanged := !slices.Equal(v.finds, st.finds)
+	finding := len(v.finds) > 0
+	v.filters, v.greps, v.finds, v.hideHealthy, v.revisions = st.filters, st.greps, st.finds, st.hideHealthy, st.revisions
+	v.sortBy = st.sortBy
 	v.sorted = nil
 	v.firstErr = ""
-	for _, e := range v.entries {
-		v.evalMatch(e)
+	switch {
+	case finding != (len(v.finds) > 0):
+		// the MATCH column comes or goes: renders and matches every row again
+		v.setColumns(v.cols)
+	case findsChanged:
+		v.resolveSort()
+		for _, e := range v.entries {
+			v.render(e) // other hits in the MATCH column; matches the row
+		}
+	default:
+		v.resolveSort()
+		for _, e := range v.entries {
+			v.evalMatch(e)
+		}
 	}
 	return nil
 }
@@ -500,6 +527,9 @@ func (v *View) columnOptions() []ColumnOption {
 	shown := map[string]bool{}
 	if len(v.shown) == 0 {
 		for _, c := range v.cols {
+			if c.find {
+				continue // not one of the resource's columns
+			}
 			out = append(out, ColumnOption{Name: c.info.Name, Type: c.info.Type, Priority: c.priority, Shown: true, Metric: c.metricGroup(), NodeExporter: c.customExporter, ConditionGroup: c.conditionGroup()})
 			shown[strings.ToUpper(c.info.Name)] = true
 		}
@@ -579,6 +609,12 @@ func serverColumns(defs []metav1.TableColumnDefinition, namespaced bool, kind st
 
 func (v *View) setColumns(cols []colSpec) {
 	v.sorted = nil
+	cols = slices.DeleteFunc(slices.Clone(cols), func(c colSpec) bool { return c.find })
+	v.findCol = -1
+	if len(v.finds) > 0 {
+		v.findCol = findPlace(cols, v.opts.FindAfter)
+		cols = slices.Insert(cols, v.findCol, colSpec{info: ColumnInfo{Name: FindColumn, Find: true}, cellIndex: -1, find: true})
+	}
 	v.cols = cols
 	v.colsDirty = true
 	v.resolveSort()
@@ -764,9 +800,19 @@ func (v *View) clearMatchErr(e *entry) {
 func (v *View) render(e *entry) {
 	obj := e.item.Object.Object
 	cells := make([]string, len(v.cols))
+	e.findCells, e.findTip = nil, ""
+	if len(v.finds) > 0 {
+		leaves := findLeaves(obj)
+		e.findCells = findCells(leaves)
+		if v.findCol >= 0 {
+			cells[v.findCol], e.findTip = findResult(leaves, v.finds)
+		}
+	}
 	for i, c := range v.cols {
 		var val any
 		switch {
+		case c.find:
+			continue
 		case c.condition != nil:
 			val = c.condition.value(obj)
 		case c.stamp != nil:
@@ -837,7 +883,16 @@ func (v *View) matches(e *entry, filters []*expr.Program) (bool, error) {
 	if v.hideHealthy && v.opts.Health.Healthy(e.item.Object.Object) {
 		return false, nil
 	}
-	return matches(e.item.Object.Object, e.cells, filters, v.greps)
+	cells := e.cells
+	if i := v.findCol; i >= 0 && i < len(cells) && len(cells) == len(v.cols) {
+		// grep matches the row as it was without
+		cells = append(cells[:i:i], cells[i+1:]...)
+	}
+	ok, err := matches(e.item.Object.Object, cells, filters, v.greps)
+	if !ok || err != nil {
+		return ok, err
+	}
+	return pipeline.MatchGrep(v.finds, e.findCells), nil
 }
 
 // matches applies filters (all must be true) and grep terms (see
@@ -1057,6 +1112,12 @@ func (v *View) compare(col int, a, b *entry) int {
 func (v *View) rowData(e *entry, now time.Time) RowData {
 	r := RowData{Key: e.key, Cells: e.cells, Marked: v.marks[e.key]}
 	for i, c := range v.cols {
+		if c.find && e.findTip != "" {
+			if r.Tooltips == nil {
+				r.Tooltips = map[int]string{}
+			}
+			r.Tooltips[i] = e.findTip
+		}
 		if c.tooltip != nil {
 			if tip := c.tooltip(e.item.Object.Object); tip != "" {
 				if r.Tooltips == nil {

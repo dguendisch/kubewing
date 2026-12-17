@@ -11,7 +11,7 @@ import { sessions } from "./term/sessions";
 import { useMenu } from "./actions/registry";
 import { jumpItems, jumpable, useJump, type JumpState } from "./actions/jump";
 import { celFromLeaf, yamlLeaf } from "./complete/cel";
-import { cursorOf, diffNavOf, useDiffRange, viewSlot, type Place } from "./editor/Viewer";
+import { cursorOf, diffNavOf, findNavOf, useDiffRange, viewSlot, type Place } from "./editor/Viewer";
 import { sameLine } from "./editor/carry";
 import * as S from "./store/state";
 import { setTimeline, shifted, useTimelines } from "./store/travel";
@@ -116,6 +116,8 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       return setUI((x) => S.stepTab(x, 1));
     case "filter.focus":
       return setUI((x) => ({ ...x, focus: "filter", filterField: "grep", overlay: undefined }));
+    case "filter.focusFind":
+      return setUI((x) => ({ ...x, focus: "filter", filterField: "find", overlay: undefined }));
     case "filter.focusLabels":
       return setUI((x) => ({ ...x, focus: "filter", filterField: "labels", overlay: undefined }));
     case "filter.focusCel":
@@ -411,6 +413,9 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
     case "diff.next":
     case "diff.prev":
       return diffNavOf(pane.apply ? applySlot(pane.id) : pane.object?.edit ? `${pane.id}/edit` : viewSlot(pane.id, !!pane.object?.decode)).go?.(cmd === "diff.next" ? "next" : "previous");
+    case "detail.nextHit":
+    case "detail.prevHit":
+      return findNavOf(pane.id).go?.(cmd === "detail.nextHit" ? 1 : -1);
     case "diff.older":
     case "diff.newer":
       return setUI((x) => S.stepVersion(x, pane.id, cmd === "diff.older" ? -1 : 1, useDiffRange.getState()[viewSlot(pane.id, !!pane.object?.decode)]));
@@ -1303,17 +1308,21 @@ export async function openColumns(paneId: string) {
  * saved in the new order, so every pane of the type follows (like the
  * column dialog). A refusal shows in the status line.
  */
-export async function moveColumn(paneId: string, from: number, to: number) {
+/** A header drag: the type's columns saved in the new order. False: nothing saved (no change, or it failed). */
+export async function moveColumn(paneId: string, from: number, to: number): Promise<boolean> {
   const p = useUI.getState().panes[paneId];
-  if (!p?.serverId || !p.type) return;
+  if (!p?.serverId || !p.type) return false;
   const type = p.type;
   try {
     const choices = await bridge().columnChoices(p.serverId);
     const shown = choices.options.filter((o) => o.shown && !o.missing).map((o) => o.name);
     const next = moveShown(shown, useColumns.getState().types[type]?.columns, choices.defaults, from, to);
-    if (next !== undefined) await bridge().setTypeColumns(type, next);
+    if (next === undefined) return false;
+    await bridge().setTypeColumns(type, next);
+    return true;
   } catch (e) {
     flash(paneId, `moving the column failed: ${errorText(e)}`, true);
+    return false;
   }
 }
 

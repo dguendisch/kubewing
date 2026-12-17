@@ -9,6 +9,7 @@ import { showBlame, type BlameOf, type BlameState } from "./blame";
 import { changedRange } from "./changed";
 import { copyOnSelect } from "./copyOnSelect";
 import { changeIndex } from "./diffnav";
+import { findHits, nextHit, type FindHit } from "./findHits";
 import { claimFocus } from "./focus";
 import { loadMonaco, type MonacoApi } from "./load";
 import { foldLastAppliedConfiguration } from "./yamlFolding";
@@ -148,6 +149,21 @@ const setNav = (slot: string, n: DiffNavState | undefined) =>
     return n ? { ...rest, [slot]: n } : rest;
   }, true);
 
+/**
+ * Per viewer slot, the full-YAML search's hits in its text: which one the
+ * cursor is on (1-based, 0 elsewhere) of how many, and how to move (n / ⇧N).
+ */
+export type FindNavState = { index: number; total: number; go?: (dir: 1 | -1) => void };
+export const useFindNav = create<Record<string, FindNavState>>(() => ({}));
+const noFind: FindNavState = { index: 0, total: 0 };
+export const findNavOf = (slot: string) => useFindNav.getState()[slot] ?? noFind;
+export const useFindNavOf = (slot: string) => useFindNav((s) => s[slot] ?? noFind);
+const setFindNav = (slot: string, n: FindNavState | undefined) =>
+  useFindNav.setState((s) => {
+    const { [slot]: _, ...rest } = s;
+    return n ? { ...rest, [slot]: n } : rest;
+  }, true);
+
 /** Per viewer slot, its loaded diff's place in the object's history, for [ / ] (set by the object view). */
 /** pinned: stepping to the last keeps it (a rollout history's revisions: the newest isn't the row's own, which an unset version shows). */
 export type DiffRange = { to: number; first: number; last: number; pinned?: boolean };
@@ -201,6 +217,8 @@ interface Props {
   blame?: BlameOf;
   /** What the blame found: no managedFields, or why it failed. */
   onBlame?: (s: BlameState) => void;
+  /** The pane's full-YAML search (single viewer only): its hits are marked, n / ⇧N step through them, it opens on the first. */
+  find?: string;
 }
 
 /** What marks an object's references: the pane (Go matches the rules for its kind) and where a ⌘-click goes. */
@@ -255,6 +273,60 @@ export function markRefs(m: MonacoApi, ed: Monaco.editor.ICodeEditor, refs: Fiel
   };
 }
 
+/**
+ * Marks the full-YAML search's hits in an editor and registers n / ⇧N for
+ * its slot (see useFindNav). The cursor goes to a hit's start (a selection
+ * would be copied, see copyOnSelect).
+ */
+function searchMarks(m: MonacoApi, ed: Monaco.editor.ICodeEditor, slot: string, query: () => string | undefined) {
+  const marks = ed.createDecorationsCollection();
+  let hits: FindHit[] = [];
+  const at = () => {
+    const p = ed.getPosition();
+    return { line: (p?.lineNumber ?? 1) - 1, col: (p?.column ?? 1) - 1 };
+  };
+  const range = (h: FindHit) => new m.Range(h.line + 1, h.start + 1, h.line + 1, h.end + 1);
+  const go = (dir: 1 | -1) => {
+    const { line, col } = at();
+    const h = nextHit(hits, line, col, dir);
+    if (!h) return;
+    ed.setPosition({ lineNumber: h.line + 1, column: h.start + 1 });
+    ed.revealRangeInCenterIfOutsideViewport(range(h));
+  };
+  let shown = "";
+  const sync = () => {
+    if (!hits.length) return setFindNav(slot, undefined);
+    const { line, col } = at();
+    const index = hits.findIndex((h) => h.line === line && h.start <= col && col < h.end) + 1;
+    const key = `${index}/${hits.length}`;
+    if (key === shown && findNavOf(slot).go) return;
+    shown = key;
+    setFindNav(slot, { index, total: hits.length, go });
+    marks.set(hits.map((h, i) => ({ range: range(h), options: { inlineClassName: i + 1 === index ? "kw-find-hit active" : "kw-find-hit", overviewRuler: { color: { id: "editorOverviewRuler.findMatchForeground" }, position: m.editor.OverviewRulerLane.Center } } })));
+  };
+  return {
+    update: (text: string) => {
+      hits = findHits(text, query() ?? "");
+      shown = "";
+      if (!hits.length) marks.clear();
+      sync();
+    },
+    /** To the first hit, as the viewer opens. */
+    first: () => {
+      const h = hits[0];
+      if (!h) return;
+      ed.setPosition({ lineNumber: h.line + 1, column: h.start + 1 });
+      ed.revealLineInCenter(h.line + 1);
+      sync();
+    },
+    sync,
+    dispose: () => {
+      marks.clear();
+      setFindNav(slot, undefined);
+    },
+  };
+}
+
 /** A viewer's cursor, scroll position and folds (see Props.viewState). */
 export type ViewState = { state?: Monaco.editor.ICodeEditorViewState | Monaco.editor.IDiffEditorViewState | null };
 
@@ -269,7 +341,7 @@ export function addActions(ed: Monaco.editor.IStandaloneCodeEditor, actions: Con
  * view. Updates edit the existing models so Monaco keeps the find widget,
  * cursor, scroll and folds (a newer version, a followed row of the same shape).
  */
-export function Viewer({ value, original, language = "yaml", label, slot, autoFocus, contextActions, onFocus, viewState, initialLine, refs, blame, onBlame }: Props) {
+export function Viewer({ value, original, language = "yaml", label, slot, autoFocus, contextActions, onFocus, viewState, initialLine, refs, blame, onBlame, find }: Props) {
   const host = useRef<HTMLDivElement>(null);
   // Recreating Monaco for changed menu actions isn't a fresh opening of the viewer.
   const opened = useRef(false);
@@ -280,8 +352,10 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
   const fields = language === "yaml" || language === "json";
   const editor = useRef<{ updateOptions(o: Monaco.editor.IEditorOptions): void; focus(): void }>(undefined);
   // the latest callbacks and texts, for the editor created once per mode
-  const live = useRef({ onFocus, value, original, refs, onBlame });
-  live.current = { onFocus, value, original, refs, onBlame };
+  const live = useRef({ onFocus, value, original, refs, onBlame, find });
+  live.current = { onFocus, value, original, refs, onBlame, find };
+  // the single viewer's search marks, redone when the search changes
+  const refind = useRef<() => void>(undefined);
   const blaming = !!blame && original === undefined;
   // the single viewer's editor and its text, for the blame toggled on and off without a new editor
   const single = useRef<Monaco.editor.ICodeEditor>(undefined);
@@ -302,9 +376,15 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
         const ed = m.editor.create(host.current, { ...common, ...fontOptions(), ...wordWrap(useUI.getState().wrap), model, ariaLabel: label });
         editor.current = ed;
         single.current = ed;
+        const found = searchMarks(m, ed, slot, () => live.current.find);
+        refind.current = () => found.update(model.getValue());
+        found.update(live.current.value);
         if (viewState?.state) ed.restoreViewState(viewState.state as Monaco.editor.ICodeEditorViewState);
         else if (initialLine !== undefined) { ed.setPosition({ lineNumber: initialLine + 1, column: 1 }); ed.revealLineInCenter(initialLine + 1); }
-        else if (!opened.current) foldLastAppliedConfiguration(ed);
+        else if (!opened.current) {
+          foldLastAppliedConfiguration(ed);
+          found.first();
+        }
         opened.current = true;
         if (autoFocus) ed.focus();
         if (fields) {
@@ -317,6 +397,7 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
         const subs = [
           ed.onDidChangeCursorPosition((e) => {
             if (fields) cur.line = e.position.lineNumber - 1;
+            found.sync();
           }),
           ed.onDidFocusEditorText(() => live.current.onFocus?.()),
         ];
@@ -325,6 +406,7 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
           updateText(model, value);
           if (view) ed.restoreViewState(view);
           if (fields) cur.text = value;
+          found.update(value);
         };
         const acts = addActions(ed, contextActions);
         const uncopy = copyOnSelect(m, ed);
@@ -339,6 +421,8 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
         setBlaming.current?.();
         dispose = () => {
           uncopy();
+          found.dispose();
+          refind.current = undefined;
           marked?.dispose();
           blamed.current?.dispose();
           blamed.current = single.current = undefined;
@@ -435,6 +519,7 @@ export function Viewer({ value, original, language = "yaml", label, slot, autoFo
     shown.current = { value, original };
     swap.current?.(value, original);
   }, [value, original]);
+  useEffect(() => refind.current?.(), [find]);
 
   // the pane focused again (a click on its header, ⌘⌥arrows): the keys go to the viewer
   // and while it should have them, the dock gives them back after a layout change took them (see focus.ts)

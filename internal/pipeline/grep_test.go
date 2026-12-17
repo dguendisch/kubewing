@@ -72,3 +72,21 @@ func TestMatchGrep(t *testing.T) {
 		}
 	}
 }
+
+func TestHit(t *testing.T) {
+	for _, tc := range []struct {
+		grep, cell string
+		want       bool
+	}{
+		{"web", "my-web-0", true},
+		{"^web", "my-web-0", false},
+		{"^my", "My-web-0", true},
+		{"0$", "my-web-0", true},
+		{"!web", "my-web-0", false},
+		{"x | web", "my-web-0", true},
+	} {
+		if got := Hit(ParseGrep(tc.grep), tc.cell); got != tc.want {
+			t.Errorf("Hit(%q, %q) = %v", tc.grep, tc.cell, got)
+		}
+	}
+}

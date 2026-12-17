@@ -43,12 +43,15 @@ export type CommandId =
   | "tab.moveForward"
   | "window.new"
   | "filter.focus"
+  | "filter.focusFind"
   | "filter.focusLabels"
   | "filter.focusCel"
   | "filter.toggleHealthy"
   | "filter.blur"
   | "filter.fromDetail"
   | "filter.fromDetailNot"
+  | "detail.nextHit"
+  | "detail.prevHit"
   | "row.down"
   | "mark.toggle"
   | "mark.down"
@@ -206,10 +209,10 @@ export const commandIds: readonly CommandId[] = [
   ...([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n) => `tab.groupGoto${n}` as const),
   "tab.mruNext", "tab.mruPrev", "tab.switcherCommit", "tab.switcherCancel",
   "tab.newGroup", "tab.renameGroup", "tab.ungroup", "tab.closeGroup", "tab.moveBack", "tab.moveForward", "window.new",
-  "filter.focus", "filter.focusLabels", "filter.focusCel", "filter.toggleHealthy", "filter.blur", "filter.fromDetail", "filter.fromDetailNot",
+  "filter.focus", "filter.focusFind", "filter.focusLabels", "filter.focusCel", "filter.toggleHealthy", "filter.blur", "filter.fromDetail", "filter.fromDetailNot",
   "row.down", "row.up", "row.pageDown", "row.pageUp", "row.first", "row.last",
   "mark.toggle", "mark.down", "mark.up", "mark.pageDown", "mark.pageUp", "mark.first", "mark.last", "mark.all",
-  "detail.open", "detail.openSplit", "detail.close", "detail.toggleDiff", "detail.showYaml", "detail.refresh", "detail.toggleWrap", "detail.toggleFreeze", "detail.toggleBlame", "detail.decode", "diff.next", "diff.prev", "diff.older", "diff.newer",
+  "detail.open", "detail.openSplit", "detail.close", "detail.toggleDiff", "detail.showYaml", "detail.refresh", "detail.toggleWrap", "detail.toggleFreeze", "detail.toggleBlame", "detail.decode", "detail.nextHit", "detail.prevHit", "diff.next", "diff.prev", "diff.older", "diff.newer",
   "source.open", "cluster.open", "cluster.otherPlane", "cluster.favorite", "config.reload", "config.edit", "config.editKeys", "source.reconnect", "source.connection", "source.refresh",
   "object.delete", "object.diff", "object.copyName", "table.copy", "table.clearSelection", "object.copyCell", "object.menu", "object.jump", "object.relationships", "object.relationshipsSplit", "object.rbac", "object.rbacSplit", "object.access", "object.accessSplit", "view.checkAccess", "relationships.expand", "relationships.collapse", "relationships.root", "relationships.table", "object.events", "object.eventsSplit", "object.rollout", "object.rolloutSplit", "menu.run", "menu.runSplit", "menu.runTab", "history.back", "history.forward", "object.describe", "object.describeSplit", "object.exec", "object.edit", "object.editSplit", "object.debug", "object.opsPod", "terminal.splitDown", "terminal.splitRight", "object.portForward", "object.label", "object.annotate", "object.scale", "object.restart", "object.cordon", "object.drain", "object.logs", "view.logs",
   "rbac.tree", "rbac.root", "rbac.rootSplit", "rbac.rootTab", "rbac.openTab", "rbac.toggleClusterWide",
@@ -336,6 +339,8 @@ export const defaultBindings: Binding[] = [
   { key: "Meta+R", command: "source.refresh", when: ["table", "detail"] },
   // the label selector and CEL fields are a ⇥ further (filter.focusLabels / filter.focusCel: unbound, in the menu bar)
   { key: "/", command: "filter.focus", when: ["table", "relationships", "rbac"] },
+  // grep over the whole objects (their YAML): a field of its own, shown while in use
+  { key: "Alt+/", command: "filter.focusFind", when: ["table", "filter"] },
   { key: "H", command: "filter.toggleHealthy", when: ["table"] },
   // as in kubectl get -o wide
   { key: "O", command: "view.columns", when: ["table"] },
@@ -406,6 +411,9 @@ export const defaultBindings: Binding[] = [
   { key: "Enter", command: "detail.decode", when: ["detail"] },
   // the YAML line under the cursor becomes the pane's CEL filter
   { key: "=", command: "filter.fromDetail", when: ["detail"] },
+  // the full-YAML search's hits in the YAML, as less does
+  { key: "N", command: "detail.nextHit", when: ["detail"] },
+  { key: "Shift+N", command: "detail.prevHit", when: ["detail"] },
   { key: "!", command: "filter.fromDetailNot", when: ["detail"] },
   // k9s binds ⌃D, but that's the pane/shell key here; ⌘⌫ is the macOS "move to trash" idiom
   { key: "Meta+Backspace", command: "object.delete", when: ["table"] },

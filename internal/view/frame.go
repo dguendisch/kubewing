@@ -32,6 +32,9 @@ type ColumnInfo struct {
 	Path         string               `json:"path,omitempty"`
 	Expr         string               `json:"expr,omitempty"`
 	NodeExporter *nodeexporter.Column `json:"nodeExporter,omitempty"`
+	// Find: the MATCH column of a find stage, where the row's object hit
+	// (not a column of the resource: it can't be configured)
+	Find bool `json:"find,omitempty"`
 }
 
 // Mark is a row-level diff marker.

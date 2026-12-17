@@ -41,6 +41,9 @@ type TypeView struct {
 	// they go back there.
 	Metrics    *MetricsPlace `json:"metrics,omitempty"`
 	Allocation *MetricsPlace `json:"allocation,omitempty"`
+	// Match is where the full-YAML search's MATCH column was dragged to (its
+	// After; Order unused); nil = right after NAME.
+	Match *MetricsPlace `json:"match,omitempty"`
 	// NodeExporter are custom metric definitions, including hidden columns.
 	NodeExporter []nodeexporter.Column `json:"nodeExporter,omitempty"`
 }
@@ -54,7 +57,7 @@ type MetricsPlace struct {
 }
 
 func (t TypeView) clone() TypeView {
-	return TypeView{Columns: slices.Clone(t.Columns), Widths: maps.Clone(t.Widths), Titles: maps.Clone(t.Titles), Metrics: t.Metrics.clone(), Allocation: t.Allocation.clone(), NodeExporter: nodeexporter.CloneColumns(t.NodeExporter)}
+	return TypeView{Columns: slices.Clone(t.Columns), Widths: maps.Clone(t.Widths), Titles: maps.Clone(t.Titles), Metrics: t.Metrics.clone(), Allocation: t.Allocation.clone(), Match: t.Match.clone(), NodeExporter: nodeexporter.CloneColumns(t.NodeExporter)}
 }
 
 func (m *MetricsPlace) clone() *MetricsPlace {
@@ -65,7 +68,7 @@ func (m *MetricsPlace) clone() *MetricsPlace {
 }
 
 func (t TypeView) empty() bool {
-	return len(t.Columns) == 0 && len(t.Widths) == 0 && len(t.Titles) == 0 && t.Metrics == nil && t.Allocation == nil && len(t.NodeExporter) == 0
+	return len(t.Columns) == 0 && len(t.Widths) == 0 && len(t.Titles) == 0 && t.Metrics == nil && t.Allocation == nil && t.Match == nil && len(t.NodeExporter) == 0
 }
 
 // ColumnStore reads and writes dir/columns.yaml. dir "" keeps the settings
@@ -161,6 +164,11 @@ const (
 // right after NAME) and saves.
 func (s *ColumnStore) SetMetrics(typ, group string, m *MetricsPlace) error {
 	return s.update(typ, func(t *TypeView) { *t.place(group) = m })
+}
+
+// SetMatch sets where the MATCH column goes (nil = right after NAME) and saves.
+func (s *ColumnStore) SetMatch(typ string, m *MetricsPlace) error {
+	return s.update(typ, func(t *TypeView) { t.Match = m.clone() })
 }
 
 // place is a group's saved place.

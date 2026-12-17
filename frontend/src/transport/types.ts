@@ -11,6 +11,8 @@ export interface ColumnInfo {
   path?: string;
   expr?: string;
   nodeExporter?: NodeExporterColumn;
+  /** The MATCH column of a full-YAML search: where the row's object hit (not a column of the resource). */
+  find?: boolean;
 }
 
 export type Mark = "" | "added" | "deleted";
@@ -1274,6 +1276,8 @@ export interface Transport {
   setTypeMetrics(type: string, group: "usage" | "alloc", columns: ColumnSpec[] | null, place: MetricsPlace | null): Promise<void>;
   /** Saves a type's dragged column widths (null = defaults). */
   setColumnWidths(type: string, widths: Record<string, number> | null): Promise<void>;
+  /** Where a type's MATCH column (the full-YAML search's) goes: after that column ("" = first); null = right after NAME. */
+  setTypeMatch(type: string, after: string | null): Promise<void>;
   /** Saves display names without changing column identities (null = original names). */
   setColumnTitles(type: string, titles: Record<string, string> | null): Promise<void>;
   setViewport(pane: string, offset: number, limit: number): Promise<void>;

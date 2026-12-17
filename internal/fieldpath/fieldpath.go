@@ -210,6 +210,22 @@ func sameOrder(a, b []any, by string) bool {
 	return true
 }
 
+// ItemSteps returns the step to each of a list's items, as Diff names them:
+// by the list's key field (containers[name=web]) if it has one, else by
+// position.
+func ItemSteps(l []any) []Step {
+	by := keyField(l, l)
+	steps := make([]Step, len(l))
+	for i, it := range l {
+		if by != "" {
+			steps[i] = Step{By: by, Val: keyOf(it, by), Index: i}
+		} else {
+			steps[i] = Step{Index: i, List: true}
+		}
+	}
+	return steps
+}
+
 // keyField picks the field both lists' items are matched by ("" = none).
 func keyField(a, b []any) string {
 	if len(a) == 0 && len(b) == 0 {

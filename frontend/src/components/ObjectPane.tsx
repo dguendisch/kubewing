@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { dispatch, editSlot, editUp, flash, jumpToField, openManagerJump, objectFreezeControls } from "../commands";
 import { Editor } from "../editor/Editor";
 import type { BlameState } from "../editor/blame";
-import { setDiffRange, useDiffNavOf, viewSlot, Viewer, type ContextAction, type FieldRefs, type ViewState } from "../editor/Viewer";
+import { setDiffRange, useDiffNavOf, useFindNavOf, viewSlot, Viewer, type ContextAction, type FieldRefs, type ViewState } from "../editor/Viewer";
 import { prettyKey } from "../keys/keymap";
 import { bridge, setUI, useUI } from "../store/store";
 import * as S from "../store/state";
@@ -300,12 +300,15 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
   const blaming = !!o.blame;
   const [blamed, setBlamed] = useState<BlameState>({});
   const diff = !!o.diff;
+  // the pane's full-YAML search: its hits marked in the YAML
+  const searching = !describe && !diff && !!pane.spec.find;
   // the field at the cursor: its values over time (needs recorded history)
   const field = !describe && st?.recording;
   const hints = [
     !describe && decodeKey ? `${prettyKey(decodeKey)}: ${diff ? "decode both sides" : "decode"}` : "",
     "⇧⏎: split",
     diff ? "j/k: changes" : "",
+    searching ? "n/⇧N: hits" : "",
     diff && !describe && info ? "[/]: versions" : "",
     field && fieldKey ? `${prettyKey(fieldKey)}: field at cursor over time` : "",
     ...(describe ? ["d: diff", "r: re-run"] : ["d: diff", "⇧D: describe"]),
@@ -347,6 +350,7 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
           </span>
         ) : null}
         {diff ? <DiffNav paneId={pane.id} /> : null}
+        {searching ? <FindNav paneId={pane.id} /> : null}
         <span className="ml-auto flex min-w-0 items-center gap-1">
           <span className="min-w-0 truncate" title={hints}>{hints}</span>
           {!describe ? (
@@ -401,7 +405,7 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
           // one diff editor and its models across versions and followed rows
           <Viewer key="diff" label="diff" original={data.prevNorm} value={data.curNorm} contextActions={actions} refs={refs} {...viewer} />
         ) : (
-          <Viewer key="yaml" initialLine={o.initialLine} label="yaml" value={data.yaml} viewState={viewState} contextActions={actions} refs={refs} blame={blaming && serverId ? { serverId, key: data.key, jump: (m, at) => openManagerJump(pane.id, data.key, m, at) } : undefined} onBlame={setBlamed} {...viewer} />
+          <Viewer key="yaml" initialLine={o.initialLine} label="yaml" value={data.yaml} find={pane.spec.find} viewState={viewState} contextActions={actions} refs={refs} blame={blaming && serverId ? { serverId, key: data.key, jump: (m, at) => openManagerJump(pane.id, data.key, m, at) } : undefined} onBlame={setBlamed} {...viewer} />
         )}
       </div>
     </div>
@@ -431,6 +435,30 @@ function useFieldRefs(pane: S.PaneState): FieldRefs | undefined {
 /** A newer response that shows the same thing keeps the old object (no Monaco reload while following). */
 function same(a: DetailData, b: DetailData) {
   return a.yaml === b.yaml && a.curNorm === b.curNorm && a.prevNorm === b.prevNorm && a.deleted === b.deleted && a.diff?.to === b.diff?.to && a.diff?.first === b.diff?.first && a.diff?.last === b.diff?.last;
+}
+
+/** The full-YAML search's hits in the YAML (n / ⇧N): which one the cursor is on, of how many. */
+function FindNav({ paneId }: { paneId: string }) {
+  const { index, total } = useFindNavOf(paneId);
+  const btn = "rounded border border-border px-1.5 leading-tight text-fg enabled:hover:border-accent disabled:opacity-40";
+  const go = (cmd: "detail.prevHit" | "detail.nextHit") => (e: React.MouseEvent) => {
+    e.preventDefault(); // the viewer keeps the focus, so n goes on working
+    setUI((s) => S.focusPane(s, paneId));
+    dispatch(cmd);
+  };
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      <button type="button" aria-label="previous hit" title="previous hit of the YAML search (⇧N)" className={btn} disabled={!total} onMouseDown={go("detail.prevHit")}>
+        ↑
+      </button>
+      <button type="button" aria-label="next hit" title="next hit of the YAML search (n)" className={btn} disabled={!total} onMouseDown={go("detail.nextHit")}>
+        ↓
+      </button>
+      <span role="status" aria-label="hit position">
+        {total ? `${index ? `hit ${index}` : "hits"} / ${total}` : "no hits"}
+      </span>
+    </span>
+  );
 }
 
 /** Older/newer version ([ / ]): which two versions are diffed, when they were seen, how many are kept. */

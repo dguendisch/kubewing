@@ -13,11 +13,14 @@ interface Props {
   /** Classes of the field's box in the header. */
   box: string;
   scope?: string;
+  /** Defaults: the row grep's. */
+  label?: string;
+  placeholder?: string;
 }
 
 /** The live grep field shared by tables and relationship trees. */
 export const GrepField = forwardRef<HTMLInputElement, Props>(function GrepField(
-  { applied, focused, onApply, onDone, onFocus, onBlur, withinFilter, box, scope }, ref,
+  { applied, focused, onApply, onDone, onFocus, onBlur, withinFilter, box, scope, label = "filter", placeholder = "/ grep" }, ref,
 ) {
   const input = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => input.current!);
@@ -46,7 +49,7 @@ export const GrepField = forwardRef<HTMLInputElement, Props>(function GrepField(
   }, [applied]);
 
   return <div className={"relative " + box}>
-    <input ref={input} aria-label="filter" placeholder="/ grep" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
+    <input ref={input} aria-label={label} placeholder={placeholder} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
       title={(scope ? scope + " · " : "") + 'terms must all match · !x excludes · ^x starts, x$ ends a cell · a | b either · "a b" is one term'}
       value={draft}
       onChange={(e) => { current.current = e.target.value; setDraft(e.target.value); setComplete(false); }}
@@ -65,6 +68,6 @@ export const GrepField = forwardRef<HTMLInputElement, Props>(function GrepField(
       onBlur={(e) => { commit(); onBlur(e); }}
       className={"kw-lcd w-full rounded border border-border bg-bg px-2 py-0.5 text-fg outline-none focus:border-accent " + (held ? "border-dashed" : "")}
     />
-    {held && focused ? <div role="status" aria-label="grep draft" className="absolute top-full right-0 z-30 mt-px whitespace-nowrap border border-border bg-bg-elev px-1 text-fg-muted shadow-menu">{held} · ⏎ apply</div> : null}
+    {held && focused ? <div role="status" aria-label={`${label === "filter" ? "grep" : label} draft`} className="absolute top-full right-0 z-30 mt-px whitespace-nowrap border border-border bg-bg-elev px-1 text-fg-muted shadow-menu">{held} · ⏎ apply</div> : null}
   </div>;
 });

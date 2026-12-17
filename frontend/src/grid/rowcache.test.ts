@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyFrame, emptyPane, followCursor, nowOf, rowAt } from "./rowcache";
+import { applyFrame, columnMove, emptyPane, followCursor, inversePerm, nowOf, permuteColumns, rowAt } from "./rowcache";
 
 const cols = [{ name: "NAME" }];
 
@@ -67,5 +67,25 @@ describe("followCursor", () => {
     expect(followCursor(emptyPane(), prev, 1, undefined)).toEqual({ cursor: "b" });
     expect(followCursor(emptyPane(), prev, 7, undefined)).toEqual({});
     expect(followCursor(prev, frame(["new", "a", "b"]), 1, null)).toEqual({});
+  });
+});
+
+describe("column moves", () => {
+  const cols = ["A", "B", "C", "D"].map((name) => ({ name }));
+  const row = { key: "x", cells: ["a", "b", "c", "d"], tooltips: { 1: "tip b" }, changed: [3] };
+  it("moves the columns and the cached rows' cells, tooltips and changes together, and back", () => {
+    const perm = columnMove(4, 1, 3);
+    expect(perm).toEqual([0, 2, 3, 1]);
+    const p = { ...emptyPane(), columns: cols, order: ["x"], rows: new Map([["x", row]]) };
+    const q = permuteColumns(p, perm);
+    expect(q.columns.map((c) => c.name)).toEqual(["A", "C", "D", "B"]);
+    expect(q.rows.get("x")).toEqual({ key: "x", cells: ["a", "c", "d", "b"], tooltips: { 3: "tip b" }, changed: [2] });
+    const back = permuteColumns(q, inversePerm(perm));
+    expect(back.columns).toEqual(cols);
+    expect(back.rows.get("x")).toEqual(row);
+  });
+  it("leaves a pane whose columns changed meanwhile alone", () => {
+    const p = { ...emptyPane(), columns: cols.slice(0, 2) };
+    expect(permuteColumns(p, columnMove(4, 0, 3))).toBe(p);
   });
 });

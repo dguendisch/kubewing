@@ -87,6 +87,7 @@ const layout: { title: string; entries: Entry[] }[] = [
     title: "View",
     entries: [
       ["Filter Rows", "filter.focus"],
+      ["Search Full YAML", "filter.focusFind"],
       ["Filter by Labels", "filter.focusLabels"],
       ["Filter by CEL", "filter.focusCel"],
       ["Hide Healthy", "filter.toggleHealthy"],

@@ -105,6 +105,7 @@ const sections: { title: string; rows: Row[] }[] = [
     title: "table",
     rows: [
       row("filter rows (⇥ on to the label selector and CEL fields)", "filter.focus"),
+      row("search the full YAML of the rows (keys and values, grep syntax)", "filter.focusFind"),
       row("filter by label selector (unbound: ⇥ from /, or the menu bar)", "filter.focusLabels"),
       row("filter by CEL expression (unbound: ⇥ from /, or the menu bar)", "filter.focusCel"),
       row("hide / show healthy pods and workloads", "filter.toggleHealthy"),
@@ -199,6 +200,7 @@ const sections: { title: string; rows: Row[] }[] = [
       row("next / previous change (diff)", "diff.next", "diff.prev"),
       row("older / newer version (diff)", "diff.older", "diff.newer"),
       row("filter: field under cursor == / != its value", "filter.fromDetail", "filter.fromDetailNot"),
+      row("next / previous hit of the full-YAML search", "detail.nextHit", "detail.prevHit"),
       row("decode the value under the cursor (base64, brotli, gzip, JWT, certificate…); in it: deeper", "detail.decode"),
       row("up a decoded level; at the top back to the table, or close the split", "detail.close"),
     ],

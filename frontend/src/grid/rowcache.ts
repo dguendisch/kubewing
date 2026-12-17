@@ -70,3 +70,38 @@ export function followCursor(prev: PaneData, next: PaneData, selected: number, c
 export function nowOf(p: PaneData): number {
   return p.status.at ? Date.parse(p.status.at) : Date.now();
 }
+
+/**
+ * A column move: perm[newIndex] = oldIndex, the column at from put at to (as
+ * Glide reports a header drag).
+ */
+export function columnMove(n: number, from: number, to: number): number[] {
+  const perm = [...Array(n).keys()];
+  const [moved] = perm.splice(from, 1);
+  perm.splice(to, 0, moved!);
+  return perm;
+}
+
+/** A row's cells (and what's keyed by their index) in a column move's order. */
+export function permuteRow(r: RowData, perm: number[]): RowData {
+  const at = new Map(perm.map((old, i) => [old, i]));
+  const out: RowData = { ...r, cells: perm.map((old) => r.cells[old] ?? "") };
+  if (r.tooltips) out.tooltips = Object.fromEntries(Object.entries(r.tooltips).map(([k, v]) => [at.get(Number(k)) ?? Number(k), v]));
+  if (r.changed) out.changed = r.changed.map((c) => at.get(c) ?? c);
+  return out;
+}
+
+/** The pane's columns and cached rows in a column move's order, until Go's next frame with columns has it. */
+export function permuteColumns(p: PaneData, perm: number[]): PaneData {
+  if (perm.length !== p.columns.length) return p;
+  const rows = new Map<string, RowData>();
+  for (const [k, r] of p.rows) rows.set(k, permuteRow(r, perm));
+  return { ...p, columns: perm.map((old) => p.columns[old]!), rows };
+}
+
+/** The permutation undoing perm. */
+export const inversePerm = (perm: number[]): number[] => {
+  const inv: number[] = [];
+  perm.forEach((old, i) => (inv[old] = i));
+  return inv;
+};

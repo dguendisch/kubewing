@@ -259,6 +259,7 @@ test.describe("columns (per resource type)", () => {
       for (const t of ["e2e-wide", "nodes", "e2e-shoot-conditions", "e2e-seed-conditions", "e2e-operation-details", "managedseeds", "managedresources"]) {
         await b.saveColumns(t, { columns: null, nodeExporter: [], titles: {}, places: { usage: null, alloc: null } });
         await b.setColumnWidths(t, null);
+        await b.setTypeMatch(t, null);
       }
     });
   });
@@ -1031,6 +1032,45 @@ test.describe("columns (per resource type)", () => {
     expect((await focused(page)).view?.columns?.map((c) => c.name)).toEqual(["NAME", "STATUS", "NAMESPACE", "AGE"]);
   });
 
+  test("the full-YAML search's MATCH column: right after NAME; dragged, it stays where it was dropped (for the type); other columns move around it", async ({ page }) => {
+    await openTape(page, "e2e-wide", 2);
+    await page.keyboard.press("Alt+Slash");
+    await page.keyboard.type("web");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await focused(page)).columns).toEqual(["NAMESPACE", "NAME", "MATCH", "STATUS", "AGE"]);
+    expect((await focused(page)).rows[0]!.cells[2]).toMatch(/^\d+× /);
+    // every column 160px wide: MATCH's header is the third (320–480)
+    await page.evaluate(async () => {
+      const b = (window as unknown as { __kw: { bridge(): Transport } }).__kw.bridge();
+      await b.setColumnWidths("e2e-wide", Object.fromEntries(["NAMESPACE", "NAME", "MATCH", "STATUS", "AGE"].map((c) => [c, 160])));
+    });
+    const box = (await page.locator("section[data-pane] canvas").first().boundingBox())!;
+    const drag = async (from: number, to: number) => {
+      await page.mouse.move(box.x + from, box.y + 12);
+      await page.mouse.down();
+      await page.mouse.move(box.x + from + (to > from ? 30 : -30), box.y + 12, { steps: 6 });
+      await page.mouse.move(box.x + to, box.y + 12, { steps: 10 });
+      await page.mouse.up();
+    };
+    // MATCH onto the first column: it stays first
+    await drag(400, 20);
+    await expect.poll(async () => (await focused(page)).columns).toEqual(["MATCH", "NAMESPACE", "NAME", "STATUS", "AGE"]);
+    // and comes back there with the next search
+    await page.keyboard.press("Alt+Slash");
+    await page.getByLabel("yaml search").fill("");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await focused(page)).columns).toEqual(["NAMESPACE", "NAME", "STATUS", "AGE"]);
+    await page.keyboard.press("Alt+Slash");
+    await page.keyboard.type("web");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await focused(page)).columns).toEqual(["MATCH", "NAMESPACE", "NAME", "STATUS", "AGE"]);
+    // another column moves among the resource's own: NAMESPACE after STATUS
+    await drag(240, 560);
+    await expect.poll(async () => (await focused(page)).columns).toEqual(["MATCH", "NAME", "STATUS", "NAMESPACE", "AGE"]);
+    // shown at once, saved a moment later
+    await expect.poll(async () => (await focused(page)).view?.columns?.map((c) => c.name)).toEqual(["NAME", "STATUS", "NAMESPACE", "AGE"]);
+  });
+
   test("a header click sorts by the column: ascending, descending, back to kubectl's order", async ({ page }) => {
     await openTape(page, "e2e-wide", 2);
     const box = (await page.locator("section[data-pane] canvas").first().boundingBox())!;
@@ -1643,6 +1683,57 @@ test("grep highlights its matches in the cells, and the highlight goes with the 
   await page.getByLabel("filter", { exact: true }).fill("");
   await expect.poll(async () => (await focused(page)).total).toBe(3);
   await expect.poll(highlighted).toBe(0);
+});
+
+test("full-YAML search: ⌥/ opens its own field, rows match by their objects, MATCH says where, the YAML steps through the hits; the field goes once left empty", async ({ page }) => {
+  await openTape(page);
+  const search = page.getByLabel("yaml search");
+  await expect(search).toHaveCount(0);
+  await expect(page.getByLabel("filter", { exact: true })).toHaveAttribute("placeholder", "/ grep (⌥/ full yaml)");
+  // shown while focused; Esc with nothing in it hides it again
+  await page.keyboard.press("Alt+Slash");
+  await expect(search).toBeFocused();
+  expect((await inspect(page)).focus).toBe("filter");
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveCount(0);
+  expect((await inspect(page)).focus).toBe("table");
+  // kube-system is only in etcd-0's object (its namespace isn't a column)
+  await page.keyboard.press("Alt+Slash");
+  await page.keyboard.type("etcd");
+  await expect.poll(async () => (await focused(page)).rows.map((r) => r.cells[1])).toEqual(["etcd-0"]);
+  await expect.poll(async () => (await focused(page)).columns).toContain("MATCH");
+  // right after NAME, the count first
+  const cols = (await focused(page)).columns;
+  expect(cols.indexOf("MATCH")).toBe(cols.indexOf("NAME") + 1);
+  expect((await focused(page)).rows[0]!.cells[cols.indexOf("MATCH")]).toBe("3× metadata.labels.app: etcd");
+  await page.keyboard.press("Enter");
+  expect((await inspect(page)).focus).toBe("table");
+  expect((await focused(page)).spec).toMatchObject({ find: "etcd", grep: "" });
+  // holding a search, the field stays
+  await expect(search).toHaveValue("etcd");
+  // the YAML opens on the first hit; n / ⇧N step
+  await page.keyboard.press("Enter");
+  await expect(page.locator('[data-viewer="single"] .monaco-editor')).toBeVisible();
+  const at = page.getByRole("status", { name: "hit position" });
+  await expect(at).toHaveText("hit 1 / 3");
+  await expect(page.locator(".kw-find-hit")).toHaveCount(3);
+  await page.keyboard.press("n");
+  await expect(at).toHaveText("hit 2 / 3");
+  await page.keyboard.press("n");
+  await page.keyboard.press("n");
+  await expect(at).toHaveText("hit 1 / 3");
+  await page.keyboard.press("Shift+N");
+  await expect(at).toHaveText("hit 3 / 3");
+  await page.keyboard.press("Escape");
+  await expect.poll(() => viewing(page)).toBe(false);
+  // emptied, the search is off and its field and column go
+  await page.keyboard.press("Alt+Slash");
+  await expect(search).toBeFocused();
+  await search.fill("");
+  await page.keyboard.press("Enter");
+  await expect(search).toHaveCount(0);
+  await expect.poll(async () => (await focused(page)).total).toBe(3);
+  expect((await focused(page)).columns).not.toContain("MATCH");
 });
 
 // pixels of the first pane's row near a theme token's color (summed channel distance), in its band (header 24px, rows 22px)
@@ -8547,6 +8638,8 @@ test.describe("jump to (⌘J)", () => {
     await page.keyboard.press("j");
     await page.keyboard.press("j");
     await page.keyboard.press("Space");
+    // the menu is for the marks Go has: both, before it opens
+    await expect.poll(async () => (await focused(page)).status?.marked).toBe(2);
     await page.keyboard.press("ControlOrMeta+Enter");
     await expect(menu.locator("[data-active]")).toContainText("view YAML");
     await menu.getByRole("menuitem", { name: /diff the 2 marked revisions/ }).click();

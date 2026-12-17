@@ -29,7 +29,7 @@ import { CellTooltip, type CellTooltipHandle } from "./CellTooltip";
 import { PinnedCards, type PinnedCardsHandle, type PinSource } from "./PinnedCards";
 import { grepRanges, parseGrep, type Range } from "../components/grep";
 import { metricSummary } from "../components/nodeExporterForm";
-import { nowOf, rowAt, type PaneData } from "./rowcache";
+import { columnMove, nowOf, rowAt, type PaneData } from "./rowcache";
 import { boundaryAt, charAt, current, selectIn, setTextSel, shownRange, textStart, useTextSel, wordAt, type TextSel } from "./textsel";
 import type { ColumnInfo, RowData } from "../transport/types";
 
@@ -79,6 +79,8 @@ interface Props {
   serverId: string;
   /** The pane's applied grep stage: its terms are highlighted in the cells. */
   grep: string;
+  /** The pane's full-YAML search: its terms are highlighted in the MATCH column. */
+  find?: string;
   selected: number;
   focused: boolean;
   /** An object is open over the table: its pinned cards hide. */
@@ -93,7 +95,8 @@ interface Props {
   /** Right-click on the header. */
   onHeaderMenu?: () => void;
   /** A header dragged to another column's place (shown column indices). */
-  onColumnMoved?: (from: number, to: number) => void;
+  /** A header drag (indices among the resource's columns); resolves false when nothing was saved. */
+  onColumnMoved?: (from: number, to: number) => Promise<boolean>;
   /** The sorted column, if any (PaneSpec.sort): its header shows the direction. */
   sort?: { column: string; desc: boolean };
   /** A click on a header (not its resize edge): sort by that column. */
@@ -119,7 +122,7 @@ const saveWidthsAfter = 300;
  * Live table. Data flows bridge → paneData → updateCells (no React render).
  * Only visible rows (+ overscan) are requested from Go.
  */
-export function Table({ serverId, grep, selected, focused, covered = false, type, onSelect, onMark, onContextMenu, onHeaderMenu, onColumnMoved, sort, onSort }: Props) {
+export function Table({ serverId, grep, find, selected, focused, covered = false, type, onSelect, onMark, onContextMenu, onHeaderMenu, onColumnMoved, sort, onSort }: Props) {
   const ref = useRef<DataEditorRef>(null);
   const gauges = useConfig((s) => s.config?.config.metrics?.gauges ?? "segments");
   const data = useRef<PaneData>(paneData.get(serverId));
@@ -138,10 +141,20 @@ export function Table({ serverId, grep, selected, focused, covered = false, type
 
   // grep highlights: ranges per row, cached by RowData (a new frame brings new objects for changed rows)
   const terms = useMemo(() => parseGrep(grep).filter((t) => !t.not), [grep]);
-  const ranges = useMemo(() => new WeakMap<object, Range[][]>(), [terms]);
+  const findTerms = useMemo(() => parseGrep(find ?? "").filter((t) => !t.not), [find]);
+  const ranges = useMemo(() => new WeakMap<object, Range[][]>(), [terms, findTerms]);
   const rangesOf = (row: RowData): Range[][] => {
     let r = ranges.get(row);
-    if (!r) ranges.set(row, (r = grepRanges(row.cells, terms)));
+    if (!r) {
+      // the grep matches the row without the MATCH column, whose cell shows where the search hit
+      const fc = data.current.columns.findIndex((c) => c.find);
+      if (fc < 0) r = grepRanges(row.cells, terms);
+      else {
+        r = grepRanges(row.cells.filter((_, i) => i !== fc), terms);
+        r.splice(fc, 0, grepRanges([row.cells[fc] ?? ""], findTerms)[0]!);
+      }
+      ranges.set(row, r);
+    }
     return r;
   };
   // Repaint even unchanged rows after a grep or gauge preference change.
@@ -437,12 +450,20 @@ export function Table({ serverId, grep, selected, focused, covered = false, type
     clearTimeout(save.current);
     if (!type) return;
     save.current = setTimeout(() => {
-      // the push (onColumns) brings them back as saved; drop the local ones once it did
+      // the push (onColumns) brings them back as saved: the local ones go once it did (see below)
       bridge()
         .setColumnWidths(type, { ...useColumns.getState().types[type]?.widths, ...next })
-        .then(() => setDragged((d) => (d === next ? {} : d)), () => {}); // a drag since keeps its own
+        .catch(() => {});
     }, saveWidthsAfter);
   };
+  // a dragged width goes once the saved one is the same, not when the save returns: its push may come
+  // after the reply, and in between the old saved width would show (the column flips back and forth)
+  useEffect(() => {
+    setDragged((d) => {
+      const left = Object.entries(d).filter(([c, w]) => saved?.[c] !== w);
+      return left.length === Object.keys(d).length ? d : Object.fromEntries(left);
+    });
+  }, [saved]);
 
   const d = data.current;
   // a resized column stops growing: it keeps the width it was dragged to
@@ -653,7 +674,25 @@ export function Table({ serverId, grep, selected, focused, covered = false, type
       onItemHovered={onItemHovered}
       // drag a header to move the column (it's saved for the type, as the column dialog does);
       // drag a header edge to resize, double-click it to fit the visible cells
-      onColumnMoved={onColumnMoved}
+      onColumnMoved={onColumnMoved && ((from, to) => {
+        if (from === to) return;
+        const cols = data.current.columns;
+        const fc = cols.findIndex((c) => c.find);
+        const order = cols.map((c) => c.name);
+        const [moved] = order.splice(from, 1);
+        order.splice(to, 0, moved!);
+        // shown at once, not when Go's frame with the saved order comes (back if nothing was saved)
+        const { undo } = paneData.moveColumns(serverId, columnMove(cols.length, from, to));
+        const saved = (ok: boolean) => void (ok || undo());
+        // the MATCH column isn't one of the resource's: its place is the column it follows, saved for the type
+        if (from === fc) {
+          if (!type) return undo();
+          return void bridge().setTypeMatch(type, to > 0 ? order[to - 1]! : "").then(() => true, () => false).then(saved);
+        }
+        // another column: moved among the resource's columns, MATCH left out
+        const others = fc < 0 ? order : order.filter((n) => n !== cols[fc]!.name);
+        void onColumnMoved(fc >= 0 && from > fc ? from - 1 : from, others.indexOf(moved!)).then(saved);
+      })}
       onColumnResize={(c, _, __, withGrow) => onColumnResize(c.id!, withGrow)}
       minColumnWidth={40}
       maxColumnWidth={2000}

@@ -15,6 +15,8 @@ export interface PaneSpec {
   /** Server-side field selector (a jump to a node's pods: spec.nodeName=…); "" = none. */
   fieldSelector?: string;
   grep: string;
+  /** Grep over the whole objects (their keys and values), not the rows: the find stage; unset = none. */
+  find?: string;
   /** CEL filter over the object `o` ("" = none). */
   filter: string;
   /** The filter a jump set (o.metadata.name == …): ⌘O drops the filter while it's still this one. */
@@ -426,7 +428,7 @@ export interface EditLevel {
   text: string;
 }
 
-export type FilterField = "grep" | "labels" | "cel";
+export type FilterField = "grep" | "find" | "labels" | "cel";
 
 export interface UIState {
   tabs: Tab[];
@@ -1894,6 +1896,7 @@ export function pipelineYAML(spec: PaneSpec): string {
     ...(spec.hideHealthy ? [{ hideHealthy: true }] : []),
     ...(spec.filter ? [{ filter: spec.filter }] : []),
     ...(spec.grep ? [{ grep: spec.grep }] : []),
+    ...(spec.find ? [{ find: spec.find }] : []),
     ...(spec.sort ? [{ sort: [spec.sort] }] : []),
     ...(spec.revisions ? [{ revisions: true }] : []),
   ];

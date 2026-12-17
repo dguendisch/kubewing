@@ -21,6 +21,7 @@ export function wailsTransport(): Transport {
     setTypeColumns: (t, c) => call("SetTypeColumns", t, c),
     setTypeMetrics: (t, g, c, a) => call("SetTypeMetrics", t, g, c, a),
     setColumnWidths: (t, w) => call("SetColumnWidths", t, w),
+    setTypeMatch: (t, a) => call("SetTypeMatch", t, a),
     setColumnTitles: (t, n) => call("SetColumnTitles", t, n),
     setViewport: (p, o, l) => call("SetViewport", p, o, l),
     resync: (p) => call("Resync", p),
