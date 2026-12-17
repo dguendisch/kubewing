@@ -569,6 +569,12 @@ function ClusterLine({ id, it, active, choosing, starKey, hints, onMouseDown, on
         <span data-clip="detail" className={`ml-1 max-w-max min-w-0 flex-[1_1_0] truncate ${entry.kubeconfig?.length ? "[direction:rtl] text-left" : ""}`}>
           {entry.kubeconfig?.length ? `\u200e${it.where}\u200e` : it.where}
         </span>
+        {/* typing: the hidden name it matched by, where its name and where don't show it */}
+        {it.via && (
+          <span aria-label="matched by" className="max-w-max min-w-0 flex-[1_1_0] truncate">
+            · {highlight(it.via.text, it.via.hits)}
+          </span>
+        )}
         {it.gardenctl && <span className="shrink-0 rounded border border-border px-1 text-tiny leading-tight">session</span>}
         {entry.disabled && <span className="max-w-max min-w-0 flex-[1_1_0] truncate italic">{entry.disabled}</span>}
         {(row.favorite || row.nickname) && (

@@ -78,11 +78,11 @@ describe("cluster list", () => {
     const recent = [seed, pair, usedGarden, olderContext, olderProject];
     const clusters = { recent: [e({ context: "prod", used: now.toISOString() }), ...recent], gardens: [unusedGarden] };
 
-    // Prefix, shorter-alias and exact matches must not overtake more recently used clusters.
+    // Prefix and shorter-alias matches must not overtake more recently used clusters; a name that's the text exactly comes first.
     const found = items(clusters, [], " STAG ", now, plane);
-    expect(found.map((i) => i.row)).toEqual([...recent, unusedGarden]);
-    expect(found[1]!.entry).toBe(plane === "shoot" ? target : pair);
-    expect(found[1]!.detail).toContain("4m ago");
+    expect(found.map((i) => i.row)).toEqual([unusedGarden, ...recent]);
+    expect(found[2]!.entry).toBe(plane === "shoot" ? target : pair);
+    expect(found[2]!.detail).toContain("4m ago");
     expect(found.find((i) => i.row === olderContext)!.hits).toEqual([0, 1, 2, 3]);
   });
 
@@ -143,6 +143,24 @@ describe("cluster list", () => {
     // a shoot's control plane and its Shoot resource in the garden: their own type, the line's last use
     expect(entryCard(items(list, [], "", now, "controlPlane")[0]!, now)).toContain("type:     control plane");
     expect(entryCard(items({ recent: [paired], gardens: [] }, [], "", now, "garden")[0]!, now)).toMatch(/type: +shoot resource in the garden[^]*opened: +just now/);
+  });
+
+  it("typing: an exact name first, then the latest; a line matched by a hidden name says by which", () => {
+    // bar's control plane was opened on the seed soil (its context name is the seed's); soil is also a shoot (a managed seed)
+    const barCp = e({ garden: "live", project: "foo", namespace: "garden-foo", shoot: "bar", controlPlane: true, used: "2026-11-02T11:00:00Z", name: "live/seed--soil" });
+    const soil = e({ garden: "live", project: "garden", namespace: "garden", shoot: "soil", used: "2026-11-01T12:00:00Z", name: "live/shoot--garden--soil" });
+    const l: ClusterList = { recent: [{ ...barCp, alt: shoot }, soil], gardens: [] };
+    const got = items(l, [], "soil", now);
+    expect(got.map((i) => i.label)).toEqual(["soil", "bar"]);
+    expect(got[0]!.via).toBeUndefined();
+    expect(got[1]!.via).toEqual({ text: "seed soil", hits: [5, 6, 7, 8] });
+    expect(entryCard(got[1]!, now)).toMatch(/shoot: +bar\nseed: +soil\n/);
+    // found by the other plane's name too, whichever was opened last
+    expect(items({ recent: [{ ...shoot, used: "2026-11-02T11:30:00Z", alt: barCp }], gardens: [] }, [], "soil", now)[0]!.via).toEqual({ text: "seed soil", hits: [5, 6, 7, 8] });
+    // where shows the match already (its project): no reason added
+    expect(items(l, [], "foo", now)[0]!.via).toBeUndefined();
+    // empty: latest first, as ever
+    expect(items(l, [], "", now).map((i) => i.label)).toEqual(["bar", "soil"]);
   });
 
   it("the empty field's groups: a header above each one with entries, collapsed ones' entries left out", () => {

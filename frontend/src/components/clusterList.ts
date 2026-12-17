@@ -27,6 +27,8 @@ export interface Item {
   hits: number[];
   /** Indexes into the row's nickname to highlight (it matched). */
   nickHits?: number[];
+  /** Typing: the hidden name it matched by (a control plane's seed, a context name), as shown, with the hits; none when its name or where shows the match. */
+  via?: { text: string; hits: number[] };
 }
 
 /** The empty field's groups, in their order: each one collapsible. */
@@ -126,6 +128,7 @@ export function entryCard(it: Pick<Item, "entry" | "row">, now: Date): string {
   const shoot = e.shoot ?? it.row.shoot;
   if (e.garden && shoot) rows.push(["shoot", shoot]);
   if (e.seed) rows.push(["seed", e.seed]);
+  else if (shoot && seedOf(it.row)) rows.push(["seed", seedOf(it.row)!]);
   rows.push(["source", source], ["nickname", it.row.nickname || "—"], ["opened", used || "never"]);
   if (e.disabled) rows.push(["unavailable", e.disabled]);
   const w = Math.max(...rows.map(([k]) => k.length)) + 1;
@@ -180,7 +183,7 @@ export function shortSince(used: string, now: Date): string {
 
 /** The words an entry is found by: shoot, seed, project, garden (and its alias), context, files. */
 function aliases(e: ClusterEntry): string[] {
-  const out = [e.name, e.context, e.shoot, e.seed, e.project, e.namespace, e.garden, projectOf(e), ...(e.kubeconfig ?? [])];
+  const out = [e.name, e.alt?.name, e.context, e.shoot, e.seed, e.project, e.namespace, e.garden, projectOf(e), ...(e.kubeconfig ?? [])];
   if (e.shoot) out.push(`shoot--${projectOf(e)}--${e.shoot}`);
   if (e.seed) out.push(`seed--${e.seed}`);
   return out.filter((x): x is string => !!x);
@@ -228,13 +231,43 @@ export function items(list: ClusterList | undefined, matches: ClusterEntry[], te
   // Reuse matching and highlights, but preserve Go's recency order, including paired planes.
   // Go limits the recent list; keep all its entries, pattern matches, favorites and configured gardens.
   const filtered = rank(q, cands, cands.length).sort((a, b) => Number(a.candidate.value) - Number(b.candidate.value));
+  const ranked: Item[] = [];
   for (const m of filtered) {
     const row = all[Number(m.candidate.value)]!;
     if (nicked.some((n) => n.row === row)) continue;
     const i = Number(m.candidate.value);
-    out.push({ ...item(row, plane, now), label: m.candidate.label, hits: m.hits, section: sectionOf(i) });
+    const it: Item = { ...item(row, plane, now), label: m.candidate.label, hits: m.hits, section: sectionOf(i) };
+    if (q && !m.hits.length) it.via = viaOf(row, it.where, q);
+    ranked.push(it);
   }
+  // a name the text is exactly first (the shoot, seed, garden or context itself), then the rest, latest first
+  const exact = (it: Item) => [it.row.shoot, it.row.seed, it.row.garden && !it.row.shoot && !it.row.seed && !it.row.project && !it.row.namespace ? it.row.garden : undefined, it.row.garden ? undefined : it.row.context].some((n) => n?.toLowerCase() === q.toLowerCase());
+  out.push(...ranked.filter(exact), ...ranked.filter((it) => !exact(it)));
   return out;
+}
+
+/** The seed a shoot's control plane runs on, if its line's context name (that of a control plane once opened: its seed's) says so. */
+function seedOf(row: ClusterEntry): string | undefined {
+  const cp = [row, row.alt].find((x) => x?.controlPlane);
+  return cp?.name?.match(/\/seed--([^/]+)$/)?.[1];
+}
+
+/**
+ * Why a line matched the text when its name doesn't show it: its best hidden
+ * name, as shown in the line (a seed's context name as "seed <name>"), with
+ * the hits; none when where already shows the match (its project, garden).
+ */
+function viaOf(row: ClusterEntry, where: string, q: string): Item["via"] {
+  let best: { text: string; hits: number[]; score: number } | undefined;
+  for (const a of aliases(row)) {
+    const seed = a.match(/\/seed--([^/]+)$/)?.[1];
+    const text = seed ? `seed ${seed}` : a;
+    const s = score(q, text);
+    if (s.score > 0 && (!best || s.score > best.score)) best = { text, hits: s.hits, score: s.score };
+  }
+  const shown = where.toLowerCase();
+  if (!best || shown.includes(q.toLowerCase()) || shown.includes(best.text.toLowerCase())) return undefined;
+  return { text: best.text, hits: best.hits };
 }
 
 /** The favorites whose nickname the text matches, best first (exact, prefix, word, fuzzy), each line once. */
