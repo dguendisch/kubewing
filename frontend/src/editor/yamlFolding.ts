@@ -87,8 +87,27 @@ export function foldLastAppliedConfiguration(ed: Monaco.editor.ICodeEditor) {
   const annotation = /^\s*(["']?)kubectl\.kubernetes\.io\/last-applied-configuration\1:(?:\s|$)/;
   // Use actual fold starts: a one-line value must not fold its enclosing annotations or metadata.
   const selectionLines = yamlFoldingRanges(lines).filter((r) => annotation.test(lines[r.start - 1]!)).map((r) => r.start - 1);
-  if (selectionLines.length) {
-    // Monaco waits for its folding ranges; no timer or content-change listener is needed.
-    void ed.getAction("editor.fold")?.run({ selectionLines, levels: 1, direction: "down" });
+  if (!selectionLines.length) return;
+  // Monaco computes folding ranges behind a debounce (200ms at least), and the fold waits for them:
+  // ask for them at once (internal, so optional), and keep the editor transparent (still focusable)
+  // until the fold landed, so the annotation's text never shows unfolded.
+  const folding = ed.getContribution("editor.contrib.folding") as unknown as { updateScheduler?: { defaultDelay: number } | null; triggerFoldingModelChanged?: () => void } | null;
+  const scheduler = folding?.updateScheduler;
+  if (scheduler && typeof folding.triggerFoldingModelChanged === "function") {
+    const delay = scheduler.defaultDelay;
+    scheduler.defaultDelay = 0;
+    folding.triggerFoldingModelChanged();
+    scheduler.defaultDelay = delay;
   }
+  const node = ed.getDomNode();
+  if (node) node.style.opacity = "0";
+  let shown = false;
+  const show = () => {
+    if (shown) return;
+    shown = true;
+    if (node) node.style.opacity = "";
+  };
+  setTimeout(show, 1000); // never stay hidden, whatever the fold does
+  // Monaco waits for its folding ranges; no content-change listener is needed.
+  void Promise.resolve(ed.getAction("editor.fold")?.run({ selectionLines, levels: 1, direction: "down" })).finally(show);
 }

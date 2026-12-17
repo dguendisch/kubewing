@@ -27,6 +27,7 @@
 - blame (`b`) is no longer remembered across objects: it stays on while the object is open (and in its editor), and the next object opens without it
 
 ### Fixed
+- the YAML viewer and editor no longer briefly show the `last-applied-configuration` annotation unfolded before collapsing it
 - fixed "flickering" on resizing or moving a table column
 - in the tab bar, a group's only tab can now also be dragged out of the group even when nothing else is open (by dropping it next to the group)
 - removed no-op tab drop target (i.e. tab in a group can't be dragged onto another tab in a group, there are no "sub groups")
