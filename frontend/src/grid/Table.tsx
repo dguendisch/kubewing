@@ -20,7 +20,7 @@ import { rowLocators } from "../actions/anchor";
 import { useConfig } from "../store/config";
 import { font, fontStack, gridHeights, unligate } from "../store/font";
 import { style, type Style } from "../store/style";
-import { bridge, paneData, useColumns } from "../store/store";
+import { bridge, paneData, useColumns, useUI } from "../store/store";
 import { clockRendered, layout, toHex, withAlpha, type ColorToken } from "./cells";
 import { barBox, decor, drawMarker, drawReadyBar, textInset } from "./decor";
 import { columnTitle } from "./columns";
@@ -272,6 +272,7 @@ export function Table({ serverId, grep, selected, focused, covered = false, type
   const hovered = useRef<{ col: number; column: string; bounds: Rectangle } & (
     { kind: "header" } | { kind: "cell"; row: number; key: string }
   )>(undefined);
+  const modalOpen = () => useUI.getState().overlay?.kind === "clusters";
   const clearTooltip = () => {
     hovered.current = undefined;
     gaugeTip.current = false;
@@ -345,6 +346,7 @@ export function Table({ serverId, grep, selected, focused, covered = false, type
     hovered.current = undefined;
   };
   const onItemHovered = (args: GridMouseEventArgs) => {
+    if (modalOpen()) return clearTooltip();
     if (args.kind !== "cell" && args.kind !== "header") return leaveTooltip();
     if (tooltip.current?.interacting()) return;
     const [col, row] = args.location;
@@ -371,6 +373,10 @@ export function Table({ serverId, grep, selected, focused, covered = false, type
     };
   }, []);
   useEffect(() => { clearTooltip(); pins.current?.clear(); }, [serverId]);
+  // The cluster dialog is modal: the table under it shows no hover cards meanwhile.
+  useEffect(() => useUI.subscribe((s, prev) => {
+    if (s.overlay !== prev.overlay && modalOpen()) clearTooltip();
+  }), []);
 
   // mousedown on a cell: 2 clicks select a word, 3 the cell; a drag from a single click a range
   const onMouseDown = (e: React.MouseEvent) => {

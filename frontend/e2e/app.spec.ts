@@ -623,6 +623,25 @@ test.describe("columns (per resource type)", () => {
       await hover(column, 1);
       await expect(tip).toBeHidden();
     }
+    // the modal cluster dialog: the table under it shows no cards, and they're back once it closes
+    await hover("LAST OPERATION");
+    await expect(tip).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+Shift+O");
+    const picker = page.getByRole("dialog", { name: "open cluster" });
+    await expect(picker).toBeVisible();
+    await expect(tip).toBeHidden();
+    const dialog = (await picker.boundingBox())!;
+    const cell = { x: box.x + p.columns.indexOf("LAST OPERATION") * 160 + 20, y: box.y + 34 };
+    expect(cell.x < dialog.x || cell.x > dialog.x + dialog.width || cell.y < dialog.y || cell.y > dialog.y + dialog.height).toBe(true);
+    await hover("LAST OPERATION", 1);
+    await hover("LAST OPERATION");
+    await page.waitForTimeout(600);
+    await expect(tip).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(picker).toBeHidden();
+    await hover("LAST OPERATION", 1);
+    await hover("LAST OPERATION");
+    await expect(tip).toBeVisible();
   });
 
   test("table tooltips refresh over the cell, freeze during selection and scroll long details", async ({ page, context }) => {
