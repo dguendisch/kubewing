@@ -8489,6 +8489,97 @@ test.describe("jump to (⌘J)", () => {
     await expect(await nav(page, "forward")).toBeDisabled();
   });
 
+  test("rollout history (row menu, after events; ⇧-click: in a split): the workload's revisions, the newest first, [ / ] diff them; from a pod too", async ({ page }) => {
+    await openRel(page, "rel-rollout-deployments", 1);
+    await select(page, "ro-front");
+    const menu = page.getByRole("menu");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(menu.locator("[data-active]")).toContainText("view YAML");
+    const entries = (await menu.getByRole("menuitem").allTextContents()).map((t) => t.split(/\s{2,}|[⇧⌘⏎]/)[0]!.trim());
+    const at = entries.findIndex((t) => t.startsWith("events"));
+    expect(entries[at + 1]).toMatch(/^rollout history/);
+    await menu.getByRole("menuitem", { name: /rollout history/ }).click();
+    // in kubectl's terms the replica sets of the deployment, by revision (4, 2, 1: an undo renumbered 3), the newest first
+    const shown = async () => {
+      const p = await focused(page);
+      return p.status?.synced ? `${p.spec.resource} ${(p.spec as { namespace?: string }).namespace} ${p.rows.map((r) => r.key)}` : "";
+    };
+    await expect.poll(shown).toBe("rel-replicasets lab rr-front-7f,rr-front-6e,rr-front-5d");
+    expect((await focused(page)).spec).toMatchObject({ sort: "-REVISION", revisions: true });
+    // named for what it is: the workload, not "replicasets" (the filter has only its UID)
+    await expect(page.locator(`section[data-pane="${(await inspect(page)).focusedPane}"]`).getByLabel("resource")).toHaveText("rollout history: deployment front");
+    await expect(page.getByRole("tab", { selected: true })).toContainText("rollout history: front");
+    await leads(page, "back", "rel-rollout-deployments");
+
+    // d on the newest: its pod template against revision 2's
+    await page.keyboard.press("g");
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("region", { name: "object detail" });
+    const versions = dialog.getByRole("status", { name: "diff versions" });
+    const changed = dialog.getByRole("list", { name: "changed fields" });
+    await page.keyboard.press("d");
+    await expect(versions).toHaveText(/^rev 2 \(.+ ago\) → rev 4 \(.+ ago\) · newest$/);
+    await expect(dialog.getByText("pod template diff")).toBeVisible();
+    await expect(changed).toContainText('spec.template.spec.containers[name=app].image: "front:2" → "front:3"');
+    const diff = dialog.locator('[data-viewer="diff"]');
+    await expect(diff.locator(".editor.original .view-lines")).toContainText("image: front:2");
+    await expect(diff.locator(".editor.modified .view-lines")).toContainText("image: front:3");
+    // [ steps to the revision before (another replica set), down to the oldest kept
+    await page.keyboard.press("[");
+    await expect(versions).toHaveText(/^rev 1 \(.+\) → rev 2 \(.+\) · 1 newer$/);
+    await expect(changed).toContainText('"front:1" → "front:2"');
+    await page.keyboard.press("[");
+    await expect(versions).toHaveText(/^rev 1 \(.+\) · 2 newer$/);
+    await expect(dialog).toContainText("revision 1 is the oldest kept");
+    await expect(dialog.getByRole("button", { name: "older revision" })).toBeDisabled();
+    // ] back up to the newest, which stays put
+    await page.keyboard.press("]");
+    await page.keyboard.press("]");
+    await expect(versions).toContainText("rev 4");
+    await expect(versions).toContainText("newest");
+    await expect(dialog.getByRole("button", { name: "newer revision" })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
+    // two marked revisions: diff those two, the older against the newer; [ steps on from the newer
+    await page.keyboard.press("g");
+    await page.keyboard.press("Space");
+    await page.keyboard.press("j");
+    await page.keyboard.press("j");
+    await page.keyboard.press("Space");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(menu.locator("[data-active]")).toContainText("view YAML");
+    await menu.getByRole("menuitem", { name: /diff the 2 marked revisions/ }).click();
+    await expect(versions).toHaveText(/^rev 1 \(.+\) → rev 4 \(.+\) · newest$/);
+    await expect(changed).toContainText('"front:1" → "front:3"');
+    await page.keyboard.press("[");
+    await expect(versions).toHaveText(/^rev 1 \(.+\) → rev 2 \(.+\) · 1 newer$/);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await page.keyboard.press("Escape"); // the marks
+
+    // ⇧-click on the entry, from a daemon set's pod: the daemon set's controller revisions in a split, the pods stay
+    await openRel(page, "rel-rollout-pods", 4);
+    await select(page, "rop-agent");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(menu.locator("[data-active]")).toContainText("view YAML");
+    await menu.getByRole("menuitem", { name: /rollout history/ }).click({ modifiers: ["Shift"] });
+    await expect.poll(shown).toBe("rel-controllerrevisions lab rcr-agent-3,rcr-agent-2,rcr-agent-1");
+    expect(Object.keys((await inspect(page)).panes)).toHaveLength(2);
+    await page.keyboard.press("Control+D");
+    await expect.poll(async () => Object.keys((await inspect(page)).panes)).toHaveLength(1);
+    await expect.poll(async () => {
+      const p = await focused(page);
+      return p.spec.resource === "rel-rollout-pods" && p.status?.synced ? p.rows[p.selected]?.key : "";
+    }).toBe("rop-agent");
+    // a pod nothing rolls out: no entry
+    await select(page, "rop-lone");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(menu.locator("[data-active]")).toContainText("view YAML");
+    await expect(menu.getByRole("menuitem", { name: /rollout history/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  });
+
   test("⌘O after a jump to events: the field selector stays behind (no field for it in the dialog)", async ({ page }) => {
     await openRel(page, "rel-pods", 6);
     await select(page, "rp-web-b");
@@ -8606,7 +8697,7 @@ test.describe("jump to (⌘J)", () => {
     // tape resource names; the pods are already listed above (same kind), so not repeated
     await expect(jump(page).getByRole("menuitem", { name: "rel-configmaps 2" })).toBeVisible();
     await expect(jump(page).getByRole("menuitem", { name: /^rel-pods/ })).toHaveCount(1); // the known entry only
-    await expect(jump(page).getByRole("menuitem", { name: /scan done/ })).toContainText("scanned 15 types");
+    await expect(jump(page).getByRole("menuitem", { name: /scan done/ })).toContainText("scanned 17 types");
     await jump(page).getByRole("menuitem", { name: "rel-configmaps 2" }).click();
     await expect.poll(async () => {
       const p = await focused(page);

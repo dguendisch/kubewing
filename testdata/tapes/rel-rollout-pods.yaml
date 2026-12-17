@@ -1,0 +1,17 @@
+# Relation tapes: see rel-pods.yaml. Pods of the rollout tapes, in lab: one
+# per workload kind (a deployment's via its replica set), and one without.
+filter: true
+pipeline:
+  source: {resource: rel-rollout-pods}
+columns:
+  - {name: Name, type: string, priority: 0}
+  - {name: Status, type: string, priority: 0}
+initial:
+  - object: {apiVersion: v1, kind: Pod, metadata: {name: front-7f-x, namespace: lab, uid: rop-front, labels: {app: front}, ownerReferences: [{apiVersion: apps/v1, kind: ReplicaSet, name: front-7f, uid: rr-front-7f, controller: true}], creationTimestamp: "2026-01-03T09:00:00Z"}, spec: {containers: [{name: app, image: "front:3"}]}, status: {phase: Running}}
+    cells: [front-7f-x, Running]
+  - object: {apiVersion: v1, kind: Pod, metadata: {name: ledger-0, namespace: lab, uid: rop-ledger, labels: {app: ledger}, ownerReferences: [{apiVersion: apps/v1, kind: StatefulSet, name: ledger, uid: ro-ledger, controller: true}], creationTimestamp: "2026-01-02T09:00:00Z"}, spec: {containers: [{name: db, image: "ledger:2"}]}, status: {phase: Running}}
+    cells: [ledger-0, Running]
+  - object: {apiVersion: v1, kind: Pod, metadata: {name: agent-x, namespace: lab, uid: rop-agent, labels: {app: agent}, ownerReferences: [{apiVersion: apps/v1, kind: DaemonSet, name: agent, uid: ro-agent, controller: true}], creationTimestamp: "2026-01-03T09:00:00Z"}, spec: {containers: [{name: agent, image: "agent:3"}]}, status: {phase: Running}}
+    cells: [agent-x, Running]
+  - object: {apiVersion: v1, kind: Pod, metadata: {name: lone, namespace: lab, uid: rop-lone, creationTimestamp: "2026-01-01T09:00:00Z"}, spec: {containers: [{name: app}]}, status: {phase: Running}}
+    cells: [lone, Running]

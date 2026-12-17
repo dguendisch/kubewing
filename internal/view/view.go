@@ -110,6 +110,8 @@ type colSpec struct {
 	stamp func(obj *unstructured.Unstructured) string
 	// fromCell: the server cell (cellIndex) completed from the object
 	fromCell func(obj *unstructured.Unstructured, cell any) string
+	// fromObject: the cell read from the object by Go (see revisionColumns)
+	fromObject func(obj *unstructured.Unstructured) string
 	// metric: the cell is from data outside the object (see SetMetrics)
 	metric         func(obj map[string]any, d metricData) string
 	metricFrom     metricSource
@@ -156,7 +158,9 @@ type View struct {
 	filters     []*expr.Program
 	greps       []pipeline.GrepTerm
 	hideHealthy bool
-	sortBy      [][]string // raw sort specs, resolved against cols
+	// revisions: the detail diff compares revisions (see revisions.go)
+	revisions bool
+	sortBy    [][]string // raw sort specs, resolved against cols
 
 	// shown: the configured columns (empty = the server's defaults), resolved
 	// against serverDefs, the column definitions of the last relist (nil = none
@@ -233,7 +237,7 @@ func New(p pipeline.Pipeline, opts Options) (*View, error) {
 	if err != nil {
 		return nil, err
 	}
-	v.filters, v.greps, v.hideHealthy, v.sortBy = st.filters, st.greps, st.hideHealthy, st.sortBy
+	v.filters, v.greps, v.hideHealthy, v.revisions, v.sortBy = st.filters, st.greps, st.hideHealthy, st.revisions, st.sortBy
 	cols, err := v.resolveColumns(p.Render.Columns, nil)
 	if err != nil {
 		return nil, err
@@ -264,6 +268,7 @@ type stages struct {
 	filters     []*expr.Program
 	greps       []pipeline.GrepTerm
 	hideHealthy bool
+	revisions   bool
 	sortBy      [][]string
 }
 
@@ -283,6 +288,8 @@ func compileStages(in []pipeline.Stage) (stages, error) {
 			st.sortBy = append(st.sortBy, s.Sort)
 		case s.HideHealthy:
 			st.hideHealthy = true
+		case s.Revisions:
+			st.revisions = true
 		}
 	}
 	return st, nil
@@ -302,7 +309,7 @@ func (v *View) SetStages(in []pipeline.Stage) error {
 		return err
 	}
 	v.p.Stages = in
-	v.filters, v.greps, v.hideHealthy = st.filters, st.greps, st.hideHealthy
+	v.filters, v.greps, v.hideHealthy, v.revisions = st.filters, st.greps, st.hideHealthy, st.revisions
 	if !slices.EqualFunc(v.sortBy, st.sortBy, slices.Equal) {
 		v.sortBy = st.sortBy
 		v.resolveSort()
@@ -406,6 +413,10 @@ func (v *View) availableColumns(defs []metav1.TableColumnDefinition) []colSpec {
 		out = defaultColumns(v.opts.Namespaced)
 	} else {
 		out = serverColumns(defs, v.opts.Namespaced, v.opts.Kind)
+	}
+	if extra := v.revisionColumns(); extra != nil {
+		at := slices.IndexFunc(out, func(c colSpec) bool { return c.info.Name == "NAME" }) + 1
+		out = slices.Insert(out, at, extra...)
 	}
 	out = append(out, metricColumns[v.opts.Kind]...)
 	if v.opts.Kind == "Node" && v.opts.Group == "" {
@@ -760,6 +771,8 @@ func (v *View) render(e *entry) {
 			val = c.condition.value(obj)
 		case c.stamp != nil:
 			val = c.stamp(e.item.Object)
+		case c.fromObject != nil:
+			val = c.fromObject(e.item.Object)
 		case c.metric != nil:
 			val = v.metricCell(c, e, v.metricData(e))
 		case c.cellIndex >= 0:
@@ -1214,6 +1227,12 @@ type DiffInfo struct {
 	Last   int    `json:"last"`
 	// Changes: To's field paths that differ from From, as `path: old → new`
 	Changes []string `json:"changes,omitempty"`
+	// Revisions: From and To are positions among a workload's revisions
+	// (a pane with the revisions stage), FromRevision and ToRevision their
+	// revision numbers, FromAt and ToAt when they were created.
+	Revisions    bool  `json:"revisions,omitempty"`
+	FromRevision int64 `json:"fromRevision,omitempty"`
+	ToRevision   int64 `json:"toRevision,omitempty"`
 }
 
 // Object returns the detail for a row key: its newest version diffed
@@ -1232,8 +1251,12 @@ func (v *View) ObjectAt(key string, to int) (Detail, bool) {
 		return Detail{}, false
 	}
 	d := Detail{Key: key, Name: e.item.Object.GetName(), Deleted: !e.deletedAt.IsZero()}
-	d.YAML = toYAML(v.full(e))
-	cur, prev, info := v.versions(e, to)
+	cur, prev, info, shown := v.versions(e, to)
+	if shown != e {
+		// another revision: its own YAML
+		d.Name, d.Deleted = shown.item.Object.GetName(), !shown.deletedAt.IsZero()
+	}
+	d.YAML = toYAML(v.full(shown))
 	d.CurNorm = toYAML(cur)
 	if prev != nil {
 		d.PrevNorm = toYAML(prev)
@@ -1254,15 +1277,22 @@ func (v *View) full(e *entry) *unstructured.Unstructured {
 
 // versions returns the normalized version to of a row and the one before
 // it (nil: none), as the detail diff shows them (see ObjectAt); info is nil
-// without recorded history for the row.
-func (v *View) versions(e *entry, to int) (cur, prev *unstructured.Unstructured, info *DiffInfo) {
+// without recorded history for the row. In a pane with the revisions
+// stage they're a revision's template and the one before (shown: the
+// revision's row; else it's e).
+func (v *View) versions(e *entry, to int) (cur, prev *unstructured.Unstructured, info *DiffInfo, shown *entry) {
+	if v.revisions {
+		if cur, prev, info, shown, ok := v.revisionVersions(e, to); ok {
+			return cur, prev, info, shown
+		}
+	}
 	if to <= 0 && !v.at.IsZero() && v.opts.History != nil {
 		// in the past: the version then (diffed against the one before)
 		to = v.opts.History.VersionAt(e.key, v.at)
 	}
 	p, ok := v.pair(e, to)
 	if !ok {
-		return e.norm, e.prev, nil
+		return e.norm, e.prev, nil, e
 	}
 	info = &DiffInfo{To: p.Cur.N, ToAt: p.Cur.At.UTC().Format(time.RFC3339), First: p.First, Last: p.Last}
 	if p.Prev != nil {
@@ -1272,7 +1302,7 @@ func (v *View) versions(e *entry, to int) (cur, prev *unstructured.Unstructured,
 			info.Changes = append(info.Changes, c.String())
 		}
 	}
-	return p.Cur.Object, prev, info
+	return p.Cur.Object, prev, info, e
 }
 
 // pair reads a row's versions from the history, if it recorded the row.
@@ -1288,6 +1318,9 @@ func (v *View) HasPrev(key string) bool {
 	e, ok := v.entries[key]
 	if !ok {
 		return false
+	}
+	if revisions, hasPrev := v.RevisionDiff(key); revisions {
+		return hasPrev
 	}
 	if v.opts.History != nil && e.item.Norm != nil {
 		if first, last := v.opts.History.Range(key); last > first {
@@ -1584,6 +1617,9 @@ func scalar(v any) string {
 func (v *View) Changes(key string) int {
 	e, ok := v.entries[key]
 	if !ok || v.opts.History == nil || e.item.Norm == nil {
+		return 0
+	}
+	if revisions, _ := v.RevisionDiff(key); revisions {
 		return 0
 	}
 	first, last := v.opts.History.Range(key)

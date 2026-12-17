@@ -173,7 +173,7 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
     case "detail.openSplit":
       return openSplitView(pane);
     case "object.diff":
-      return openObjectView(pane, { view: "yaml", diff: true }, false);
+      return void diffMarked(pane).then((done) => done || openObjectView(pane, { view: "yaml", diff: true }, false));
     case "object.copyName":
       return void hasMarks(pane).then((many) => (many ? copyMarkedNames(pane) : copyName(pane)));
     case "table.copy":
@@ -220,6 +220,10 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       return void openEvents();
     case "object.eventsSplit":
       return void openEvents(true);
+    case "object.rollout":
+      return void openRollout();
+    case "object.rolloutSplit":
+      return void openRollout(true);
     case "menu.runTab": {
       const o = s.overlay;
       if (o?.kind === "jump") return void runJump(o.index ?? 0, "tab");
@@ -508,7 +512,7 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
 }
 
 /** Commands of the object view that don't apply to a decoded value (its keys are the object view's). */
-const decodeBlocked = new Set<CommandId>(["object.describe", "object.jump", "object.events", "detail.showYaml", "detail.toggleDiff", "detail.toggleFreeze", "detail.refresh", "filter.fromDetail", "filter.fromDetailNot", "travel.field"]);
+const decodeBlocked = new Set<CommandId>(["object.describe", "object.jump", "object.events", "object.rollout", "detail.showYaml", "detail.toggleDiff", "detail.toggleFreeze", "detail.refresh", "filter.fromDetail", "filter.fromDetailNot", "travel.field"]);
 
 /** The loaded object viewers' local freeze toggles, shared by their buttons and shortcuts. */
 export const objectFreezeControls = new Map<string, () => void>();
@@ -528,6 +532,27 @@ function openObjectView(pane: S.PaneState, v: Pick<S.ObjectView, "view" | "diff"
   if (pane.object && !inSplit) return setUI((x) => S.setObject(S.closeOverlay(x), pane.id, (o) => ({ ...o, ...v, version: undefined, decode: undefined, describeGen: v.view === "describe" ? (o.describeGen ?? 0) + 1 : o.describeGen })));
   const object: S.ObjectView = { key, ...v };
   setUI((x) => (inSplit ? S.openObjectSplit(S.closeOverlay(x), object, pane.id) : S.openObject(S.closeOverlay(x), pane.id, object)));
+}
+
+/**
+ * Diff with two revisions of a rollout history marked: those two, the
+ * older against the newer (Go orders them), in the newer one's object
+ * view; [ / ] step on from there. false: not two marked revisions (the
+ * diff is the cursor row's).
+ */
+async function diffMarked(pane: S.PaneState): Promise<boolean> {
+  if (pane.object || !pane.serverId || markedCount(pane) !== 2) return false;
+  try {
+    const rows = await bridge().marked(pane.serverId);
+    if (rows.length !== 2 || !rows.every((r) => r.revision)) return false;
+    // display order, the newest revision first
+    const object: S.ObjectView = { key: rows[0]!.key, view: "yaml", diff: true, against: rows[1]!.key };
+    setUI((x) => S.openObject(S.closeOverlay(x), pane.id, object));
+    return true;
+  } catch (e) {
+    flash(pane.id, errorText(e), true);
+    return true;
+  }
 }
 
 /**
@@ -1807,6 +1832,26 @@ async function openEvents(inSplit = false) {
   if (!pane.serverId || !key) return;
   try {
     const target = await bridge().eventsTarget(pane.serverId, key);
+    setUI(S.closeOverlay);
+    await jumpTo(pane.id, target, inSplit, key, "row");
+  } catch (e) {
+    flash(pane.id, errorText(e), true);
+  }
+}
+
+/**
+ * Rollout history (row menu, unbound by default): the pane jumps to the
+ * rollout history of the row's deployment, stateful set or daemon set
+ * (itself, or the one running it): its revisions, the newest first, whose
+ * diff compares a revision with the one before. ⌘← goes back to the row;
+ * in a split: ⇧⏎ or ⇧-click on the menu entry. Go builds the target.
+ */
+async function openRollout(inSplit = false) {
+  const pane = S.focusedPane(useUI.getState());
+  const key = selectedKey(pane);
+  if (!pane.serverId || !key) return;
+  try {
+    const target = await bridge().rolloutTarget(pane.serverId, key);
     setUI(S.closeOverlay);
     await jumpTo(pane.id, target, inSplit, key, "row");
   } catch (e) {

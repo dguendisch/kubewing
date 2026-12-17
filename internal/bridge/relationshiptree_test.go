@@ -135,7 +135,7 @@ func (a treeActor) ListRelationPage(ctx context.Context, c, r, ns, ls, fs, curso
 
 func TestRelationshipTreeMissingForbiddenAndRecreated(t *testing.T) {
 	s, op := relSetup(t)
-	p := openSynced(t, s, "source: {resource: rel-replicasets}", 2)
+	p := openSynced(t, s, "source: {resource: rel-replicasets}", 5)
 	root, err := s.RelationshipRoot(p.Pane, "rr-api-1a2b")
 	if err != nil {
 		t.Fatal(err)

@@ -117,6 +117,8 @@ export interface DecodeRequest {
   which: "yaml" | "norm";
   to: number;
   diff?: boolean;
+  /** A rollout history's two marked revisions: the diff is of key's and this one's (see objectPair). */
+  against?: string;
   levels: DecodeLevel[];
 }
 
@@ -284,6 +286,10 @@ export interface DiffInfo {
   last: number;
   /** What changed from → to, as `path: old → new`. */
   changes?: string[];
+  /** A rollout history: from/to/first/last are positions among the workload's revisions, these their revision numbers (from/toAt: created). */
+  revisions?: boolean;
+  fromRevision?: number;
+  toRevision?: number;
 }
 
 export interface ContextList {
@@ -728,6 +734,8 @@ export interface MarkedRow {
   restart?: string;
   /** It has pods to tail (as RowInfo.logs). */
   logs?: boolean;
+  /** A revision in a rollout history (two of them diff against each other). */
+  revision?: boolean;
   /** Its cells as the table shows them, in the pane's column order (copy cells: the table holds only the rows in view). */
   cells?: string[];
 }
@@ -816,6 +824,10 @@ export interface JumpTarget {
   filter?: string;
   grep?: string;
   hideHealthy?: boolean;
+  /** A rollout history: the diff compares revisions (the pipeline's revisions stage). */
+  revisions?: boolean;
+  /** A rollout history's workload, for the header and title (the filter has only its UID). */
+  rolloutOf?: { kind: string; name: string };
 }
 
 /** Mirrors relations.Relation: one jump menu entry. */
@@ -933,6 +945,10 @@ export interface RowInfo {
   hasPrev?: boolean;
   /** With recorded history: how many changes of the row are kept (the diff steps through them). */
   changes?: number;
+  /** A revision in a rollout history: its diff compares it with the revision before (hasPrev: there is one). */
+  revisions?: boolean;
+  /** The row has a rollout history (a deployment, stateful set or daemon set, or what one of them runs). */
+  history?: boolean;
   pod?: boolean;
   /** A v1 Service: port-forward goes to one of its pods. */
   service?: boolean;
@@ -1264,6 +1280,8 @@ export interface Transport {
   resync(pane: string): Promise<void>;
   /** A row's detail; `to` diffs that version against the one before (omitted / 0 = the newest). */
   object(pane: string, key: string, to?: number): Promise<Detail>;
+  /** In a rollout history: two revisions diffed, the older's pod template against the newer's, in either order. */
+  objectPair(pane: string, key: string, against: string): Promise<Detail>;
   /** Starts or stops history recording for the pane's source (every split on it). */
   setRecording(pane: string, on: boolean): Promise<void>;
   /** Shows the pane as of `at` (RFC 3339; "" = live); starts recording if needed. */
@@ -1371,6 +1389,8 @@ export interface Transport {
   fieldRelations(pane: string, text: string, line: number): Promise<Relation[]>;
   /** Where v goes: the events about the row's object (read-only; refused for an event). */
   eventsTarget(pane: string, key: string): Promise<JumpTarget>;
+  /** The rollout history of a row's workload (its revisions); rejects when nothing rolls it out. */
+  rolloutTarget(pane: string, key: string): Promise<JumpTarget>;
   /** Every resource type with objects owned by the row (lists all types: explicit only). */
   ownedScan(pane: string, key: string): Promise<OwnedScan>;
   /** The observability UIs of the row's shoot or the pane's (may connect to the garden: asked for on request). */

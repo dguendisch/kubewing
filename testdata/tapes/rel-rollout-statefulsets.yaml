@@ -1,0 +1,11 @@
+# Relation tapes: see rel-pods.yaml. A stateful set with a rollout history
+# (rel-controllerrevisions), in lab.
+filter: true
+pipeline:
+  source: {resource: rel-rollout-statefulsets}
+columns:
+  - {name: Name, type: string, priority: 0}
+  - {name: Ready, type: string, priority: 0}
+initial:
+  - object: {apiVersion: apps/v1, kind: StatefulSet, metadata: {name: ledger, namespace: lab, uid: ro-ledger, creationTimestamp: "2026-01-01T09:00:00Z"}, spec: {replicas: 1, selector: {matchLabels: {app: ledger}}, template: {metadata: {labels: {app: ledger}}, spec: {containers: [{name: db, image: "ledger:2"}]}}}}
+    cells: [ledger, 1/1]

@@ -1,0 +1,11 @@
+# Relation tapes: see rel-pods.yaml. A daemon set with a rollout history
+# (rel-controllerrevisions), in lab.
+filter: true
+pipeline:
+  source: {resource: rel-rollout-daemonsets}
+columns:
+  - {name: Name, type: string, priority: 0}
+  - {name: Ready, type: string, priority: 0}
+initial:
+  - object: {apiVersion: apps/v1, kind: DaemonSet, metadata: {name: agent, namespace: lab, uid: ro-agent, creationTimestamp: "2026-01-01T09:00:00Z"}, spec: {selector: {matchLabels: {app: agent}}, template: {metadata: {labels: {app: agent}}, spec: {containers: [{name: agent, image: "agent:3"}]}}}}
+    cells: [agent, 2]

@@ -79,6 +79,7 @@ const layout: { title: string; entries: Entry[] }[] = [
       null,
       ["Jump To…", "object.jump"],
       ["Events", "object.events"],
+      ["Rollout History", "object.rollout"],
       ["All Actions…", "object.menu"],
     ],
   },

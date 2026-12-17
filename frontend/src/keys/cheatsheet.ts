@@ -165,6 +165,8 @@ const sections: { title: string; rows: Row[] }[] = [
       row("open related set as table", "relationships.table"),
       row("events of the row (⌘← back)", "object.events"),
       row("events of the row in a split to the right", "object.eventsSplit"),
+      row("rollout history of the row's deployment, stateful set or daemon set (row menu; ⌘← back)", "object.rollout"),
+      row("rollout history in a split to the right (row menu: ⇧⏎ or ⇧-click on its entry)", "object.rolloutSplit"),
       row("jump (or open a ⌘⇧O cluster) into a split below", "menu.runSplit"),
       row("jump (or open a ⌘⇧O cluster) into a new tab", "menu.runTab"),
       row("back / forward (jumps, ⌘O)", "history.back", "history.forward"),

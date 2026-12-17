@@ -46,6 +46,17 @@ type Target struct {
 	Filter        string `json:"filter,omitempty"`
 	Grep          string `json:"grep,omitempty"`
 	HideHealthy   bool   `json:"hideHealthy,omitempty"`
+	// Revisions: a rollout history (the pipeline's revisions stage)
+	Revisions bool `json:"revisions,omitempty"`
+	// RolloutOf names the workload of a rollout history, for the pane's
+	// header and title (the filter has only its UID).
+	RolloutOf *Named `json:"rolloutOf,omitempty"`
+}
+
+// Named is an object by kind and name, for display.
+type Named struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
 }
 
 // Relation is one jump menu entry.
@@ -100,6 +111,8 @@ func FromPipeline(p pipeline.Pipeline) Target {
 			t.Grep = s.Grep
 		case s.HideHealthy:
 			t.HideHealthy = true
+		case s.Revisions:
+			t.Revisions = true
 		}
 	}
 	if len(filters) == 1 {
@@ -588,4 +601,77 @@ func Events(obj *unstructured.Unstructured, eventResource string) Target {
 		Namespace:     obj.GetNamespace(),
 		FieldSelector: "involvedObject.kind=" + obj.GetKind() + ",involvedObject.name=" + obj.GetName(),
 	}
+}
+
+// Workload is a workload whose revisions make its rollout history.
+type Workload struct {
+	Kind, Namespace, Name, UID string
+}
+
+// RolloutKind is the kind of a workload's revisions: a Deployment's
+// ReplicaSets, a StatefulSet's or DaemonSet's ControllerRevisions.
+func (w Workload) RolloutKind() string {
+	if w.Kind == "Deployment" {
+		return "ReplicaSet"
+	}
+	return "ControllerRevision"
+}
+
+// Rollout is the pane showing a workload's rollout history: its revisions
+// (resource, as resolved), the newest first (the pane's default sort).
+func Rollout(w Workload, resource string) Target {
+	return Target{Resource: resource, Namespace: w.Namespace, Filter: OwnedFilter(w.UID), Revisions: true, RolloutOf: &Named{Kind: w.Kind, Name: w.Name}}
+}
+
+// RolloutOwner is the workload whose rollout history a row is part of:
+// the row itself (an apps/v1 Deployment, StatefulSet or DaemonSet), or
+// its controller among them. A pod's replica set, or a replica set, has
+// the deployment as its controller in turn: via is set then, and the
+// caller looks it up for its owner. ok false: no rollout history.
+func RolloutOwner(obj *unstructured.Unstructured) (w Workload, via *Owner, ok bool) {
+	gv, _ := schema.ParseGroupVersion(obj.GetAPIVersion())
+	self := Workload{Kind: obj.GetKind(), Namespace: obj.GetNamespace(), Name: obj.GetName(), UID: string(obj.GetUID())}
+	if gv.Group == "apps" {
+		switch obj.GetKind() {
+		case "Deployment", "StatefulSet", "DaemonSet":
+			return self, nil, true
+		}
+	}
+	c, ok := controllerOf(obj)
+	if !ok {
+		return Workload{}, nil, false
+	}
+	owner := Workload{Kind: c.Kind, Namespace: obj.GetNamespace(), Name: c.Name, UID: c.UID}
+	switch {
+	case c.Kind == "Deployment" && (gv.Group == "apps" && obj.GetKind() == "ReplicaSet"):
+		return owner, nil, true
+	case c.Kind == "StatefulSet" || c.Kind == "DaemonSet":
+		// a pod or a controller revision
+		return owner, nil, true
+	case c.Kind == "ReplicaSet" && obj.GetKind() == "Pod" && gv.Group == "":
+		return Workload{}, &c, true
+	}
+	return Workload{}, nil, false
+}
+
+// DeploymentOf is the deployment controlling a replica set, read from its
+// owner references only: a metadata lookup's object is typed as
+// meta.k8s.io PartialObjectMetadata, not as a ReplicaSet.
+func DeploymentOf(rs *unstructured.Unstructured) (Workload, bool) {
+	c, ok := controllerOf(rs)
+	if !ok || c.Kind != "Deployment" {
+		return Workload{}, false
+	}
+	return Workload{Kind: c.Kind, Namespace: rs.GetNamespace(), Name: c.Name, UID: c.UID}, true
+}
+
+// controllerOf is obj's controller among the apps/v1 workloads.
+func controllerOf(obj *unstructured.Unstructured) (Owner, bool) {
+	for _, r := range obj.GetOwnerReferences() {
+		gv, _ := schema.ParseGroupVersion(r.APIVersion)
+		if r.Controller != nil && *r.Controller && gv.Group == "apps" {
+			return Owner{APIVersion: r.APIVersion, Kind: r.Kind, Name: r.Name, UID: string(r.UID), Controller: true}, true
+		}
+	}
+	return Owner{}, false
 }

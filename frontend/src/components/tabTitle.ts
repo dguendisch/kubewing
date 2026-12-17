@@ -15,6 +15,10 @@ export function resourceLabel(p: Pick<PaneState, "spec" | "type" | "ambiguous">)
   return { name: full.slice(0, dot), group: p.ambiguous ? full.slice(dot) : "", full };
 }
 
+/** A rollout history's name in the header: its workload by kind and name ("rollout history: deployment web"). */
+export const rolloutLabel = (spec: { rolloutOf?: { kind: string; name: string } }) =>
+  `rollout history${spec.rolloutOf ? `: ${spec.rolloutOf.kind.toLowerCase()} ${spec.rolloutOf.name}` : ""}`;
+
 /**
  * A pane's title: its name exactly as given; else the context label (safety
  * rule), the mark of the Gardener plane it shows (icon: ◉ shoot, ⛭ control
@@ -28,6 +32,7 @@ export const paneTitle = (p: PaneState | undefined, rule?: SafetyRule, icon = ""
   // ⌘⇧O's pane listing nothing yet: its cluster
   if (!p.spec.resource && !p.term && !p.logs) return `${lead}${clusterLabel(p.spec.context) || "…"}`;
   if (p.relationships && !p.object) return lead + (p.relationships.mode === "access" ? "Access · " : p.relationships.mode === "rbac" ? "RBAC · " : "Relationship tree · ") + (p.relationships.root.object.name || "custom check");
+  if (p.spec.revisions) return `${lead}rollout history${p.spec.rolloutOf ? `: ${p.spec.rolloutOf.name}` : ""}`;
   const r = resourceLabel(p);
   return `${lead}${r.name}${r.group}${p.spec.namespace ? ` · ${p.spec.namespace}` : ""}`;
 };

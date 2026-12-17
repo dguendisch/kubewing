@@ -39,6 +39,8 @@ Need the whole namespace? Open `all` to list every object of every type, includi
 
 ![Recorded deployment changes with a timeline beside a YAML diff showing a container image update](docs/screenshots/time-travel.png)
 
+No recording needed for what the cluster keeps anyway: **rollout history in the row menu shows a deployment's, stateful set's or daemon set's rollout history**, and its diff steps from revision to revision.
+
 Changes are keyed by UID: changed cells, added and deleted rows, and a marker for changes outside the visible columns. AGE ticks, resourceVersion, managedFields and heartbeats stay out of the diff. A recreated object is a removal plus an addition.
 
 ### Decode, then go deeper

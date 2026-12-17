@@ -1,0 +1,11 @@
+# Relation tapes: see rel-pods.yaml. A deployment with a rollout history:
+# its replica sets (revisions 1, 2, 4) are in rel-replicasets, in lab.
+filter: true
+pipeline:
+  source: {resource: rel-rollout-deployments}
+columns:
+  - {name: Name, type: string, priority: 0}
+  - {name: Ready, type: string, priority: 0}
+initial:
+  - object: {apiVersion: apps/v1, kind: Deployment, metadata: {name: front, namespace: lab, uid: ro-front, labels: {app: front}, creationTimestamp: "2026-01-01T09:00:00Z"}, spec: {replicas: 2, selector: {matchLabels: {app: front}}, template: {metadata: {labels: {app: front}}, spec: {containers: [{name: app, image: "front:3", env: [{name: MODE, value: fast}]}]}}}}
+    cells: [front, 2/2]

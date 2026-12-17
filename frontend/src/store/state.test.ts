@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bottomCorners, edgeShare, grid, stackBelow, insert, insertEdge, leaf, nearestSide, neighbor, paneIds, rects, resize, sidePart, split, valid, type Layout } from "./layout";
 import * as S from "./state";
-import { paneTitle, resourceLabel, tabTitle } from "../components/tabTitle";
+import { paneTitle, resourceLabel, rolloutLabel, tabTitle } from "../components/tabTitle";
 import { moveTabMenu, openTabMenu, runTabMenu, tabMenuItems, targetsActive } from "../components/tabActions";
 
 const ids = (s: S.UIState) => paneIds(S.activeTab(s).layout);
@@ -161,6 +161,15 @@ describe("jumps and their history", () => {
     const node = S.jumpSpec(from, { resource: "pods", fieldSelector: "spec.nodeName=n1" });
     expect(node.fieldSelector).toBe("spec.nodeName=n1");
     expect(S.pipelineYAML(node)).toBe(JSON.stringify({ source: { resource: "pods", cluster: "kind", fieldSelector: "spec.nodeName=n1" } }));
+    // a rollout history: the revisions stage, carried by the spec
+    const history = S.jumpSpec(from, { resource: "replicasets.apps", namespace: "shop", filter: 'o.metadata.ownerReferences.exists(r, r.uid == "u")', revisions: true, rolloutOf: { kind: "Deployment", name: "web" } });
+    expect(history).toMatchObject({ revisions: true, rolloutOf: { kind: "Deployment", name: "web" } });
+    // named in the header and the tab: the filter has only the UID
+    expect(rolloutLabel(history)).toBe("rollout history: deployment web");
+    expect(tabTitle(undefined, { ...S.initialState().panes.v1!, spec: history })).toBe("rollout history: web");
+    expect(tabTitle(undefined, { ...S.initialState().panes.v1!, spec: { ...history, rolloutOf: undefined } })).toBe("rollout history");
+    expect(JSON.parse(S.pipelineYAML(history)).stages).toEqual([{ filter: 'o.metadata.ownerReferences.exists(r, r.uid == "u")' }, { revisions: true }]);
+    expect(S.jumpSpec(history, owner).revisions).toBeUndefined();
     // a field selector is part of the source: changing it re-subscribes
     expect(S.sameSource(from, { ...from, fieldSelector: "spec.nodeName=n1" })).toBe(false);
     expect(S.sameSource(from, { ...from, fieldSelector: "" })).toBe(true);
@@ -1697,6 +1706,20 @@ describe("object diff versions ([ / ])", () => {
     // range still the newest's (v5), version already asked for v4: the next [ goes to v3
     expect(version(S.stepVersion(diffOpen(4), "v1", -1, range))).toBe(3);
     expect(S.stepVersion(diffOpen(3), "v1", -1, range)).toEqual(diffOpen(3));
+  });
+
+  it("two marked revisions diffed: [ / ] step on from the newer one, as a plain revision diff", () => {
+    const s = S.updatePane(S.initialState(), "v1", (p) => ({ ...p, object: { key: "r4", view: "yaml", diff: true, against: "r1" } }));
+    const stepped = S.stepVersion(s, "v1", -1, { to: 3, first: 1, last: 3, pinned: true });
+    expect(stepped.panes.v1!.object).toMatchObject({ version: 2, against: undefined });
+  });
+
+  it("a rollout history's revisions: stepping to the newest keeps it (an unset version is the row's own revision)", () => {
+    const revs = { to: 1, first: 1, last: 3, pinned: true };
+    let s = S.stepVersion(diffOpen(2), "v1", 1, { ...revs, to: 2 });
+    expect(version(s)).toBe(3);
+    s = S.stepVersion(diffOpen(), "v1", 1, revs);
+    expect(version(s)).toBe(2);
   });
 
   it("back at the newest it follows new versions again", () => {

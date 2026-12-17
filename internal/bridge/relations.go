@@ -515,6 +515,52 @@ func (s *Service) EventsTarget(paneID, key string) (relations.Target, error) {
 	return relations.Events(obj, resource), nil
 }
 
+// RolloutTarget is where rollout history goes from a row: the revisions
+// of its workload (itself, or the deployment, stateful set or daemon set
+// running it), newest first, their diff comparing revisions. A pod of a
+// replica set needs the replica set looked up for its deployment.
+func (s *Service) RolloutTarget(paneID, key string) (relations.Target, error) {
+	rel, err := s.relator()
+	if err != nil {
+		return relations.Target{}, err
+	}
+	pn, obj, err := s.rowObject(paneID, key)
+	if err != nil {
+		return relations.Target{}, err
+	}
+	pn.mu.Lock()
+	cluster, kind := pn.p.Source.Cluster, pn.res.Kind
+	pn.mu.Unlock()
+	obj = withKind(obj, kind)
+	w, via, ok := relations.RolloutOwner(obj)
+	if !ok {
+		return relations.Target{}, fmt.Errorf("%s %s has no rollout history: not a deployment, stateful set or daemon set, nor run by one", strings.ToLower(obj.GetKind()), obj.GetName())
+	}
+	if via != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), relationWait)
+		defer cancel()
+		resource, _, err := rel.ResolveKind(cluster, via.APIVersion, via.Kind)
+		if err != nil {
+			return relations.Target{}, err
+		}
+		rs, err := rel.GetMetadata(ctx, cluster, resource, obj.GetNamespace(), via.Name)
+		if err != nil {
+			return relations.Target{}, fmt.Errorf("replicaset %s: %s", via.Name, shortErr(err))
+		}
+		if via.UID != "" && string(rs.GetUID()) != via.UID {
+			return relations.Target{}, fmt.Errorf("replicaset %s was recreated (another object of that name)", via.Name)
+		}
+		if w, ok = relations.DeploymentOf(rs); !ok {
+			return relations.Target{}, fmt.Errorf("replicaset %s isn't run by a deployment: no rollout history", via.Name)
+		}
+	}
+	resource, _, err := rel.ResolveKind(cluster, "apps/v1", w.RolloutKind())
+	if err != nil {
+		return relations.Target{}, err
+	}
+	return relations.Rollout(w, resource), nil
+}
+
 // withKind fills in an object's kind from the pane's resource if the
 // object lacks it.
 func withKind(obj *unstructured.Unstructured, kind string) *unstructured.Unstructured {

@@ -469,6 +469,7 @@ With rows marked, the multi actions act on them, not on the cursor row (unless i
 - **Scale**: one number for all, each row's current replicas listed.
 - **Rollout restart**: always confirmed, listing the workloads.
 - **Delete**: always confirmed, listing the objects; its [options](#delete) apply to each.
+- **Diff**: in a [rollout history](#rollout-history), exactly two marked revisions diff against each other.
 - **Logs**: one tail over the pods of every marked row (see [Logs](#12-logs)).
 - **Debug container**: one dialog for all pods, at most 8. The target is empty for each pod's own default container, `-` for none, or a container every marked pod has. Each pod gets its debug container in a pane of its own, all in a new tab named **debug ×N**, stacked one below the other (more than 3: in two columns).
 
@@ -636,6 +637,8 @@ A field manager is an arbitrary client name, so these are **candidates**, not pr
   ```
   spec.containers[name=app].image: "web:1" → "web:2"
   ```
+
+- In a [rollout history](#rollout-history), the diff compares a revision's pod template with the revision before it instead, and `[` / `]` step through the revisions.
 
 ### Describe: `⇧D`
 
@@ -860,6 +863,25 @@ The jump menu reads metadata only: it works on read-only contexts and on deleted
 
 `v` (also in the YAML view, or **events** in the row menu or the jump menu) turns the pane into the events about that object: `events` with a field selector like `involvedObject.kind=Pod,involvedObject.name=web-0`, in the object's namespace (all namespaces for cluster-scoped objects). `⇧V` opens them in a split to the right instead, the row (or object) staying as it is. Matched by kind and name, as `kubectl describe` does. It's a live watch, so new events show up as they happen. It works on deleted rows too (events outlive their object for a while), and on objects without events yet (to wait for them).
 
+### Rollout history
+
+**Rollout history** in the row menu (`⌘⏎`, right after events) turns the pane into the rollout history of a deployment, stateful set or daemon set: its revisions, the newest first. It works on the workload itself and on what it runs: its pods, a deployment's replica sets, a stateful or daemon set's controller revisions. `⇧⏎` or a `⇧`-click on the entry opens it in a split to the right. `⌘←` goes back to the row. The header names it for its workload (**rollout history: deployment web**, the tab **rollout history: web**), with the listed resource in its hover card. It has no key of its own; bind `object.rollout` in `keybindings.yaml` for one.
+
+- A deployment's revisions are its **replica sets**. They have a **REVISION** column, which kubectl doesn't show; IMAGES is among the wide columns. A stateful or daemon set's revisions are its **controller revisions**, with their REVISION and an **IMAGES** column.
+- The cluster keeps only the last revisions, 10 by default (the workload's `revisionHistoryLimit`).
+- Revision numbers can have gaps: rolling back to an old revision gives it the next number.
+- It's a live watch, so a new rollout shows up as it starts.
+
+`d` in a revision's YAML view (or **diff previous revision** in the row menu) compares its pod template with the one of the revision before it. `[` / `]` step to older / newer revisions; the header shows which two are compared and when they were created (`rev 2 (3d ago) → rev 4 (2h ago)`), with the changed fields above the diff:
+
+```
+spec.template.spec.containers[name=app].image: "web:2.3.0" → "web:2.3.1"
+```
+
+To compare two revisions that aren't neighbors, [mark](#marking-rows) them and pick **diff the 2 marked revisions** in the row menu: the older one's template against the newer one's. `[` / `]` then step on from the newer one as above.
+
+A replica set's `pod-template-hash` label differs between any two revisions, so it's always among the changes. Only pod template changes make a revision: a changed replica count or update strategy doesn't appear here.
+
 ### Back and forward: `⌘←` / `⌘→`
 
 Each pane keeps a history, as a browser does. Jumps and `⌘O` to a new source are steps; filter edits belong to the view they're on and come back with it. Loaded tables keep their watches while in that history, so Back and Forward reuse their objects instead of listing everything again. History keeps up to 50 entries per direction; dropping an entry or closing its pane releases its table when nothing else uses it. The tables move with the pane to another window.
@@ -875,7 +897,7 @@ Each pane keeps a history, as a browser does. Jumps and `⌘O` to a new source a
 
 ### The row menu: `⌘⏎`
 
-`⌘⏎` or a right-click on a row lists the operations its kind has, with their shortcuts from the live keymap: exec only on pods, scale only on workloads, cordon only on nodes, and so on. The entries come in groups: viewing and copying (YAML, edit, describe, events, diff, copy), then navigation (relationship tree, RBAC and jump to), then shells, port-forward and logs, then changes (label, annotate, scale, rollout restart, and on nodes cordon or uncordon and drain), and delete last. Entries unavailable just now are disabled and say why ("read-only context", "deployment is paused", "no change seen yet"); the shortcut of an operation the row doesn't have says why in the status line. The menu bar's **Object** menu keeps its entries whatever the row. `j`/`k` move (wrapping around), `⏎` runs, `Esc` or a click elsewhere closes. View YAML, edit YAML, describe and events show their split key too (`⇧⏎`, `⇧E`, `⇧D`, `⇧V`), and `⇧⏎` on the entry runs the split variant.
+`⌘⏎` or a right-click on a row lists the operations its kind has, with their shortcuts from the live keymap: exec only on pods, scale only on workloads, cordon only on nodes, and so on. The entries come in groups: viewing and copying (YAML, edit, describe, events, rollout history, diff, copy), then navigation (relationship tree, RBAC and jump to), then shells, port-forward and logs, then changes (label, annotate, scale, rollout restart, and on nodes cordon or uncordon and drain), and delete last. Entries unavailable just now are disabled and say why ("read-only context", "deployment is paused", "no change seen yet"); the shortcut of an operation the row doesn't have says why in the status line. The menu bar's **Object** menu keeps its entries whatever the row. `j`/`k` move (wrapping around), `⏎` runs, `Esc` or a click elsewhere closes. View YAML, edit YAML, describe and events show their split key too (`⇧⏎`, `⇧E`, `⇧D`, `⇧V`), and `⇧⏎` on the entry runs the split variant.
 
 | Key | Action |
 |---|---|
@@ -886,6 +908,7 @@ Each pane keeps a history, as a browser does. Jumps and `⌘O` to a new source a
 | `⌘C` / `⌘⇧C` | copy name / copy cell(s)… |
 | `⌘J` | jump to… |
 | `v` | events (`⇧V` in a split) |
+| — | rollout history (row menu; `⇧⏎` in a split) |
 | `l` | logs… (`⌥L` for the whole pane) |
 | `x` | exec shell |
 | `b` | debug container… |

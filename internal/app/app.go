@@ -233,6 +233,12 @@ func (a *App) FieldRelations(pane, text string, line int) ([]relations.Relation,
 func (a *App) EventsTarget(pane, key string) (relations.Target, error) {
 	return a.svc.EventsTarget(pane, key)
 }
+func (a *App) ObjectPair(pane, key, against string) (view.Detail, error) {
+	return a.svc.ObjectPair(pane, key, against)
+}
+func (a *App) RolloutTarget(pane, key string) (relations.Target, error) {
+	return a.svc.RolloutTarget(pane, key)
+}
 func (a *App) OwnedScan(pane, key string) (bridge.OwnedScanResult, error) {
 	return a.svc.OwnedScan(pane, key)
 }

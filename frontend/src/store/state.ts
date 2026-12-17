@@ -23,6 +23,10 @@ export interface PaneSpec {
   hideHealthy?: boolean;
   /** Sorts by a column (a header click): its name, "-" in front = descending; unset = kubectl's order. */
   sort?: string;
+  /** A rollout history: the rows are revisions, the diff compares one with the revision before (the revisions stage). */
+  revisions?: boolean;
+  /** A rollout history's workload, for the header and title (not sent to Go: the filter selects by its UID). */
+  rolloutOf?: { kind: string; name: string };
 }
 
 /** A header click: by that column ascending, then descending, then back to kubectl's order. */
@@ -104,6 +108,8 @@ export interface ObjectView {
   diff?: boolean;
   /** diff: the version shown (diffed against the one before); unset = follow the newest. */
   version?: number;
+  /** diff in a rollout history: the other of two marked revisions; the diff is of these two (older → newer) until [ / ] step on. */
+  against?: string;
   /** describe: bumped by r (re-run); each value is exactly one describe call = one "look". */
   describeGen?: number;
   /** "pod/web-0" once loaded, for the tab and the history list. */
@@ -1750,7 +1756,7 @@ export function setEdit(s: UIState, paneId: string, f: (e: EditState) => EditSta
  * load is under way. Stepping to the newest follows it again (version
  * unset), so new changes show as they come in.
  */
-export function stepVersion(s: UIState, paneId: string, dir: -1 | 1, range: { to: number; first: number; last: number } | undefined): UIState {
+export function stepVersion(s: UIState, paneId: string, dir: -1 | 1, range: { to: number; first: number; last: number; pinned?: boolean } | undefined): UIState {
   const o = s.panes[paneId]?.object;
   if (!o || !range || o.edit) return s;
   if (o.decode) {
@@ -1759,13 +1765,13 @@ export function stepVersion(s: UIState, paneId: string, dir: -1 | 1, range: { to
     const from = d.version ?? range.to;
     const to = Math.max(range.first, Math.min(from + dir, range.last));
     if (to === from) return s;
-    return setObject(s, paneId, (x) => ({ ...x, decode: { ...d, version: to >= range.last ? undefined : to, gen: d.gen + 1 } }));
+    return setObject(s, paneId, (x) => ({ ...x, against: undefined, decode: { ...d, version: !range.pinned && to >= range.last ? undefined : to, gen: d.gen + 1 } }));
   }
   if (!o.diff || o.view === "describe") return s;
   const from = o.version ?? range.to;
   const to = Math.max(range.first, Math.min(from + dir, range.last));
   if (to === from) return s;
-  return setObject(s, paneId, (x) => ({ ...x, version: to >= range.last ? undefined : to }));
+  return setObject(s, paneId, (x) => ({ ...x, against: undefined, version: !range.pinned && to >= range.last ? undefined : to }));
 }
 
 /** ⏎ in an object view: the field on its line (0-based) decoded; in a decoded YAML, a level deeper. */
@@ -1889,6 +1895,7 @@ export function pipelineYAML(spec: PaneSpec): string {
     ...(spec.filter ? [{ filter: spec.filter }] : []),
     ...(spec.grep ? [{ grep: spec.grep }] : []),
     ...(spec.sort ? [{ sort: [spec.sort] }] : []),
+    ...(spec.revisions ? [{ revisions: true }] : []),
   ];
   if (stages.length) p.stages = stages;
   return JSON.stringify(p);
@@ -1929,6 +1936,8 @@ export function jumpSpec(from: PaneSpec, t: JumpTarget): PaneSpec {
   const jumpFilter = t.filter === from.filter ? from.jumpFilter : t.filter;
   if (t.filter && jumpFilter) spec.jumpFilter = jumpFilter;
   if (t.hideHealthy) spec.hideHealthy = true;
+  if (t.revisions) spec.revisions = true;
+  if (t.revisions && t.rolloutOf) spec.rolloutOf = t.rolloutOf;
   return spec;
 }
 

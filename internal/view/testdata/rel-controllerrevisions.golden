@@ -1,0 +1,79 @@
+--- frame 0
+{
+  "seq": 1,
+  "columns": [
+    {
+      "name": "NAMESPACE"
+    },
+    {
+      "name": "NAME"
+    },
+    {
+      "name": "CONTROLLER"
+    },
+    {
+      "name": "REVISION",
+      "type": "number"
+    }
+  ],
+  "total": 5,
+  "offset": 0,
+  "order": [
+    "rcr-agent-1",
+    "rcr-agent-2",
+    "rcr-agent-3",
+    "rcr-ledger-1",
+    "rcr-ledger-2"
+  ],
+  "rows": [
+    {
+      "key": "rcr-agent-1",
+      "cells": [
+        "lab",
+        "agent-1a",
+        "daemonset.apps/agent",
+        "1"
+      ]
+    },
+    {
+      "key": "rcr-agent-2",
+      "cells": [
+        "lab",
+        "agent-2b",
+        "daemonset.apps/agent",
+        "2"
+      ]
+    },
+    {
+      "key": "rcr-agent-3",
+      "cells": [
+        "lab",
+        "agent-3c",
+        "daemonset.apps/agent",
+        "3"
+      ]
+    },
+    {
+      "key": "rcr-ledger-1",
+      "cells": [
+        "lab",
+        "ledger-6c8b",
+        "statefulset.apps/ledger",
+        "1"
+      ]
+    },
+    {
+      "key": "rcr-ledger-2",
+      "cells": [
+        "lab",
+        "ledger-7d9c",
+        "statefulset.apps/ledger",
+        "2"
+      ]
+    }
+  ],
+  "status": {
+    "synced": true,
+    "objects": 5
+  }
+}

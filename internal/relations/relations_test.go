@@ -397,3 +397,20 @@ func TestEvents(t *testing.T) {
 		t.Errorf("node = %+v", got)
 	}
 }
+
+// A replica set as a metadata lookup returns it: typed PartialObjectMetadata.
+func TestDeploymentOfMetadataOnly(t *testing.T) {
+	rs := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "meta.k8s.io/v1", "kind": "PartialObjectMetadata",
+		"metadata": map[string]any{"name": "web-58c4", "namespace": "shop", "ownerReferences": []any{
+			map[string]any{"apiVersion": "apps/v1", "kind": "Deployment", "name": "web", "uid": "d1", "controller": true},
+		}},
+	}}
+	if w, ok := DeploymentOf(rs); !ok || w != (Workload{Kind: "Deployment", Namespace: "shop", Name: "web", UID: "d1"}) {
+		t.Errorf("DeploymentOf = %+v %v", w, ok)
+	}
+	bare := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "meta.k8s.io/v1", "kind": "PartialObjectMetadata", "metadata": map[string]any{"name": "x"}}}
+	if _, ok := DeploymentOf(bare); ok {
+		t.Error("a bare replica set has no deployment")
+	}
+}

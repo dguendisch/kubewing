@@ -46,6 +46,8 @@ type MarkedRow struct {
 	Restart string `json:"restart,omitempty"`
 	// Logs: it has pods to tail, as RowInfo.Logs.
 	Logs bool `json:"logs,omitempty"`
+	// Revision: a revision in a rollout history pane (two of them diff, see ObjectPair).
+	Revision bool `json:"revision,omitempty"`
 	// Cells: the row's cells in the pane's column order.
 	Cells []string `json:"cells,omitempty"`
 }
@@ -59,6 +61,13 @@ func (s *Service) Marked(paneID string) ([]MarkedRow, error) {
 	out := make([]MarkedRow, len(rows))
 	for i, r := range rows {
 		out[i] = markedRow(r)
+	}
+	if pn, err := s.pane(paneID); err == nil {
+		pn.mu.Lock()
+		for i := range out {
+			out[i].Revision, _ = pn.view.RevisionDiff(out[i].Key)
+		}
+		pn.mu.Unlock()
 	}
 	return out, nil
 }

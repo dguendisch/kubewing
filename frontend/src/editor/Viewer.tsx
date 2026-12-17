@@ -149,7 +149,8 @@ const setNav = (slot: string, n: DiffNavState | undefined) =>
   }, true);
 
 /** Per viewer slot, its loaded diff's place in the object's history, for [ / ] (set by the object view). */
-export type DiffRange = { to: number; first: number; last: number };
+/** pinned: stepping to the last keeps it (a rollout history's revisions: the newest isn't the row's own, which an unset version shows). */
+export type DiffRange = { to: number; first: number; last: number; pinned?: boolean };
 export const useDiffRange = create<Record<string, DiffRange>>(() => ({}));
 export const setDiffRange = (slot: string, r: DiffRange | undefined) =>
   useDiffRange.setState((s) => {

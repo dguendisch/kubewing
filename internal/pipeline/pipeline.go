@@ -45,6 +45,11 @@ type Stage struct {
 	// and deployments, statefulsets, replicasets and daemonsets whose
 	// rollout is complete (other kinds pass through).
 	HideHealthy bool `json:"hideHealthy,omitempty"`
+	// Revisions makes the pane a rollout history: the rows are revisions
+	// (ReplicaSets, ControllerRevisions), and the detail diff compares a
+	// revision's pod template with the revision before it (of the same
+	// owner) instead of the row's previous version.
+	Revisions bool `json:"revisions,omitempty"`
 }
 
 // Kind returns the stage kind, or an error if not exactly one field is set.
@@ -62,8 +67,11 @@ func (s Stage) Kind() (string, error) {
 	if s.HideHealthy {
 		kinds = append(kinds, "hideHealthy")
 	}
+	if s.Revisions {
+		kinds = append(kinds, "revisions")
+	}
 	if len(kinds) != 1 {
-		return "", fmt.Errorf("stage must set exactly one of filter, grep, sort, hideHealthy (got %v)", kinds)
+		return "", fmt.Errorf("stage must set exactly one of filter, grep, sort, hideHealthy, revisions (got %v)", kinds)
 	}
 	return kinds[0], nil
 }

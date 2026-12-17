@@ -467,7 +467,12 @@ func (s *Service) openPipeline(window string, p pipeline.Pipeline) (OpenResult, 
 		p.Render.Columns = s.opts.Columns.Get(typ).Columns
 	}
 	sortBy := ""
-	if def := defaultSorts[sub.Resolved.Kind]; def != "" && !hasSort(p.Stages) {
+	def := defaultSorts[sub.Resolved.Kind]
+	if slices.ContainsFunc(p.Stages, func(s pipeline.Stage) bool { return s.Revisions }) {
+		// a rollout history: the newest revision first
+		def = "-REVISION"
+	}
+	if def != "" && !hasSort(p.Stages) {
 		sortBy = def
 		p.Stages = append(slices.Clip(p.Stages), pipeline.Stage{Sort: []string{def}})
 	}
@@ -636,6 +641,18 @@ func (s *Service) ObjectAt(paneID, key string, to int) (view.Detail, error) {
 		return view.Detail{}, fmt.Errorf("object %s not found", key)
 	}
 	return d, nil
+}
+
+// ObjectPair is the diff of two revisions in a rollout history pane (two
+// marked rows): the older one's pod template against the newer one's.
+func (s *Service) ObjectPair(paneID, key, against string) (view.Detail, error) {
+	pn, err := s.pane(paneID)
+	if err != nil {
+		return view.Detail{}, err
+	}
+	pn.mu.Lock()
+	defer pn.mu.Unlock()
+	return pn.view.ObjectPair(key, against)
 }
 
 // SetRecording starts or stops history recording for a pane's source: it's

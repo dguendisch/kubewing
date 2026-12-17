@@ -1,0 +1,61 @@
+--- frame 0
+{
+  "seq": 1,
+  "columns": [
+    {
+      "name": "NAMESPACE"
+    },
+    {
+      "name": "NAME"
+    },
+    {
+      "name": "STATUS"
+    }
+  ],
+  "total": 4,
+  "offset": 0,
+  "order": [
+    "rop-agent",
+    "rop-front",
+    "rop-ledger",
+    "rop-lone"
+  ],
+  "rows": [
+    {
+      "key": "rop-agent",
+      "cells": [
+        "lab",
+        "agent-x",
+        "Running"
+      ]
+    },
+    {
+      "key": "rop-front",
+      "cells": [
+        "lab",
+        "front-7f-x",
+        "Running"
+      ]
+    },
+    {
+      "key": "rop-ledger",
+      "cells": [
+        "lab",
+        "ledger-0",
+        "Running"
+      ]
+    },
+    {
+      "key": "rop-lone",
+      "cells": [
+        "lab",
+        "lone",
+        "Running"
+      ]
+    }
+  ],
+  "status": {
+    "synced": true,
+    "objects": 4
+  }
+}

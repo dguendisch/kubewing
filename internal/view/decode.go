@@ -38,8 +38,11 @@ type DecodeRequest struct {
 	Which string `json:"which"`
 	To    int    `json:"to"`
 	// Diff decodes the field in version To and in the one before, with the same chains.
-	Diff   bool          `json:"diff,omitempty"`
-	Levels []DecodeLevel `json:"levels"`
+	Diff bool `json:"diff,omitempty"`
+	// Against: in a rollout history, the diff is of Key's revision and this
+	// one's (two marked rows, see ObjectPair) instead of To and the one before.
+	Against string        `json:"against,omitempty"`
+	Levels  []DecodeLevel `json:"levels"`
 }
 
 // Decoded is a decoded field: the last level's result.
@@ -86,7 +89,13 @@ func (v *View) Decode(req DecodeRequest) (Decoded, error) {
 	if len(req.Levels) == 0 {
 		return Decoded{}, errors.New("no field to decode")
 	}
-	cur, prev, info := v.versions(e, req.To)
+	cur, prev, info, _ := v.versions(e, req.To)
+	if req.Against != "" {
+		var err error
+		if cur, prev, info, _, err = v.revisionPair(req.Key, req.Against); err != nil {
+			return Decoded{}, err
+		}
+	}
 	obj := v.full(e)
 	if req.Diff || req.Which == "norm" {
 		obj = cur

@@ -55,6 +55,16 @@ describe("row actions menu", () => {
     expect(deploy["object.scale"]).toMatchObject({ label: "scale… (3)", shortcut: "s", disabled: undefined });
     expect(byCmd(menuFor({ key: "d1", kind: "Deployment", name: "web", replicas: 0 }, ro))["object.scale"]!.disabled).toBe("read-only context");
 
+    // rollout history: right after events, where Go says the row has one (a workload, or what it runs)
+    expect(m["object.rollout"]).toBeUndefined();
+    const history = menuFor({ key: "d1", kind: "Deployment", name: "web", namespace: "shop", history: true }, undefined).map((i) => i.command);
+    expect(history.slice(history.indexOf("object.events"), history.indexOf("object.events") + 2)).toEqual(["object.events", "object.rollout"]);
+    expect(byCmd(menuFor({ ...pod, history: true }, ro))["object.rollout"]).toMatchObject({ label: "rollout history", shortcut: undefined, split: "object.rolloutSplit", disabled: undefined });
+    // in a rollout history, the diff compares revisions
+    const rev = (hasPrev: boolean) => byCmd(menuFor({ key: "r1", kind: "ReplicaSet", name: "web-1", revisions: true, hasPrev }, undefined))["object.diff"];
+    expect(rev(true)).toMatchObject({ label: "diff previous revision", disabled: undefined });
+    expect(rev(false)!.disabled).toBe("the oldest revision kept");
+
     // the kind rolls, Go says why not now (paused)
     expect(deploy["object.restart"]).toMatchObject({ label: "rollout restart…", shortcut: "r", disabled: undefined });
     expect(byCmd(menuFor({ key: "d2", kind: "Deployment", name: "web", rollout: true, restart: "deployment is paused" }, undefined))["object.restart"]!.disabled).toBe("deployment is paused");
@@ -152,6 +162,18 @@ describe("row actions menu with marked rows", () => {
     // single-row actions follow the cursor row
     expect(m["object.exec"]).toBeUndefined();
     expect(m["object.describe"]).toMatchObject({ multi: false, disabled: undefined });
+  });
+
+  it("diff: exactly two marked revisions diff against each other; else the cursor row's", () => {
+    const oldest: RowInfo = { key: "r1", kind: "ReplicaSet", name: "web-1", revisions: true, hasPrev: false };
+    const rev = (key: string): MarkedRow => ({ key, kind: "ReplicaSet", name: key, revision: true });
+    const diff = (marks: MarkedRow[]) => byCmd(menuFor(oldest, undefined, defaultBindings, marks))["object.diff"];
+    // the cursor on the oldest has nothing before it, two marked do
+    expect(diff([rev("r4"), rev("r1")])).toMatchObject({ label: "diff the 2 marked revisions", multi: true, disabled: undefined });
+    expect(diff([rev("r4"), rev("r2"), rev("r1")])).toMatchObject({ label: "diff previous revision", multi: false, disabled: "the oldest revision kept" });
+    expect(diff([rev("r4")])).toMatchObject({ multi: false, disabled: "the oldest revision kept" });
+    // a marked row that isn't a revision: not a pair
+    expect(diff([rev("r4"), { key: "p", kind: "Pod", name: "web-0" }])!.multi).toBe(false);
   });
 
   it("read-only contexts refuse the multi mutations too", () => {

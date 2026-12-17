@@ -236,8 +236,7 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
     if (!serverId || describe || frozen) return;
     let live = true;
     const load = () =>
-      bridge()
-        .object(serverId, key, version)
+      (o.against && o.diff ? bridge().objectPair(serverId, key, o.against) : bridge().object(serverId, key, version))
         .then(
           (d) => {
             if (!live) return;
@@ -255,13 +254,13 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
       live = false;
       clearInterval(t);
     };
-  }, [key, serverId, version, follow, describe, !!o.diff, synced, frozen]);
+  }, [key, serverId, version, o.against, follow, describe, !!o.diff, synced, frozen]);
 
   const info = data && "yaml" in data && o.diff ? data.diff : undefined;
   useEffect(() => {
-    setDiffRange(pane.id, info ? { to: info.to, first: info.first, last: info.last } : undefined);
+    setDiffRange(pane.id, info ? { to: info.to, first: info.first, last: info.last, pinned: info.revisions } : undefined);
     return () => setDiffRange(pane.id, undefined);
-  }, [pane.id, info?.to, info?.first, info?.last]);
+  }, [pane.id, info?.to, info?.first, info?.last, info?.revisions]);
   // the loaded object is another one than asked for (following moved on): it's on its way
   const stale = data && "yaml" in data && data.key !== key;
   const canFreeze = !describe && !o.decode && !!data && "yaml" in data && !stale;
@@ -334,7 +333,9 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
               ? `describe diff (look ${described && "prevAt" in described && described.prevAt ? `${ago(described.prevAt)} ago` : "–"} → now, times ignored)`
               : "describe"
             : diff
-              ? "diff (normalized)"
+              ? info?.revisions
+                ? "pod template diff (previous revision → this one)"
+                : "diff (normalized)"
               : "yaml"}
         </span>
         {data && "deleted" in data && data.deleted ? <span className="shrink-0 text-deleted">deleted</span> : null}
@@ -390,7 +391,9 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
           <div className="p-3 text-deleted">{data.error}</div>
         ) : diff && !data.prevNorm ? (
           <div className="p-3 text-fg-muted">
-            {!info || info.last === info.to
+            {info?.revisions
+              ? `revision ${info.toRevision} is the oldest kept (the workload's revisionHistoryLimit): nothing before it to compare${info.to < info.last ? " (] newer)" : ""}`
+              : !info || info.last === info.to
               ? "no previous version seen since watch start"
               : `version ${info.to} is the oldest${info.to > 1 ? " kept" : " seen since watch start"}: nothing before it to compare (] newer)`}
           </div>
@@ -439,16 +442,21 @@ function VersionNav({ paneId, info }: { paneId: string; info: DiffInfo }) {
     dispatch(cmd);
   };
   const when = (iso?: string) => (iso ? `${ago(iso)} ago` : "");
+  // a rollout history: revision numbers (with gaps: an undo renumbers), when they were created
+  const name = (n: number, rev?: number) => (info.revisions ? `rev ${rev}` : `v${n}`);
+  const noun = info.revisions ? "revision" : "version";
   return (
     <span className="flex shrink-0 items-center gap-1">
-      <button type="button" aria-label="older version" title="older version ([)" className={btn} disabled={info.to <= info.first} onMouseDown={go("diff.older")}>
+      <button type="button" aria-label={`older ${noun}`} title={`older ${noun} ([)`} className={btn} disabled={info.to <= info.first} onMouseDown={go("diff.older")}>
         ‹
       </button>
-      <span role="status" aria-label="diff versions" title={`versions ${info.first}–${info.last} kept`}>
-        {info.from ? `v${info.from} (${when(info.fromAt)}) → v${info.to} (${when(info.toAt)})` : `v${info.to} (${when(info.toAt)})`}
+      <span role="status" aria-label="diff versions" title={info.revisions ? `${info.last} revisions kept` : `versions ${info.first}–${info.last} kept`}>
+        {info.from
+          ? `${name(info.from, info.fromRevision)} (${when(info.fromAt)}) → ${name(info.to, info.toRevision)} (${when(info.toAt)})`
+          : `${name(info.to, info.toRevision)} (${when(info.toAt)})`}
         {info.to === info.last ? " · newest" : ` · ${info.last - info.to} newer`}
       </span>
-      <button type="button" aria-label="newer version" title="newer version (])" className={btn} disabled={info.to >= info.last} onMouseDown={go("diff.newer")}>
+      <button type="button" aria-label={`newer ${noun}`} title={`newer ${noun} (])`} className={btn} disabled={info.to >= info.last} onMouseDown={go("diff.newer")}>
         ›
       </button>
     </span>
@@ -530,7 +538,7 @@ function DecodeView({ pane, o, d, focused }: { pane: S.PaneState; o: S.ObjectVie
       setData({ error: why });
     };
     bridge()
-      .decode(serverId, { key: o.key, which: d.which, to: d.version ?? 0, diff: d.diff, levels: d.levels })
+      .decode(serverId, { key: o.key, which: d.which, to: d.version ?? 0, diff: d.diff, against: d.diff && o.diff && d.version === undefined ? o.against : undefined, levels: d.levels })
       .then(
         (r) => {
           if (!live) return;
@@ -554,9 +562,9 @@ function DecodeView({ pane, o, d, focused }: { pane: S.PaneState; o: S.ObjectVie
   const info = data && "text" in data ? data.diff : undefined;
   useEffect(() => {
     if (!info) return;
-    setDiffRange(slot, { to: info.to, first: info.first, last: info.last });
+    setDiffRange(slot, { to: info.to, first: info.first, last: info.last, pinned: info.revisions });
     return () => setDiffRange(slot, undefined);
-  }, [slot, info?.to, info?.first, info?.last]);
+  }, [slot, info?.to, info?.first, info?.last, info?.revisions]);
 
   useEffect(
     () => () => {

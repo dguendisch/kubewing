@@ -31,6 +31,8 @@ export interface RowAction {
   multi?: true | ((r: MarkedRow) => boolean);
   /** What a multi action says with marks ("delete 5…"); n = the rows it applies to. */
   multiLabel?: (n: number) => string;
+  /** A multi action for exactly this many fitting marked rows; with any other number it acts on the cursor row. */
+  exactly?: number;
 }
 
 const live = (r: RowInfo) => (r.deleted ? "deleted" : true);
@@ -42,12 +44,16 @@ export const rowActions: RowAction[] = [
   { command: "object.describe", label: "describe", group: "view", available: live, split: "object.describeSplit" },
   // also on tombstones: events outlive their object for a while
   { command: "object.events", label: "events", group: "view", available: () => true, split: "object.eventsSplit" },
+  // the revisions of the row's workload; also on tombstones (a deleted pod's deployment still has them)
+  { command: "object.rollout", label: "rollout history", group: "view", applies: (r) => !!r.history, available: () => true, split: "object.rolloutSplit" },
   {
     command: "object.diff",
-    // with recorded history the diff steps through every kept change ([ / ])
-    label: (r) => (r.changes && r.changes > 1 ? `diff changes (${r.changes})` : "diff last change"),
+    // with recorded history the diff steps through every kept change ([ / ]); in a rollout history, through the revisions
+    label: (r) => (r.revisions ? "diff previous revision" : r.changes && r.changes > 1 ? `diff changes (${r.changes})` : "diff last change"),
     group: "view",
-    available: (r) => (r.hasPrev ? true : "no change seen yet"),
+    available: (r) => (r.hasPrev ? true : r.revisions ? "the oldest revision kept" : "no change seen yet"),
+    // two marked revisions of a rollout history: those two against each other
+    multi: (r) => !!r.revision, exactly: 2, multiLabel: () => "diff the 2 marked revisions",
   },
   { command: "object.copyName", label: "copy name", group: "view", available: () => true, multi: true, multiLabel: (n) => `copy ${n} names` },
   { command: "object.copyCell", label: "copy cell(s)…", group: "view", available: () => true, multi: true, multiLabel: (n) => `copy cells of ${n}…` },
@@ -103,8 +109,9 @@ export const useMenu = create<{ items: MenuItem[]; row?: RowInfo; marked?: Marke
  */
 export function menuFor(row: RowInfo, rule: SafetyRule | undefined, bindings: Binding[] = defaultBindings, marked?: MarkedRow[]): MenuItem[] {
   return rowActions.flatMap((a) => {
-    const many = !!marked?.length && !!a.multi;
-    const fits = many ? marked!.filter((r) => a.multi === true || (a.multi as (r: MarkedRow) => boolean)(r)).length : 0;
+    const fitting = marked?.length && a.multi ? marked.filter((r) => a.multi === true || (a.multi as (r: MarkedRow) => boolean)(r)).length : 0;
+    const many = !!marked?.length && !!a.multi && (a.exactly === undefined || (fitting === a.exactly && fitting === marked.length));
+    const fits = many ? fitting : 0;
     if (a.applies && !a.applies(row) && !fits) return [];
     let ok: true | string = many ? (fits ? true : `none of the ${marked!.length} marked fits`) : a.available(row, rule);
     if (ok === true && a.mutates && rule?.readOnly) ok = "read-only context";

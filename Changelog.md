@@ -5,6 +5,8 @@
 - the label and annotate dialogs can be resized by dragging their edges or corners
 - `⌘J` jump menu: from any resource in a shoot's cluster -> the shoot's `Shoot` resource in its garden
 - the open cluster dialog (`⌘⇧O`) can open a shoot's `shoot` resource in its garden as a third choice besides shoot and control plane (`⇥` cycles through them, `⇧⇥` goes back)
+- **rollout history** in the row menu of a deployment, stateful set or daemon set, also from its pods: shows its revisions and allows to diff them
+- replica sets have a REVISION column
 - table tooltips can be pinned with the pin at their top left: the pinned card stays open, keeps showing the cell's live text (to watch a shoot's status change, say), can be dragged and resized, and closes with its pin or `Esc`
 
 ### Changed

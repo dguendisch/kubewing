@@ -124,7 +124,7 @@ func TestRelationsGoneOwners(t *testing.T) {
 	if r := byID(got.Items)["owner:rr-old-5c4b"]; r.Gone != "deleted" || r.Target != nil {
 		t.Errorf("deleted owner = %+v", r)
 	}
-	rss := openSynced(t, svc, "source: {resource: rel-replicasets}", 2)
+	rss := openSynced(t, svc, "source: {resource: rel-replicasets}", 5)
 	got, err = svc.Relations(rss.Pane, "rr-api-1a2b")
 	if err != nil {
 		t.Fatal(err)
@@ -151,7 +151,7 @@ func TestRelationsOwnedKnownKinds(t *testing.T) {
 		t.Errorf("pods = %+v %+v", pods, pods.Target)
 	}
 
-	rss := openSynced(t, svc, "source: {resource: rel-replicasets}", 2)
+	rss := openSynced(t, svc, "source: {resource: rel-replicasets}", 5)
 	got, _ = svc.Relations(rss.Pane, "rr-web-7d9f")
 	// the replica set's selector has matchExpressions; only the pods it owns count (not the stray one)
 	p := byID(got.Items)["owned:v1/Pod"]
@@ -190,8 +190,8 @@ func TestOwnedScan(t *testing.T) {
 		t.Errorf("items = %+v", got.Items)
 	}
 	// rel-* namespaced types: configmaps, deployments, pods, pvcs, replicasets, rolebindings, roles, secrets,
-	// serviceaccounts, services, statefulsets, widgets; e2e-deploys shares a kind
-	if got.Scanned != 12 || got.Skipped != 0 {
+	// serviceaccounts, services, statefulsets, widgets, controllerrevisions, daemonsets; e2e-deploys shares a kind
+	if got.Scanned != 14 || got.Skipped != 0 {
 		t.Errorf("scanned %d skipped %d", got.Scanned, got.Skipped)
 	}
 }

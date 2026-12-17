@@ -12,13 +12,40 @@
       "name": "READY"
     }
   ],
-  "total": 2,
+  "total": 5,
   "offset": 0,
   "order": [
+    "rr-front-5d",
+    "rr-front-6e",
+    "rr-front-7f",
     "rr-api-1a2b",
     "rr-web-7d9f"
   ],
   "rows": [
+    {
+      "key": "rr-front-5d",
+      "cells": [
+        "lab",
+        "front-5d",
+        "0/0"
+      ]
+    },
+    {
+      "key": "rr-front-6e",
+      "cells": [
+        "lab",
+        "front-6e",
+        "0/0"
+      ]
+    },
+    {
+      "key": "rr-front-7f",
+      "cells": [
+        "lab",
+        "front-7f",
+        "2/2"
+      ]
+    },
     {
       "key": "rr-api-1a2b",
       "cells": [
@@ -38,6 +65,6 @@
   ],
   "status": {
     "synced": true,
-    "objects": 2
+    "objects": 5
   }
 }

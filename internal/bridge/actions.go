@@ -19,6 +19,7 @@ import (
 
 	"github.com/dguendisch/kubewing/internal/config"
 	"github.com/dguendisch/kubewing/internal/normalize"
+	"github.com/dguendisch/kubewing/internal/relations"
 	"github.com/dguendisch/kubewing/internal/safety"
 	"github.com/dguendisch/kubewing/internal/source"
 )
@@ -117,6 +118,12 @@ type RowInfo struct {
 	// Changes: with history recorded, how many changes of the row are kept
 	// (the diff steps through them); 0 = only the last one, without history.
 	Changes int `json:"changes,omitempty"`
+	// Revisions: the row is a revision in a rollout history pane, whose
+	// diff compares it with the revision before (HasPrev: there is one).
+	Revisions bool `json:"revisions,omitempty"`
+	// History: the row has a rollout history (a deployment, stateful set or
+	// daemon set, or what one of them runs: its pods, replica sets, revisions).
+	History bool `json:"history,omitempty"`
 	// Pod is true for v1 Pods (exec, port-forward).
 	Pod bool `json:"pod,omitempty"`
 	// Service is true for v1 Services (port-forward to one of its pods).
@@ -180,6 +187,7 @@ func (s *Service) RowInfo(paneID, key string) (RowInfo, error) {
 	pn.mu.Lock()
 	it, ok := pn.view.Item(key)
 	deleted, hasPrev, changes := pn.view.Deleted(key), pn.view.HasPrev(key), pn.view.Changes(key)
+	revisions, _ := pn.view.RevisionDiff(key)
 	r := row{cluster: pn.p.Source.Cluster, res: pn.res, typed: pn.p.Source.Resource, item: it}
 	pn.mu.Unlock()
 	if !ok {
@@ -191,7 +199,8 @@ func (s *Service) RowInfo(paneID, key string) (RowInfo, error) {
 			r.item = source.Item{Object: pn.full.get(key)}
 		}
 	}
-	info := RowInfo{Key: key, Kind: r.kind(), Name: r.name(), Namespace: r.namespace(), Deleted: deleted, HasPrev: hasPrev, Changes: changes, Pod: r.isPod(), Service: r.isService()}
+	info := RowInfo{Key: key, Kind: r.kind(), Name: r.name(), Namespace: r.namespace(), Deleted: deleted, HasPrev: hasPrev, Changes: changes, Revisions: revisions, Pod: r.isPod(), Service: r.isService()}
+	_, _, info.History = relations.RolloutOwner(withKind(r.item.Object, info.Kind))
 	info.Logs = info.Pod || podChild(r.item.Object) != nil
 	info.RBAC = rbacKind(r.item.Object.GetAPIVersion(), info.Kind)
 	info.Replicas = replicas(r.item.Object)
