@@ -74,6 +74,7 @@ export function wailsTransport(): Transport {
     rowInfo: (p, k) => call("RowInfo", p, k),
     rowIndex: (p, k) => call("RowIndex", p, k),
     relations: (p, k) => call("Relations", p, k),
+    relationOwners: (p, k) => call("RelationOwners", p, k),
     relationshipRoot: (p, k) => call("RelationshipRoot", p, k),
     rbac: (p, r, ns, id) => call("RBAC", p, r, ns, id),
     accessTarget: (p, k) => call("AccessTarget", p, k),

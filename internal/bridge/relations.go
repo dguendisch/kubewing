@@ -44,6 +44,9 @@ type Relations struct {
 	Clusters []ClusterJump `json:"clusters,omitempty"`
 	// Observability: ObservabilityLinks has a shoot's to list (a shoot's row, or a pane on a shoot).
 	Observability bool `json:"observability,omitempty"`
+	// OwnersPending: Items has the direct owners unchecked; RelationOwners
+	// has them checked, with the owners further up.
+	OwnersPending bool `json:"ownersPending,omitempty"`
 }
 
 // relationTypes is implemented by openers that know the resource types the
@@ -82,7 +85,7 @@ func (s *Service) relator() (source.Relator, error) {
 }
 
 // Relations lists where the jump menu goes from a row: its namespace, its
-// owner chain (each owner checked to exist, by UID), what it is known
+// direct owners (unchecked: RelationOwners checks them and walks the chain), what it is known
 // to own (counted), what it refers to (checked or counted) and its events (counted). Read-only: no token, works on read-only contexts and
 // on tombstones.
 func (s *Service) Relations(paneID, key string) (Relations, error) {
@@ -119,20 +122,84 @@ func (s *Service) Relations(paneID, key string) (Relations, error) {
 	if kind == "Namespace" {
 		out.Items = append(out.Items, relations.AllIn(obj.GetName()))
 	}
-	out.Items = append(out.Items, s.owners(ctx, rel, cluster, obj)...)
-	out.Items = append(out.Items, s.owned(ctx, rel, cluster, obj)...)
-	refs, listed := refsOf(ctx, rel, cluster, withKind(obj, kind))
-	refs = append(refs, s.ruleRefs(rel, cluster, withKind(obj, kind), refs)...)
-	out.Items = append(out.Items, references(ctx, rel, cluster, refs, listed)...)
+	// the direct owners as their references name them: checked, and the chain above them, by RelationOwners
+	out.Items = append(out.Items, directOwners(rel, cluster, obj)...)
+	out.OwnersPending = len(obj.GetOwnerReferences()) > 0
+
+	// the lookups run side by side: the menu waits for the slowest, not their sum
+	var owned, refItems []relations.Relation
+	var events *relations.Relation
+	var wg sync.WaitGroup
+	wg.Go(func() { owned = s.owned(ctx, rel, cluster, obj) })
+	wg.Go(func() {
+		refs, listed := refsOf(ctx, rel, cluster, withKind(obj, kind))
+		refs = append(refs, s.ruleRefs(rel, cluster, withKind(obj, kind), refs)...)
+		refItems = references(ctx, rel, cluster, refs, listed)
+	})
 	if kind != "Event" {
-		out.Items = append(out.Items, eventsRelation(ctx, rel, cluster, withKind(obj, kind)))
+		wg.Go(func() {
+			e := eventsRelation(ctx, rel, cluster, withKind(obj, kind))
+			events = &e
+		})
+	}
+	out.Clusters = s.clusterJumps(ctx, cluster, p.Source.Namespace, obj, kind, res.GVR.Group)
+	out.Observability = s.observable(cluster, p.Source.Namespace, obj, kind, res.GVR.Group)
+	wg.Wait()
+	out.Items = append(out.Items, owned...)
+	out.Items = append(out.Items, refItems...)
+	if events != nil {
+		out.Items = append(out.Items, *events)
 	}
 	if obj.GetUID() != "" {
 		out.Scan = true
 		out.ScanAll = obj.GetNamespace() == ""
 	}
-	out.Clusters = s.clusterJumps(ctx, cluster, p.Source.Namespace, obj, kind, res.GVR.Group)
-	out.Observability = s.observable(cluster, p.Source.Namespace, obj, kind, res.GVR.Group)
+	return out, nil
+}
+
+// directOwners are a row's direct owners as its ownerReferences name them,
+// resolved to their resource but not looked up (no request): jumpable at
+// once, until RelationOwners has checked them and walked further up.
+func directOwners(rel source.Relator, cluster string, obj *unstructured.Unstructured) []relations.Relation {
+	var out []relations.Relation
+	for _, o := range relations.Owners(obj) {
+		r := relations.OwnerRelation(o, 1)
+		resource, namespaced, err := rel.ResolveKind(cluster, o.APIVersion, o.Kind)
+		if err != nil {
+			r.Gone = "unknown kind"
+		} else {
+			ons := ""
+			if namespaced {
+				ons = obj.GetNamespace()
+			}
+			r.Target = relations.OwnerTarget(resource, ons, o.Name)
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// RelationOwners is the jump menu's owner chain of a row, each owner
+// checked to exist (by UID) and walked up (see owners): the slow part of
+// the menu, so it's looked up apart from Relations and filled in when done.
+func (s *Service) RelationOwners(paneID, key string) ([]relations.Relation, error) {
+	rel, err := s.relator()
+	if err != nil {
+		return nil, err
+	}
+	pn, obj, err := s.rowObject(paneID, key)
+	if err != nil {
+		return nil, err
+	}
+	pn.mu.Lock()
+	cluster := pn.p.Source.Cluster
+	pn.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), relationWait)
+	defer cancel()
+	out := s.owners(ctx, rel, cluster, obj)
+	if out == nil {
+		out = []relations.Relation{}
+	}
 	return out, nil
 }
 
@@ -145,39 +212,52 @@ func (s *Service) owners(ctx context.Context, rel source.Relator, cluster string
 	ns := obj.GetNamespace()
 	level := relations.Owners(obj)
 	for depth := 1; depth <= ownerDepth && len(level) > 0; depth++ {
-		var next []relations.Owner
+		var todo []relations.Owner
 		for _, o := range level {
 			if o.UID != "" && seen[o.UID] {
 				continue
 			}
 			seen[o.UID] = true
-			r := relations.OwnerRelation(o, depth)
+			todo = append(todo, o)
+		}
+		// one level's owners are looked up side by side, kept in order
+		rs := make([]relations.Relation, len(todo))
+		ups := make([][]relations.Owner, len(todo))
+		var wg sync.WaitGroup
+		for i, o := range todo {
+			rs[i] = relations.OwnerRelation(o, depth)
 			resource, namespaced, err := rel.ResolveKind(cluster, o.APIVersion, o.Kind)
 			if err != nil {
-				r.Gone = "unknown kind"
-				out = append(out, r)
+				rs[i].Gone = "unknown kind"
 				continue
 			}
 			ons := ""
 			if namespaced {
 				ons = ns // owners live in the object's namespace, or are cluster-scoped
 			}
-			got, err := rel.GetMetadata(ctx, cluster, resource, ons, o.Name)
-			switch {
-			case apierrors.IsNotFound(err):
-				r.Gone = "deleted"
-			case err != nil:
-				// can't check (forbidden, timeout): still offer the jump
-				r.Target, r.Note = relations.OwnerTarget(resource, ons, o.Name), "not checked: "+shortErr(err)
-			case o.UID != "" && string(got.GetUID()) != o.UID:
-				r.Gone = "recreated (another object of that name)"
-			default:
-				r.Target = relations.OwnerTarget(resource, ons, o.Name)
-				next = append(next, relations.Owners(got)...)
-			}
-			out = append(out, r)
+			wg.Go(func() {
+				r := &rs[i]
+				got, err := rel.GetMetadata(ctx, cluster, resource, ons, o.Name)
+				switch {
+				case apierrors.IsNotFound(err):
+					r.Gone = "deleted"
+				case err != nil:
+					// can't check (forbidden, timeout): still offer the jump
+					r.Target, r.Note = relations.OwnerTarget(resource, ons, o.Name), "not checked: "+shortErr(err)
+				case o.UID != "" && string(got.GetUID()) != o.UID:
+					r.Gone = "recreated (another object of that name)"
+				default:
+					r.Target = relations.OwnerTarget(resource, ons, o.Name)
+					ups[i] = relations.Owners(got)
+				}
+			})
 		}
-		level = next
+		wg.Wait()
+		out = append(out, rs...)
+		level = nil
+		for _, u := range ups {
+			level = append(level, u...)
+		}
 	}
 	return out
 }

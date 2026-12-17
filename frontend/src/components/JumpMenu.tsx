@@ -9,7 +9,8 @@ import { keyFor, prettyKey } from "../keys/keymap";
 import { usePressAway } from "./usePressAway";
 
 /**
- * ⌘J: where the selected row leads — its namespace, its owners up the chain,
+ * ⌘J: where the selected row leads — its namespace, its owners up the chain
+ * (the direct ones at once, the chain checked and filled in when looked up),
  * what it owns and refers to; from its YAML first what the field at the
  * cursor refers to. Go computes every entry as a pipeline (internal/relations);
  * ⏎ shows it in this pane (⌘← goes back), ⇧⏎ in a split below, ⌘⏎ in a
@@ -37,7 +38,8 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
   const el = useRef<HTMLDivElement>(null);
   const tooltip = useRef<CellTooltipHandle>(null);
   usePressAway(el, "jump");
-  const { rel, items, scanning, resolving, linksOpen, linksLoading } = useJump();
+  const { rel, items, scanning, resolving, linksOpen, linksLoading, owners, ownersError } = useJump();
+  const checkingOwners = !!rel?.ownersPending && !owners && !ownersError;
   const [error, setError] = useState<string>();
   const bindings = useConfig((s) => s.bindings);
   const showTooltip = (text: string, source: HTMLElement) => tooltip.current?.show(text, source.getBoundingClientRect());
@@ -65,6 +67,15 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
       ? bridge().blame(serverId, rowKey, field.text).then((r) => [...new Set(r.lines.find((l) => l.line === field.line)?.owners.map((o) => o.manager) ?? [])]).catch(() => [])
       : Promise.resolve(undefined);
     const lookup = managers ? bridge().managerRelations(serverId, rowKey, managers) : bridge().relations(serverId, rowKey);
+    // the owner chain (a lookup per owner, one level after the other) starts alongside and is filled in when done
+    const owners = managers
+      ? undefined
+      : bridge()
+          .relationOwners(serverId, rowKey)
+          .then(
+            (o) => ({ owners: o }),
+            (e: unknown) => ({ ownersError: String((e as Error)?.message ?? e) }),
+          );
     Promise.all([lookup, fieldRels, lineManagers])
       .then(
         ([r, f, m]) => {
@@ -74,6 +85,15 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
           const next = jumpItems(r, { field: f, managers: m });
           useJump.setState({ rel: r, field: f, managers: m, items: next, scan, toggleLinks }, true);
           select(next);
+          if (!r.ownersPending || !owners) return;
+          void owners.then((patch) => {
+            if (!live || useJump.getState().rel !== r) return;
+            const cur = { ...useJump.getState(), ...patch };
+            const at = cur.items[useUI.getState().overlay?.index ?? -1]?.id;
+            const items = jumpItems(r, cur);
+            useJump.setState({ ...patch, items });
+            select(items, at);
+          });
         },
         (e) => live && setError(String((e as Error)?.message ?? e)),
       );
@@ -122,7 +142,7 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
       ref={el}
       role="menu"
       aria-label={`jump from ${rel?.name ?? "…"}`}
-      aria-busy={(!rel && !error) || scanning || !!resolving || linksLoading || undefined}
+      aria-busy={(!rel && !error) || scanning || !!resolving || linksLoading || checkingOwners || undefined}
       className={`absolute z-40 flex max-h-[80vh] w-96 flex-col overflow-y-auto border border-accent bg-bg-elev py-1 shadow-menu ${pos ? "" : "top-24 left-1/2 -translate-x-1/2"}`}
       style={pos ? { left: pos.x, top: pos.y } : undefined}
       onScroll={() => tooltip.current?.hide()}
@@ -137,7 +157,7 @@ function Menu({ serverId, rowKey }: { serverId: string; rowKey: string }) {
       </div>
       {managers ? <div className="border-b border-border px-3 py-1 text-small text-fg-muted">Candidates in this cluster, across namespaces. A manager name does not identify the writer.</div> : null}
       {error ? <div role="alert" className="px-3 py-0.5 text-deleted">{error}</div> : null}
-      {!rel && !error ? <div className="px-3 py-0.5 text-fg-muted">{managers ? "looking for controllers and pods…" : field ? "looking up references and owners…" : "looking up owners…"}</div> : null}
+      {!rel && !error ? <div className="px-3 py-0.5 text-fg-muted">{managers ? "looking for controllers and pods…" : field ? "looking up references and relations…" : "looking up relations…"}</div> : null}
       {items.map((it, i) => (
         <div key={it.id}>
           {i === 0 || items[i - 1]!.section !== it.section ? (

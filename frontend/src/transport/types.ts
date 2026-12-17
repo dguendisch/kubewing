@@ -896,6 +896,8 @@ export interface Relations {
   clusters?: ClusterJump[];
   /** observabilityLinks has a shoot's to list (a shoot's row, or any row of a pane on a shoot). */
   observability?: boolean;
+  /** items has the direct owners unchecked: relationOwners has them checked, with the chain above. */
+  ownersPending?: boolean;
 }
 
 /** Mirrors gardener.Dashboard: an observability UI among a shoot's ("Prometheus") or its managed seed's ("Seed Prometheus") advertised addresses. */
@@ -1374,8 +1376,10 @@ export interface Transport {
   rowInfo(pane: string, key: string): Promise<RowInfo>;
   /** A row's position in the pane's current order (-1 = not shown). */
   rowIndex(pane: string, key: string): Promise<number>;
-  /** The jump menu of a row: namespace, owner chain, known owned kinds (read-only, metadata only). */
+  /** The jump menu of a row: namespace, direct owners (unchecked), known owned kinds, references, events (read-only, metadata only). */
   relations(pane: string, key: string): Promise<Relations>;
+  /** The jump menu's owner chain: each owner checked to exist, walked up (the slow part: looked up apart, filled in when done). */
+  relationOwners(pane: string, key: string): Promise<Relation[]>;
   relationshipRoot(pane: string, key: string): Promise<RelationshipNode>;
   rbac(pane: string, root: RelationshipIdentity, namespace: string, request: string): Promise<RBACReport>;
   accessTarget(pane: string, key: string): Promise<AccessTarget>;

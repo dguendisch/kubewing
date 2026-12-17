@@ -11,6 +11,7 @@
 - **full-YAML search** (`⌥/`): grep over the rows' whole objects (keys and values, `spec` and `status` included); a MATCH column shows where and how many hits there are; the YAML opens on the hits, `n` / `⇧N` stepps through them
 
 ### Changed
+- the `⌘J` jump menu opens faster: it no longer waits for the owners up the chain to be checked, the direct owners are listed at once and the chain fills in when looked up
 - **reworked the open cluster dialog (`⌘⇧O`)**: it shows each line as kind, name, where it lives, star and nickname, recentness
 - new app icon
 - the open cluster dialog's **from clipboard** button is now a clipboard icon next to the field

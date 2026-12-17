@@ -53,6 +53,9 @@ export interface JumpState {
   field?: Relation[];
   managers?: string[];
   items: JumpItem[];
+  /** The owner chain, checked (rel has the direct owners unchecked meanwhile), or why it couldn't be. */
+  owners?: Relation[];
+  ownersError?: string;
   /** The owned scan: running, its result, or what went wrong. */
   scanning?: boolean;
   scanned?: OwnedScan;
@@ -87,7 +90,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
  * the scan found (kinds already listed aren't repeated). References and
  * events follow the owned section, scan entries included.
  */
-export function jumpItems(rel: Relations, scan: Pick<JumpState, "scanning" | "scanned" | "scanError" | "scanAsked" | "field" | "resolving" | "clusterError" | "managers" | "linksOpen" | "linksLoading" | "links" | "linksError"> = {}): JumpItem[] {
+export function jumpItems(rel: Relations, scan: Pick<JumpState, "scanning" | "scanned" | "scanError" | "scanAsked" | "field" | "resolving" | "clusterError" | "managers" | "linksOpen" | "linksLoading" | "links" | "linksError" | "owners" | "ownersError"> = {}): JumpItem[] {
   const field: JumpItem[] = (scan.field ?? []).map((r) => ({
     id: r.id,
     section: "field",
@@ -114,7 +117,7 @@ export function jumpItems(rel: Relations, scan: Pick<JumpState, "scanning" | "sc
   const out: JumpItem[] = [];
   const refs: JumpItem[] = [];
   const events: JumpItem[] = [];
-  for (const r of rel.items) {
+  for (const r of withOwners(rel, scan)) {
     const it: JumpItem = { id: r.id, section: r.section, label: r.label, type: r.type, target: r.target, note: r.note };
     if (r.section === "owner") {
       it.indent = (r.depth ?? 1) - 1;
@@ -164,6 +167,22 @@ export function jumpItems(rel: Relations, scan: Pick<JumpState, "scanning" | "sc
   const managers: JumpItem[] = (scan.managers ?? []).map((m) => ({ id: `manager:${m}`, section: "manager", label: `find controller / pods for ${m}…`, managers: [m] }));
   const explore: JumpItem[] = rel.candidates ? [] : [{ id: "relationships", section: "relationships", label: "Relationship tree…", relationships: true }];
   return [...field, ...managers, ...clusters, ...out, ...refs, ...events, ...links, ...explore];
+}
+
+/**
+ * rel's items with the owner chain once checked in place of the direct
+ * owners; until then those say they're being checked (or why they weren't).
+ */
+function withOwners(rel: Relations, s: Pick<JumpState, "owners" | "ownersError">): Relation[] {
+  if (!rel.ownersPending) return rel.items;
+  if (!s.owners) {
+    const note = s.ownersError ? `not checked: ${s.ownersError}` : "checking…";
+    return rel.items.map((r) => (r.section === "owner" && !r.gone ? { ...r, note } : r));
+  }
+  const at = rel.items.findIndex((r) => r.section === "owner");
+  const rest = rel.items.filter((r) => r.section !== "owner");
+  const i = at < 0 ? rest.length : at;
+  return [...rest.slice(0, i), ...s.owners, ...rest.slice(i)];
 }
 
 /** The Observability Links entry and, open, a subsection per cluster below it: its header, then its links (each its name, then its URL). */

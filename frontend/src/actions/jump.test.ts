@@ -48,6 +48,18 @@ describe("jump menu items", () => {
     expect(firstJumpable(jumpItems(pod))).toBe(2);
   });
 
+  it("direct owners say they're being checked until the checked chain takes their place", () => {
+    const direct: Relations = { ...pod, ownersPending: true, items: [...pod.items.slice(0, 3), { id: "events", section: "events", label: "events", count: 0, target: { resource: "events" } }] };
+    const checking = jumpItems(direct);
+    expect(checking.find((i) => i.id === "owner:rs")).toMatchObject({ note: "checking…" });
+    expect(checking.find((i) => i.id === "owner:rs")?.disabled).toBeUndefined();
+    expect(firstJumpable(checking)).toBe(2);
+    const checked = jumpItems(direct, { owners: pod.items.slice(2) });
+    expect(checked.map((i) => i.id)).toEqual(["ns:here", "ns:object", "owner:rs", "owner:d", "owner:old", "scan", "events"]);
+    expect(checked.find((i) => i.id === "owner:rs")?.note).toBeUndefined();
+    expect(jumpItems(direct, { ownersError: "timeout" }).find((i) => i.id === "owner:rs")?.note).toBe("not checked: timeout");
+  });
+
   it("keeps each entry's resource type (set apart from the name in the menu)", () => {
     const typed: Relations = { ...pod, items: [{ ...pod.items[2]!, type: "replicaset" }] };
     const clusters: Relations = { ...pod, items: [], clusters: [{ id: "cluster:seed", label: "seed loam", type: "seed", entry: { name: "g/seed--loam" } as ClusterEntry }] };

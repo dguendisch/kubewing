@@ -96,6 +96,27 @@ func TestRelationsOwnerChain(t *testing.T) {
 	if r := m["ns:object"]; r.Target == nil || *r.Target != (relations.Target{Resource: "rel-namespaces", Filter: `o.metadata.name == "shop"`}) {
 		t.Errorf("namespace object = %+v", r.Target)
 	}
+	// the direct owner at once, unchecked; the chain comes from RelationOwners
+	if r := m["owner:rr-web-7d9f"]; !got.OwnersPending || r.Depth != 1 || r.Target == nil || r.Target.Resource != "rel-replicasets" {
+		t.Errorf("direct owner = %+v pending %v", r, got.OwnersPending)
+	}
+	if _, ok := m["owner:rd-web"]; ok {
+		t.Error("the owner's owner without being looked up")
+	}
+	// order: namespace, the direct owner, references (its node, by the field rules)
+	var ids []string
+	for _, r := range got.Items {
+		ids = append(ids, r.ID)
+	}
+	if strings.Join(ids, " ") != "ns:here ns:object ns:all owner:rr-web-7d9f ref:v1/Node//node-1 events" {
+		t.Errorf("items = %v", ids)
+	}
+
+	owners, err := svc.RelationOwners(res.Pane, "rp-web-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = byID(owners)
 	rs, deploy := m["owner:rr-web-7d9f"], m["owner:rd-web"]
 	if rs.Depth != 1 || !rs.Controller || rs.Target == nil || *rs.Target != (relations.Target{Resource: "rel-replicasets", Namespace: "shop", Filter: `o.metadata.name == "web-7d9f"`}) {
 		t.Errorf("replica set = %+v %+v", rs, rs.Target)
@@ -104,32 +125,32 @@ func TestRelationsOwnerChain(t *testing.T) {
 	if deploy.Depth != 2 || deploy.Label != "deployment web" || deploy.Target == nil || deploy.Target.Resource != "rel-deployments" {
 		t.Errorf("deployment = %+v %+v", deploy, deploy.Target)
 	}
-	// order: namespace, then owners by depth, references (its node, by the field rules)
-	var ids []string
-	for _, r := range got.Items {
+	// owners by depth
+	ids = nil
+	for _, r := range owners {
 		ids = append(ids, r.ID)
 	}
-	if strings.Join(ids, " ") != "ns:here ns:object ns:all owner:rr-web-7d9f owner:rd-web ref:v1/Node//node-1 events" {
-		t.Errorf("items = %v", ids)
+	if strings.Join(ids, " ") != "owner:rr-web-7d9f owner:rd-web" {
+		t.Errorf("owners = %v", ids)
 	}
 }
 
 func TestRelationsGoneOwners(t *testing.T) {
 	svc, _ := relSetup(t)
 	pods := openSynced(t, svc, "source: {resource: rel-pods}", 6)
-	got, err := svc.Relations(pods.Pane, "rp-orphan-0")
+	got, err := svc.RelationOwners(pods.Pane, "rp-orphan-0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := byID(got.Items)["owner:rr-old-5c4b"]; r.Gone != "deleted" || r.Target != nil {
+	if r := byID(got)["owner:rr-old-5c4b"]; r.Gone != "deleted" || r.Target != nil {
 		t.Errorf("deleted owner = %+v", r)
 	}
 	rss := openSynced(t, svc, "source: {resource: rel-replicasets}", 5)
-	got, err = svc.Relations(rss.Pane, "rr-api-1a2b")
+	got, err = svc.RelationOwners(rss.Pane, "rr-api-1a2b")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := byID(got.Items)["owner:rd-api-old"]; !strings.HasPrefix(r.Gone, "recreated") || r.Target != nil {
+	if r := byID(got)["owner:rd-api-old"]; !strings.HasPrefix(r.Gone, "recreated") || r.Target != nil {
 		t.Errorf("recreated owner = %+v", r)
 	}
 }
@@ -227,6 +248,16 @@ func TestRelationsOnTombstoneAndUnknownRow(t *testing.T) {
 	}
 	if r := byID(got.Items)["owner:rr-web-7d9f"]; r.Target == nil {
 		t.Errorf("tombstone's owner = %+v", r)
+	}
+	owners, err := svc.RelationOwners(pods.Pane, "rp-web-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := byID(owners)["owner:rr-web-7d9f"]; r.Target == nil || r.Gone != "" {
+		t.Errorf("tombstone's checked owner = %+v", r)
+	}
+	if _, err := svc.RelationOwners(pods.Pane, "nope"); err == nil {
+		t.Error("owners of an unknown row: want an error")
 	}
 }
 
