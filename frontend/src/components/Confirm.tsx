@@ -21,6 +21,9 @@ export function Confirm() {
   return <ConfirmDialog key={overlay.pending.token} />;
 }
 
+/** A delete's confirmation: wide enough for the names, large and bold, on one line (longer ones wrap, never cut off). */
+const wide = "w-[48rem] max-w-[calc(100vw-2rem)]";
+
 /** Listed in a batch's confirmation; the rest are counted. */
 const listed = 12;
 
@@ -109,12 +112,15 @@ function ConfirmBatch() {
   const [typed, setTyped] = useState("");
   const ok = !b.typeToConfirm || typed.trim() === b.typeToConfirm;
   const color = ruleColor(b.rule);
+  // a delete names its objects in the list: above it only how many, of what, and where
+  const resources = b.pending.map((x) => x.action.resource);
+  const mixed = new Set(resources).size > 1;
   return (
     <form
       role="alertdialog"
       aria-label={`confirm ${b.kind}`}
       aria-describedby="confirm-summary"
-      className="absolute top-24 left-1/2 z-40 flex w-[32rem] -translate-x-1/2 flex-col gap-3 border-2 bg-bg-elev p-3 shadow-dialog"
+      className={`absolute top-24 left-1/2 z-40 flex ${b.kind === "delete" ? wide : "w-[32rem]"} -translate-x-1/2 flex-col gap-3 border-2 bg-bg-elev p-3 shadow-dialog`}
       style={{ borderColor: color ?? "var(--color-deleted)" }}
       onKeyDown={keepTab}
       onSubmit={(e) => {
@@ -126,17 +132,24 @@ function ConfirmBatch() {
         <SafetyLabel rule={b.rule} named={false} />
         <span className="font-semibold text-deleted">{b.kind}?</span>
       </h2>
+      {b.kind === "delete" ? (
+        <p id="confirm-summary" className="text-fg-muted select-text">
+          {b.rows.length} {mixed ? "objects" : resources[0]} on <span className="text-fg">{b.context || "(current context)"}</span>
+        </p>
+      ) : (
       <p id="confirm-summary" className="text-fg select-text">
         {b.summary}
         {debug ? ` (image ${debug.image}, profile ${debug.profile || "general"}${debug.target && debug.target !== "-" ? `, target ${debug.target}` : ""})` : null}
         {meta ? `: ${meta.text}` : null}
         {scale ? ` to ${scale.replicas}` : null}
       </p>
+      )}
       <ul aria-label="objects" className="flex max-h-48 flex-col overflow-auto border border-border px-2 py-0.5 text-fg select-text">
-        {b.rows.slice(0, listed).map((r) => (
-          <li key={r.key} className="flex gap-2">
-            <span className="truncate">{r.name}</span>
-            {r.namespace ? <span className="text-fg-muted">{r.namespace}</span> : null}
+        {b.rows.slice(0, listed).map((r, i) => (
+          <li key={r.key} className="flex items-baseline gap-2">
+            {b.kind === "delete" && mixed ? <span className="shrink-0 text-fg-muted">{resources[i]}</span> : null}
+            <span className={b.kind === "delete" ? "text-large font-bold break-all" : "truncate"}>{r.name}</span>
+            {r.namespace ? <span className="ml-auto shrink-0 whitespace-nowrap text-fg-muted">{r.namespace}</span> : null}
             {scale && r.replicas !== undefined ? <span className="ml-auto text-fg-muted">{r.replicas} → {scale.replicas}</span> : null}
           </li>
         ))}
@@ -181,7 +194,7 @@ function ConfirmDialog() {
       role="alertdialog"
       aria-label={`confirm ${p.action.kind}`}
       aria-describedby="confirm-summary"
-      className="absolute top-24 left-1/2 z-40 flex w-[30rem] -translate-x-1/2 flex-col gap-3 border-2 bg-bg-elev p-3 shadow-dialog"
+      className={`absolute top-24 left-1/2 z-40 flex ${p.action.kind === "delete" ? wide : "w-[30rem]"} -translate-x-1/2 flex-col gap-3 border-2 bg-bg-elev p-3 shadow-dialog`}
       style={{ borderColor: color ?? "var(--color-deleted)" }}
       onKeyDown={keepTab}
       onSubmit={(e) => {
@@ -193,6 +206,11 @@ function ConfirmDialog() {
         <SafetyLabel rule={p.rule} named={false} />
         <span className="font-semibold text-deleted">{p.action.kind}?</span>
       </h2>
+      {p.action.kind === "delete" ? (
+        <p id="confirm-summary" className="text-fg-muted select-text">
+          on <span className="text-fg">{p.action.context || "(current context)"}</span>
+        </p>
+      ) : (
       <p id="confirm-summary" className="text-fg select-text">
         {p.summary}
         {container ? ` (container ${container})` : null}
@@ -202,6 +220,14 @@ function ConfirmDialog() {
         {scale ? ` to ${scale.replicas}${scale.from !== undefined ? ` (from ${scale.from})` : ""}` : null}
         {drain ? ` (${drainFlags(drain) || "kubectl's defaults"})` : null}
       </p>
+      )}
+      {p.action.kind === "delete" ? (
+        <p className="flex items-baseline gap-2 border border-border px-2 py-1 select-text">
+          <span className="shrink-0 text-fg-muted">{p.action.resource}</span>
+          <span className="text-large font-bold break-all text-fg">{p.action.name}</span>
+          {p.action.namespace ? <span className="ml-auto shrink-0 whitespace-nowrap text-fg-muted">-n {p.action.namespace}</span> : null}
+        </p>
+      ) : null}
       {p.action.kind === "delete" ? <DeleteChoices ok={ok} /> : null}
       {p.typeToConfirm ? (
         <label className="flex flex-col gap-1 text-fg-muted">

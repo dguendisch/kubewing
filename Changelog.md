@@ -11,6 +11,7 @@
 - **full-YAML search** (`⌥/`): grep over the rows' whole objects (keys and values, `spec` and `status` included); a MATCH column shows where and how many hits there are; the YAML opens on the hits, `n` / `⇧N` stepps through them
 
 ### Changed
+- delete confirmations show the names of the objects about to be deleted large and bold
 - **one search field instead of four**: the filters now have one search button (`/`) that opens a grep field; its mode chip switches it to full YAML, label selector or CEL (click, or `⇧⇥` and `↓`), the add button (`+`) adds more fields, and an emptied field goes away
 - the `⌘J` jump menu opens faster: it no longer waits for the owners up the chain to be checked, the direct owners are listed at once and the chain fills in when looked up
 - **reworked the open cluster dialog (`⌘⇧O`)**: it shows each line as kind, name, where it lives, star and nickname, recentness

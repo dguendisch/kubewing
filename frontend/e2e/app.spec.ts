@@ -4015,7 +4015,8 @@ test.describe("safety model", () => {
     await expect(dialog).toMatchAriaSnapshot(`
       - alertdialog "confirm delete":
         - heading "DEV delete?"
-        - paragraph: delete e2e-static/web-1 -n shop on tape-dev
+        - paragraph: on tape-dev
+        - paragraph: e2e-static web-1 -n shop
         - group "delete options":
           - radiogroup "cascade":
             - radio "background" [checked]
@@ -8264,7 +8265,7 @@ test.describe("context menu (⌘⏎, right-click)", () => {
     await page.keyboard.press("ControlOrMeta+Enter");
     await menu(page).getByRole("menuitem", { name: /delete/ }).click();
     const confirm = page.getByRole("alertdialog", { name: "confirm delete" });
-    await expect(confirm).toContainText("delete e2e-static/web-1");
+    await expect(confirm).toContainText("e2e-staticweb-1");
     await page.keyboard.press("Escape"); // web-1 must survive: other tests use it
     await expect(confirm).toHaveCount(0);
   });
@@ -11490,8 +11491,8 @@ test.describe("marked rows", () => {
     await expect.poll(() => marked(page)).toEqual(["b-del-0", "b-del-1"]);
     await page.keyboard.press("ControlOrMeta+Backspace");
     const dialog = page.getByRole("alertdialog", { name: "confirm delete" });
-    // a tape's resource is named after it (on a cluster: "delete 2 configmaps …")
-    await expect(dialog.getByRole("paragraph")).toHaveText("delete 2 e2e-batch -n batch on tape");
+    // a tape's resource is named after it (on a cluster: "2 configmaps on …"); the list names the objects and their namespace
+    await expect(dialog.getByRole("paragraph")).toHaveText("2 e2e-batch on tape");
     await expect(dialog.getByRole("list", { name: "objects" })).toHaveText(/b-del-0.*b-del-1/s);
     // the options apply to each; ⏎ on one deletes, as on the button
     const options = dialog.getByRole("group", { name: "delete options" });

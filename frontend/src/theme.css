@@ -55,6 +55,8 @@
   /* UI text smaller than the base size (config.yaml font.size, set by store/font.ts as --kw-font-size) */
   --text-small: calc(var(--kw-font-size) - 1px);
   --text-tiny: calc(var(--kw-font-size) - 2px);
+  /* what a delete confirmation is about to delete */
+  --text-large: calc(var(--kw-font-size) + 3px);
 }
 
 html, body, #root { height: 100%; margin: 0; }

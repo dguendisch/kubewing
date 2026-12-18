@@ -980,7 +980,7 @@ Read-only contexts refuse all three. `confirm: [cordon, uncordon, drain]` in a c
 
 `⌘⌫` or `Del` deletes the row's object, always after a confirmation. It's sent with a UID precondition, so a recreated object with the same name is never hit.
 
-The confirmation offers the choices `kubectl delete` has, starting from its defaults every time:
+The confirmation shows the object's name large and bold, with its resource, namespace and cluster (a delete of marked rows: each name in its list, their count and cluster above it), so it's clear what goes. It offers the choices `kubectl delete` has, starting from its defaults every time:
 
 - **cascade**: **background** (the default) deletes the object now and its dependents (a deployment's replica sets and pods) after it; **foreground** deletes the dependents first, and the object stays, deleting, until they're gone; **orphan** keeps the dependents, without their owner.
 - **force**: no graceful deletion (grace period 0, as `--force`): the object goes at once, without waiting for it to terminate. A forced pod's containers can keep running on its node for a while.
