@@ -5,6 +5,7 @@ import { PaneWhere } from "../components/Pane";
 import { StatusMessage } from "../components/ErrorDetail";
 import { useKey } from "../components/Travel";
 import { GrepField } from "../components/GrepField";
+import { SearchButton } from "../components/FilterBar";
 import { grepRanges, parseGrep } from "../components/grep";
 import { highlightGrep as highlight } from "../components/grepHighlight";
 import { claimFocus } from "../editor/focus";
@@ -288,9 +289,11 @@ function RelationshipTree({ pane, rule, focused, filterField }: Props) {
         <span className="font-semibold text-accent">Relationship tree</span>
         <span className="min-w-0 truncate" title={label(view.root)}>{label(view.root)}</span>
       </div>
-      <GrepField ref={grep} applied={view.query} focused={filterField === "grep"} onApply={(query) => update((v) => ({ ...v, query }))}
-        onFocus={() => command("filter.focus")} onDone={toTree} onBlur={toTree} scope="Loaded relationships only: kind, name, namespace and status"
-        box="order-last w-full min-w-0 @3xl/pane:order-none @3xl/pane:w-48 @3xl/pane:shrink-0" />
+      {view.query || filterField === "grep" ? (
+        <GrepField ref={grep} applied={view.query} focused={filterField === "grep"} onApply={(query) => update((v) => ({ ...v, query }))}
+          onFocus={() => command("filter.focus")} onDone={toTree} onBlur={toTree} scope="Loaded relationships only: kind, name, namespace and status"
+          box="kw-filter-in order-last w-full min-w-0 @3xl/pane:order-none @3xl/pane:w-48 @3xl/pane:shrink-0" />
+      ) : <SearchButton onOpen={() => command("filter.focus")} />}
     </header>
     {view.root.recorded ? <div role="note" className="border-b border-border px-2 py-1 text-warn">Root from recorded/deleted state; related objects use current cluster data.</div> : null}
     <div ref={tree} role="tree" aria-label="relationship tree" aria-busy={refreshing || undefined} aria-activedescendant={rows.length ? pane.id + ":" + selected : undefined} tabIndex={0} className="min-h-0 flex-1 overflow-auto py-1 outline-none" onScroll={(e) => { const scroll = e.currentTarget.scrollTop; update((v) => v.scroll === scroll ? v : { ...v, scroll }); }}>

@@ -16,15 +16,28 @@ interface Props {
   /** Defaults: the row grep's. */
   label?: string;
   placeholder?: string;
+  /** In the table's filter bar: its mode chip, ⌫ in the empty field, and what the field holds. */
+  bar?: FieldBarKeys;
+}
+
+/** A filter bar field's part in the bar (see FilterBar). */
+export interface FieldBarKeys {
+  /** The mode chip in front of the text (before the input, so ⇧⇥ from the text reaches it). */
+  chip: React.ReactNode;
+  /** The text to start with instead of the applied value (carried over from another mode). */
+  seed?: string;
+  onBackspaceEmpty: () => void;
+  /** What the field holds, applied or not. */
+  onText: (text: string) => void;
 }
 
 /** The live grep field shared by tables and relationship trees. */
 export const GrepField = forwardRef<HTMLInputElement, Props>(function GrepField(
-  { applied, focused, onApply, onDone, onFocus, onBlur, withinFilter, box, scope, label = "filter", placeholder = "/ grep" }, ref,
+  { applied, focused, onApply, onDone, onFocus, onBlur, withinFilter, box, scope, label = "filter", placeholder = "/ grep", bar }, ref,
 ) {
   const input = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => input.current!);
-  const [draft, setDraft] = useState(applied);
+  const [draft, setDraft] = useState(bar?.seed ?? applied);
   const current = useRef(draft);
   current.current = draft;
   const before = useRef(applied);
@@ -43,18 +56,25 @@ export const GrepField = forwardRef<HTMLInputElement, Props>(function GrepField(
     timer.current = setTimeout(() => apply(now), 150);
     return () => clearTimeout(timer.current);
   }, [now]);
+  useEffect(() => bar?.onText(draft), [draft]);
+  useEffect(() => () => bar?.onText(""), []);
+  const seen = useRef(applied);
   useEffect(() => {
-    // Navigation replaces the field; a live apply must keep any unfinished term.
+    // Navigation replaces the field; a live apply must keep any unfinished term (and a seed stays on mount).
+    if (applied === seen.current) return;
+    seen.current = applied;
     if (applied !== current.current && applied !== now) { current.current = applied; setDraft(applied); setComplete(true); }
   }, [applied]);
 
   return <div className={"relative " + box}>
+    {bar?.chip}
     <input ref={input} aria-label={label} placeholder={placeholder} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
       title={(scope ? scope + " · " : "") + 'terms must all match · !x excludes · ^x starts, x$ ends a cell · a | b either · "a b" is one term'}
       value={draft}
       onChange={(e) => { current.current = e.target.value; setDraft(e.target.value); setComplete(false); }}
       onKeyDown={(e) => {
         if (e.key === "Enter") { e.preventDefault(); commit(); onDone(); }
+        else if (e.key === "Backspace" && bar && current.current === "") { e.preventDefault(); bar.onBackspaceEmpty(); }
         else if (e.key === "Escape") {
           e.preventDefault();
           clearTimeout(timer.current);
@@ -66,8 +86,12 @@ export const GrepField = forwardRef<HTMLInputElement, Props>(function GrepField(
       data-revert
       onFocus={(e) => { if (!withinFilter?.(e.relatedTarget)) before.current = applied; onFocus(); }}
       onBlur={(e) => { commit(); onBlur(e); }}
+      style={bar ? { paddingLeft: tagPadding } : undefined}
       className={"kw-lcd w-full rounded border border-border bg-bg px-2 py-0.5 text-fg outline-none focus:border-accent " + (held ? "border-dashed" : "")}
     />
     {held && focused ? <div role="status" aria-label={`${label === "filter" ? "grep" : label} draft`} className="absolute top-full right-0 z-30 mt-px whitespace-nowrap border border-border bg-bg-elev px-1 text-fg-muted shadow-menu">{held} · ⏎ apply</div> : null}
   </div>;
 });
+
+/** The text starts after the mode chip (its width measured by the chip, set on the field's box). */
+export const tagPadding = "calc(var(--kw-tag-w, 3rem) + 0.5rem)";

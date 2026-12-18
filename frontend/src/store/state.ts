@@ -61,6 +61,10 @@ export interface PaneState {
   logs?: Logs;
   /** Set for apply panes (YAML applied to the cluster) instead of a table. */
   apply?: ApplyState;
+  /** The filter bar's fields in the order they were added (UI only: not part of the spec, nor its history). */
+  filterOrder?: FilterField[];
+  /** The filter bar field focused last: `/` goes back to it while it's shown. */
+  lastFilterField?: FilterField;
   /** Server-side pane id once opened. */
   serverId?: string;
   /** An Open call is in flight. */

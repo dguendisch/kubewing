@@ -56,6 +56,16 @@ async function openTape(page: Page, resource = "e2e-pods", objects = 3) {
     .toBe(objects);
 }
 
+/** Opens a new search field (/) and sets its mode with the keyboard: ⇧⇥ to its mode chip, ↓ opens the list, ↓ to the mode, ⏎. */
+async function searchMode(page: Page, mode: "grep" | "yaml" | "labels" | "cel") {
+  await page.keyboard.press("/");
+  if (mode === "grep") return;
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < ["grep", "yaml", "labels", "cel"].indexOf(mode); i++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+}
+
 /** Pick a context in ⌘O without submitting the source yet. */
 async function pickContext(page: Page, context: string) {
   await page.getByRole("combobox", { name: "context" }).fill(context);
@@ -1583,7 +1593,9 @@ test("filter bar: / focuses, grep narrows rows, esc puts the previous grep back 
   expect((await focused(page)).spec.grep).toBe("etcd");
   await page.keyboard.press("Escape");
   expect((await inspect(page)).focus).toBe("table");
-  await expect(page.getByLabel("filter")).toHaveValue("");
+  // emptied, the field goes: the search button is back
+  await expect(page.getByLabel("filter")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "search", exact: true })).toBeVisible();
   await expect.poll(async () => (await focused(page)).total).toBe(3);
   // ⏎ keeps it; esc goes back to that, not to empty
   await page.keyboard.press("/");
@@ -1689,7 +1701,7 @@ test("full-YAML search: ⌥/ opens its own field, rows match by their objects, M
   await openTape(page);
   const search = page.getByLabel("yaml search");
   await expect(search).toHaveCount(0);
-  await expect(page.getByLabel("filter", { exact: true })).toHaveAttribute("placeholder", "/ grep (⌥/ full yaml)");
+  await expect(page.getByRole("button", { name: "search", exact: true })).toBeVisible();
   // shown while focused; Esc with nothing in it hides it again
   await page.keyboard.press("Alt+Slash");
   await expect(search).toBeFocused();
@@ -1762,10 +1774,10 @@ test("status colors: a pending pod's status and readiness in the warn color, a c
   expect((await near(0, "warn")) + (await near(0, "bad"))).toBe(0);
 });
 
-test("label selector: click or l focuses it and keeps focus while typing, ⏎ goes back to the table; tab moves between the filter fields", async ({ page }) => {
+test("label selector: its search mode focuses it and keeps focus while typing, ⏎ goes back to the table; ⇥ reaches the add button, ⇧⇥ the mode chip", async ({ page }) => {
   await openTape(page);
   const labels = page.getByLabel("label selector");
-  await labels.click();
+  await searchMode(page, "labels");
   await expect(labels).toBeFocused();
   expect((await inspect(page)).focus).toBe("filter");
   await page.keyboard.type("app=api");
@@ -1782,18 +1794,43 @@ test("label selector: click or l focuses it and keeps focus while typing, ⏎ go
   // ⏎ applies and goes back to the list, like grep's
   await expect(labels).not.toBeFocused();
   expect((await inspect(page)).focus).toBe("table");
+  // holding a selector, it stays; a click focuses it, ⇥ goes on to the add button, which adds a grep after it
   await labels.click();
-  await page.keyboard.press("Shift+Tab");
-  await expect(page.getByLabel("filter", { exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
+  const addField = page.getByRole("button", { name: "add search field" });
+  await expect(addField).toBeFocused();
+  expect((await inspect(page)).focus).toBe("filter");
+  await page.keyboard.press("Enter");
+  const grep = page.getByLabel("filter", { exact: true });
+  await expect(grep).toBeFocused();
+  await expect(grep).toHaveAttribute("placeholder", "the rows' text");
+  // ⇧⇥ from its text to its mode chip; ↓ lists the modes, the one in use by the label field greyed out and skipped
+  await page.keyboard.press("Shift+Tab");
+  const chip = page.locator("section[data-pane] header").getByRole("button", { name: "search mode" }).nth(1);
+  await expect(chip).toBeFocused();
+  await expect(chip).toHaveText("grep");
+  await page.keyboard.press("ArrowDown");
+  const modes = page.getByRole("listbox", { name: "search modes" });
+  await expect(modes.getByRole("option", { selected: true })).toContainText("grep");
+  await expect(modes.getByRole("option", { name: /^labels/ })).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("ArrowDown");
+  await expect(modes.getByRole("option", { selected: true })).toContainText("yaml");
+  await page.keyboard.press("ArrowDown");
+  await expect(modes.getByRole("option", { selected: true })).toContainText("cel");
+  // Esc closes the list, back in the text, the mode unchanged
+  await page.keyboard.press("Escape");
+  await expect(modes).toHaveCount(0);
+  await expect(grep).toBeFocused();
+  // ⌫ in the empty field removes it and goes to the one before
+  await page.keyboard.press("Backspace");
+  await expect(grep).toHaveCount(0);
   await expect(labels).toBeFocused();
   expect((await inspect(page)).focus).toBe("filter");
   await page.keyboard.press("Escape");
   expect((await inspect(page)).focus).toBe("table");
   await expect(labels).not.toBeFocused();
-  // / and ⇥ from the table land in the label field (l is the logs' key)
+  // / goes back to the field used last (l is the logs' key)
   await page.keyboard.press("/");
-  await page.keyboard.press("Tab");
   await expect(labels).toBeFocused();
   await expect(labels).toHaveValue("app=api");
   // esc drops a draft: the applied selector comes back, nothing applied
@@ -1805,7 +1842,6 @@ test("label selector: click or l focuses it and keeps focus while typing, ⏎ go
   expect((await focused(page)).spec.labelSelector).toBe("app=api");
   // back in the field, the shorter value from esc completes as before (the caret was past its end)
   await page.keyboard.press("/");
-  await page.keyboard.press("Tab");
   await expect(labels).toBeFocused();
   await page.keyboard.press("End");
   await page.keyboard.type(",ap");
@@ -1813,13 +1849,70 @@ test("label selector: click or l focuses it and keeps focus while typing, ⏎ go
   await page.keyboard.press("Escape");
   if ((await inspect(page)).focus !== "table") await page.keyboard.press("Escape");
   await page.keyboard.press("/");
-  await expect(page.getByLabel("filter", { exact: true })).toBeFocused();
+  await expect(labels).toBeFocused();
+});
+
+test("filter bar: a search button until used; the add button adds fields in the modes not in use, four at most; a mode chip changes the mode keeping the text", async ({ page }) => {
+  await openTape(page);
+  const header = page.locator("section[data-pane] header");
+  const search = page.getByRole("button", { name: "search", exact: true });
+  const addField = page.getByRole("button", { name: "add search field" });
+  const grep = page.getByLabel("filter", { exact: true });
+  const yaml = page.getByLabel("yaml search");
+  const labels = page.getByLabel("label selector");
+  const cel = page.getByLabel("cel", { exact: true });
+  const fields = header.locator("input:not([type=checkbox])");
+  await expect(fields).toHaveCount(0);
+  await expect(addField).toHaveCount(0);
+  // grep first
+  await search.click();
+  await expect(grep).toBeFocused();
+  expect((await inspect(page)).focus).toBe("filter");
+  await page.keyboard.type("api");
+  // ⇥ to the add button, ⏎ adds a field in the first mode not in use
+  await page.keyboard.press("Tab");
+  await expect(addField).toBeFocused();
+  await expect.poll(async () => (await focused(page)).spec.grep).toBe("api");
+  await page.keyboard.press("Enter");
+  await expect(yaml).toBeFocused();
+  await page.keyboard.type("api");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(labels).toBeFocused();
+  await page.keyboard.type("!tier"); // no such key: nothing to complete
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(cel).toBeFocused();
+  await page.keyboard.type("1 == 1");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await inspect(page)).focus).toBe("table");
+  // all four in use: nothing left to add
+  await expect(addField).toHaveCount(0);
+  await expect.poll(async () => (await focused(page)).spec).toMatchObject({ grep: "api", find: "api", labelSelector: "!tier", filter: "1 == 1" });
+  expect(await fields.evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")))).toEqual(["filter", "yaml search", "label selector", "cel"]);
+  // / goes back to the field used last
+  await page.keyboard.press("/");
+  await expect(cel).toBeFocused();
+  // emptied fields go once left
+  await cel.fill("");
+  await page.keyboard.press("Enter");
+  await yaml.fill("");
+  await page.keyboard.press("Enter");
+  await expect(fields).toHaveCount(2);
+  await expect(addField).toBeVisible();
+  // a click on the mode chip lists the modes; picking one keeps the text: grep's api becomes the YAML search's
+  await header.getByRole("button", { name: "search mode" }).first().click();
+  await page.getByRole("listbox", { name: "search modes" }).getByRole("option", { name: /^yaml/ }).click();
+  await expect(yaml).toBeFocused();
+  await expect(yaml).toHaveValue("api");
+  await expect(grep).toHaveCount(0);
+  await expect.poll(async () => (await focused(page)).spec).toMatchObject({ grep: "", find: "api" });
+  await expect(header.getByRole("button", { name: "search mode" }).first()).toHaveText("yaml");
 });
 
 test("label selector completes keys and values from the live objects; ↓ opens the list", async ({ page }) => {
   await openTape(page);
-  await page.keyboard.press("/");
-  await page.keyboard.press("Tab");
+  await searchMode(page, "labels");
   const labels = page.getByLabel("label selector");
   const list = page.getByRole("listbox", { name: "label suggestions" });
   // ↓ in the empty field lists every key, the first one highlighted
@@ -1859,8 +1952,7 @@ test("label selector completes keys and values from the live objects; ↓ opens 
 test("label completion isn't limited by the applied selector, only by the draft's other requirements", async ({ page }) => {
   // rel-pods honors selectors: app=web leaves 4 of its 6 pods loaded
   await openTape(page, "rel-pods", 6);
-  await page.keyboard.press("/");
-  await page.keyboard.press("Tab");
+  await searchMode(page, "labels");
   const labels = page.getByLabel("label selector");
   const list = page.getByRole("listbox", { name: "label suggestions" });
   await page.keyboard.type("app=web");
@@ -1879,11 +1971,9 @@ test("label completion isn't limited by the applied selector, only by the draft'
   await expect(list.getByRole("option")).toHaveText(["app4/4"]);
 });
 
-test("cel filter: / ⇥ ⇥ focuses, a draft previews without touching the table, ⏎ applies and goes back to the table", async ({ page }) => {
+test("cel filter: / ⇥ ⇥ ⇥ focuses, a draft previews without touching the table, ⏎ applies and goes back to the table", async ({ page }) => {
   await openTape(page);
-  await page.keyboard.press("/");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  await searchMode(page, "cel");
   const cel = page.getByLabel("cel", { exact: true });
   await expect(cel).toBeFocused();
   const preview = page.getByRole("status", { name: "cel draft" });
@@ -1903,26 +1993,23 @@ test("cel filter: / ⇥ ⇥ focuses, a draft previews without touching the table
   await expect(preview).toHaveCount(0); // applied: nothing pending
   await expect(cel).not.toBeFocused();
   expect((await inspect(page)).focus).toBe("table");
-  // a parse error is refused with the reason; the applied filter stays, and so does the focus
+  // a parse error is refused with the reason; the applied filter stays, and so does the focus (/ goes back to it)
   await page.keyboard.press("/");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
   await page.keyboard.press("End");
   await page.keyboard.type(" &&");
   await expect(cel).toHaveAttribute("aria-invalid", "true");
   await page.keyboard.press("Enter");
   expect((await focused(page)).spec.filter).toBe('o.metadata.labels.app == "etcd"');
   await expect(cel).toBeFocused();
-  // the error only shows while the field has focus; unfocused, the red border and tooltip remain
-  const grep = page.getByLabel("filter", { exact: true });
-  await grep.click();
+  // the error only shows while the field has focus; unfocused, the red border and tooltip remain (⇥ to the add button)
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "add search field" })).toBeFocused();
   await expect(preview).toHaveCount(0);
   await expect(cel).toHaveAttribute("aria-invalid", "true");
   await expect(cel).toHaveAttribute("title", /Syntax error/);
   await page.keyboard.press("Escape");
   await page.keyboard.press("/");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  await expect(cel).toBeFocused();
   await expect(preview).toContainText("Syntax error");
   // esc drops the draft: the applied filter is back in the field, and keys go to the table
   await page.keyboard.press("Escape");
@@ -1931,22 +2018,23 @@ test("cel filter: / ⇥ ⇥ focuses, a draft previews without touching the table
   await expect(cel).not.toBeFocused();
   expect((await inspect(page)).focus).toBe("table");
   expect((await focused(page)).spec.filter).toBe('o.metadata.labels.app == "etcd"');
-  // empty + ⏎ clears
+  // empty + ⏎ clears, and the field goes
   await cel.fill("");
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await focused(page)).total).toBe(3);
+  await expect(cel).toHaveCount(0);
   // leaving the field applies a valid draft, like ⏎
+  await searchMode(page, "cel");
   await cel.fill('o.metadata.labels.app == "api"');
-  await grep.click();
+  const rows = (await page.locator("section[data-pane] canvas").first().boundingBox())!;
+  await page.mouse.click(rows.x + rows.width / 2, rows.y + rows.height / 2);
   await expect.poll(async () => (await focused(page)).rows.map((r) => r.cells[1])).toEqual(["api-0", "api-1"]);
   await expect(cel).not.toHaveClass(/border-dashed/);
 });
 
 test("cel filter completes field paths from the live objects", async ({ page }) => {
   await openTape(page);
-  await page.keyboard.press("/");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  await searchMode(page, "cel");
   await page.keyboard.type("o.metadata.la");
   const list = page.getByRole("listbox", { name: "cel suggestions" });
   await expect(list.getByRole("option").first()).toContainText("labels");
@@ -1964,9 +2052,7 @@ test("cel filter completes field paths from the live objects", async ({ page }) 
 
 test("cel filter: ↓ opens the suggestions at the caret, ↑ in an empty field recalls recent filters", async ({ page }) => {
   await openTape(page);
-  await page.keyboard.press("/");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  await searchMode(page, "cel");
   const cel = page.getByLabel("cel", { exact: true });
   const list = page.getByRole("listbox", { name: "cel suggestions" });
   await page.keyboard.press("ArrowDown");
@@ -1995,9 +2081,7 @@ test("cel filter: ↓ opens the suggestions at the caret, ↑ in an empty field 
 test("cel filter brackets keys that aren't identifiers, and completes after them", async ({ page }) => {
   // runs before the safety tests delete web-0 from this tape (serial, in file order)
   await openTape(page, "e2e-static", 8);
-  await page.keyboard.press("/");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  await searchMode(page, "cel");
   const cel = page.getByLabel("cel", { exact: true });
   const list = page.getByRole("listbox", { name: "cel suggestions" });
   await page.keyboard.type("o.metadata.annotations.kub");
@@ -2014,9 +2098,7 @@ test("cel filter brackets keys that aren't identifiers, and completes after them
 
 test("cel filter completes operators that fit the field's type", async ({ page }) => {
   await openTape(page);
-  await page.keyboard.press("/");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  await searchMode(page, "cel");
   await page.keyboard.type("o.status.phase ");
   const list = page.getByRole("listbox", { name: "cel suggestions" });
   await expect(list.getByRole("option").first()).toContainText("==");
@@ -2078,7 +2160,7 @@ test("an error in the status line: its first line, a click shows all of it above
   await entry.click();
   await expect(pop).toHaveCount(0);
   await entry.click();
-  await page.locator("section[data-pane] header").getByLabel("filter").click();
+  await page.locator("section[data-pane] header").getByRole("button", { name: "search", exact: true }).click();
   await expect(pop).toHaveCount(0);
 });
 
@@ -2223,7 +2305,7 @@ test("connection details show live transfer totals and close back to the table",
   expect((await inspect(page)).focus).toBe("table");
   await entry.click();
   await expect(pop).toBeVisible();
-  await page.locator("section[data-pane] header").getByLabel("filter").click();
+  await page.locator("section[data-pane] header").getByRole("button", { name: "search", exact: true }).click();
   await expect(pop).toHaveCount(0);
 });
 
@@ -2656,7 +2738,7 @@ test("naming: double-click or cmd+shift+i names a tab, cmd+i or a double-click o
 
   // a double-click on the header's empty stretch renames the pane; typing goes to the field, not the table's keys
   const header = (await page.locator("[data-pane=v1] header").boundingBox())!;
-  const filter = (await page.locator("[data-pane=v1]").getByRole("textbox", { name: "filter" }).boundingBox())!;
+  const filter = (await page.locator("[data-pane=v1]").getByRole("button", { name: "search", exact: true }).boundingBox())!;
   await page.mouse.dblclick(filter.x - 20, header.y + header.height / 2);
   await expect(page.getByRole("textbox", { name: "pane name" })).toBeFocused();
   await page.keyboard.type("dj");
@@ -8554,7 +8636,7 @@ test.describe("jump to (⌘J)", () => {
     // right-click opens it too; a click elsewhere closes it
     await back.click({ button: "right" });
     await expect(list).toBeVisible();
-    await page.locator("section[data-pane] header").getByLabel("filter").click();
+    await page.locator("section[data-pane] header").getByLabel("cel", { exact: true }).click(); // the jump's filter
     await expect(list).toHaveCount(0);
     expect((await focused(page)).spec.resource).toBe("rel-deployments");
 
@@ -8716,7 +8798,7 @@ test.describe("jump to (⌘J)", () => {
     await toOwner();
     await reopen();
     await expect.poll(shown).toBe("|rd-api,rd-web");
-    await expect(page.getByLabel("cel")).toHaveValue("");
+    await expect(page.getByLabel("cel", { exact: true })).toHaveCount(0);
     // a filter typed over the jump's is the user's: ⌘O keeps it
     await page.keyboard.press("ControlOrMeta+ArrowLeft"); // the same source again wasn't a navigation: back on the pods
     // with the row it had selected restored (else that lands amid select's keys)
@@ -9263,8 +9345,7 @@ test.describe("logs", () => {
       return p.spec.resource === "e2e-pod-logs" && !!p.serverId && !!p.status?.synced;
     }).toBe(true);
     if (labelSelector) {
-      await page.keyboard.press("/");
-      await page.keyboard.press("Tab");
+      await searchMode(page, "labels");
       await page.keyboard.type(labelSelector);
       await page.keyboard.press("Enter");
       await expect.poll(async () => (await focused(page)).spec.labelSelector).toBe(labelSelector);
@@ -9516,7 +9597,7 @@ test.describe("logs", () => {
     await page.keyboard.type("warning");
     await expect(field).toHaveValue("warning");
     // a click into another pane while typing hands the focus to that pane (its keys, focus follows mouse work again)
-    const table = page.locator("main > div:not([hidden]) section[data-pane]").filter({ has: page.getByRole("textbox", { name: "filter" }) });
+    const table = page.locator("main > div:not([hidden]) section[data-pane]").filter({ has: page.getByRole("button", { name: "search", exact: true }) });
     await table.locator("header").click({ position: { x: 5, y: 5 } });
     await expect(field).not.toBeFocused();
     await expect.poll(async () => (await focused(page)).logs).toBeUndefined();
@@ -10512,7 +10593,10 @@ test.describe("⌘⇧O: open a cluster", () => {
         return bad;
       });
     const size = page.viewportSize()!;
+    // the filter bar open (/): its field narrows, then moves to row two
+    await page.keyboard.press("/");
     const filter = pane.getByLabel("filter", { exact: true });
+    await filter.evaluate((el) => Promise.all(document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target?.contains(el)).map((a) => a.finished)));
     const fullWidth = (await filter.boundingBox())!.width;
     const shown = () => where.evaluate((el) => (el as HTMLElement).innerText.replace(/\s+/g, ""));
     const stages = new Set<string>();
@@ -10533,6 +10617,7 @@ test.describe("⌘⇧O: open a cluster", () => {
       }
       stages.add(await shown());
     }
+    await page.keyboard.press("Escape");
     // Keep the landscape and seed before dropping the seed, and use dots only as the last resort.
     expect([...stages]).toEqual(expect.arrayContaining(["GARDEN›seedsoil›...", "GARDEN›...", "..."]));
     await expect(where).toHaveText("...", { useInnerText: true });
@@ -11765,8 +11850,12 @@ test.describe("relationship tree", () => {
   test("grep uses the table field, shortcuts, commit/revert, syntax and highlighting on loaded branches", async ({ page }, testInfo) => {
     const tree = await start(page);
     const grep = page.getByRole("textbox", { name: "filter", exact: true });
-    await expect(page.locator("header").getByRole("textbox", { name: "filter", exact: true })).toBeVisible();
+    // collapsed to the search button until / (or a click on it)
+    await expect(grep).toHaveCount(0);
+    await page.locator("header").getByRole("button", { name: "search", exact: true }).click();
     await expect(grep).toHaveAttribute("placeholder", "/ grep");
+    await page.keyboard.press("Escape");
+    await expect(grep).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Find", exact: true })).toHaveCount(0);
     const a = tree.getByRole("treeitem").filter({ hasText: "pod web-7d9f-a" });
     const b = tree.getByRole("treeitem").filter({ hasText: "pod web-7d9f-b" });
@@ -11814,7 +11903,7 @@ test.describe("relationship tree", () => {
     await page.keyboard.press("/");
     await page.keyboard.press("Backspace");
     await page.keyboard.press("Enter");
-    await expect(grep).toHaveValue("");
+    await expect(grep).toHaveCount(0); // emptied, the field goes
     await expect(a).toHaveCount(0); // clearing restores the collapsed view
     await expect(tree.getByRole("button", { name: "expand Selects pods", exact: true })).toBeVisible();
   });

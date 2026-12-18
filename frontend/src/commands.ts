@@ -27,6 +27,7 @@ import { clearLocations } from "./store/location";
 import { clusterPickerKeys } from "./components/clusterPickerKeys";
 import { moveTabMenu, runTabMenu } from "./components/tabActions";
 import { newWindow } from "./store/transfer";
+import { appliedOf, shownFields, slashTarget } from "./components/filterBarModel";
 
 /**
  * The single command dispatcher. Keyboard shortcuts, native menu
@@ -115,7 +116,12 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
     case "tab.moveForward":
       return setUI((x) => S.stepTab(x, 1));
     case "filter.focus":
-      return setUI((x) => ({ ...x, focus: "filter", filterField: "grep", overlay: undefined }));
+      return setUI((x) => {
+        // the field used last while filters are shown, else a new grep field
+        const p = S.focusedPane(x);
+        const field = p ? slashTarget(shownFields(p.filterOrder ?? [], appliedOf(p.spec)), p.lastFilterField) : "grep";
+        return { ...x, focus: "filter", filterField: field, overlay: undefined };
+      });
     case "filter.focusFind":
       return setUI((x) => ({ ...x, focus: "filter", filterField: "find", overlay: undefined }));
     case "filter.focusLabels":

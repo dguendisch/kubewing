@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "re
 import { Suggestions, useFieldCompletion } from "../complete/useFieldCompletion";
 import { bridge, paneData } from "../store/store";
 import type { Preview } from "../transport/types";
+import { tagPadding, type FieldBarKeys } from "./GrepField";
 
 interface Props {
   field: "filter" | "labels";
@@ -19,6 +20,8 @@ interface Props {
   className: string;
   /** Classes of the field's box in the header's row (its flex sizing). */
   box?: string;
+  /** The filter bar's keys (see GrepField). */
+  bar?: FieldBarKeys;
 }
 
 /** Recent CEL filters, newest first (session only). */
@@ -43,12 +46,12 @@ const remember = (v: string) => {
  * label keys and values. ↓ opens the suggestions at the caret.
  */
 export const DraftField = forwardRef<HTMLInputElement, Props>(function DraftField(
-  { field, label, placeholder, applied, serverId, focused, onApply, onDone, onFocus, onBlur, className, box },
+  { field, label, placeholder, applied, serverId, focused, onApply, onDone, onFocus, onBlur, className, box, bar },
   ref,
 ) {
   const input = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => input.current!);
-  const [draft, setDraft] = useState(applied);
+  const [draft, setDraft] = useState(bar?.seed ?? applied);
   // the dry run and the draft it was computed for (it lags the typing by the debounce)
   const [result, setResult] = useState<{ draft: string; preview: Preview }>();
   const preview = result?.draft === draft ? result.preview : undefined;
@@ -56,8 +59,17 @@ export const DraftField = forwardRef<HTMLInputElement, Props>(function DraftFiel
   const pending = draft !== applied;
   const cel = field === "filter";
 
+  useEffect(() => bar?.onText(draft), [draft]);
+  useEffect(() => () => bar?.onText(""), []);
+  const seen = useRef(applied);
+
   // an apply from elsewhere (= / ! in the detail view) replaces the draft
-  useEffect(() => setDraft(applied), [applied]);
+  // (not on mount: a seed carried over from another mode stays)
+  useEffect(() => {
+    if (applied === seen.current) return;
+    seen.current = applied;
+    setDraft(applied);
+  }, [applied]);
 
   // the count follows the live objects: re-run on object count changes too
   const [objects, setObjects] = useState(0);
@@ -101,6 +113,10 @@ export const DraftField = forwardRef<HTMLInputElement, Props>(function DraftFiel
     // ↑ in an empty CEL field without suggestions: recent filters, then ↑/↓ through them (↓ otherwise opens the suggestions)
     const recall = cel && !list && recent.length && (e.key === "ArrowUp" ? history >= 0 || !draft : e.key === "ArrowDown" && history >= 0);
     if (!recall && completionKeys(e)) return;
+    if (e.key === "Backspace" && bar && !draft) {
+      e.preventDefault();
+      return bar.onBackspaceEmpty();
+    }
     if (e.key === "Enter") {
       e.preventDefault();
       return void apply().then((ok) => ok && onDone());
@@ -123,6 +139,7 @@ export const DraftField = forwardRef<HTMLInputElement, Props>(function DraftFiel
   const status = pending ? describe(preview) : undefined;
   return (
     <div className={`relative ${box ?? ""}`}>
+      {bar?.chip}
       <input
         ref={input}
         aria-label={label}
@@ -145,6 +162,7 @@ export const DraftField = forwardRef<HTMLInputElement, Props>(function DraftFiel
         onSelect={(e) => trackCaret(e.currentTarget)}
         onKeyDown={onKeyDown}
         onFocus={onFocus}
+        style={bar ? { paddingLeft: tagPadding } : undefined}
         onBlur={(e) => {
           close();
           // leaving the field applies it, like ⏎ (an invalid draft stays, marked red);

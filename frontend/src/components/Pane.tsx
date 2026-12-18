@@ -20,13 +20,12 @@ import { LogView } from "../logs/LogView";
 import { useLogStatus } from "../logs/useLogStatus";
 import { containerChoices, togglePicked } from "../logs/options";
 import { usePressAway } from "./usePressAway";
-import { DraftField } from "./DraftField";
 import { HistoryButtons } from "./HistoryNav";
 import { Grip } from "./PaneDrag";
 import { StatusError, StatusMessage } from "./ErrorDetail";
 import { ConnectionStatus } from "./ConnectionDetail";
 import { Spinner } from "./Spinner";
-import { GrepField } from "./GrepField";
+import { FilterBar } from "./FilterBar";
 import { ruleColor } from "./safetyStyle";
 import { PaneName } from "./NameField";
 import { ObjectPane } from "./ObjectPane";
@@ -818,42 +817,12 @@ function keyAt(p: S.PaneState): string | undefined {
 }
 
 function Header({ pane, rule, filterField }: { pane: S.PaneState; rule?: SafetyRule; filterField?: S.FilterField }) {
-  const input = useRef<HTMLInputElement>(null);
-  const labelInput = useRef<HTMLInputElement>(null);
-  const celInput = useRef<HTMLInputElement>(null);
-  const findInput = useRef<HTMLInputElement>(null);
-  const fields = [input, findInput, labelInput, celInput];
-  // a field not shown (the YAML search's) has no element: it mustn't match a null target
-  const inFields = (target: EventTarget | null) => !!target && fields.some((f) => f.current === target);
-  // the full-YAML search has a field only while it's in use: focused (⌥/), or holding a search
-  const finding = filterField === "find" || !!pane.spec.find;
-
-  // "filter" focus covers all fields: `/` lands in grep, `⌥/` in the YAML search, `l` in labels, `c` in CEL; a click sets the field it lands in.
-  // Focused by key (not a click), the field's text comes selected, so typing replaces it
-  useEffect(() => {
-    const active = document.activeElement;
-    const target = { grep: input, find: findInput, labels: labelInput, cel: celInput }[filterField ?? "grep"].current;
-    if (filterField && target && active !== target) {
-      target.focus();
-      target.select();
-    }
-    else if (!filterField && inFields(active)) (active as HTMLElement).blur();
-  }, [filterField]);
-  // moving between the fields stays in "filter"
-  const toTable = () => setUI((s) => (s.focus === "filter" ? { ...s, focus: "table" } : s));
-  const onBlur = (e: React.FocusEvent) => {
-    if (inFields(e.relatedTarget)) return;
-    toTable();
-  };
-  const focus = (f: S.FilterField) => () => setUI((s) => ({ ...S.focusPane(s, pane.id), focus: "filter", filterField: f }));
-
   // the latest spec, for applies that land after other edits
   const apply = (patch: Partial<S.PaneSpec>) => {
     const cur = useUI.getState().panes[pane.id];
     if (cur) void applySpec(pane.id, { ...cur.spec, ...patch });
   };
 
-  const field = "kw-lcd rounded border border-border bg-bg px-2 py-0.5 text-fg outline-none focus:border-accent";
   const { fieldSelector } = pane.spec;
   const st = usePaneStatus(pane.serverId);
   return (
@@ -869,46 +838,7 @@ function Header({ pane, rule, filterField }: { pane: S.PaneState; rule?: SafetyR
         <NameGap paneId={pane.id} />
       </div>
       {/* Let the filters narrow from 31rem to 14rem before moving them together to a second row below 48rem. */}
-      <div className="order-last flex w-full min-w-0 gap-2 @3xl/pane:order-none @3xl/pane:w-[clamp(14rem,calc(100cqw-40rem),31rem)] @3xl/pane:shrink-0">
-        {finding ? (
-          <GrepField ref={findInput} applied={pane.spec.find ?? ""} focused={filterField === "find"} onApply={(find) => apply({ find: find || undefined })}
-            onDone={toTable} onFocus={focus("find")} onBlur={onBlur} withinFilter={(target) => inFields(target)} box="min-w-0 flex-4"
-            label="yaml search" placeholder="⌥/ full yaml" scope="the objects' keys and values (full YAML), as the MATCH column shows" />
-        ) : null}
-        <GrepField ref={input} applied={pane.spec.grep} focused={filterField === "grep"} onApply={(grep) => apply({ grep })}
-          onDone={toTable} onFocus={focus("grep")} onBlur={onBlur} withinFilter={(target) => inFields(target)} box="min-w-0 flex-4"
-          placeholder={finding ? "/ grep" : "/ grep (⌥/ full yaml)"} />
-        <DraftField
-          ref={labelInput}
-          field="labels"
-          label="label selector"
-          placeholder="⇥ labels"
-          applied={pane.spec.labelSelector}
-          serverId={pane.serverId}
-          focused={filterField === "labels"}
-          onApply={(labelSelector) => apply({ labelSelector })}
-          onDone={toTable}
-          onFocus={focus("labels")}
-          onBlur={onBlur}
-          className={`w-full ${field}`}
-          box="min-w-0 flex-3"
-        />
-        <DraftField
-          ref={celInput}
-          field="filter"
-          label="cel"
-          placeholder="⇥ cel"
-          applied={pane.spec.filter}
-          serverId={pane.serverId}
-          focused={filterField === "cel"}
-          onApply={(filter) => apply({ filter })}
-          onDone={toTable}
-          onFocus={focus("cel")}
-          onBlur={onBlur}
-          className={`w-full truncate ${field}`}
-          box="min-w-0 flex-3"
-        />
-      </div>
+      <FilterBar pane={pane} filterField={filterField} apply={apply} />
       <HideHealthy pane={pane} apply={apply} />
     </header>
   );

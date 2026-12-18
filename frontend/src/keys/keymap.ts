@@ -337,9 +337,9 @@ export const defaultBindings: Binding[] = [
   { key: "Ctrl+Shift+?", command: "source.connection" },
   // a listing (everything in a namespace) lists again: it isn't watched; what changed since is marked
   { key: "Meta+R", command: "source.refresh", when: ["table", "detail"] },
-  // the label selector and CEL fields are a ⇥ further (filter.focusLabels / filter.focusCel: unbound, in the menu bar)
+  // / opens the filter bar; its mode chip reaches the other modes (filter.focusLabels / filter.focusCel: unbound, in the menu bar)
   { key: "/", command: "filter.focus", when: ["table", "relationships", "rbac"] },
-  // grep over the whole objects (their YAML): a field of its own, shown while in use
+  // grep over the whole objects (their YAML): its filter bar field, added when missing
   { key: "Alt+/", command: "filter.focusFind", when: ["table", "filter"] },
   { key: "H", command: "filter.toggleHealthy", when: ["table"] },
   // as in kubectl get -o wide

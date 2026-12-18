@@ -32,6 +32,7 @@ render:
 
 Many features fall out of it:
 - **Jumps** (`⌘J`, events) = a new source plus filters, so the filter bar shows why a pane holds what it holds.
+- **Filter bar** (`FilterBar.tsx`, model in `filterBarModel.ts`): which fields show is derived, not stored. A field shows while its spec value is non-empty, its input holds text (an unapplied draft), or it's the focused `filterField`. The pane keeps only the order the fields were added in and the last one used (`PaneState.filterOrder` / `lastFilterField`), outside the spec, so history, jumps and applies never carry them. Filters set elsewhere (a jump's CEL, `=` in the YAML, back/forward) go after the ordered ones. A field changing mode swaps its input component (keyed by kind): the text goes along as the new input's seed, and a `switching` flag keeps that blur inside the filter. The mode chip sits before the input in the DOM, so plain browser tab order gives `⇧⇥` → chip and `⇥` → the next field or the add button.
 - **Back/forward** = a stack of pipelines per pane.
 - **Splits** = N pipelines sharing sources.
 - Planned: **saved views / aliases** = stored pipelines (+ parameters); **shell export/import** = pipeline ⇄ `kubectl … | jq … | sort` (best effort, lossy where CEL has no shell equivalent); a **structured pipeline editor**; **AI help** that emits pipelines (safe, inspectable) rather than arbitrary commands.

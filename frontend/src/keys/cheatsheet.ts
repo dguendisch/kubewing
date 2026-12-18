@@ -104,10 +104,10 @@ const sections: { title: string; rows: Row[] }[] = [
   {
     title: "table",
     rows: [
-      row("filter rows (⇥ on to the label selector and CEL fields)", "filter.focus"),
+      row("search / filter (⇧⇥ to the mode chip: grep, full YAML, labels, CEL; ⇥ to + adds a field)", "filter.focus"),
       row("search the full YAML of the rows (keys and values, grep syntax)", "filter.focusFind"),
-      row("filter by label selector (unbound: ⇥ from /, or the menu bar)", "filter.focusLabels"),
-      row("filter by CEL expression (unbound: ⇥ from /, or the menu bar)", "filter.focusCel"),
+      row("filter by label selector (unbound: the mode chip, or the menu bar)", "filter.focusLabels"),
+      row("filter by CEL expression (unbound: the mode chip, or the menu bar)", "filter.focusCel"),
       row("hide / show healthy pods and workloads", "filter.toggleHealthy"),
       row("columns: -o wide, custom ones (also right-click the header)", "view.columns"),
       row("metrics on / off: CPU and memory; node-exporter load averages on nodes", "view.toggleMetrics"),

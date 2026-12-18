@@ -129,6 +129,9 @@ export function Table({ serverId, grep, find, selected, focused, covered = false
   const refreshTooltip = useRef<(show?: boolean) => void>(() => {});
   const refreshPins = useRef<() => void>(() => {});
   const [, force] = useReducer((x: number) => x + 1, 0);
+  // the columns the grid was last rendered with: a frame may bring other columns (the MATCH column
+  // coming or going with the full-YAML search) before the re-render, and the grid has only these
+  const drawn = useRef(0);
   // the canvas can't use CSS variables: re-read the tokens whenever the theme changes
   const themeGen = useConfig((s) => s.themeGen);
   const { theme, colors, heights, ligatures, look } = useMemo(() => {
@@ -160,7 +163,8 @@ export function Table({ serverId, grep, find, selected, focused, covered = false
   // Repaint even unchanged rows after a grep or gauge preference change.
   useEffect(() => {
     const d = data.current;
-    ref.current?.updateCells(d.order.flatMap((_, i) => d.columns.map((_, c) => ({ cell: [c, d.offset + i] as Item }))));
+    const n = Math.min(d.columns.length, drawn.current);
+    ref.current?.updateCells(d.order.flatMap((_, i) => Array.from({ length: n }, (_, c) => ({ cell: [c, d.offset + i] as Item }))));
     refreshTooltip.current();
   }, [ranges, gauges]);
 
@@ -229,7 +233,7 @@ export function Table({ serverId, grep, find, selected, focused, covered = false
       const d = data.current;
       const i = d.order.indexOf(s.key);
       const c = d.columns.findIndex((x) => x.name === s.column);
-      if (i >= 0 && c >= 0) ref.current?.updateCells([{ cell: [c, d.offset + i] }]);
+      if (i >= 0 && c >= 0 && c < drawn.current) ref.current?.updateCells([{ cell: [c, d.offset + i] }]);
     };
     damage(shownSel.current);
     damage(textSel);
@@ -478,6 +482,7 @@ export function Table({ serverId, grep, find, selected, focused, covered = false
       width: title === c.name ? defaultWidth(c) : Math.max(60, title.length * 8 + 28),
     };
   });
+  drawn.current = columns.length;
 
   const getCellContent = ([col, row]: Item): GridCell => {
     const l = layout(rowAt(data.current, row), col, data.current.columns[col], nowOf(data.current));

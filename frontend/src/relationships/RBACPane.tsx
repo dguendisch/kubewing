@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flash, moveHistory, openRelationshipObject } from "../commands";
 import { GrepField } from "../components/GrepField";
+import { SearchButton } from "../components/FilterBar";
 import { HistoryButtons } from "../components/HistoryNav";
 import { useKey } from "../components/Travel";
 import { PaneWhere } from "../components/Pane";
@@ -159,8 +160,10 @@ export function RBACPane({ pane, rule, focused, filterField }: { pane: S.PaneSta
       </div>
       <div className="ml-auto flex w-full min-w-0 items-center gap-2 @3xl/pane:w-auto @3xl/pane:shrink-0">
         <div ref={filters} role="group" aria-label="RBAC filters" className="flex min-w-0 flex-1 items-center gap-2 @3xl/pane:w-[clamp(14rem,calc(100cqw-40rem),26rem)] @3xl/pane:flex-none">
-          <GrepField ref={grep} applied={state.query} focused={filterField === "grep"} onApply={(query) => save({ query, selected: 0 })} onFocus={() => command("filter.focus")} onDone={toBody}
-            onBlur={(e) => { if (!withinFilters(e.relatedTarget)) toBody(); }} withinFilter={withinFilters} scope="RBAC grants: rules, subjects, roles and bindings" box="min-w-0 flex-1" />
+          {state.query || filterField === "grep" ? (
+            <GrepField ref={grep} applied={state.query} focused={filterField === "grep"} onApply={(query) => save({ query, selected: 0 })} onFocus={() => command("filter.focus")} onDone={toBody}
+              onBlur={(e) => { if (!withinFilters(e.relatedTarget)) toBody(); }} withinFilter={withinFilters} scope="RBAC grants: rules, subjects, roles and bindings" box="kw-filter-in min-w-0 flex-1" />
+          ) : <SearchButton onOpen={() => command("filter.focus")} />}
           <div className="min-w-0 flex-1" title="Filter RoleBindings by namespace (empty = all) · ⏎ apply · Esc revert. Use hide cluster-wide to exclude ClusterRoleBindings."
             onFocus={() => setUI((s) => ({ ...S.focusPane(s, pane.id), focus: "rbacnamespace" }))}>
             <Combobox label="binding namespace" value={namespace} disabled={root.kind === "Role"} placeholder="⇥ namespace"

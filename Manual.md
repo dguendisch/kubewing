@@ -479,9 +479,14 @@ Each object still gets its own safety check, its UID precondition and its own re
 
 ## 4. Filtering
 
-The filter bar in each pane's header has three fields: grep (`/`), label selector and CEL. `/` lands in grep with its text selected (typing replaces it, `→` keeps it), `⇥` moves on to the label selector and CEL (`⇧⇥` back); the fields can also be clicked, or reached from the menu bar (**View → Filter by Labels / Filter by CEL**). A fourth field, the [full-YAML search](#full-yaml-search-), appears with `⌥/`.
+A pane's header has one **search button** (`/`, or a click). It opens a search field in one of four modes: [grep](#grep-) (the default), [full YAML](#full-yaml-search-), [label selector](#label-selector) and [CEL](#cel). The mode shows as a chip in front of the text.
 
-Filter changes keep the watch and the diff state. `⏎` and `Esc` go back to the table from any of the fields.
+- **Changing the mode:** click the chip, or `⇧⇥` from the text to it and `↓`/`↑`. The list shows what each mode matches. `⏎` or a click picks one, `Esc` goes back to the text. The text stays: what you typed as grep becomes the full-YAML search, say. Modes other fields use are greyed out.
+- **More fields:** a field holding a filter stays. After the fields, the button becomes **add** (loupe and +): click it, or `⇥` to it from the text and `⏎`. The new field starts as grep, or the first mode not in use, so up to four filters apply together. With all four in use, it goes.
+- **Back to a filter:** `/` goes back to the field used last, with its text selected (typing replaces it, `→` keeps it). A click on a field works too, as does the menu bar (**View → Search Full YAML / Filter by Labels / Filter by CEL**) or `⌥/` for the full-YAML search, adding the field when it isn't there.
+- **Removing a filter:** empty its field. It goes once you leave it (`⌫` in the empty field removes it at once and goes to the field before). With no filter left, the search button is back.
+
+Filter changes keep the watch and the diff state. `⏎` and `Esc` go back to the table from any of the fields. The relationship tree and RBAC views have the same button, for their grep only.
 
 ### Grep: `/`
 
@@ -502,7 +507,7 @@ A negated term or an alternative after `|` applies once it's finished (a followi
 
 Grep matches what the row shows; the full-YAML search matches the **whole object**: every key and value in its YAML, `spec` and `status` included (`⌥/`, or **View → Search Full YAML**). It has the same syntax as grep (`nginx !1.27`, `^web$`, `a | b`) and applies as you type, a term matching a key or a value (`^x` / `x$` anchor to either).
 
-- **Its own field:** `⌥/` opens it before grep, and both apply together (`⇥` goes on to grep). It stays while it holds a search; left empty (or emptied), it goes again.
+- **Its field:** `⌥/` goes to it, adding it to the other filters, which all apply together (or pick **yaml** with a field's mode chip). It stays while it holds a search, and goes once emptied, as every filter does.
 - **MATCH column:** while it's on, the table shows where each row hit: how many hits, then the first as `path: value` (`3× spec.containers[name=web].image: nginx:1.25`). Hover it for all the hits. It sorts like any other column (by the count), and goes with the search.
 - **Where it goes:** right after NAME. Drag it elsewhere and it stays there, for all panes of the resource type, the next search too (it follows the column it was dropped after).
 - **In the YAML** (`⏎` on a row), the hits are highlighted and the view opens on the first one. `n` and `⇧N` go to the next and previous one (or the arrows above the YAML, which count them: `hit 2 / 5`). On a hit, `=` and `!` [filter by its field](#filtering-from-the-yaml) as usual.

@@ -672,3 +672,17 @@ input { user-select: text; }
   border-radius: 4px;
   background: color-mix(in srgb, var(--color-fg-muted) 45%, transparent);
 }
+
+/* The filter bar: a new field grows in from the search button, a field's kind tag slides in when ⇥ changes it. */
+@media (prefers-reduced-motion: no-preference) {
+  .kw-filter-in { animation: kw-filter-in 120ms ease-out; transform-origin: right; }
+  .kw-filter-tag { animation: kw-filter-tag 120ms ease-out; }
+}
+@keyframes kw-filter-in {
+  from { transform: scaleX(0.1); }
+  to { transform: none; }
+}
+@keyframes kw-filter-tag {
+  from { opacity: 0; translate: 0 40%; }
+  to { opacity: 1; translate: 0 -50%; }
+}
