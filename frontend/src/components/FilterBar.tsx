@@ -48,7 +48,7 @@ export function SearchButton({ onOpen, add, onFocus, onBlur }: { onOpen: () => v
  * there), lists the modes; ⏎ or a click picks one, Esc goes back to the text. Modes other fields
  * use are greyed out. Its width sets where the field's text starts.
  */
-function ModeChip({ kind, taken, onPick, onFocus }: { kind: FilterField; taken: readonly FilterField[]; onPick: (k: FilterField) => void; onFocus: () => void }) {
+function ModeChip({ kind, taken, onPick, onFocus, animate, onAnimated }: { kind: FilterField; taken: readonly FilterField[]; onPick: (k: FilterField) => void; onFocus: () => void; animate: boolean; onAnimated: () => void }) {
   const chip = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(kinds.indexOf(kind));
@@ -79,10 +79,15 @@ function ModeChip({ kind, taken, onPick, onFocus }: { kind: FilterField; taken: 
         aria-haspopup="listbox"
         aria-expanded={open}
         title={`search mode: ${kindHint[kind]} (click or ↓ to change)`}
-        className={`kw-filter-tag absolute top-1/2 left-1 z-10 flex -translate-y-1/2 cursor-pointer items-center gap-0.5 rounded-sm ${chipTone} px-1.5 text-[0.8em] leading-[1.6] text-fg outline-none focus-visible:ring-1 focus-visible:ring-accent`}
+        className={`${animate ? "kw-filter-tag " : ""}absolute top-1/2 left-1 z-10 flex -translate-y-1/2 cursor-pointer items-center gap-0.5 rounded-sm ${chipTone} px-1.5 text-[0.8em] leading-[1.6] text-fg outline-none focus-visible:ring-1 focus-visible:ring-accent`}
         onMouseDown={(e) => { e.preventDefault(); chip.current?.focus(); }}
         onFocus={onFocus}
         onBlur={() => setOpen(false)}
+        onAnimationEnd={(e) => {
+          e.stopPropagation();
+          e.currentTarget.classList.remove("kw-filter-tag");
+          onAnimated();
+        }}
         onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -154,6 +159,22 @@ export function FilterBar({ pane, filterField, apply }: { pane: S.PaneState; fil
   for (const k of kinds) if (texts[k] && !applied[k]) applied[k] = " ";
   const order = pane.filterOrder ?? [];
   const shown = shownFields(order, applied, filterField);
+  // Only what you open in the bar animates: a new field grows in, a new mode's chip slides in. A re-mount,
+  // a new split's copy or a filter set elsewhere shows as it is. Once played, the class goes: the browser
+  // replays a CSS animation whenever the element is put back into the page (a split resized re-parents the pane).
+  const seen = useRef<FilterField[] | null>(null);
+  const grownSlots = useRef(new Set<number>());
+  const slidChips = useRef(new Set<FilterField>());
+  if (seen.current && filterField) {
+    const prev = seen.current;
+    shown.forEach((k, i) => {
+      if (i >= prev.length) grownSlots.current.add(i);
+      if (!prev.includes(k)) slidChips.current.add(k);
+    });
+  }
+  for (const i of grownSlots.current) if (i >= shown.length) grownSlots.current.delete(i);
+  for (const k of slidChips.current) if (!shown.includes(k)) slidChips.current.delete(k);
+  seen.current = shown;
 
   const inBar = (t: EventTarget | null) => t instanceof Node && !!bar.current?.contains(t);
   // Focused by key (not a click), the field's text comes selected, so typing replaces it.
@@ -195,7 +216,7 @@ export function FilterBar({ pane, filterField, apply }: { pane: S.PaneState; fil
   };
 
   const keys = (field: FilterField): FieldBarKeys => ({
-    chip: <ModeChip kind={field} taken={shown.filter((k) => k !== field)} onPick={(to) => switchMode(field, to)} onFocus={focus(field)} />,
+    chip: <ModeChip kind={field} taken={shown.filter((k) => k !== field)} onPick={(to) => switchMode(field, to)} onFocus={focus(field)} animate={slidChips.current.has(field)} onAnimated={() => slidChips.current.delete(field)} />,
     seed: carry.current?.kind === field ? carry.current.text : undefined,
     // to the field before (or after); none left: back to the table, the button shows again
     onBackspaceEmpty: () => go(onBackspaceEmpty(shown, field)),
@@ -215,11 +236,19 @@ export function FilterBar({ pane, filterField, apply }: { pane: S.PaneState; fil
       {shown.map((field, i) => {
         const focused = filterField === field && !atAdd;
         // the focused field gets more room; a new field grows in
-        const box = `kw-filter-in min-w-0 ${focused ? "flex-5" : "flex-3"}`;
+        const box = `${grownSlots.current.has(i) ? "kw-filter-in " : ""}min-w-0 ${focused ? "flex-5" : "flex-3"}`;
         const common = { focused, onDone: toTable, onFocus: focus(field), onBlur: () => {}, bar: keys(field), placeholder: kindHint[field] };
         const ref = (el: HTMLInputElement | null) => { inputs.current[field] = el; };
         return (
-          <div key={i} className={box}>
+          <div
+            key={i}
+            className={box}
+            onAnimationEnd={(e) => {
+              if (e.target !== e.currentTarget) return;
+              e.currentTarget.classList.remove("kw-filter-in");
+              grownSlots.current.delete(i);
+            }}
+          >
             {field === "grep" || field === "find" ? (
               <GrepField
                 key={field}

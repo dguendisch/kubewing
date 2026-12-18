@@ -1910,6 +1910,35 @@ test("filter bar: a search button until used; the add button adds fields in the 
   await expect(header.getByRole("button", { name: "search mode" }).first()).toHaveText("yaml");
 });
 
+test("filter bar: a field grows in when opened, not again when its split is resized", async ({ page }) => {
+  await openTape(page);
+  await page.evaluate(() => {
+    const w = window as unknown as { grown: number };
+    w.grown = 0;
+    document.addEventListener("animationstart", (e) => { if (e.animationName === "kw-filter-in") w.grown++; });
+  });
+  const grown = () => page.evaluate(() => (window as unknown as { grown: number }).grown);
+  await page.keyboard.press("/");
+  await expect.poll(grown).toBe(1);
+  await page.keyboard.type("api");
+  await page.keyboard.press("Enter");
+  // played out (a split inside its 120ms, faster than by hand, would put it back into the page while it runs)
+  await expect.poll(() => page.evaluate(() => document.querySelectorAll(".kw-filter-in").length)).toBe(0);
+  await page.keyboard.press("ControlOrMeta+D");
+  await expect(page.locator("[data-pane=v2]")).toBeVisible();
+  await expect(page.locator("[data-pane=v2]").getByLabel("filter", { exact: true })).toHaveValue("api"); // the split's copy doesn't grow in
+  await page.keyboard.press("Alt+Meta+ArrowLeft"); // back to the pane holding the grep
+  for (const key of ["Control+Meta+ArrowRight", "Control+Meta+ArrowLeft"]) await page.keyboard.press(key);
+  await page.waitForTimeout(300);
+  expect(await grown()).toBe(1);
+  // the add button's new field does
+  await page.keyboard.press("/");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect.poll(grown).toBe(2);
+  await expect(page.locator("[data-pane=v1]").getByLabel("filter", { exact: true })).toHaveValue("api");
+});
+
 test("label selector completes keys and values from the live objects; ↓ opens the list", async ({ page }) => {
   await openTape(page);
   await searchMode(page, "labels");

@@ -292,7 +292,7 @@ function RelationshipTree({ pane, rule, focused, filterField }: Props) {
       {view.query || filterField === "grep" ? (
         <GrepField ref={grep} applied={view.query} focused={filterField === "grep"} onApply={(query) => update((v) => ({ ...v, query }))}
           onFocus={() => command("filter.focus")} onDone={toTree} onBlur={toTree} scope="Loaded relationships only: kind, name, namespace and status"
-          box="kw-filter-in order-last w-full min-w-0 @3xl/pane:order-none @3xl/pane:w-48 @3xl/pane:shrink-0" />
+          box={`${filterField === "grep" && !view.query ? "kw-filter-in " : ""}order-last w-full min-w-0 @3xl/pane:order-none @3xl/pane:w-48 @3xl/pane:shrink-0`} />
       ) : <SearchButton onOpen={() => command("filter.focus")} />}
     </header>
     {view.root.recorded ? <div role="note" className="border-b border-border px-2 py-1 text-warn">Root from recorded/deleted state; related objects use current cluster data.</div> : null}

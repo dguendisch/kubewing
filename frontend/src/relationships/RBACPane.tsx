@@ -162,7 +162,7 @@ export function RBACPane({ pane, rule, focused, filterField }: { pane: S.PaneSta
         <div ref={filters} role="group" aria-label="RBAC filters" className="flex min-w-0 flex-1 items-center gap-2 @3xl/pane:w-[clamp(14rem,calc(100cqw-40rem),26rem)] @3xl/pane:flex-none">
           {state.query || filterField === "grep" ? (
             <GrepField ref={grep} applied={state.query} focused={filterField === "grep"} onApply={(query) => save({ query, selected: 0 })} onFocus={() => command("filter.focus")} onDone={toBody}
-              onBlur={(e) => { if (!withinFilters(e.relatedTarget)) toBody(); }} withinFilter={withinFilters} scope="RBAC grants: rules, subjects, roles and bindings" box="kw-filter-in min-w-0 flex-1" />
+              onBlur={(e) => { if (!withinFilters(e.relatedTarget)) toBody(); }} withinFilter={withinFilters} scope="RBAC grants: rules, subjects, roles and bindings" box={`${filterField === "grep" && !state.query ? "kw-filter-in " : ""}min-w-0 flex-1`} />
           ) : <SearchButton onOpen={() => command("filter.focus")} />}
           <div className="min-w-0 flex-1" title="Filter RoleBindings by namespace (empty = all) · ⏎ apply · Esc revert. Use hide cluster-wide to exclude ClusterRoleBindings."
             onFocus={() => setUI((s) => ({ ...S.focusPane(s, pane.id), focus: "rbacnamespace" }))}>
