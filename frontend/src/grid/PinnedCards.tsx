@@ -46,6 +46,7 @@ const clampY = (y: number) => Math.max(8, Math.min(y, window.innerHeight - 40));
  * keep showing their cell's live text. Hidden while their table is, at once: they're mounted in the
  * table's tab (hidden with it), covered says an object is open over the table, and an observer
  * catches the rest (another pane maximized: dockview hides this one).
+ * Layered above the panes but below every dialog and menu (z-30 and up): a modal opened later stays on top.
  */
 export function PinnedCards({ ref, anchor, covered }: { ref: Ref<PinnedCardsHandle>; anchor: RefObject<HTMLElement | null>; covered: boolean }) {
   const [pins, setPins] = useState<Pin[]>([]);
@@ -145,7 +146,7 @@ function PinnedCard({ pin, hidden, onClose, onRaise, onMove }: { pin: Pin; hidde
       data-pinned-card
       aria-label={`pinned ${pin.title}`}
       tabIndex={-1}
-      className={`fixed z-40 max-w-[calc(100vw-16px)] min-w-48 ${card}`}
+      className={`fixed z-20 max-w-[calc(100vw-16px)] min-w-48 ${card}`}
       style={{ left: clampX(pin.x, pin.width), top: clampY(pin.y), width: pin.width, maxHeight: `calc(100vh - ${clampY(pin.y) + 8}px)`, resize: "both", visibility: hidden ? "hidden" : undefined }}
       onMouseEnter={() => { inside.current = true; }}
       onMouseLeave={() => { inside.current = false; release(); }}

@@ -44,10 +44,11 @@ export function useKeys() {
       }
       // a click on a dialog's padding (focus on the body) or beside a modal dialog (focus on the
       // table behind it) leaves its fields, out of reach of the dialog's own Esc: hand Esc to the
-      // topmost open dialog, which closes the way it always does
+      // topmost open dialog, which closes the way it always does (not a pinned card: it stays until
+      // closed from within, and may be hidden in another tab)
       const outside = !(e.target instanceof Element && e.target.closest('[role="dialog"]'));
       if (c === "Escape" && outside && (e.target === document.body || e.target === document.documentElement || useUI.getState().focus === "dialog")) {
-        const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"]');
+        const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"]:not([data-pinned-card])');
         const top = dialogs[dialogs.length - 1];
         if (top) {
           e.preventDefault();

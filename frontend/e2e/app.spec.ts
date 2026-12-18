@@ -772,6 +772,28 @@ test.describe("columns (per resource type)", () => {
     await page.mouse.move(box.x + 10, box.y - 10);
     await expect(tip).toBeHidden();
     await page.screenshot({ path: test.info().outputPath("pinned-tooltip.png") });
+    // dialogs opened over it stay on top: moved under where they open, the card is beneath them
+    const moved = (await head.boundingBox())!;
+    const width = page.viewportSize()!.width;
+    await page.mouse.move(moved.x + moved.width / 2, moved.y + moved.height / 2); // the title, not the pin
+    await page.mouse.down();
+    await page.mouse.move(width / 2, 90, { steps: 4 }); // its head centered under the dialogs
+    await page.mouse.up();
+    for (const [keys, name] of [["ControlOrMeta+O", "open source"], ["ControlOrMeta+Shift+O", "open cluster"]] as const) {
+      await page.keyboard.press(keys);
+      const modal = page.getByRole("dialog", { name });
+      await expect(modal).toBeVisible();
+      const a = (await modal.boundingBox())!, b = (await pinned.boundingBox())!;
+      const x = (Math.max(a.x, b.x) + Math.min(a.x + a.width, b.x + b.width)) / 2;
+      const y = (Math.max(a.y, b.y) + Math.min(a.y + a.height, b.y + b.height)) / 2;
+      expect(x > a.x && x < a.x + a.width && x > b.x && x < b.x + b.width && y > a.y && y < a.y + a.height && y > b.y && y < b.y + b.height).toBe(true);
+      expect(await page.evaluate(({ x, y, name }) => !!document.elementFromPoint(x, y)?.closest(`[role=dialog][aria-label="${name}"]`), { x, y, name })).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(modal).toBeHidden();
+    }
+    // with the focus left on the page, Esc (closing the topmost dialog) passes the card by
+    await page.keyboard.press("Escape");
+    await expect(pinned).toHaveCount(1);
     // it lives in its tab and over its table: hidden and shown again with either at once
     await page.keyboard.press("ControlOrMeta+t");
     await page.keyboard.press("Escape");
