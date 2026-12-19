@@ -139,9 +139,9 @@ type entry struct {
 	findCells []string
 	findTip   string
 	nums      []float64 // parsed numeric cells (NaN if not numeric)
-	ns    string
-	name  string
-	match bool
+	ns        string
+	name      string
+	match     bool
 	// matchErr: the filter failed on this object (counted in View.matchErrs)
 	matchErr bool
 
@@ -164,9 +164,9 @@ type View struct {
 	opts Options
 	p    pipeline.Pipeline
 
-	filters     []*expr.Program
-	greps       []pipeline.GrepTerm
-	finds       []pipeline.GrepTerm
+	filters []*expr.Program
+	greps   []pipeline.GrepTerm
+	finds   []pipeline.GrepTerm
 	// findCol: the MATCH column's index while there's a find stage, else -1
 	findCol     int
 	hideHealthy bool

@@ -48,7 +48,7 @@ type Options struct {
 	// RetryMin and RetryMax bound the backoff for retrying a list that
 	// failed with nothing to show (e.g. while offline). Default 1s, 30s.
 	RetryMin, RetryMax time.Duration
-	Now  func() time.Time
+	Now                func() time.Time
 }
 
 // Catalog tracks contexts.
