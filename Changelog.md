@@ -1,6 +1,8 @@
 # Changelog
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-19
+
 ### Added
 - the label and annotate dialogs can be resized by dragging their edges or corners
 - `⌘J` jump menu: from any resource in a shoot's cluster -> the shoot's `Shoot` resource in its garden
