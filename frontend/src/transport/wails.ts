@@ -36,6 +36,7 @@ export function wailsTransport(): Transport {
     close: (p) => call("Close", p),
     contexts: (c) => call("Contexts", c),
     catalog: (c) => call("Catalog", c),
+    objectNames: (c, r, n) => call("ObjectNames", c, r, n),
     clusters: () => call("Clusters"),
     matchTarget: (t) => call("MatchTarget", t),
     openCluster: (e) => call("OpenCluster", e),

@@ -19,14 +19,12 @@ What's not done yet. What works is in the [Manual](Manual.md), how it's built in
 - **Jump menu clusters:** a garden recognized when not opened by `⌘⇧O` nor matching a gardenctl garden's API server (e.g. `Shoot` rows of a virtual garden reached through a port-forward); a shoot's or seed's other clusters from inside the cluster (a shoot's `kube-system/shoot-info` config map, a seed's `garden` namespace); `⌘J` on a project row → the project in the garden.
 - **Rollout history:** revision ticks on the time-travel timeline; `⇧H` on a `spec.template` field of a workload falling back to its revisions when nothing was recorded; a live view of a stuck rollout (pods by revision, the `Progressing` condition, scaling events); undo to a revision (`kubectl rollout undo --to-revision`, with a preview) and pause/resume. Shipped: [rollout history](Manual.md#rollout-history).
 - **Theme style:** the label font's letter spacing in the table's column headers (canvas); glow and frames in shell and log output (Ghostty's canvas).
+- **Command palette (`⌘P`):** user-defined aliases (`aliases.yaml`: stored pipelines with parameters, completed like commands); recent lines kept across launches (today: the session's commands); `group` / `count` stages once filtering & aggregating lands; names from a pane's live watch when one already lists the type (today always a metadata list); the `⌘J` entries of a typed target without landing on it first. Shipped: [command palette](Manual.md#command-palette-p).
 - **Settings editor (`⌘,`):** completion and hover docs from the reference (a YAML schema for Monaco); the other files (`refs.yaml`, `health.yaml`, `favorites.yaml`, themes) in the same dialog; completion of command ids and contexts in `keybindings.yaml`; a warning when the file changed on disk while the editor was open.
 
 ## P1 — "Shell parity" (v1.x)
 
 1. **Filtering & aggregating** — `groupBy`/`aggregate` pipeline stages and full stage support in the UI: group-by, count, histogram.
-1. **Command palette** — tab-complete operations, targets, aliases, pipeline stages.
-   - Targets: object-name completion (`describe po etcd-ma⇥` without a pane on pods) via metadata-only lists — first real consumer of a generic background-fetch layer.
-   - Reuse the `⌘O` completion provider (pure ranker + candidates); revisit cmdk for the palette itself.
 1. **Shell interop** — export the current pipeline as a `kubectl` + shell one-liner, and import one.
 
 ## P3 — "Operator power" (v2.0)

@@ -511,6 +511,15 @@ export interface ResourceType {
   namespaced: boolean;
 }
 
+/** Mirrors bridge.ObjectNames: a type's objects for the palette's name completion. */
+export interface ObjectNames {
+  names: { namespace?: string; name: string }[];
+  loading?: boolean;
+  error?: string;
+  /** More than were sent: narrow down (a namespace). */
+  truncated?: boolean;
+}
+
 /** Mirrors catalog.Snapshot: completion data for one context. */
 export interface Catalog {
   context: string;
@@ -1305,6 +1314,8 @@ export interface Transport {
   contexts(cluster: string): Promise<ContextList>;
   /** Never connects; empty until a pane opened on the context. Poll while loading. */
   catalog(context: string): Promise<Catalog>;
+  /** Names of a type's objects for completion ("" namespace = all), metadata only; poll while loading. Only for connected contexts. */
+  objectNames(context: string, resource: string, namespace: string): Promise<ObjectNames>;
   /** ⌘⇧O: recently opened clusters (and gardenctl sessions' targets) and gardens; connects nowhere. */
   clusters(): Promise<ClusterList>;
   /** The Gardener targets gardenctl's patterns make of a text (dashboard URL, API host, shoot--p--s); connects nowhere. */

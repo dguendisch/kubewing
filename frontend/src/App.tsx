@@ -22,6 +22,7 @@ import { Dock } from "./components/Dock";
 import { DragPreview } from "./components/PaneDrag";
 import { Help } from "./components/Help";
 import { OpenSource } from "./components/OpenSource";
+import { Palette } from "./palette/Palette";
 import { ClusterPicker } from "./components/ClusterPicker";
 import { TabSwitcher } from "./components/TabSwitcher";
 import { TabMenu } from "./components/TabMenu";
@@ -85,6 +86,7 @@ function Window() {
       )}
       <FieldList />
       <OpenSource />
+      <Palette />
       <ClusterPicker />
       <Confirm />
       <ConfirmCloseTab />

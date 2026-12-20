@@ -9,7 +9,7 @@ import { useDrains, type Drain } from "./store/drains";
 import { appendOutput } from "./components/drainForm";
 import { sessions } from "./term/sessions";
 import { useMenu } from "./actions/registry";
-import { jumpItems, jumpable, useJump, type JumpState } from "./actions/jump";
+import { jumpItems, jumpable, useJump, type JumpItem, type JumpState } from "./actions/jump";
 import { celFromLeaf, yamlLeaf } from "./complete/cel";
 import { cursorOf, diffNavOf, findNavOf, useDiffRange, viewSlot, type Place } from "./editor/Viewer";
 import { sameLine } from "./editor/carry";
@@ -472,6 +472,9 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
     case "update.check":
       // the app menu's "Check for Updates…": the dialog, checking at once
       return void openUpdate(pane.id, true);
+    case "palette.open":
+      // over whatever is open (that closes; the focus it came from is what the commands run in); again: closed
+      return setUI((x) => (x.overlay?.kind === "palette" ? S.closeOverlay(x) : S.openOverlay(S.closeOverlay(x), { kind: "palette", pane: pane.id })));
     case "help.toggle":
       // from an open menu or port-forward list: that overlay closes, the sheet replaces it
       return setUI((x) => (x.overlay?.kind === "help" ? S.closeOverlay(x) : S.openOverlay(S.closeOverlay(x), { kind: "help", pane: pane.id })));
@@ -1750,7 +1753,7 @@ export function markExtend(pane: S.PaneState, to: number | "first" | "last" | { 
 }
 
 /** The row a pane's row commands act on: the table's selected one; in an object view, its object. */
-function selectedKey(pane: S.PaneState): string | undefined {
+export function selectedKey(pane: S.PaneState): string | undefined {
   if (!pane.serverId || pane.term || pane.logs) return undefined;
   if (pane.object) return pane.object.key;
   // the row selected, even while a frame has moved it and its index is still being looked up
@@ -1889,17 +1892,26 @@ export async function runJump(index: number, where: S.ClusterTarget) {
   const o = useUI.getState().overlay;
   if (o?.kind !== "jump") return;
   const item = useJump.getState().items[index];
-  if (!item || !jumpable(item)) return;
+  if (item) await runJumpItem(o.pane, o.key, item, where, o.at);
+}
+
+/**
+ * Runs a jump menu entry of the row key in a pane: ⌘J's (runJump) and the
+ * palette's jump to… stage. The scan and the links toggle stay in their
+ * list; the rest close it and go.
+ */
+export async function runJumpItem(paneId: string, key: string | undefined, item: JumpItem, where: S.ClusterTarget, at?: { x: number; y: number }) {
+  if (!jumpable(item)) return;
   if (item.scan) return void useJump.getState().scan?.();
   if (item.toggle) return void useJump.getState().toggleLinks?.();
   if (item.url) {
     setUI(S.closeOverlay);
     return void bridge().openURL(item.url).catch(() => {});
   }
-  const pane = useUI.getState().panes[o.pane];
+  const pane = useUI.getState().panes[paneId];
   if (!pane) return;
-  if (item.relationships) return void openRelationships(pane.id, o.key, where);
-  if (item.managers && o.key) return openManagerJump(pane.id, o.key, item.managers, o.at);
+  if (item.relationships) return void openRelationships(pane.id, key, where);
+  if (item.managers && key) return openManagerJump(pane.id, key, item.managers, at);
   if (item.cluster) return void jumpToCluster(pane.id, item.id, item.cluster, where, item.land);
   if (!item.target) return;
   setUI(S.closeOverlay);
@@ -1907,7 +1919,7 @@ export async function runJump(index: number, where: S.ClusterTarget) {
     const spec = S.jumpSpec(pane.spec, item.target);
     return setUI((x) => S.launchTab(x, spec.context, spec.namespace, spec));
   }
-  await jumpTo(pane.id, item.target, where === "pane", o.key);
+  await jumpTo(pane.id, item.target, where === "pane", key);
 }
 
 /**
@@ -1925,7 +1937,8 @@ async function jumpToCluster(paneId: string, id: string, entry: ClusterEntry, wh
     useJump.setState({ ...patch, items: jumpItems(rel, cur) });
   };
   update({ resolving: id, clusterError: undefined });
-  const still = () => useJump.getState().rel === rel && useUI.getState().overlay?.kind === "jump";
+  // the jump menu, or the palette's jump to… stage
+  const still = () => useJump.getState().rel === rel && ["jump", "palette"].includes(useUI.getState().overlay?.kind ?? "");
   try {
     const o = await bridge().openCluster(entry);
     if (!still()) return; // closed or moved on meanwhile

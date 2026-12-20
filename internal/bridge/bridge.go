@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/dguendisch/kubewing/internal/fetch"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -125,6 +126,9 @@ type Service struct {
 	// shoots: of shoots, their seed and the managed seed they are, by their cluster (see Location)
 	seeds  map[string]gardener.Seed
 	shoots map[string]shootInfo
+	// names: object names for the palette's completion (ObjectNames), made on first use
+	names     *fetch.Cache[namesKey, namesList]
+	namesOnce sync.Once
 }
 
 // New creates a service.

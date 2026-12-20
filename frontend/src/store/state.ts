@@ -303,8 +303,11 @@ export interface Overlay {
    *  logContainers: the containers a log pane follows, below its button;
    *  update: the release notes of a new version;
    *  config: config.yaml in an editor (⌘,), the reference beside it;
-   *  tabMenu: a right-clicked tab's (tabId) or group's (groupId) actions. */
-  kind: "open" | "clusters" | "confirm" | "portforward" | "forwards" | "menu" | "relationshipMenu" | "help" | "closeTab" | "closePane" | "closeGroup" | "container" | "debug" | "meta" | "drain" | "opspod" | "jump" | "history" | "connection" | "error" | "columns" | "cells" | "field" | "renameTab" | "renamePane" | "renameGroup" | "logs" | "logContainers" | "update" | "config" | "tabMenu";
+   *  tabMenu: a right-clicked tab's (tabId) or group's (groupId) actions;
+   *  palette: every command by name (⌘P), its arguments completed. */
+  kind: "open" | "clusters" | "confirm" | "portforward" | "forwards" | "menu" | "relationshipMenu" | "help" | "closeTab" | "closePane" | "closeGroup" | "container" | "debug" | "meta" | "drain" | "opspod" | "jump" | "history" | "connection" | "error" | "columns" | "cells" | "field" | "renameTab" | "renamePane" | "renameGroup" | "logs" | "logContainers" | "update" | "config" | "tabMenu" | "palette";
+  /** palette: the line it opens with (a jump to… on the row a typed target landed on); unset = empty. */
+  palette?: { chips: { kind: string; value: string; label: string }[]; text: string };
   /** history: which one. */
   dir?: "back" | "forward";
   /** error: which status message. */
@@ -1739,6 +1742,8 @@ const overlayFocus: Record<Overlay["kind"], FocusContext> = {
   update: "dialog",
   // a YAML editor in a dialog: its keys are Monaco's, Esc and ⌘S the dialog's
   config: "dialog",
+  // a text field with its own list: every plain key is typing
+  palette: "palette",
 };
 
 /** ⌘⏎ menu entries that open another menu in its place, at its anchor: the menu stays until they do. */

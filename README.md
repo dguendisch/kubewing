@@ -19,7 +19,7 @@ make deps
 make run
 ```
 
-kubewing opens on your kubeconfig's current context. Press `⌘O` to open another resource, `?` to display keyboard shortcuts.
+kubewing opens on your kubeconfig's current context. Press `⌘O` to open another resource, `⌘P` for the command palette (every command by name, kubectl-style lines like `describe po etcd-0` completed), `?` to display keyboard shortcuts.
 
 ## A tour of kubewing
 

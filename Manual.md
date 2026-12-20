@@ -137,6 +137,18 @@ Under the hood each pane is a *pipeline* (`source → stages → render`), which
 
 Resource and namespace completion comes from a per-context **catalog**, fetched in the background when you open a cluster or list a resource. Opening a cluster through `⌘⇧O`, including a recent entry, kubeconfig file or clipboard import, starts completion after any required trust review, before you pick the first resource. Browsing other contexts in `⌘O` does not connect to them or trigger logins. The catalog follows CRD and namespace changes and refreshes every 5 minutes. A partly broken discovery (an aggregated API down) or a forbidden namespace list shows a hint instead of failing.
 
+### Command palette: `⌘P`
+
+`⌘P` lists every command by name, with its key beside it, so you can run one without knowing (or having) a shortcut. It works from a table, a YAML view, a shell, a log tail and the menus, though not in a dialog's form (in the logs dialog, `⌘P` is **previous**) or the YAML editor. What's offered follows where you opened it: the table's commands from a table, the terminal's from a shell, and the row actions with the cursor row's labels and limits, as in the row menu (`⌘⏎`). An action that can't run right now (a delete on a read-only context) is listed greyed out, with the reason. Commands you ran in this session come first. Type to search: names, kubectl words (`desc`, `rm`, `pf`, `get -o yaml`) and the letters you type, fuzzy and highlighted, as in `⌘O`.
+
+A command that takes more continues in the same field. Each part you pick becomes a chip:
+
+- **A target.** A row action acts on the cursor row, like its key, if you press `⏎` right away. Type a type and a name instead to act on any object: `describe po etcd-0`, `logs deploy/web -n shop`, `delete cm cfg --context dev`. Types complete as in `⌘O` (short names, kinds, groups), and names complete from the cluster, listed in the background with their namespaces (the pane's namespace first; `-n` lists one namespace, `-A` every one). The pane goes to that object, then the command runs on its row. `⌘←` goes back. An action the cursor row can't take (scale on a pod) is listed as needing a target. From a shell or log tail, the object opens in a split beside it.
+- **A list.** `jump to…` lists the cursor row's `⌘J` entries, the owned scan and Observability Links included. `open cluster…` lists `⌘⇧O`'s clusters, `go to tab…` and `go to pane…` the tabs and panes by title, `back to…` and `forward to…` the pane's history, and `port-forwards…` the forwards to stop or reconnect. Type to narrow the list down. `⏎` with nothing typed runs the command itself (`open cluster…` opens its dialog).
+- **Pipeline stages.** After `open <type>`, or on their own for the focused pane, `|` starts a stage: `| grep web`, `| find token`, `| labels app=web`, `| where o.spec.replicas > 1`, `| fields spec.nodeName=n1`, `| unhealthy`, `| sort -age`. A selector and CEL complete from the pane's objects, as in the filter bar. `⌘←` undoes the stages, like any other change of view.
+
+Keys: `↑`/`↓` move. `⇥` takes the highlighted entry and stays, and `⏎` takes it and runs the line once nothing is missing. `⇧⏎` runs it in a split below, and `⌘⏎` in a new tab. `⌫` on an empty field takes the last chip back, its text ready to edit. `Esc` (or `⌘P` again) closes the palette. A kubectl line typed or pasted in one go becomes chips word by word. A word that doesn't fit (an unknown type) stays as text, with suggestions for it.
+
 ### Opening a cluster: `⌘⇧O`
 
 `⌘⇧O` (File → Open Cluster…) opens another cluster in the focused pane, a split below or a new tab, without going through a terminal. (`⌘O` opens what's in a cluster, `⌘⇧O` a cluster itself.) It has one field and a list:
@@ -1586,7 +1598,7 @@ The most used keys:
 
 | Where | Keys |
 |---|---|
-| Anywhere | `⌘O` open · `⌘⇧O` cluster · `⌥⌘O` shoot ⇄ control plane · `⌘B` star the cluster (table, YAML view) · `⌘T` tab · `⌘N` window · `⌘D`/`⌘⇧D` split · `⌃T`/`⌃⇧T` local terminal · `⌘W` close tab · `⌘R` list `all` again · `⌘⇧R` reconnect · `⌘,` settings · `⌘⇧,` reload config · `⌘+`/`⌘-`/`⌘0` font size · `?` help |
+| Anywhere | `⌘P` command palette · `⌘O` open · `⌘⇧O` cluster · `⌥⌘O` shoot ⇄ control plane · `⌘B` star the cluster (table, YAML view) · `⌘T` tab · `⌘N` window · `⌘D`/`⌘⇧D` split · `⌃T`/`⌃⇧T` local terminal · `⌘W` close tab · `⌘R` list `all` again · `⌘⇧R` reconnect · `⌘,` settings · `⌘⇧,` reload config · `⌘+`/`⌘-`/`⌘0` font size · `?` help |
 | Table | `/` grep (`⇥` labels, CEL) · `h` hide healthy · `o` columns · `m` metrics · `⇧M` requests/limits · `⇧R` record changes · `t` time travel · `⇧↓`/`⇧↑` mark · `Space` mark one · `⌘A` mark all · `a` apply YAML |
 | Row | `⏎` YAML · `e` edit · `d` describe · `⌘J` jump · `v` events (`⇧V` split) · `l` logs · `x` exec · `b` debug · `n` node shell · `f` port-forward · `⇧L` label · `⇧A` annotate · `s` scale · `r` restart · `⌘⌫` delete · `⌘⏎` all actions |
 | YAML view | `⏎` decode (`e` in it: edit it) · `d` diff · `⇧D` describe · `=`/`!` filter by value · `⇧H` field history · `⌘J` / `⌘`-click jump from a field · `⌘`-click a URL: open it in the browser · `b` who set each line · `w` wrap · `f` freeze/unfreeze · `⌘F` find · `⌃←`/`⌃→` fold/unfold |

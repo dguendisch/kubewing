@@ -718,6 +718,9 @@ const shutdownWait = 10 * time.Second
 // shutdownWait, for the sessions to clean up: ops pods are deleted.
 func (s *Service) Shutdown() {
 	s.stopFeeds()
+	if s.names != nil {
+		s.names.Close()
+	}
 	s.mu.Lock()
 	sessions := make([]*session, 0, len(s.sessions))
 	for _, ss := range s.sessions {

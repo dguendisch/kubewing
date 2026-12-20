@@ -358,3 +358,12 @@ func (s Snapshot) clone() Snapshot {
 	out.errs = nil // backend-only; the snapshot is a copy for clients
 	return out
 }
+
+// Tracked reports whether a context is tracked: a pane opened on it or it was
+// explicitly opened and trusted. Other background fetches follow the same rule.
+func (c *Catalog) Tracked(cluster string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_, ok := c.entries[cluster]
+	return ok && !c.closed
+}

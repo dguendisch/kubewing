@@ -168,6 +168,7 @@ export type CommandId =
   | "confirm.accept"
   | "confirm.cancel"
   | "help.toggle"
+  | "palette.open"
   | "help.find"
   | "help.findNext"
   | "help.findPrev"
@@ -218,7 +219,7 @@ export const commandIds: readonly CommandId[] = [
   "rbac.tree", "rbac.root", "rbac.rootSplit", "rbac.rootTab", "rbac.openTab", "rbac.toggleClusterWide",
   "logs.focusFilter", "logs.blurFilter", "logs.toggleTimestamps", "logs.toggleFollow", "logs.toggleWrap", "logs.containers", "logs.clear", "logs.find", "logs.findNext", "logs.findPrev", "logs.findClose",
   "logs.lineDown", "logs.lineUp", "logs.pageDown", "logs.pageUp", "logs.top", "logs.bottom", "logs.scrollLeft", "logs.scrollRight",
-  "portforward.list", "portforward.stop", "portforward.retry", "confirm.accept", "confirm.cancel", "help.toggle", "help.find", "help.findNext", "help.findPrev", "help.findClose", "update.check", "edit.submit", "edit.back", "edit.decode", "apply.open", "apply.force",
+  "portforward.list", "portforward.stop", "portforward.retry", "confirm.accept", "confirm.cancel", "help.toggle", "palette.open", "help.find", "help.findNext", "help.findPrev", "help.findClose", "update.check", "edit.submit", "edit.back", "edit.decode", "apply.open", "apply.force",
   "term.find", "term.findNext", "term.findPrev", "term.findClose", "term.clear", "term.selectAll",
   "view.columns", "view.toggleMetrics", "view.toggleAllocation", "view.zoomIn", "view.zoomOut", "view.zoomReset", "history.toggleRecording",
   "travel.toggle", "travel.prev", "travel.next", "travel.back", "travel.forward", "travel.start", "travel.live", "travel.field",
@@ -313,6 +314,10 @@ export const defaultBindings: Binding[] = [
   { key: "Alt+Meta+[", command: "tab.moveBack" },
   { key: "Alt+Meta+]", command: "tab.moveForward" },
   { key: "Meta+O", command: "source.open" },
+  // every command by name, with its arguments completed; from everywhere but the form dialogs (the logs
+  // dialog's ⌘P is "previous") and the modal YAML editors; in the palette it closes it
+  // (Meta+P stays in suppressedDefaults: the webview's print must never fire)
+  { key: "Meta+P", command: "palette.open", when: focusContexts.filter((c) => c !== "dialog" && c !== "edit" && c !== "editpreview") },
   // a layer above ⌘O: a cluster from recent ones, gardenctl, a dashboard URL (⌘P stays suppressed: the webview's print)
   { key: "Meta+Shift+O", command: "cluster.open" },
   // the focused pane from a shoot to its control plane (the seed, in the shoot's namespace) and back;

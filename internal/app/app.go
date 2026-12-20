@@ -103,7 +103,10 @@ func (a *App) Decode(pane string, req view.DecodeRequest) (view.Decoded, error) 
 func (a *App) Close(pane string) error                             { return a.svc.Close(pane) }
 func (a *App) Contexts(cluster string) (bridge.ContextList, error) { return a.ContextsFn(cluster) }
 func (a *App) Catalog(context string) catalog.Snapshot             { return a.svc.Catalog(context) }
-func (a *App) Config() config.Effective                            { return a.svc.Config() }
+func (a *App) ObjectNames(context, resource, namespace string) bridge.ObjectNames {
+	return a.svc.ObjectNames(context, resource, namespace)
+}
+func (a *App) Config() config.Effective { return a.svc.Config() }
 func (a *App) ReloadConfig() config.Effective {
 	cfg := a.svc.ReloadConfig()
 	a.configureUpdater(cfg)

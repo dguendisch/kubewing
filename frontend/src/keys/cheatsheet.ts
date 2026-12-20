@@ -56,6 +56,7 @@ const sections: { title: string; rows: Row[] }[] = [
       row("reload the config", "config.reload"),
       row("font bigger / smaller / as configured, everywhere until kubewing quits", "view.zoomIn", "view.zoomOut", "view.zoomReset"),
       row("check for updates (unbound: the app menu has it)", "update.check"),
+      row("command palette: every command by name, its target, jump entry … completed", "palette.open"),
       row("this cheat sheet", "help.toggle"),
       row("find in this cheat sheet", "help.find"),
       row("next / previous match", "help.findNext", "help.findPrev"),
