@@ -941,6 +941,24 @@ describe("tab groups", () => {
     invariants(s);
   });
 
+  it("closing a tab in a group stays in the group while it has tabs left", () => {
+    const { s } = grouped(); // t1, t2:G, t4:G, t5
+    // the group's last tab: the one before it in the group, not t5 after it
+    let n = apply(apply(s, show("t4")), (x) => S.closeTab(x));
+    expect(S.activeTab(n).id).toBe("t2");
+    // elsewhere in the group: the one moving into its place
+    n = apply(apply(s, show("t2")), (x) => S.closeTab(x));
+    expect(S.activeTab(n).id).toBe("t4");
+    // the group's only tab left: out of the group, to the tab moving into its place
+    n = apply(n, (x) => S.closeTab(x));
+    expect(shape(n)).toEqual(["t1", "t5"]);
+    expect(S.activeTab(n).id).toBe("t5");
+    // outside a group: unchanged
+    n = apply(apply(s, show("t1")), (x) => S.closeTab(x));
+    expect(S.activeTab(n).id).toBe("t2");
+    invariants(n);
+  });
+
   it("ungrouping keeps the tabs in place; a name is set, cleared by an empty one; its field closes with the group", () => {
     let { s, g } = grouped();
     s = apply(s, (x) => S.nameGroup(x, g, "  incident 42 "));

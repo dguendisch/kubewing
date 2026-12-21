@@ -1141,7 +1141,12 @@ export function closeTab(s: UIState, index = s.activeTab, dropPanes = true): UIS
     // another tab went away (a session ended there): stay where the user is
     return { ...s, tabs, panes, activeTab: s.activeTab > index ? s.activeTab - 1 : s.activeTab };
   }
-  return { ...s, tabs, panes, activeTab: Math.min(index, tabs.length - 1), focus: "table", overlay: undefined };
+  // the tab that moves into its place shows, or the one before it at the end;
+  // in a group with tabs left, that stays within the group
+  const g = s.tabs[index]!.group;
+  const r = g ? groupRange(tabs, g) : undefined;
+  const next = r ? Math.min(index, r.last) : Math.min(index, tabs.length - 1);
+  return { ...s, tabs, panes, activeTab: next, focus: "table", overlay: undefined };
 }
 
 /**

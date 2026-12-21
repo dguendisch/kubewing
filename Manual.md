@@ -1236,7 +1236,7 @@ A group holds tabs together under a name, for example everything about one incid
 - **New groups:** `⌥⌘G`, `⌥⌘T` outside a group (the tab and a new one), or drop a tab onto the middle of another one outside any group.
 - **New tabs** opened while you're in a group join it, right after the current tab (last in the group with `tabs.newTab: last`): `⌘T`, a cluster or a jump into a new tab, log and debug-shell tabs; the group's **+** opens one last in it. `⌥⌘T` opens one outside the group, right after it (last with `tabs.newTab: last`); outside a group, `⌥⌘T` makes the current tab a group and opens a new tab in it, right after it, the group's name field open; the **+** outside the group and a launch from a terminal open one last.
 - **Switching:** `⌘1`–`⌘9` count a group as one; going to it, or clicking it, shows the tab you used last there. Inside a group, `⌥⌘1`–`⌥⌘9` go to its tabs, as its tabs show; outside a group they do nothing. `⌘⇧[` / `⌘⇧]` step through every tab, a group's too.
-- **Closing:** a group ends with its last tab. Its **✕** (on hover) or `⌥⌘W` closes all its tabs.
+- **Closing:** closing a tab in a group shows the next tab in the group (the one before it, if it was the group's last), so you stay in the group; a group ends with its last tab. Its **✕** (on hover) or `⌥⌘W` closes all its tabs.
 - **Dragging** a group moves it with all its tabs, also to another window or out of every window (a window of its own); it stays a group there.
 - Groups aren't saved across restarts.
 
