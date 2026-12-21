@@ -4,6 +4,9 @@
 ### Added
 - **command palette** (`⌘P`): every command by name with its key, and kubectl-style lines with completion: a target (`describe po etcd-0 -n kube-system`, names completed from the cluster), `jump to…` with the row's `⌘J` entries, clusters, tabs, panes, history and port-forwards to pick from, and pipeline stages (`| grep web | where o.spec.replicas > 1`)
 
+### Changed
+- the drain progress dialog focuses its stop button, so `⏎` stops a running drain
+
 ### Fixed
 - closing the last tab of a group no longer leaves the group while it still has tabs
 

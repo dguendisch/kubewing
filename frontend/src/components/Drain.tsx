@@ -117,13 +117,21 @@ function Progress({ session }: { session: string }) {
   const d = useDrains((s) => s[session]);
   const { root: box, rect, style, grips } = useResizable("drain", { w: 384, h: 200 });
   const log = useRef<HTMLPreElement>(null);
-  useEffect(() => box.current?.focus(), []);
+  const stop = useRef<HTMLButtonElement>(null);
+  // stop has the focus while it can be pressed, the dialog otherwise
+  useEffect(() => (stop.current ?? box.current)?.focus(), []);
+  const running = d?.exit === undefined;
+  useEffect(() => {
+    if (stop.current && !stop.current.disabled) return;
+    // stop disabled or gone with the focus on it: back to the dialog, so esc still hides it
+    const a = document.activeElement;
+    if (!a || a === document.body || a === stop.current) box.current?.focus();
+  }, [running, d?.stopped]);
   // follows the output
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [d?.lines.length]);
   if (!d) return null;
-  const running = d.exit === undefined;
   const text = [...d.lines, ...(d.partial ? [d.partial] : [])].join("\n");
   return (
     <div
@@ -152,7 +160,7 @@ function Progress({ session }: { session: string }) {
       <div className="flex items-center gap-3 text-fg-muted">
         {running ? (
           <>
-            <button type="button" disabled={d.stopped} onClick={() => stopDrain(session)} className="rounded border border-deleted px-3 py-0.5 text-deleted outline-none focus:bg-deleted/15 disabled:opacity-60">
+            <button ref={stop} type="button" disabled={d.stopped} onClick={() => stopDrain(session)} className="rounded border border-deleted px-3 py-0.5 text-deleted outline-none focus:bg-deleted/15 disabled:opacity-60">
               stop
             </button>
             <span>esc hide: the drain goes on</span>

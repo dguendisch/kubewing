@@ -7328,6 +7328,7 @@ test.describe("object actions", () => {
       await expect(out).toContainText("node/drain-b cordoned");
       await expect(out).toContainText("Warning: deleting Pods with local storage: drain/cache-1; ignoring DaemonSet-managed Pods: drain/agent-b");
       await expect(out).toContainText("evicting pod drain/web-1");
+      await expect(dialog(page).getByRole("button", { name: "stop" })).toBeFocused();
       // web-1 takes a second: hidden meanwhile, the drain goes on
       await page.keyboard.press("Escape");
       await expect(dialog(page)).toHaveCount(0);
