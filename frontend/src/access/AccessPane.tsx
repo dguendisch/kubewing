@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { moveHistory } from "../commands";
 import { HistoryButtons } from "../components/HistoryNav";
 import { PaneWhere } from "../components/Pane";
-import { StatusMessage } from "../components/ErrorDetail";
+import { StatusLineMessages } from "../components/ErrorDetail";
 import { Combobox } from "../complete/Combobox";
 import { findResource, namespaceCandidates, resourceCandidates } from "../complete/complete";
 import { useCatalog } from "../complete/useCatalog";
@@ -193,7 +193,7 @@ export function AccessPane({ pane, rule, focused }: { pane: S.PaneState; rule?: 
     <footer className="shrink-0 border-t border-border bg-bg-elev px-3 py-1 text-small text-fg-muted">
       <div>Checks authorization only. Validation and admission can still reject an allowed request.</div>
       <div>{loading ? "Checking… · " : checkedAt ? `Checked ${new Date(checkedAt).toLocaleTimeString()} · ` : ""}↑↓ select · ⌘R recheck · Esc back</div>
-      <StatusMessage pane={pane} className="block" />
+      <StatusLineMessages pane={pane} />
     </footer>
   </>;
 }

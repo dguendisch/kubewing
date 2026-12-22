@@ -2,9 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { bridge, setUI, useUI } from "../store/store";
 import * as S from "../store/state";
 import { card, cardBody, cardButton, cardHead } from "../grid/card";
+import { clock } from "../store/travel";
 
-const labels = { source: "pane error", filter: "filter errors", flash: "message", skipped: "skipped types", metrics: "metrics hint", allocation: "requests/limits hint", message: "message" };
-const titles = { source: "error", filter: "filter error", flash: "error", skipped: "not listed", metrics: "metrics error", allocation: "requests/limits error", message: "message" };
+const labels = { source: "pane error", filter: "filter errors", flash: "message", skipped: "skipped types", metrics: "metrics hint", allocation: "requests/limits hint", message: "message", past: "past errors" };
+const titles = { source: "error", filter: "filter error", flash: "error", skipped: "not listed", metrics: "metrics error", allocation: "requests/limits error", message: "message", past: "past errors" };
 
 /**
  * A status entry: a short summary, or its first line (up to two lines, wrapped).
@@ -85,13 +86,53 @@ export function StatusMessage({ pane, className = "" }: { pane: S.PaneState; cla
   return <StatusError paneId={pane.id} which={f.error ? "flash" : "message"} text={f.text} className={className} />;
 }
 
+/** The pane's past errors, counted, at the end of a status line: a click lists them, to read again or dismiss. */
+export function PastErrors({ pane, className = "" }: { pane: S.PaneState; className?: string }) {
+  const n = pane.errors?.length ?? 0;
+  const open = useUI((s) => s.overlay?.kind === "error" && s.overlay.pane === pane.id && s.overlay.view === "past");
+  if (!n) return null;
+  const what = `${n} past error${n === 1 ? "" : "s"}`;
+  return (
+    <button
+      type="button"
+      aria-label={what}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      data-error-anchor={`${pane.id}:past`}
+      title={`${what}: click to read or dismiss`}
+      className={`shrink-0 cursor-pointer whitespace-nowrap text-deleted hover:opacity-80 ${className}`}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => {
+        if (open) return setUI(S.closeOverlay);
+        const b = e.currentTarget.getBoundingClientRect();
+        setUI((s) => S.openOverlay(S.closeOverlay(S.focusPane(s, pane.id)), { kind: "error", pane: pane.id, view: "past", at: { x: b.left, y: b.top } }));
+      }}
+    >
+      <span aria-hidden>⚠︎</span> {n}
+    </button>
+  );
+}
+
+/** The pane's message and its past errors on a line of their own, in footers that hold other things too. */
+export function StatusLineMessages({ pane }: { pane: S.PaneState }) {
+  if (!pane.flash && !pane.planeSwitch && !pane.errors) return null;
+  return (
+    <div className="flex items-start gap-3">
+      <StatusMessage pane={pane} />
+      <PastErrors pane={pane} className="ml-auto" />
+    </div>
+  );
+}
+
 /**
  * The full message, above its status line entry: selectable (⌘C copies the
  * selection, as in a text field), "copy" takes all of it. Esc, a click
- * elsewhere or on the entry again closes it.
+ * elsewhere or on the entry again closes it. For the ⚠ it's the pane's past
+ * errors, the newest first, each with a × to dismiss it.
  */
 export function ErrorDetail() {
   const o = useUI((s) => s.overlay);
+  const past = useUI((s) => (s.overlay?.kind === "error" && s.overlay.view === "past" ? s.panes[s.overlay.pane]?.errors : undefined));
   const el = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; bottom: number; maxHeight: number }>();
   const [copyStatus, setCopyStatus] = useState("");
@@ -131,8 +172,8 @@ export function ErrorDetail() {
     return () => window.removeEventListener("mousedown", away, { capture: true });
   }, [open, o?.text]);
 
-  if (!open || !o.text) return null;
-  const text = o.text;
+  const text = past ? past.map((e) => `${clock(new Date(e.at).toISOString())} ${e.text}`).reverse().join("\n\n") : o?.text;
+  if (!open || !text) return null;
   const message = o.view === "message";
   const label = message ? "message" : "error";
   return (
@@ -163,13 +204,37 @@ export function ErrorDetail() {
         >
           Copy all
         </button>
+        {past ? <button type="button" className={cardButton} onClick={() => setUI((s) => S.dismissErrors(s, o.pane))}>Dismiss all</button> : null}
         <button type="button" aria-label={`close ${label} detail`} title="Close (Esc)" className={cardButton} onClick={() => setUI(S.closeOverlay)}>×</button>
       </div>
       {o.view === "metrics" ? <p className="shrink-0 px-3 pt-2 text-fg-muted">Some metric values are unavailable. Reads retry automatically while metric columns are shown.</p> : null}
       {o.view === "allocation" ? <p className="shrink-0 px-3 pt-2 text-fg-muted">Requests and limits could not be read. The pod watch retries automatically.</p> : null}
-      <pre aria-label={`${label} text`} className={`${cardBody} font-[inherit] whitespace-pre-wrap break-words text-fg select-text`}>
-        {text}
-      </pre>
+      {past ? (
+        <ul aria-label="past errors" className={`${cardBody} flex flex-col gap-1`}>
+          {past.toReversed().map((e, i) => (
+            <li key={past.length - i} className="flex shrink-0 items-start gap-3">
+              <span className="shrink-0 text-fg-muted">{clock(new Date(e.at).toISOString())}</span>
+              <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-fg select-text">{e.text}</span>
+              <button
+                type="button"
+                aria-label="dismiss error"
+                title="dismiss"
+                className={cardButton}
+                onClick={() => {
+                  setUI((s) => S.dismissErrors(s, o.pane, e));
+                  el.current?.focus(); // this button goes: Esc still closes the list
+                }}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <pre aria-label={`${label} text`} className={`${cardBody} font-[inherit] whitespace-pre-wrap break-words text-fg select-text`}>
+          {text}
+        </pre>
+      )}
     </div>
   );
 }

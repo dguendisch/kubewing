@@ -23,7 +23,7 @@ import { containerChoices, togglePicked } from "../logs/options";
 import { usePressAway } from "./usePressAway";
 import { HistoryButtons } from "./HistoryNav";
 import { Grip } from "./PaneDrag";
-import { StatusError, StatusMessage } from "./ErrorDetail";
+import { PastErrors, StatusError, StatusMessage } from "./ErrorDetail";
 import { ConnectionStatus } from "./ConnectionDetail";
 import { Spinner } from "./Spinner";
 import { FilterBar } from "./FilterBar";
@@ -789,6 +789,7 @@ function EmptyPane({ pane, rule }: { pane: S.PaneState; rule?: SafetyRule }) {
       <footer role="status" className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-border bg-bg-elev px-2 py-0.5 text-fg-muted" aria-label="pane status">
         <span className="shrink-0 whitespace-nowrap">nothing listed</span>
         <StatusMessage pane={pane} className="ml-auto" />
+        <PastErrors pane={pane} className={pane.flash || pane.planeSwitch ? "" : "ml-auto"} />
       </footer>
     </>
   );
@@ -1022,7 +1023,8 @@ function StatusLine({ pane }: { pane: S.PaneState }) {
       {st?.allocLoading ? <span aria-label="requests/limits loading" className="shrink-0 whitespace-nowrap"><Spinner /> loading requests/limits…</span> : null}
       {st?.allocError ? <StatusError paneId={pane.id} which="allocation" text={st.allocError} summary="requests/limits issue · details" /> : null}
       <StatusMessage pane={pane} className="ml-auto" />
-      <RecordButton paneId={pane.id} st={st} pushRight={!pane.flash && !pane.planeSwitch} />
+      <PastErrors pane={pane} className={pane.flash || pane.planeSwitch ? "" : "ml-auto"} />
+      <RecordButton paneId={pane.id} st={st} pushRight={!pane.flash && !pane.planeSwitch && !pane.errors} />
       {pane.type ? <ColumnsButton paneId={pane.id} pushRight={false} /> : null}
     </footer>
   );

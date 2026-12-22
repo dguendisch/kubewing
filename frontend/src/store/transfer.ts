@@ -271,7 +271,7 @@ export async function detachPane(paneId: string, at?: { x: number; y: number }):
     const name = await bridge().openWindow(bounds);
     await sendPane(paneId, name, { newTab: true });
   } catch (e) {
-    setUI((s) => S.updatePane(s, paneId, (p) => ({ ...p, flash: { text: `couldn't detach: ${String((e as Error).message ?? e)}`, error: true } })));
+    setUI((s) => S.showFlash(s, paneId, { text: `couldn't detach: ${String((e as Error).message ?? e)}`, error: true }));
   }
 }
 
@@ -300,7 +300,7 @@ function windowFor(tabId: string, groupRow: boolean, at?: { x: number; y: number
 
 const detachFailed = (tabId: string | undefined, e: unknown) => {
   const tab = useUI.getState().tabs.find((t) => t.id === tabId);
-  if (tab) setUI((s) => S.updatePane(s, tab.focused, (p) => ({ ...p, flash: { text: `couldn't detach: ${String((e as Error).message ?? e)}`, error: true } })));
+  if (tab) setUI((s) => S.showFlash(s, tab.focused, { text: `couldn't detach: ${String((e as Error).message ?? e)}`, error: true }));
 };
 
 /**
@@ -353,7 +353,7 @@ export async function newWindow(): Promise<void> {
     const pane: S.PaneState = { id: from.id, spec: { ...from.spec }, selected: 0 };
     await t.sendWindow(name, "handoff", { pane, to: { newTab: true } } satisfies Handoff);
   } catch (e) {
-    setUI((s) => S.updatePane(s, from.id, (p) => ({ ...p, flash: { text: `couldn't open a window: ${String((e as Error).message ?? e)}`, error: true } })));
+    setUI((s) => S.showFlash(s, from.id, { text: `couldn't open a window: ${String((e as Error).message ?? e)}`, error: true }));
   }
 }
 

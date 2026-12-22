@@ -3,7 +3,7 @@ import { discardRecording, dispatch, openChangeLog, selectedKey, toggleRecording
 import { CellTooltip, type CellTooltipHandle } from "../grid/CellTooltip";
 import { useConfig } from "../store/config";
 import { Clipped } from "./Clipped";
-import { StatusMessage } from "./ErrorDetail";
+import { PastErrors, StatusMessage } from "./ErrorDetail";
 import { prettyKey, type CommandId, type FocusContext } from "../keys/keymap";
 import { bridge, paneData, setUI, useUI } from "../store/store";
 import { useResizable } from "./Resizable";
@@ -124,6 +124,7 @@ export function TravelBar({ pane, at, behind }: { pane: S.PaneState; at: string;
           // narrow, the hints give way before what changed
           <Clipped text={hint} tooltip={tooltip} className="shrink-[100]" />
         )}
+        <PastErrors pane={pane} />
         <RecordButton paneId={pane.id} st={st} at={at} pushRight={false} />
       </div>
       <div className="flex items-center gap-3">

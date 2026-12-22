@@ -9,7 +9,7 @@ import * as S from "../store/state";
 import { bridge, setUI, useUI } from "../store/store";
 import { clock, stepText, useTimelines } from "../store/travel";
 import { Clipped } from "./Clipped";
-import { StatusMessage } from "./ErrorDetail";
+import { PastErrors, StatusMessage } from "./ErrorDetail";
 import { RecordButton, useKey, usePaneStatus } from "./Travel";
 
 const step = 500;
@@ -164,6 +164,7 @@ export function ChangeLogView({ pane, focused }: { pane: S.PaneState; focused: b
         ) : null}
         {gone ? <span className="shrink-0 text-changed">its table was closed</span> : null}
         {pane.flash ? <StatusMessage pane={pane} className="ml-auto" /> : <Clipped text={hint} tooltip={tooltip} className="ml-auto shrink-[100]" />}
+        <PastErrors pane={pane} />
         {gone ? null : <RecordButton paneId={pane.id} st={log} at={at} inLog pushRight={false} />}
       </footer>
       <CellTooltip ref={tooltip} label="change details" />

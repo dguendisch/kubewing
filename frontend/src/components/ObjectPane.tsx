@@ -8,7 +8,7 @@ import { prettyKey } from "../keys/keymap";
 import { bridge, setUI, useUI } from "../store/store";
 import { hasHistory } from "../store/travel";
 import * as S from "../store/state";
-import { StatusMessage } from "./ErrorDetail";
+import { StatusLineMessages } from "./ErrorDetail";
 import { HistoryButtons } from "./HistoryNav";
 import { PaneWhere } from "./Pane";
 import { useKey, usePaneStatus } from "./Travel";
@@ -79,10 +79,10 @@ export function ObjectPane({ pane, rule, focused }: { pane: S.PaneState; rule?: 
 
 /** The pane's message (an action's result, why a decode was refused), in its status line. */
 function ObjectStatus({ pane }: { pane: S.PaneState }) {
-  if (!pane.flash && !pane.planeSwitch) return null;
+  if (!pane.flash && !pane.planeSwitch && !pane.errors) return null;
   return (
     <footer role="status" aria-label="object status" className="border-t border-border bg-bg-elev px-2 py-0.5">
-      <StatusMessage pane={pane} className="block" />
+      <StatusLineMessages pane={pane} />
     </footer>
   );
 }

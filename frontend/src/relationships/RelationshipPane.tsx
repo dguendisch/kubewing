@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flash, jumpTo, moveHistory, openRelationshipObject } from "../commands";
 import { HistoryButtons } from "../components/HistoryNav";
 import { PaneWhere } from "../components/Pane";
-import { StatusMessage } from "../components/ErrorDetail";
+import { StatusLineMessages } from "../components/ErrorDetail";
 import { useKey } from "../components/Travel";
 import { GrepField } from "../components/GrepField";
 import { SearchButton } from "../components/FilterBar";
@@ -335,7 +335,7 @@ function RelationshipTree({ pane, rule, focused, filterField }: Props) {
       {current?.cacheKey && errors[current.cacheKey] ? <div role="alert" className="text-warn">{errors[current.cacheKey]}</div> : null}
       {selectedPage?.note ? <div>{selectedPage.note}</div> : null}
       <div>{refreshing ? <span role="status">Refreshing… · </span> : fetched ? "Fetched " + new Date(fetched).toLocaleTimeString() + " · " : ""}↑↓ move · ←→ expand/fold · ⏎ YAML · ⇧⏎ split · ⌘⏎ actions · / grep (loaded only){refreshKey ? " · " + prettyKey(refreshKey) + " refresh" : ""}</div>
-      <StatusMessage pane={pane} className="block" />
+      <StatusLineMessages pane={pane} />
     </footer>
   </>;
 }

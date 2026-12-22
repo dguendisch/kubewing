@@ -5,7 +5,7 @@ import { SearchButton } from "../components/FilterBar";
 import { HistoryButtons } from "../components/HistoryNav";
 import { useKey } from "../components/Travel";
 import { PaneWhere } from "../components/Pane";
-import { StatusMessage } from "../components/ErrorDetail";
+import { StatusLineMessages } from "../components/ErrorDetail";
 import { grepRanges, matchGrep, parseGrep, type Range } from "../components/grep";
 import { highlightGrep } from "../components/grepHighlight";
 import { Combobox } from "../complete/Combobox";
@@ -220,7 +220,7 @@ export function RBACPane({ pane, rule, focused, filterField }: { pane: S.PaneSta
     <footer className="shrink-0 border-t border-border bg-bg-elev px-2 py-1 text-small text-fg-muted">
       {current ? <div className="break-words select-text">{current.grant.error ? <span className="text-warn">{current.grant.error}</span> : <>{permissions ? report?.serviceAccount?.name ?? root.name : subjectLabel(current.subject!)} receives {permissions ? current.rule?.verbs.join(", ") ?? "no resource rules" : "this role’s rules"} through {objectLabel(current.grant.binding)} → {objectLabel(current.grant.role)} · {grantScope(current.grant)}</>}</div> : null}
       <div>{loading ? "Loading… · " : report ? "Fetched " + new Date(report.fetchedAt).toLocaleTimeString() + " · " : ""}{rows.length} rows · ↑↓ move · ⏎ binding YAML · ⇧⏎ / Shift-click split · {tabKey ? prettyKey(tabKey) + " / " : ""}⌘-click new tab · {rootKey ? prettyKey(rootKey) + " " : ""}root YAML · {treeKey ? prettyKey(treeKey) + " " : ""}relationship tree · / grep · ⌘R refresh</div>
-      <StatusMessage pane={pane} className="block" />
+      <StatusLineMessages pane={pane} />
     </footer>
   </>;
 }

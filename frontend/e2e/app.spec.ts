@@ -2375,6 +2375,10 @@ test("a failing watch shows disconnected; ⌘⇧R or its connection pop-up recon
   // The launch table is retained in navigation history and reconnects too.
   await expect(status.getByLabel("message")).toHaveText("reconnected (current): 2 views reloading");
   await expect(status.getByRole("button", { name: "pane error" })).toHaveCount(0);
+  // what failed can still be read
+  await status.getByRole("button", { name: "1 past error" }).click();
+  await expect(page.getByRole("list", { name: "past errors" })).toContainText("network is unreachable");
+  await page.keyboard.press("Escape");
   await expect(state).toHaveText("● disconnected", tapeSteps);
   await state.click();
   const pop = page.getByRole("dialog", { name: "connection details" });
@@ -3506,6 +3510,33 @@ test.describe("⌘O completion", () => {
     await expect(ns).toBeHidden();
   });
 
+  test("from a cluster-scoped type back to a namespaced one: the namespace last used is filled in", async ({ page }) => {
+    await ready(page);
+    const resource = page.getByRole("combobox", { name: "resource" });
+    const ns = page.getByRole("combobox", { name: "namespace" });
+    const shown = async () => {
+      const p = await focused(page);
+      return p.status?.synced ? `${p.spec.resource} -n ${(p.spec as { namespace?: string }).namespace ?? ""}` : "";
+    };
+    await page.keyboard.press("ControlOrMeta+O");
+    await ns.fill("shop");
+    await resource.fill("rel-pods");
+    await page.keyboard.press("Enter");
+    await expect.poll(shown).toBe("rel-pods -n shop");
+    await page.keyboard.press("ControlOrMeta+O");
+    await ns.fill("");
+    await resource.fill("rel-nodes");
+    await page.keyboard.press("Enter");
+    await expect.poll(shown).toBe("rel-nodes -n ");
+    await page.keyboard.press("ControlOrMeta+O");
+    await expect(resource).toHaveValue("rel-nodes");
+    await expect(ns).toBeHidden();
+    await resource.fill("rel-pods");
+    await expect(ns).toHaveValue("shop");
+    await resource.press("Enter");
+    await expect.poll(shown).toBe("rel-pods -n shop");
+  });
+
   test("text without a match still submits as typed", async ({ page }) => {
     await ready(page);
     await page.keyboard.press("ControlOrMeta+O");
@@ -4160,6 +4191,37 @@ test.describe("safety model", () => {
     await page.keyboard.press("Enter");
     await expect(dialog).toHaveCount(0);
     await expect.poll(async () => (await marks(page))["s-web-0"]).toBe("deleted");
+  });
+
+  test("an error stays behind the status line's ⚠ once its message is gone: listed on a click, dismissed there", async ({ page }) => {
+    await openStatic(page, "tape-prod");
+    await page.clock.install();
+    const status = pane(page).getByRole("status", { name: "pane status" });
+    const past = status.getByRole("button", { name: /past error/ });
+    await expect(past).toHaveCount(0);
+    for (const n of [1, 2]) {
+      await page.keyboard.press("ControlOrMeta+Backspace");
+      await expect(past).toHaveText(`⚠︎ ${n}`);
+    }
+    await expect(status.getByLabel("message")).toContainText("read-only context");
+    await page.clock.fastForward(6000);
+    await expect(status.getByLabel("message")).toHaveCount(0);
+    await past.click();
+    const pop = page.getByRole("dialog", { name: "error detail" });
+    const list = pop.getByRole("list", { name: "past errors" }).getByRole("listitem");
+    await expect(list).toHaveText([/^\d\d:\d\d:\d\d.*read-only context/, /read-only context/]);
+    // read, not dismissed: still there
+    await page.keyboard.press("Escape");
+    await expect(pop).toHaveCount(0);
+    await expect(past).toHaveText("⚠︎ 2");
+    await past.click();
+    await list.first().getByRole("button", { name: "dismiss error" }).click();
+    await expect(list).toHaveCount(1);
+    await expect(past).toHaveText("⚠︎ 1");
+    await pop.getByRole("button", { name: "dismiss all" }).click();
+    await expect(pop).toHaveCount(0);
+    await expect(past).toHaveCount(0);
+    expect((await inspect(page)).focus).toBe("table");
   });
 
   test("read-only context: PROD + RO badges, delete is refused without a dialog", async ({ page }) => {
@@ -7595,6 +7657,37 @@ test.describe("object actions", () => {
       await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);
       expect((await inspect(page)).focus).toBe("table");
+    });
+
+    test("a long key stays on one line with its value; one too long for that is cut off, shown in full on hover", async ({ page }) => {
+      await openMeta(page);
+      await select(page, "m-web");
+      await page.keyboard.press("Shift+A");
+      const dialog = page.getByRole("dialog", { name: "annotate", exact: true });
+      const list = dialog.getByRole("list", { name: "annotations" });
+      const input = dialog.getByRole("combobox", { name: "changes" });
+      const cut = (text: string) => list.getByText(text, { exact: true }).evaluate((e) => e.scrollWidth > e.clientWidth);
+      const overflow = () => list.evaluate((e) => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]);
+      const key = "eviction-requirements.autoscaling.gardener.cloud/downscale-restriction";
+      await input.fill("a=1");
+      await expect(list.getByRole("listitem")).toHaveCount(1);
+      const line = (await list.getByRole("listitem").boundingBox())!.height;
+      await input.fill(`${key}=never`);
+      await expect(list).toContainText(`${key}=never`);
+      expect([await cut(key), await cut("never")]).toEqual([false, false]);
+      expect((await list.getByRole("listitem").boundingBox())!.height).toBe(line);
+      const long = `${"long-prefix.".repeat(12)}example.com/name`;
+      await input.fill(`${long}=never last=1`);
+      await expect(list.getByRole("listitem")).toHaveCount(2);
+      expect([await cut(long), await cut("never")]).toEqual([true, false]);
+      expect((await list.getByRole("listitem").first().boundingBox())!.height).toBe(line);
+      expect(await overflow()).toEqual([0, 0]);
+      await list.getByText(long, { exact: true }).hover();
+      await expect(page.locator("[data-hover-card]")).toContainText(long);
+      await page.mouse.move(0, 0);
+      await expect(page.locator("[data-hover-card]")).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
     });
 
     test("↓ in the label dialog lists the labels set lately; ⏎ takes one for the word at the caret, ✕ forgets one", async ({ page }) => {

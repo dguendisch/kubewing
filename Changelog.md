@@ -11,14 +11,16 @@
   - time travel says what changed at the moment shown (the row, the field with its old and new value), scrolls to that row, and steps through the selected row's changes alone with `⌥←` / `⌥→`
   - recordings now keep deleted objects as long as the history budget allows, not just for a minute: time travel and the change log still show the pods of an earlier rollout
   - **stopping a recording keeps it**: time travel, field history and diff versions still show what was recorded, until it's dropped (`⌃⇧R`) or a new recording replaces it
-
+- an error that disappeared from a pane's status line leaves a **⚠** with the number of errors there; a click lists them with their times, to read again, copy or dismiss
 
 ### Changed
 - the drain progress dialog focuses its stop button, so `⏎` stops a running drain
+- `⌘O` on a cluster-scoped resource (nodes, say) remembers the namespace the pane last used in that cluster and fills it in when you pick a namespaced one again
 
 ### Fixed
 - recording no longer counts an update as a change when only the server's AGE text moved on (a node's heartbeat, say), and without recording such an update no longer empties the "what changed last" diff
 - time travel marks what the change at the moment shown did: going back it marked the change just left, entering it marked nothing, and changes outside the shown columns had no mark
+- the label and annotate dialogs are wider and a long key no longer makes their list scroll sideways, which could cut off its last line; a key or value that's cut off shows in full on hover
 - closing the last tab of a group no longer leaves the group while it still has tabs
 
 ## [1.4.0] - 2026-12-19

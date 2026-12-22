@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { submitMeta } from "../commands";
 import { bridge, setUI, useUI } from "../store/store";
 import * as S from "../store/state";
@@ -7,6 +7,8 @@ import { rank, type Candidate } from "../complete/complete";
 import { hasChanges, parseMeta, parseReplicas, quoteValue, recentCandidates, tokenAt, unionCurrent, unionMeta, type MetaChange } from "./metaForm";
 import { useRealPointerMove } from "./realPointer";
 import { useResizable } from "./Resizable";
+import { Clipped } from "./Clipped";
+import { CellTooltip, type CellTooltipHandle } from "../grid/CellTooltip";
 
 /**
  * ⇧L / ⇧A / s: label, annotate or scale the selected row, as kubectl
@@ -37,6 +39,8 @@ export function MetaDialog() {
 const errorText = (e: unknown) => String((e as Error)?.message ?? e);
 const field = "rounded border border-border bg-bg px-2 py-1 text-fg outline-none focus:border-accent";
 const frame = "absolute top-16 left-1/2 z-30 flex -translate-x-1/2 flex-col gap-2 border border-accent bg-bg-elev p-3 shadow-dialog";
+/** A value in the list takes what its key leaves, but always some: a key too long for that is cut off too (both show in full on hover). */
+const valueRoom = { flex: "1 1 0", minWidth: "10ch" };
 /** A label / annotate dialog: resizable (the key list taking the room), its size kept per kind. */
 function useMetaFrame(kind: "label" | "annotate") {
   const { root, rect, style, grips } = useResizable<HTMLFormElement>(kind, { w: 384, h: 200 });
@@ -45,8 +49,11 @@ function useMetaFrame(kind: "label" | "annotate") {
     root,
     style,
     grips,
-    className: rect ? box : `${frame} w-[36rem]`,
-    list: `flex flex-col overflow-auto border border-border py-0.5 ${rect ? "min-h-0 flex-1" : "max-h-60"}`,
+    // wide enough for a long key (eviction-requirements.autoscaling.gardener.cloud/downscale-restriction) and its value
+    className: rect ? box : `${frame} w-[48rem] max-w-[calc(100vw-2rem)]`,
+    // never scrolls sideways (see valueRoom): WebKit adds a horizontal scrollbar after it sized the
+    // list, over half of its last line, until the next layout. Nor does the list shrink at the default size
+    list: `flex flex-col overflow-x-hidden overflow-y-auto border border-border py-0.5 ${rect ? "min-h-0 flex-1" : "max-h-60 shrink-0"}`,
   };
 }
 
@@ -57,6 +64,7 @@ function Meta({ kind, serverId, rowKey, name }: { kind: "label" | "annotate"; se
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const box = useMetaFrame(kind);
+  const tooltip = useRef<CellTooltipHandle>(null);
   const what = kind === "label" ? "labels" : "annotations";
 
   useEffect(() => {
@@ -115,10 +123,10 @@ function Meta({ kind, serverId, rowKey, name }: { kind: "label" | "annotate"; se
         {Object.entries(current ?? {})
           .sort(([a], [b]) => a.localeCompare(b))
           .map(([k, v]) => (
-            <Entry key={k} k={k} v={v} change={byKey.get(k)} onClick={() => take(k, v)} />
+            <Entry key={k} tooltip={tooltip} k={k} v={v} change={byKey.get(k)} onClick={() => take(k, v)} />
           ))}
         {added.map((c) => (
-          <Entry key={c.key} k={c.key} v={c.value!} change={c} />
+          <Entry key={c.key} tooltip={tooltip} k={c.key} v={c.value!} change={c} />
         ))}
       </ul>
       <label className="flex flex-col gap-1 text-fg-muted">
@@ -141,6 +149,7 @@ function Meta({ kind, serverId, rowKey, name }: { kind: "label" | "annotate"; se
         </div>
       ) : null}
       <div className="text-fg-muted">{busy ? "applying…" : `⏎ ${kind} · esc cancel`}</div>
+      <CellTooltip ref={tooltip} label={`${kind} details`} />
     </form>
   );
 }
@@ -299,20 +308,20 @@ function ChangesField({ input, kind, text, current, error, onChange }: {
 }
 
 /** One key: as it is, or as the typed text changes it. */
-function Entry({ k, v, change, onClick }: { k: string; v: string; change?: MetaChange; onClick?: () => void }) {
+function Entry({ tooltip, k, v, change, onClick }: { tooltip: RefObject<CellTooltipHandle | null>; k: string; v: string; change?: MetaChange; onClick?: () => void }) {
   const op = change?.op;
   const color = op === "add" ? "text-added" : op === "change" ? "text-changed" : op === "remove" ? "text-deleted line-through" : "text-fg";
   return (
     <li data-op={op} className={`flex gap-1 px-2 ${onClick ? "cursor-pointer hover:bg-bg-hover" : ""}`} onClick={onClick} title={onClick ? "take it into the field" : undefined}>
       <span className="w-4 shrink-0 text-fg-muted">{op === "add" ? "+" : op === "change" ? "~" : op === "remove" ? "−" : ""}</span>
-      <span className={`shrink-0 ${color}`}>{k}</span>
+      <Clipped text={k} tooltip={tooltip} className={color} />
       <span className="text-fg-muted">=</span>
       {op === "change" ? (
-        <span className="truncate">
+        <Clipped text={`${v} → ${change!.value}`} tooltip={tooltip} style={valueRoom}>
           <span className="text-fg-muted line-through">{v}</span> <span className="text-changed">{change!.value}</span>
-        </span>
+        </Clipped>
       ) : (
-        <span className={`truncate ${op === "remove" ? "text-fg-muted line-through" : op === "add" ? "text-added" : "text-fg-muted"}`}>{v}</span>
+        <Clipped text={v} tooltip={tooltip} style={valueRoom} className={op === "remove" ? "text-fg-muted line-through" : op === "add" ? "text-added" : "text-fg-muted"} />
       )}
     </li>
   );
@@ -420,6 +429,7 @@ function MetaMany({ kind, batch }: { kind: "label" | "annotate"; batch: Batch })
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const box = useMetaFrame(kind);
+  const tooltip = useRef<CellTooltipHandle>(null);
   const what = kind === "label" ? "labels" : "annotations";
   const n = batch.rows.length;
   const keys = unionMeta(batch.rows.map((r) => (kind === "label" ? r.labels : r.annotations)));
@@ -474,18 +484,23 @@ function MetaMany({ kind, batch }: { kind: "label" | "annotate"; batch: Batch })
           return (
             <li key={k.key} data-op={change?.op} className="flex cursor-pointer gap-1 px-2 hover:bg-bg-hover" title="take it into the field" onClick={() => take(k.key, k.values[0]!.value)}>
               <span className="w-4 shrink-0 text-fg-muted">{change?.op === "add" ? "+" : change?.op === "change" ? "~" : change?.op === "remove" ? "−" : ""}</span>
-              <span className={`shrink-0 ${change?.op === "remove" ? "text-deleted line-through" : change?.op === "change" ? "text-changed" : "text-fg"}`}>{k.key}</span>
+              <Clipped text={k.key} tooltip={tooltip} className={change?.op === "remove" ? "text-deleted line-through" : change?.op === "change" ? "text-changed" : "text-fg"} />
               <span className="text-fg-muted">=</span>
-              <span className="truncate text-fg-muted">
+              <Clipped
+                text={`${shared ? k.values[0]!.value : k.values.map((x) => x.value).join("\n")}${change?.op === "change" ? ` → ${change.value}` : ""}`}
+                tooltip={tooltip}
+                style={valueRoom}
+                className="text-fg-muted"
+              >
                 {change?.op === "change" ? <span className="text-changed">{change.value} </span> : null}
                 <span className={change?.op === "change" || change?.op === "remove" ? "line-through" : ""}>{shared ? k.values[0]!.value : `${k.values.length} values`}</span>
-              </span>
+              </Clipped>
               <span className="ml-auto shrink-0 text-fg-muted">{k.count}/{n}</span>
             </li>
           );
         })}
         {added.map((c) => (
-          <Entry key={c.key} k={c.key} v={c.value!} change={c} />
+          <Entry key={c.key} tooltip={tooltip} k={c.key} v={c.value!} change={c} />
         ))}
       </ul>
       <label className="flex flex-col gap-1 text-fg-muted">
@@ -508,6 +523,7 @@ function MetaMany({ kind, batch }: { kind: "label" | "annotate"; batch: Batch })
         </div>
       ) : null}
       <div className="text-fg-muted">{busy ? "applying…" : `⏎ ${kind} ${n} · esc cancel`}</div>
+      <CellTooltip ref={tooltip} label={`${kind} details`} />
     </form>
   );
 }

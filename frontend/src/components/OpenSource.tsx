@@ -25,7 +25,7 @@ function OpenDialog({ pane }: { pane: S.PaneState }) {
   const contexts = [...(list?.contexts ?? [])].sort();
   // a field selector comes only from a jump (events: involvedObject.kind=…) and has no field
   // here: it would ride along, unseen, onto a resource it doesn't apply to
-  const [spec, setSpec] = useState<S.PaneSpec>(() => S.openSpec(pane.spec));
+  const [spec, setSpec] = useState<S.PaneSpec>(() => S.openPaneSpec(pane));
   const cat = useCatalog(spec.context, true);
   // The field shows context names; the pane keeps the kubeconfig reference too.
   const inContext = (name: string): S.PaneSpec => {
@@ -38,11 +38,16 @@ function OpenDialog({ pane }: { pane: S.PaneState }) {
     bridge().contexts(kubeconfig ? `${kubeconfig}/` : "").then((list) => useContexts.setState({ list }), () => {});
   }, [kubeconfig]);
 
+  // a type the catalog doesn't have (yet) is cluster-scoped too if the pane shows it as such
+  const clusterScoped = (s: S.PaneSpec) => {
+    const type = findResource(cat.resources, s.resource);
+    return type ? !type.namespaced : pane.namespaced === false && s.resource === pane.spec.resource && s.context === pane.spec.context;
+  };
   const [needNs, setNeedNs] = useState(false);
   const all = S.isAll(spec.resource);
   const submit = (next = spec) => {
     // a cluster-scoped type has no namespace (the field is hidden for it)
-    if (findResource(cat.resources, next.resource)?.namespaced === false) next = { ...next, namespace: "" };
+    if (clusterScoped(next)) next = { ...next, namespace: "" };
     // everything in all namespaces would list every type cluster-wide: one namespace only
     if (S.isAll(next.resource) && !next.namespace.trim()) {
       setNeedNs(true);
@@ -101,8 +106,8 @@ function OpenDialog({ pane }: { pane: S.PaneState }) {
           hint={hint(cat, "resources")}
         />
       </label>
-      {/* cluster-scoped types ignore the namespace; known only once the catalog has them */}
-      {findResource(cat.resources, spec.resource)?.namespaced !== false && (
+      {/* cluster-scoped types ignore the namespace; known only once the catalog has them, or the pane shows them */}
+      {!clusterScoped(spec) && (
         <label className="flex flex-col gap-1 text-fg-muted">
           {all ? (
             <span className={needNs ? "text-deleted" : undefined}>namespace (required: everything is listed in one namespace)</span>

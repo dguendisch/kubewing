@@ -54,6 +54,8 @@ export interface PaneState {
   kind?: string;
   /** Short-lived status message (e.g. an action refused by the safety model). */
   flash?: { text: string; error?: boolean };
+  /** Errors that left the status line on their own (a message that expired, a watch that recovered), newest last: its ⚠ lists them until dismissed. */
+  errors?: PastError[];
   /** Resolving the other Gardener plane, or its failure until dismissed/retried. */
   planeSwitch?: { error?: string };
   /** Set for terminal panes (exec session) instead of a table. */
@@ -83,6 +85,10 @@ export interface PaneState {
   reselect?: string;
   /** Resource type the server pane resolved to (pods, deployments.apps): its column settings apply. */
   type?: string;
+  /** Whether that type has namespaces; unset until the pane is open. */
+  namespaced?: boolean;
+  /** Per cluster (spec.context), the namespace the pane last showed a namespaced type in ("" = all): ⌘O on a cluster-scoped type starts from it. */
+  namespaces?: Record<string, string>;
   /** The type's plural exists in several groups: only the qualified name tells them apart. */
   ambiguous?: boolean;
   /** A name given to the pane (⌘I), shown in its header; it names the tab too while the tab has none. */
@@ -163,8 +169,17 @@ export interface HistoryEntry {
   /** Relationship snapshots and occurrence paths survive navigation. */
   relationships?: RelationshipView;
   /** The table's watch and cached rows survive navigation. A tree in a split can retain a borrowed table; its leased flag prevents updates. */
-  table?: Pick<PaneState, "context" | "kind" | "type" | "ambiguous" | "leased"> & { serverId: string };
+  table?: Pick<PaneState, "context" | "kind" | "type" | "namespaced" | "ambiguous" | "leased"> & { serverId: string };
 }
+
+/** An error the status line showed; at: when, in ms. */
+export interface PastError {
+  text: string;
+  at: number;
+}
+
+/** Past errors kept per pane; the oldest go first. */
+export const errorLimit = 50;
 
 /** History depth per pane and direction. */
 export const historyLimit = 50;
@@ -327,7 +342,7 @@ export interface Overlay {
   /** history: which one. */
   dir?: "back" | "forward";
   /** error: which status message. */
-  view?: "source" | "filter" | "skipped" | "flash" | "metrics" | "allocation" | "message";
+  view?: "source" | "filter" | "skipped" | "flash" | "metrics" | "allocation" | "message" | "past";
   /** error: its full text. */
   text?: string;
   /** forwards, menu, container, jump, history, cells, tabMenu: highlighted entry. */
@@ -621,7 +636,9 @@ export function openObjectSplit(s: UIState, object: ObjectView, from = activeTab
     context: src.context,
     kind: src.kind,
     type: src.type,
+    namespaced: src.namespaced,
     ambiguous: src.ambiguous,
+    ...usedNamespaces(src),
     object: { ...kept(object)!, split: true, from: table, follow: undefined, followOff: undefined },
   };
   return { ...next, nextId: s.nextId + 1, panes: { ...s.panes, [id]: pane }, focus: "table", overlay: undefined };
@@ -956,7 +973,7 @@ export function splitPane(s: UIState, dir: "row" | "column"): UIState {
   return {
     ...next,
     nextId: s.nextId + 1,
-    panes: { ...s.panes, [id]: { id, spec: { ...from.spec }, selected: 0 } },
+    panes: { ...s.panes, [id]: { id, spec: { ...from.spec }, selected: 0, ...usedNamespaces(from) } },
     focus: "table",
   };
 }
@@ -965,7 +982,7 @@ export function splitPane(s: UIState, dir: "row" | "column"): UIState {
 export function splitWith(s: UIState, spec: PaneSpec, dir: "row" | "column" = "column"): UIState {
   const id = `v${s.nextId}`;
   const next = withTab(s, (t) => ({ ...t, layout: split(t.layout, t.focused, dir, id), focused: id }));
-  return { ...next, nextId: s.nextId + 1, panes: { ...s.panes, [id]: { id, spec, selected: 0 } }, focus: "table" };
+  return { ...next, nextId: s.nextId + 1, panes: { ...s.panes, [id]: { id, spec, selected: 0, ...usedNamespaces(focusedPane(s)) } }, focus: "table" };
 }
 
 export function closePane(s: UIState, id = activeTab(s).focused): UIState {
@@ -1072,7 +1089,7 @@ export function localRefused(error: string | undefined): string | undefined {
 export function launchTab(s: UIState, cluster: string, namespace = "", spec = initialSpec(cluster, namespace), place?: TabPlace): UIState {
   const next = newTab(s, place);
   const id = next.tabs[next.activeTab]!.focused;
-  return { ...next, panes: { ...next.panes, [id]: { id, spec, selected: 0 } } };
+  return { ...next, panes: { ...next.panes, [id]: { ...next.panes[id]!, spec } } };
 }
 
 /**
@@ -1124,7 +1141,7 @@ export function newTab(s: UIState, place: TabPlace = newTabPlace(s)): UIState {
     tabs,
     activeTab: index,
     nextId: s.nextId + 1,
-    panes: { ...s.panes, [id]: { id, spec: { ...focusedPane(s).spec }, selected: 0 } },
+    panes: { ...s.panes, [id]: { id, spec: { ...focusedPane(s).spec }, selected: 0, ...usedNamespaces(focusedPane(s)) } },
     focus: "table",
     overlay: undefined,
   };
@@ -1738,6 +1755,24 @@ export function updatePane(s: UIState, id: string, f: (p: PaneState) => PaneStat
   return p ? { ...s, panes: { ...s.panes, [id]: f(p) } } : s;
 }
 
+/** A short message in a pane's status line; an error stays reviewable after it (PaneState.errors). */
+export function showFlash(s: UIState, paneId: string, flash: NonNullable<PaneState["flash"]>): UIState {
+  const next = updatePane(s, paneId, (p) => ({ ...p, flash }));
+  return flash.error ? addError(next, paneId, flash.text) : next;
+}
+
+/** Keeps an error for the status line's ⚠. */
+export function addError(s: UIState, paneId: string, text: string, at = Date.now()): UIState {
+  return updatePane(s, paneId, (p) => ({ ...p, errors: [...(p.errors ?? []), { text, at }].slice(-errorLimit) }));
+}
+
+/** Drops a pane's past error, or all of them; the last one closes their list. */
+export function dismissErrors(s: UIState, paneId: string, one?: PastError): UIState {
+  const next = updatePane(s, paneId, (p) => ({ ...p, errors: one && orNone((p.errors ?? []).filter((e) => e !== one)) }));
+  const o = next.overlay;
+  return !next.panes[paneId]?.errors && o?.kind === "error" && o.view === "past" && o.pane === paneId ? closeOverlay(next) : next;
+}
+
 export function moveSelection(s: UIState, delta: number | "first" | "last", total: number): UIState {
   const p = focusedPane(s);
   let sel = delta === "first" ? 0 : delta === "last" ? total - 1 : p.selected + delta;
@@ -2003,10 +2038,10 @@ const orNone = <T>(l: T[]) => (l.length ? l : undefined);
 const currentEntry = (p: PaneState, key: string | undefined): HistoryEntry[] => (!p.spec.resource && !p.object && !p.relationships ? [] : [historyEntry(p, key)]);
 
 function historyEntry(p: PaneState, key: string | undefined): HistoryEntry {
-  const { serverId, context, kind, type, ambiguous } = p;
+  const { serverId, context, kind, type, namespaced, ambiguous } = p;
   return {
     spec: p.spec, key: p.object?.key ?? key, object: kept(p.object), relationships: p.relationships,
-    ...(serverId && (!p.leased || p.relationships) ? { table: { serverId, context, kind, type, ambiguous, leased: p.leased } } : {}),
+    ...(serverId && (!p.leased || p.relationships) ? { table: { serverId, context, kind, type, namespaced, ambiguous, leased: p.leased } } : {}),
   };
 }
 
@@ -2036,6 +2071,26 @@ export function openSpec(spec: PaneSpec): PaneSpec {
   const { fieldSelector: _, jumpFilter, ...rest } = spec;
   return jumpFilter !== undefined && rest.filter === jumpFilter ? { ...rest, filter: "" } : rest;
 }
+
+/**
+ * What ⌘O starts from in a pane: openSpec, and on a cluster-scoped type the
+ * namespace the pane last used in this cluster, for a namespaced type picked
+ * next (the dialog hides the field until then).
+ */
+export function openPaneSpec(p: PaneState): PaneSpec {
+  const spec = openSpec(p.spec);
+  const last = p.namespaced === false ? p.namespaces?.[spec.context] : undefined;
+  return last === undefined ? spec : { ...spec, namespace: last };
+}
+
+/** The pane as it shows its source now: a namespaced type's namespace is the last used one in that cluster. */
+export function rememberNamespace(p: PaneState): PaneState {
+  const { context, namespace } = p.spec;
+  return !p.namespaced || p.namespaces?.[context] === namespace ? p : { ...p, namespaces: { ...p.namespaces, [context]: namespace } };
+}
+
+/** What a pane opened from p takes along of the namespaces used in it. */
+const usedNamespaces = (p: PaneState | undefined): Pick<PaneState, "namespaces"> => (p?.namespaces ? { namespaces: p.namespaces } : {});
 
 /**
  * ⌘O ⏎: a new source (context, resource, namespace, selectors) is a
@@ -2068,7 +2123,7 @@ export function moveHistory(s: UIState, paneId: string, dir: "back" | "forward",
   const forward = dir === "back" ? other : rest;
   // the entry's object view comes back with it (decoded levels and all); its row is selected under it, for Esc
   return {
-    state: updatePane(s, paneId, (x) => ({
+    state: updatePane(s, paneId, (x) => rememberNamespace({
       ...x, back: orNone(back), forward: orNone(forward), reselect: entry.key, object: entry.object, relationships: entry.relationships,
       ...(p.spec.context !== entry.spec.context || p.spec.namespace !== entry.spec.namespace ? { planeSwitch: undefined } : {}),
       // Restore the spec and its table together: no old rows under a new source,

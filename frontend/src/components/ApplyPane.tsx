@@ -8,7 +8,7 @@ import { setUI } from "../store/store";
 import * as S from "../store/state";
 import type { ApplyObject, ApplyPreview } from "../transport/types";
 import { addDocuments } from "./applyText";
-import { StatusMessage } from "./ErrorDetail";
+import { StatusLineMessages } from "./ErrorDetail";
 import { DiffNav } from "./ObjectPane";
 import { useKey } from "./Travel";
 
@@ -114,9 +114,9 @@ export function ApplyPane({ pane, focused }: { pane: S.PaneState; focused: boole
           {a.error}
         </div>
       ) : null}
-      {pane.flash ? (
+      {pane.flash || pane.errors ? (
         <footer role="status" aria-label="apply status" className="border-t border-border bg-bg-elev px-2 py-0.5">
-          <StatusMessage pane={pane} className="block" />
+          <StatusLineMessages pane={pane} />
         </footer>
       ) : null}
     </div>

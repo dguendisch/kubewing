@@ -293,6 +293,33 @@ describe("jumps and their history", () => {
     expect(S.openSpec(S.jumpSpec(owned, { resource: "pods", namespace: "shop", filter: owned.filter })).filter).toBe("");
   });
 
+  it("⌘O on a cluster-scoped type starts from the namespace the pane last used in that cluster", () => {
+    // what applySpec does once Go resolved the type
+    const show = (s: S.UIState, spec: S.PaneSpec, namespaced: boolean) => S.updatePane(S.openHistory(s, "v1", spec, undefined), "v1", (p) => S.rememberNamespace({ ...p, spec, namespaced, serverId: `${spec.resource}/${spec.namespace}` }));
+    const pods = (namespace: string, context = "kind"): S.PaneSpec => ({ ...S.initialSpec(context, namespace), resource: "pods" });
+    const nodes: S.PaneSpec = { ...S.initialSpec("kind"), resource: "nodes" };
+    const from = (s: S.UIState) => S.openPaneSpec(s.panes.v1!).namespace;
+    let s = show(S.initialState(), nodes, false);
+    expect(from(s)).toBe(""); // nothing used yet
+    s = show(show(s, pods("shop"), true), nodes, false);
+    expect(from(s)).toBe("shop");
+    // all namespaces is a choice too, and each cluster has its own
+    expect(from(show(show(s, pods(""), true), nodes, false))).toBe("");
+    const other = show(show(s, pods("prod", "live"), true), { ...nodes, context: "live" }, false);
+    expect(from(other)).toBe("prod");
+    expect(from(show(other, nodes, false))).toBe("shop");
+    // a namespaced type keeps what it shows
+    expect(from(show(s, pods("blue"), true))).toBe("blue");
+    // back to an earlier view: its namespace is the last used one
+    s = show(show(s, pods("blue"), true), nodes, false);
+    s = S.moveHistory(s, "v1", "back", undefined, 3).state;
+    expect(s.panes.v1!.spec).toEqual(pods("shop"));
+    expect(from(show(s, nodes, false))).toBe("shop");
+    // a split goes on from there
+    const split = S.splitPane(show(s, nodes, false), "row");
+    expect(S.openPaneSpec({ ...S.focusedPane(split), namespaced: false }).namespace).toBe("shop");
+  });
+
   it("nowhere to go: unchanged", () => {
     const s = S.initialState();
     expect(S.moveHistory(s, "v1", "back", "k")).toEqual({ state: s });
@@ -361,6 +388,32 @@ describe("overlays", () => {
     s = S.closeOverlay(s);
     expect(s.focus).toBe("filter");
     expect(s.overlay).toBeUndefined();
+  });
+});
+
+describe("past errors (the status line's ⚠)", () => {
+  it("errors are kept, other messages aren't; the oldest go first", () => {
+    let s = S.showFlash(S.initialState(), "v1", { text: "copied web-0" });
+    expect(s.panes.v1!.errors).toBeUndefined();
+    s = S.showFlash(s, "v1", { text: "read-only context", error: true });
+    expect(s.panes.v1!.flash?.text).toBe("read-only context");
+    s = S.showFlash(s, "v1", { text: "copied web-0" });
+    expect(s.panes.v1!.errors!.map((e) => e.text)).toEqual(["read-only context"]);
+    for (let i = 0; i < S.errorLimit; i++) s = S.addError(s, "v1", `e${i}`);
+    expect(s.panes.v1!.errors).toHaveLength(S.errorLimit);
+    expect(s.panes.v1!.errors![0]!.text).toBe("e0");
+  });
+
+  it("dismissing one leaves the others; with the last one the list closes", () => {
+    let s = S.addError(S.addError(S.initialState(), "v1", "a", 1), "v1", "b", 2);
+    s = S.openOverlay(s, { kind: "error", pane: "v1", view: "past" });
+    s = S.dismissErrors(s, "v1", s.panes.v1!.errors![0]);
+    expect(s.panes.v1!.errors).toEqual([{ text: "b", at: 2 }]);
+    expect(s.overlay?.kind).toBe("error");
+    s = S.dismissErrors(s, "v1", s.panes.v1!.errors![0]);
+    expect([s.panes.v1!.errors, s.overlay]).toEqual([undefined, undefined]);
+    s = S.dismissErrors(S.addError(S.addError(s, "v1", "a"), "v1", "b"), "v1");
+    expect(s.panes.v1!.errors).toBeUndefined();
   });
 });
 

@@ -8,7 +8,7 @@ import type { Binding } from "../keys/keymap";
 import { applyConfig, useConfig } from "./config";
 import { clearRules } from "./rules";
 import { clearLocations } from "./location";
-import { checkFollow, contextNamespace, emptyState, initialState, pickClusterState, logsEnded, logsFollowing, orphanedEdits, orphanedServerPanes, orphanedSessions, paneFocus, sessionEnded, tidyGroups, touchTab, updatePane, type UIState } from "./state";
+import { addError, checkFollow, contextNamespace, emptyState, initialState, pickClusterState, logsEnded, logsFollowing, orphanedEdits, orphanedServerPanes, orphanedSessions, paneFocus, sessionEnded, tidyGroups, touchTab, updatePane, type UIState } from "./state";
 import { logBuffers } from "../logs/buffer";
 import { useUpdate } from "../update/update";
 import { earlyExits, forgetSeq, handedOff, receivedSeq } from "./streams";
@@ -50,6 +50,11 @@ function followCursors(serverId: string, prev: PaneData, next: PaneData) {
     if (m.lookup) lookupCursor(p.id, serverId, p.cursor!);
     else if (m.selected !== undefined || m.cursor !== undefined) useUI.setState((s) => settle(updatePane(s, p.id, (x) => ({ ...x, ...m }))), true);
   }
+}
+
+/** A table's list or watch works again: what failed stays behind its status line's ⚠. */
+function keepError(serverId: string, text: string) {
+  for (const p of Object.values(useUI.getState().panes)) if (p.serverId === serverId && !p.leased) setUI((s) => addError(s, p.id, text));
 }
 
 /** Selects a row Go knows the place of, before the frame that has it there: the cursor is given, not read from the rows shown. */
@@ -113,6 +118,7 @@ class PaneDataStore {
     this.data.set(serverId, next);
     // before the listeners: a split following the table reads the moved selection
     if (next !== prev) followCursors(serverId, prev, next);
+    if (prev.status.error && !next.status.error) keepError(serverId, prev.status.error);
     this.listeners.get(serverId)?.forEach((l) => l(next));
   }
 

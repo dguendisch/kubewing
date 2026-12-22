@@ -833,10 +833,10 @@ export function openLaunch(l: Launch) {
   if (l.error) flash(S.focusedPane(useUI.getState()).id, `kubeconfig: ${l.error}`, true);
 }
 
-/** Shows a short message in a pane's status line (an object view's too); gone after 5 s. */
+/** Shows a short message in a pane's status line (an object view's too); gone after 5 s, an error then behind its ⚠. */
 export function flash(paneId: string, text: string, error = false) {
   const f = { text, error };
-  setUI((x) => S.updatePane(x, paneId, (p) => ({ ...p, flash: f })));
+  setUI((x) => S.showFlash(x, paneId, f));
   setTimeout(() => setUI((x) => (x.panes[paneId]?.flash === f ? S.updatePane(x, paneId, (p) => ({ ...p, flash: undefined })) : x)), 5000);
 }
 
@@ -2217,7 +2217,7 @@ export async function applySpec(paneId: string, spec: S.PaneSpec, keepReselect =
     setUI((x) => S.updatePane(x, paneId, (q) => ({ ...q, planeSwitch: undefined })));
   }
   // nothing to list yet (⌘⇧O's new pane): the pane only holds the cluster, for ⌘O
-  if (S.emptySpec(spec)) return setUI((x) => S.updatePane(x, paneId, ({ object: _, ...q }) => ({ ...q, spec, error: undefined, selected: 0, serverId: undefined, leased: undefined, context: S.splitCluster(spec.context).context || undefined, kind: undefined, type: undefined, opening: false })));
+  if (S.emptySpec(spec)) return setUI((x) => S.updatePane(x, paneId, ({ object: _, ...q }) => ({ ...q, spec, error: undefined, selected: 0, serverId: undefined, leased: undefined, context: S.splitCluster(spec.context).context || undefined, kind: undefined, type: undefined, namespaced: undefined, opening: false })));
   // a borrowed server pane (a split object view's) is the table's: never changed from here
   const keep = !!p.serverId && !p.leased && S.sameSource(p.spec, spec);
   // A new source detaches the old table from the visible pane. Navigation
@@ -2236,6 +2236,7 @@ export async function applySpec(paneId: string, spec: S.PaneSpec, keepReselect =
       context: keep ? q.context : undefined,
       kind: keep ? q.kind : undefined,
       type: keep ? q.type : undefined,
+      namespaced: keep ? q.namespaced : undefined,
       ambiguous: keep ? q.ambiguous : undefined,
       opening: !keep,
     })),
@@ -2256,7 +2257,7 @@ export async function applySpec(paneId: string, spec: S.PaneSpec, keepReselect =
     }
     // the type's default sort (events: latest first) becomes the pane's own, so the header shows it and a click cycles from it
     const sort = spec.sort ?? res.sort;
-    setUI((x) => S.updatePane(x, paneId, (q) => ({ ...q, spec: sort === spec.sort ? q.spec : { ...q.spec, sort }, serverId: res.pane, context: res.context, kind: res.kind, type: res.type, ambiguous: res.ambiguous, opening: false })));
+    setUI((x) => S.updatePane(x, paneId, (q) => S.rememberNamespace({ ...q, spec: sort === spec.sort ? q.spec : { ...q.spec, sort }, serverId: res.pane, context: res.context, kind: res.kind, type: res.type, namespaced: res.namespaced, ambiguous: res.ambiguous, opening: false })));
   } catch (e) {
     if (useUI.getState().panes[paneId]?.spec !== spec) return;
     setUI((x) => S.updatePane(x, paneId, (q) => ({ ...q, error: String((e as Error).message ?? e), serverId: undefined, opening: false })));
