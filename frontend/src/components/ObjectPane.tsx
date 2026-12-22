@@ -6,6 +6,7 @@ import type { BlameState } from "../editor/blame";
 import { setDiffRange, useDiffNavOf, useFindNavOf, viewSlot, Viewer, type ContextAction, type FieldRefs, type ViewState } from "../editor/Viewer";
 import { prettyKey } from "../keys/keymap";
 import { bridge, setUI, useUI } from "../store/store";
+import { hasHistory } from "../store/travel";
 import * as S from "../store/state";
 import { StatusMessage } from "./ErrorDetail";
 import { HistoryButtons } from "./HistoryNav";
@@ -303,7 +304,7 @@ function DetailView({ pane, o, focused, viewState }: { pane: S.PaneState; o: S.O
   // the pane's full-YAML search: its hits marked in the YAML
   const searching = !describe && !diff && !!pane.spec.find;
   // the field at the cursor: its values over time (needs recorded history)
-  const field = !describe && st?.recording;
+  const field = !describe && hasHistory(st);
   const hints = [
     !describe && decodeKey ? `${prettyKey(decodeKey)}: ${diff ? "decode both sides" : "decode"}` : "",
     "⇧⏎: split",

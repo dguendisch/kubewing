@@ -486,6 +486,13 @@ func (s *Service) openPipeline(window string, p pipeline.Pipeline) (OpenResult, 
 	if m := s.opts.Columns.Get(typ).Match; m != nil {
 		vo.FindAfter = &m.After
 	}
+	if !explicit {
+		tv := s.opts.Columns.Get(typ)
+		vo.ShowChanges = !tv.HideChanges
+		if tv.Changes != nil {
+			vo.ChangesAfter = &tv.Changes.After
+		}
+	}
 	if pn.snapshot() {
 		vo.Full = pn.full.get
 	}
@@ -663,18 +670,44 @@ func (s *Service) ObjectPair(paneID, key, against string) (view.Detail, error) {
 }
 
 // SetRecording starts or stops history recording for a pane's source: it's
-// the shared watch's, so every split on that source follows. Stopping
-// brings panes showing the past back to live.
+// the shared watch's, so every split on that source follows. Stopped, what
+// was recorded stays to look at, also for panes showing the past; starting
+// again replaces it, which brings those back to live.
 func (s *Service) SetRecording(paneID string, on bool) error {
 	pn, err := s.pane(paneID)
 	if err != nil {
 		return err
 	}
-	if on {
-		pn.sub.History.Record(s.historyLimits())
-	} else {
+	if !on {
 		pn.sub.History.Stop()
+		s.historyChanged(pn, false)
+		return nil
 	}
+	if pn.sub.History.Recording() {
+		return nil
+	}
+	_, replaced := pn.sub.History.Stopped()
+	pn.sub.History.Record(s.historyLimits())
+	s.historyChanged(pn, replaced)
+	// a new recording shows its counts, also if they were hidden the last time
+	return s.SetTypeChanges(pn.typ, true)
+}
+
+// DiscardRecording stops recording for a pane's source and drops what was
+// recorded (its memory); panes showing the past go back to live.
+func (s *Service) DiscardRecording(paneID string) error {
+	pn, err := s.pane(paneID)
+	if err != nil {
+		return err
+	}
+	pn.sub.History.Discard()
+	s.historyChanged(pn, true)
+	return nil
+}
+
+// historyChanged updates every pane on pn's source; gone: the moments they
+// may show are.
+func (s *Service) historyChanged(pn *pane, gone bool) {
 	// the other splits show it in their status line too
 	s.mu.Lock()
 	var same []*pane
@@ -685,14 +718,13 @@ func (s *Service) SetRecording(paneID string, on bool) error {
 	}
 	s.mu.Unlock()
 	for _, p := range same {
-		if !on {
+		if gone {
 			p.mu.Lock()
 			_ = p.view.SetTime(time.Time{})
 			p.mu.Unlock()
 		}
 		p.poke()
 	}
-	return nil
 }
 
 // historyLimits are the config's history limits (invalid ones were
@@ -710,8 +742,14 @@ func (s *Service) historyLimits() history.Limits {
 // on them as on the live ones. Each pane has its own moment.
 
 // SetTime shows the pane as of at (RFC 3339; "" = live). It starts
-// recording if the source doesn't record yet: the timeline begins then.
+// recording if there's no history: the timeline begins then.
 func (s *Service) SetTime(paneID, at string) (view.Timeline, error) {
+	return s.SetTimeAbout(paneID, at, "")
+}
+
+// SetTimeAbout is SetTime for a row (its key): the timeline describes what
+// happened to it, if it changed then.
+func (s *Service) SetTimeAbout(paneID, at, key string) (view.Timeline, error) {
 	pn, err := s.pane(paneID)
 	if err != nil {
 		return view.Timeline{}, err
@@ -721,14 +759,14 @@ func (s *Service) SetTime(paneID, at string) (view.Timeline, error) {
 		if t, err = time.Parse(time.RFC3339Nano, at); err != nil {
 			return view.Timeline{}, fmt.Errorf("time %q: %w", at, err)
 		}
-		if !pn.sub.History.Recording() {
+		if _, kept := pn.sub.History.Span(); !kept {
 			if err := s.SetRecording(paneID, true); err != nil {
 				return view.Timeline{}, err
 			}
 		}
 	}
 	pn.mu.Lock()
-	err = pn.view.SetTime(t)
+	err = pn.view.SetTimeAbout(t, key)
 	var tl view.Timeline
 	if err == nil {
 		tl, err = pn.view.Timeline()
@@ -749,8 +787,43 @@ func (s *Service) Step(paneID string, dir int) (StepResult, error) {
 	if err != nil {
 		return StepResult{}, err
 	}
+	return pn.step(func() (bool, error) { return pn.view.Step(dir) })
+}
+
+// StepRow is Step over the changes of one row alone.
+func (s *Service) StepRow(paneID, key string, dir int) (StepResult, error) {
+	pn, err := s.pane(paneID)
+	if err != nil {
+		return StepResult{}, err
+	}
+	return pn.step(func() (bool, error) { return pn.view.StepRow(key, dir) })
+}
+
+// ChangeLog lists the newest changes of a pane's rows (see view.ChangeLog).
+func (s *Service) ChangeLog(paneID string, req view.LogRequest) (view.ChangeLog, error) {
+	pn, err := s.pane(paneID)
+	if err != nil {
+		return view.ChangeLog{}, err
+	}
 	pn.mu.Lock()
-	moved, err := pn.view.Step(dir)
+	defer pn.mu.Unlock()
+	return pn.view.ChangeLog(req)
+}
+
+// RowChanges returns the moments one row changed (RFC 3339), ascending.
+func (s *Service) RowChanges(paneID, key string) ([]string, error) {
+	pn, err := s.pane(paneID)
+	if err != nil {
+		return nil, err
+	}
+	pn.mu.Lock()
+	defer pn.mu.Unlock()
+	return pn.view.RowChanges(key)
+}
+
+func (pn *pane) step(move func() (bool, error)) (StepResult, error) {
+	pn.mu.Lock()
+	moved, err := move()
 	var tl view.Timeline
 	if err == nil {
 		tl, err = pn.view.Timeline()

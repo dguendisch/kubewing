@@ -21,7 +21,7 @@ export function hint(s: UpdateStatus | undefined) {
  * (editor, fields, a shell) or another overlay, menu or confirmation. It
  * waits until focus is back on a table, viewer or log.
  */
-const calm = new Set(["table", "relationships", "rbac", "rbacnamespace", "access", "detail", "logs", "ended", "forwards", "travel"]);
+const calm = new Set(["table", "changelog", "relationships", "rbac", "rbacnamespace", "access", "detail", "logs", "ended", "forwards", "travel"]);
 
 /**
  * The version the dialog should open by itself for now, if any: a new offer

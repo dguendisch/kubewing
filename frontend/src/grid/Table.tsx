@@ -25,6 +25,7 @@ import { clockRendered, layout, toHex, withAlpha, type ColorToken } from "./cell
 import { barBox, decor, drawMarker, drawReadyBar, textInset } from "./decor";
 import { columnTitle } from "./columns";
 import { drawGauge, metricGauge } from "./gauge";
+import { drawChanges } from "./changes";
 import { CellTooltip, type CellTooltipHandle } from "./CellTooltip";
 import { PinnedCards, type PinnedCardsHandle, type PinSource } from "./PinnedCards";
 import { grepRanges, parseGrep, type Range } from "../components/grep";
@@ -85,6 +86,8 @@ interface Props {
   focused: boolean;
   /** An object is open over the table: its pinned cards hide. */
   covered?: boolean;
+  /** In the past: the row to bring into view once the table shows that moment (RFC 3339). */
+  reveal?: { at: string; row: number };
   /** Resource type (pods, deployments.apps): its dragged column widths apply, and a drag saves them. */
   type?: string;
   onSelect: (row: number) => void;
@@ -113,7 +116,7 @@ export function defaultWidth(c: ColumnInfo): number {
 }
 
 // kubectl top's columns ("1200m", "512.0Mi", "100%") and the nodes' allocated ones: as wide as their header and values
-const metricWidths: Record<string, number> = { CPU: 64, MEM: 72, "%CPU": 60, "%MEM": 60, "%CPU/R": 68, "%CPU/L": 68, "%MEM/R": 68, "%MEM/L": 68, "%CPU REQ": 80, "%CPU LIM": 80, "%MEM REQ": 84, "%MEM LIM": 84, "%EPH REQ": 80, "%EPH LIM": 80, PODS: 56, "%PODS": 64 };
+const metricWidths: Record<string, number> = { CPU: 64, MEM: 72, "%CPU": 60, "%MEM": 60, "%CPU/R": 68, "%CPU/L": 68, "%MEM/R": 68, "%MEM/L": 68, "%CPU REQ": 80, "%CPU LIM": 80, "%MEM REQ": 84, "%MEM LIM": 84, "%EPH REQ": 80, "%EPH LIM": 80, PODS: 56, "%PODS": 64, CHANGES: 112 };
 
 /** How long after the last resize step the widths are saved (a drag fires one per mouse move). */
 const saveWidthsAfter = 300;
@@ -122,7 +125,7 @@ const saveWidthsAfter = 300;
  * Live table. Data flows bridge → paneData → updateCells (no React render).
  * Only visible rows (+ overscan) are requested from Go.
  */
-export function Table({ serverId, grep, find, selected, focused, covered = false, type, onSelect, onMark, onContextMenu, onHeaderMenu, onColumnMoved, sort, onSort }: Props) {
+export function Table({ serverId, grep, find, selected, focused, covered = false, reveal, type, onSelect, onMark, onContextMenu, onHeaderMenu, onColumnMoved, sort, onSort }: Props) {
   const ref = useRef<DataEditorRef>(null);
   const gauges = useConfig((s) => s.config?.config.metrics?.gauges ?? "segments");
   const data = useRef<PaneData>(paneData.get(serverId));
@@ -149,13 +152,11 @@ export function Table({ serverId, grep, find, selected, focused, covered = false
   const rangesOf = (row: RowData): Range[][] => {
     let r = ranges.get(row);
     if (!r) {
-      // the grep matches the row without the MATCH column, whose cell shows where the search hit
-      const fc = data.current.columns.findIndex((c) => c.find);
-      if (fc < 0) r = grepRanges(row.cells, terms);
-      else {
-        r = grepRanges(row.cells.filter((_, i) => i !== fc), terms);
-        r.splice(fc, 0, grepRanges([row.cells[fc] ?? ""], findTerms)[0]!);
-      }
+      // the grep matches the row without the MATCH column, whose cell shows where the search hit, and CHANGES' counts
+      const cols = data.current.columns;
+      const hits = grepRanges(row.cells.filter((_, i) => !cols[i]?.find && !cols[i]?.changes), terms);
+      let n = 0;
+      r = row.cells.map((cell, i) => (cols[i]?.find ? grepRanges([cell], findTerms)[0]! : cols[i]?.changes ? [] : hits[n++]!));
       ranges.set(row, r);
     }
     return r;
@@ -220,9 +221,33 @@ export function Table({ serverId, grep, find, selected, focused, covered = false
     return () => clearInterval(id);
   });
 
+  const scrolledKey = useRef<string>(undefined);
   useEffect(() => {
-    if (focused) ref.current?.scrollTo(0, selected, "vertical");
+    const key = rowAt(data.current, selected)?.key;
+    // in the past, a step that moves the selected row (others came or went above it) doesn't scroll to it: reveal does, to what changed
+    const moved = !!data.current.status.at && key !== undefined && key === scrolledKey.current;
+    scrolledKey.current = key;
+    if (focused && !moved) ref.current?.scrollTo(0, selected, "vertical");
   }, [selected, focused]);
+  // after every render: the timeline may come before the frame of its moment, or after
+  const revealed = useRef<string>(undefined);
+  const resized = useRef<ResizeObserver>(undefined);
+  useEffect(() => {
+    if (reveal && reveal.at !== data.current.status.at) return;
+    if (revealed.current === reveal?.at) return;
+    revealed.current = reveal?.at;
+    if (!reveal) return;
+    const show = () => ref.current?.scrollTo(0, reveal.row, "vertical");
+    show();
+    // going into the past, the timeline takes more room than the status line: the grid's canvas gets
+    // smaller only after this scroll, which went by its size before, leaving the row below its edge
+    resized.current?.disconnect();
+    const canvas = grid.current?.querySelector("canvas");
+    if (!canvas) return;
+    const o = (resized.current = new ResizeObserver(show));
+    o.observe(canvas);
+    setTimeout(() => o.disconnect(), 1000);
+  });
 
   // text selection in a cell (textsel.ts): repaint the cells it leaves and enters
   const textSel = useTextSel((s) => s[serverId]);
@@ -408,8 +433,8 @@ export function Table({ serverId, grep, find, selected, focused, covered = false
       return onMark(h.row, e.shiftKey ? "range" : "toggle");
     }
     const cols = data.current.columns;
-    // A gauge has no character positions. A double-click still selects its whole numeric value.
-    if (metricGauge(h.text, cols[h.col], gauges)) {
+    // A gauge has no character positions (nor a CHANGES cell its number at the edge). A double-click still selects its whole numeric value.
+    if (metricGauge(h.text, cols[h.col], gauges) || cols[h.col]?.changes) {
       return setTextSel(serverId, e.detail >= 2 ? selectIn(h.r, cols, h.col, "all") : undefined);
     }
     if (e.detail >= 3) return setTextSel(serverId, selectIn(h.r, cols, h.col, "all"));
@@ -479,7 +504,8 @@ export function Table({ serverId, grep, find, selected, focused, covered = false
       title,
       id: c.name,
       grow: c.name === "NAME" ? 1 : undefined,
-      width: title === c.name ? defaultWidth(c) : Math.max(60, title.length * 8 + 28),
+      // renamed, CHANGES still needs room for its bars
+      width: title === c.name ? defaultWidth(c) : Math.max(c.changes ? defaultWidth(c) : 60, title.length * 8 + 28),
     };
   });
   drawn.current = columns.length;
@@ -588,8 +614,8 @@ export function Table({ serverId, grep, find, selected, focused, covered = false
     const sel = useTextSel.getState()[serverId];
     const selectedText = sel && current(sel, r, data.current.columns) === col;
     const gauge = r && metricGauge(l.text, column, gauges);
-    if (r && gauge && !selectedText) {
-      // Grep still matches the numeric text: highlight the whole gauge when it does.
+    if (r && (gauge || column?.changes) && !selectedText) {
+      // Grep still matches the numeric text: highlight the whole cell when it does.
       if (terms.length && rangesOf(r)[col]?.length) {
         ctx.save();
         ctx.globalAlpha = 0.45;
@@ -597,7 +623,8 @@ export function Table({ serverId, grep, find, selected, focused, covered = false
         ctx.fillRect(rect.x + pad - 2, rect.y + 3, Math.max(0, rect.width - 2 * pad + 4), rect.height - 6);
         ctx.restore();
       }
-      drawGauge(ctx, rect, gauge, colors, pad, l.strike);
+      if (gauge) drawGauge(ctx, rect, gauge, colors, pad, l.strike);
+      else drawChanges(ctx, rect, l.text, r.activity, colors, textColor, pad, l.strike);
       ctx.restore();
       return;
     }
@@ -682,7 +709,6 @@ export function Table({ serverId, grep, find, selected, focused, covered = false
       onColumnMoved={onColumnMoved && ((from, to) => {
         if (from === to) return;
         const cols = data.current.columns;
-        const fc = cols.findIndex((c) => c.find);
         const order = cols.map((c) => c.name);
         const [moved] = order.splice(from, 1);
         order.splice(to, 0, moved!);
@@ -690,11 +716,12 @@ export function Table({ serverId, grep, find, selected, focused, covered = false
         const { undo } = paneData.moveColumns(serverId, columnMove(cols.length, from, to));
         const saved = (ok: boolean) => void (ok || undo());
         // the MATCH column isn't one of the resource's: its place is the column it follows, saved for the type
+        const fc = cols.findIndex((c) => c.find);
         if (from === fc) {
           if (!type) return undo();
           return void bridge().setTypeMatch(type, to > 0 ? order[to - 1]! : "").then(() => true, () => false).then(saved);
         }
-        // another column: moved among the resource's columns, MATCH left out
+        // another column: moved among the resource's columns (and CHANGES), MATCH left out
         const others = fc < 0 ? order : order.filter((n) => n !== cols[fc]!.name);
         void onColumnMoved(fc >= 0 && from > fc ? from - 1 : from, others.indexOf(moved!)).then(saved);
       })}

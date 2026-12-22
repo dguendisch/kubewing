@@ -28,6 +28,7 @@ export const paneTitle = (p: PaneState | undefined, rule?: SafetyRule, icon = ""
   if (!p) return "…";
   if (p.name) return p.name;
   const lead = `${rule?.label ? `${rule.label} · ` : ""}${icon ? `${icon} ` : ""}`;
+  if (p.changeLog) return `${lead}change log · ${resourceLabel(p).name}${p.spec.namespace ? ` · ${p.spec.namespace}` : ""}`;
   if (p.apply) return `${lead}apply · ${p.apply.namespace}`;
   // ⌘⇧O's pane listing nothing yet: its cluster
   if (!p.spec.resource && !p.term && !p.logs) return `${lead}${clusterLabel(p.spec.context) || "…"}`;

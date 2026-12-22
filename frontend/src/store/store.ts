@@ -52,6 +52,11 @@ function followCursors(serverId: string, prev: PaneData, next: PaneData) {
   }
 }
 
+/** Selects a row Go knows the place of, before the frame that has it there: the cursor is given, not read from the rows shown. */
+export function selectRow(paneId: string, index: number, key: string) {
+  useUI.setState((s) => settle(updatePane(s, paneId, (p) => ({ ...p, selected: index, cursor: key }))), true);
+}
+
 const lookups = new Map<string, string>();
 
 /** The selected row left the window: Go knows its index, or that it's gone (deleted, filtered out), leaving the row now at its place selected. */

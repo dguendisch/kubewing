@@ -113,7 +113,9 @@ const sections: { title: string; rows: Row[] }[] = [
       row("columns: -o wide, custom ones (also right-click the header)", "view.columns"),
       row("metrics on / off: CPU and memory; node-exporter load averages on nodes", "view.toggleMetrics"),
       row("requests / limits of the pods on each node on / off (kubectl describe node)", "view.toggleAllocation"),
-      row("record changes on / off (diff steps through versions)", "history.toggleRecording"),
+      row("CHANGES column on / off, while recording: how often each object changed, and when (starts recording)", "view.toggleChanges"),
+      row("record changes on / off (what was recorded is kept until it's switched on again)", "history.toggleRecording"),
+      row("drop the recording (also ✕ in the status line, once stopped)", "history.discardRecording"),
       row("leave the filter bar (the field's previous value comes back)", "filter.blur"),
       row("next / previous row", "row.down", "row.up"),
       row("page down / up", "row.pageDown", "row.pageUp"),
@@ -179,10 +181,21 @@ const sections: { title: string; rows: Row[] }[] = [
     rows: [
       row("into the past / back to live (starts recording)", "travel.toggle"),
       row("previous / next change of the pane's rows", "travel.prev", "travel.next"),
+      row("previous / next change of the selected row", "travel.prevRow", "travel.nextRow"),
       row("one minute back / forward", "travel.back", "travel.forward"),
       row("to the start of the recording", "travel.start"),
       row("back to live", "travel.live"),
       row("history of the field under the cursor (YAML)", "travel.field"),
+    ],
+  },
+  {
+    title: "change log",
+    rows: [
+      row("the table's change log in a pane below (starts recording); open: there and back", "changelog.toggle"),
+      rowIn("changelog", "next / previous change", "row.down", "row.up"),
+      row("the table at the moment of the change, its row selected", "changelog.go"),
+      row("only the changes of this object / of all rows", "changelog.only"),
+      row("close the change log", "changelog.close"),
     ],
   },
   {

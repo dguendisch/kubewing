@@ -4,7 +4,7 @@
  * Every key path (JS keydown, native menu accelerator) resolves through
  * resolve() into the single command dispatcher (src/commands.ts).
  */
-export const focusContexts = ["table", "relationships", "rbac", "rbacnamespace", "access", "accessform", "filter", "detail", "palette", "dialog", "switcher", "confirm", "terminal", "ended", "termfind", "logs", "logsfilter", "logsfind", "forwards", "menu", "help", "helpfind", "edit", "editpreview", "travel"] as const;
+export const focusContexts = ["table", "relationships", "rbac", "rbacnamespace", "access", "accessform", "filter", "detail", "palette", "dialog", "switcher", "confirm", "terminal", "ended", "termfind", "logs", "logsfilter", "logsfind", "forwards", "menu", "help", "helpfind", "edit", "editpreview", "travel", "changelog"] as const;
 export type FocusContext = (typeof focusContexts)[number];
 
 export type CommandId =
@@ -187,13 +187,21 @@ export type CommandId =
   | "view.columns"
   | "view.toggleMetrics"
   | "view.toggleAllocation"
+  | "view.toggleChanges"
   | "view.zoomIn"
   | "view.zoomOut"
   | "view.zoomReset"
   | "history.toggleRecording"
+  | "history.discardRecording"
+  | "changelog.toggle"
+  | "changelog.go"
+  | "changelog.only"
+  | "changelog.close"
   | "travel.toggle"
   | "travel.prev"
   | "travel.next"
+  | "travel.prevRow"
+  | "travel.nextRow"
   | "travel.back"
   | "travel.forward"
   | "travel.start"
@@ -221,8 +229,9 @@ export const commandIds: readonly CommandId[] = [
   "logs.lineDown", "logs.lineUp", "logs.pageDown", "logs.pageUp", "logs.top", "logs.bottom", "logs.scrollLeft", "logs.scrollRight",
   "portforward.list", "portforward.stop", "portforward.retry", "confirm.accept", "confirm.cancel", "help.toggle", "palette.open", "help.find", "help.findNext", "help.findPrev", "help.findClose", "update.check", "edit.submit", "edit.back", "edit.decode", "apply.open", "apply.force",
   "term.find", "term.findNext", "term.findPrev", "term.findClose", "term.clear", "term.selectAll",
-  "view.columns", "view.toggleMetrics", "view.toggleAllocation", "view.zoomIn", "view.zoomOut", "view.zoomReset", "history.toggleRecording",
-  "travel.toggle", "travel.prev", "travel.next", "travel.back", "travel.forward", "travel.start", "travel.live", "travel.field",
+  "view.columns", "view.toggleMetrics", "view.toggleAllocation", "view.toggleChanges", "view.zoomIn", "view.zoomOut", "view.zoomReset", "history.toggleRecording", "history.discardRecording",
+  "changelog.toggle", "changelog.go", "changelog.only", "changelog.close",
+  "travel.toggle", "travel.prev", "travel.next", "travel.prevRow", "travel.nextRow", "travel.back", "travel.forward", "travel.start", "travel.live", "travel.field",
 ];
 
 export interface Binding {
@@ -353,12 +362,23 @@ export const defaultBindings: Binding[] = [
   { key: "M", command: "view.toggleMetrics", when: ["table"] },
   // kubectl describe node's allocated resources: requests/limits of each node's pods (lists all pods first)
   { key: "Shift+M", command: "view.toggleAllocation", when: ["table"] },
+  // the CHANGES column: how often each object changed (starts recording)
+  { key: "C", command: "view.toggleChanges", when: ["table"] },
   // record changes for the source (off by default: it costs per event)
-  { key: "Shift+R", command: "history.toggleRecording", when: ["table"] },
+  { key: "Shift+R", command: "history.toggleRecording", when: ["table", "changelog"] },
+  { key: "Ctrl+Shift+R", command: "history.discardRecording", when: ["table", "changelog"] },
+  // the table's change log, a pane of its own: what changed, newest first; ⏎ takes the table there. Open, ⇧C goes there and back
+  { key: "Shift+C", command: "changelog.toggle", when: ["table", "changelog"] },
+  { key: "Enter", command: "changelog.go", when: ["changelog"] },
+  { key: "O", command: "changelog.only", when: ["changelog"] },
+  { key: "Escape", command: "changelog.close", when: ["changelog"] },
   // time-travel: t in the table; while in the past ("travel": the table keys still apply) the arrows move in time
-  { key: "T", command: "travel.toggle", when: ["table", "travel"] },
+  { key: "T", command: "travel.toggle", when: ["table", "travel", "changelog"] },
   { key: "ArrowLeft", command: "travel.prev", when: ["travel"] },
   { key: "ArrowRight", command: "travel.next", when: ["travel"] },
+  // ⌥: only the selected row's changes
+  { key: "Alt+ArrowLeft", command: "travel.prevRow", when: ["travel"] },
+  { key: "Alt+ArrowRight", command: "travel.nextRow", when: ["travel"] },
   { key: "Shift+ArrowLeft", command: "travel.back", when: ["travel"] },
   { key: "Shift+ArrowRight", command: "travel.forward", when: ["travel"] },
   { key: "Home", command: "travel.start", when: ["travel"] },
@@ -371,16 +391,16 @@ export const defaultBindings: Binding[] = [
   { key: "Escape", command: "filter.blur", when: ["filter", "rbacnamespace", "accessform"] },
   // in an object view: a decoded level up; at the top, back to the table (or a split closes)
   { key: "Escape", command: "detail.close", when: ["detail"] },
-  { key: "J", command: "row.down", when: ["table"] },
-  { key: "ArrowDown", command: "row.down", when: ["table"] },
-  { key: "K", command: "row.up", when: ["table"] },
-  { key: "ArrowUp", command: "row.up", when: ["table"] },
-  { key: "PageDown", command: "row.pageDown", when: ["table"] },
-  { key: "PageUp", command: "row.pageUp", when: ["table"] },
-  { key: "G", command: "row.first", when: ["table"] },
-  { key: "Alt+ArrowUp", command: "row.first", when: ["table"] },
-  { key: "Shift+G", command: "row.last", when: ["table"] },
-  { key: "Alt+ArrowDown", command: "row.last", when: ["table"] },
+  { key: "J", command: "row.down", when: ["table", "changelog"] },
+  { key: "ArrowDown", command: "row.down", when: ["table", "changelog"] },
+  { key: "K", command: "row.up", when: ["table", "changelog"] },
+  { key: "ArrowUp", command: "row.up", when: ["table", "changelog"] },
+  { key: "PageDown", command: "row.pageDown", when: ["table", "changelog"] },
+  { key: "PageUp", command: "row.pageUp", when: ["table", "changelog"] },
+  { key: "G", command: "row.first", when: ["table", "changelog"] },
+  { key: "Alt+ArrowUp", command: "row.first", when: ["table", "changelog"] },
+  { key: "Shift+G", command: "row.last", when: ["table", "changelog"] },
+  { key: "Alt+ArrowDown", command: "row.last", when: ["table", "changelog"] },
   // marking rows for an action on many (delete, label, debug …): ⇧ with a move extends from the anchor, as in a file list
   { key: "Space", command: "mark.toggle", when: ["table"] },
   { key: "Shift+J", command: "mark.down", when: ["table"] },
@@ -624,10 +644,13 @@ export function fieldReserved(key: string): boolean {
 /** Resolves a chord in a focus context; context-specific bindings win over global ones. */
 /**
  * The contexts a key resolves in, most specific first: a table showing the
- * past ("travel") has the travel keys, then the table's.
+ * past ("travel") has the travel keys, then the table's; its change log its
+ * own, then the travel keys.
  */
 export function keyContexts(focus: FocusContext, traveling: boolean): FocusContext[] {
-  return focus === "table" && traveling ? ["travel", "table"] : [focus];
+  if (!traveling) return [focus];
+  // a change log keeps its own keys (Esc closes it); the arrows move its table in time
+  return focus === "table" ? ["travel", "table"] : focus === "changelog" ? ["changelog", "travel"] : [focus];
 }
 
 /** resolve over keyContexts: the first context with a binding for the key wins. */

@@ -4,11 +4,20 @@
 ### Added
 - **debug containers can now mount the pod's volumes**: `mirrored` (the default) mounts them where the target container has them, `organized` mounts every pod volume under `/volumes/<name>`, `none` mounts nothing as before
 - **command palette** (`⌘P`): every command by name with its key, and kubectl-style lines with completion: a target (`describe po etcd-0 -n kube-system`, names completed from the cluster), `jump to…` with the row's `⌘J` entries, clusters, tabs, panes, history and port-forwards to pick from, and pipeline stages (`| grep web | where o.spec.replicas > 1`)
+- **Recording/Time-Travel improvements**:
+  - **CHANGES column** while recording (`c` hides it): how many updates each object got, when they came and, on hover, which fields changed; sort by it to find the rows that change most
+  - **change log** (`⇧C`): what changed, displayed in a table; `⏎` takes the "table under recording" to that moment
+  - time travel says what changed at the moment shown (the row, the field with its old and new value), scrolls to that row, and steps through the selected row's changes alone with `⌥←` / `⌥→`
+  - recordings now keep deleted objects as long as the history budget allows, not just for a minute: time travel and the change log still show the pods of an earlier rollout
+  - **stopping a recording keeps it**: time travel, field history and diff versions still show what was recorded, until it's dropped (`⌃⇧R`) or a new recording replaces it
+
 
 ### Changed
 - the drain progress dialog focuses its stop button, so `⏎` stops a running drain
 
 ### Fixed
+- recording no longer counts an update as a change when only the server's AGE text moved on (a node's heartbeat, say), and without recording such an update no longer empties the "what changed last" diff
+- time travel marks what the change at the moment shown did: going back it marked the change just left, entering it marked nothing, and changes outside the shown columns had no mark
 - closing the last tab of a group no longer leaves the group while it still has tabs
 
 ## [1.4.0] - 2026-12-19

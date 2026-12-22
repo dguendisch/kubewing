@@ -40,7 +40,7 @@ export async function run(a: Action, c: RunContext) {
     case "pipes": {
       const pane = useUI.getState().panes[c.paneId];
       setUI(S.closeOverlay);
-      if (!pane || pane.term || pane.logs) return pane && flash(pane.id, "pipeline stages apply to a table", true);
+      if (!pane || pane.term || pane.logs || pane.changeLog) return pane && flash(pane.id, "pipeline stages apply to a table", true);
       return openSource(pane.id, withPipes(pane.spec, a.pipes));
     }
     case "target":
@@ -106,7 +106,7 @@ async function runOnTarget(a: Extract<Action, { kind: "target" }>, c: RunContext
   const spec = targetSpec(pane.spec, a, c.types);
   setUI(S.closeOverlay);
   // a shell or log tail isn't a source to switch: the target opens beside it
-  const where = c.where === "here" && (pane.term || pane.logs) ? "pane" : c.where;
+  const where = c.where === "here" && (pane.term || pane.logs || pane.changeLog) ? "pane" : c.where;
   if (where === "here" && S.unsaved(pane)) return flash(pane.id, "unsaved changes in the editor: esc to discard them first", true);
   const before = pane.serverId;
   if (where === "tab") setUI((x) => S.launchTab(x, spec.context, spec.namespace, spec));

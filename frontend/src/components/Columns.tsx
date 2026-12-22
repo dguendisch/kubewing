@@ -9,7 +9,7 @@ import { bridge, setUI, useColumns, useUI } from "../store/store";
 import { useResizable } from "./Resizable";
 import * as S from "../store/state";
 import type { ColumnChoices, ColumnType, FieldKeys, MetricsPlace } from "../transport/types";
-import { addColumn, columnDefinitionError, conditionsOn, emptyColumn, initialColumns, isCustom, isWide, metricsOn, move, moveTo, pathCandidates, pathContext, remove, resetColumns, toConfig, toNodeExporter, toggle, toggleConditions, toggleMetrics, toggleWide, wideOn, type ColumnRow, type MetricGroup, type NewColumn } from "./columnsForm";
+import { addColumn, changesOf, columnDefinitionError, conditionsOn, emptyColumn, initialColumns, isChanges, isCustom, isMetric, isWide, metricsOn, move, moveTo, pathCandidates, pathContext, remove, resetColumns, toConfig, toNodeExporter, toggle, toggleConditions, toggleMetrics, toggleWide, wideOn, type ColumnRow, type MetricGroup, type NewColumn } from "./columnsForm";
 
 /**
  * o (or a right-click on the header): the pane's columns, kept per resource
@@ -128,9 +128,14 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
     setError(undefined);
     refocus.current = true;
   };
+  // the CHANGES column's place and whether it's hidden, if edited
+  const editedChanges = (rows: ColumnRow[]) => {
+    const [was, now] = [changesOf(initialColumns(choices.options)), changesOf(rows)];
+    return was?.after === now?.after && was?.hide === now?.hide ? undefined : now;
+  };
   const save = () => {
     const next = editedValues();
-    if (next) void submitColumns(type, toConfig(next.rows, choices.defaults), Object.fromEntries(switched.map((g) => [g, places[g] ?? null])), next.titles, toNodeExporter(next.rows)).then((err) => err && setError(err));
+    if (next) void submitColumns(type, toConfig(next.rows, choices.defaults), Object.fromEntries(switched.map((g) => [g, places[g] ?? null])), next.titles, toNodeExporter(next.rows), editedChanges(next.rows)).then((err) => err && setError(err));
   };
   const startEdit = (r: ColumnRow, field: "title" | "path" | "expr" = "title") => {
     setEditingMetric(undefined);
@@ -316,7 +321,8 @@ function Dialog({ serverId, type, choices }: { serverId: string; type: string; c
               <span className={r.shown ? "text-fg" : "text-fg-muted"} title={r.nodeExporter ? metricSummary(r.nodeExporter) : r.path ?? r.expr ?? r.name} onDoubleClick={() => startEdit(r)}>{columnTitle(r.name, titles)}</span>
             )}
             {isWide(r) ? <span className="rounded bg-bg px-1 text-tiny text-fg-muted">wide</span> : null}
-            {r.metric ? <span className="rounded bg-bg px-1 text-tiny text-fg-muted">{r.metric === "usage" ? "metrics" : "requests/limits"}</span> : null}
+            {isMetric(r) ? <span className="rounded bg-bg px-1 text-tiny text-fg-muted">{r.metric === "usage" ? "metrics" : "requests/limits"}</span> : null}
+            {isChanges(r) ? <span className="rounded bg-bg px-1 text-tiny text-fg-muted" title="how often each object changed, and when: in the table only while something is recorded (record changes, ⇧R)">while recording</span> : null}
             {r.missing ? <span className="rounded bg-bg px-1 text-tiny text-deleted" title="this resource has no such server column">missing</span> : null}
             {isCustom(r) ? (
               editing?.name === r.name && editing.field !== "title" ? editor(r) : (

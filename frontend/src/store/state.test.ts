@@ -549,6 +549,10 @@ describe("header click sort", () => {
     expect(S.nextSort("AGE", "AGE")).toBe("-AGE");
     expect(S.nextSort("-AGE", "AGE")).toBeUndefined();
     expect(S.nextSort("-AGE", "NAME")).toBe("NAME");
+    // CHANGES: the busiest first
+    expect(S.nextSort("AGE", "CHANGES", true)).toBe("-CHANGES");
+    expect(S.nextSort("-CHANGES", "CHANGES", true)).toBe("CHANGES");
+    expect(S.nextSort("CHANGES", "CHANGES", true)).toBeUndefined();
     expect(S.sortOf("-AGE")).toEqual({ column: "AGE", desc: true });
     expect(S.sortOf("NAME")).toEqual({ column: "NAME", desc: false });
     expect(S.sortOf(undefined)).toBeUndefined();
@@ -1930,5 +1934,43 @@ describe("localRefused", () => {
     expect(S.localRefused("dial tcp 10.0.0.1:443: connect: connection refused")).toBeUndefined();
     expect(S.localRefused("dial tcp 127.0.0.1:6443: i/o timeout")).toBeUndefined();
     expect(S.localRefused(undefined)).toBeUndefined();
+  });
+});
+
+describe("change log (⇧C)", () => {
+  const table = () => S.updatePane(S.initialState("dev", "shop"), "v1", (p) => ({ ...p, serverId: "p1", type: "pods" }));
+  const logOf = (s: S.UIState) => S.focusedPane(s);
+  it("is a pane below its table, with the keys, holding no server pane", () => {
+    const s = S.paneFocus(S.openChangeLog(table(), "v1"));
+    expect(s.focus).toBe("changelog");
+    expect(logOf(s)).toMatchObject({ id: "v2", changeLog: { table: "p1" }, type: "pods", spec: { resource: "pods", namespace: "shop" } });
+    expect(logOf(s).serverId).toBeUndefined();
+    expect(S.logTable(s, logOf(s).changeLog)?.id).toBe("v1");
+    // closing the log leaves the table's server pane alone, and the focus goes back to it
+    const closed = S.paneFocus(S.closePane(s, "v2"));
+    expect(S.orphanedServerPanes(s, closed)).toEqual([]);
+    expect([closed.focus, S.focusedPane(closed).id]).toEqual(["table", "v1"]);
+    // the table closing isn't kept from it by the log
+    expect(S.orphanedServerPanes(s, S.closePane(s, "v1"))).toEqual(["p1"]);
+  });
+  it("finds its table only while a pane shows it", () => {
+    const s = S.openChangeLog(table(), "v1");
+    const log = logOf(s).changeLog;
+    const elsewhere = S.updatePane(s, "v1", (p) => ({ ...p, serverId: "p2", back: [{ spec: p.spec, table: { serverId: "p1" } }] }));
+    expect(S.logTable(elsewhere, log)).toBeUndefined();
+    // a YAML split borrowing the table's server pane isn't it
+    const split = S.openObjectSplit(s, { key: "k", view: "yaml" }, "v1");
+    expect(S.logTable(split, log)?.id).toBe("v1");
+  });
+  it("is shown wherever its tab is", () => {
+    const s = S.newTab(S.openChangeLog(table(), "v1"));
+    expect(s.activeTab).toBe(1);
+    const back = S.paneFocus(S.showPane(s, "v2"));
+    expect([back.activeTab, S.focusedPane(back).id, back.focus]).toEqual([0, "v2", "changelog"]);
+  });
+  it("splits into a table of the same", () => {
+    const s = S.paneFocus(S.splitPane(S.openChangeLog(table(), "v1"), "row"));
+    expect(S.focusedPane(s).changeLog).toBeUndefined();
+    expect(S.focusedPane(s).spec.resource).toBe("pods");
   });
 });

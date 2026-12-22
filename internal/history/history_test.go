@@ -100,6 +100,53 @@ func TestBudget(t *testing.T) {
 	}
 }
 
+// Deleted objects go with the oldest changes: whole, once their deletion is
+// the oldest thing kept. Pods coming and going don't fill the store.
+func TestBudgetDropsDeleted(t *testing.T) {
+	s := New(Limits{Budget: 6000})
+	at := func(sec int) time.Time { return t0.Add(time.Duration(sec) * time.Second) }
+	s.Record("live", pod(0, "a:1"), at(0))
+	for i := range 200 {
+		key := fmt.Sprint("job", i)
+		s.Record(key, pod(0, "a:1"), at(3*i+1))
+		s.Record(key, pod(1, "a:1"), at(3*i+2))
+		s.Delete(key, at(3*i+3))
+		if s.Bytes() > 6000 {
+			t.Fatalf("after %d: %d bytes", i, s.Bytes())
+		}
+	}
+	h := s.Span().Horizon
+	if n := s.Len(); n < 5 || n > 40 {
+		t.Fatalf("%d objects kept", n)
+	}
+	for _, g := range s.Gone() {
+		if o := s.objects[g.Key]; !o.deleted.After(h) {
+			t.Fatalf("%s, deleted %v, kept past the horizon %v", g.Key, o.deleted, h)
+		}
+	}
+	// the newest are complete, the oldest gone, the live one stays
+	if v := s.VersionAt("job199", at(3*199+2)); v != 2 {
+		t.Fatalf("job199 at its last moment: %d", v)
+	}
+	if _, last := s.Range("job0"); last != 0 {
+		t.Fatal("job0 still kept")
+	}
+	if first, _ := s.Range("live"); first != 1 {
+		t.Fatal("the live object went")
+	}
+	// the count of bytes is what's really there
+	sum := 0
+	for _, o := range s.objects {
+		sum += o.curSize
+		for _, n := range o.size {
+			sum += n
+		}
+	}
+	if sum != s.Bytes() {
+		t.Fatalf("bytes = %d, held %d", s.Bytes(), sum)
+	}
+}
+
 // The table as of a moment: each object's version then, objects not born
 // yet or deleted already left out.
 func TestAt(t *testing.T) {
@@ -210,9 +257,8 @@ func TestField(t *testing.T) {
 	}
 }
 
-// A deleted object's history stays until pruned; back under the same key
-// it starts over.
-func TestDeleteAndPrune(t *testing.T) {
+// A deleted object's history stays; back under the same key it starts over.
+func TestDelete(t *testing.T) {
 	s := New(Limits{})
 	for i := range 3 {
 		s.Record(fmt.Sprint(i), pod(0, "a:1"), t0)
@@ -228,9 +274,12 @@ func TestDeleteAndPrune(t *testing.T) {
 	if !reflect.DeepEqual(live, []string{"2"}) {
 		t.Fatalf("live keys = %v", live)
 	}
-	s.Prune(t0.Add(time.Second))
-	if s.Len() != 2 {
-		t.Fatalf("len = %d", s.Len())
+	gone := map[string]int{}
+	for _, g := range s.Gone() {
+		gone[g.Key] = g.Last.N
+	}
+	if !reflect.DeepEqual(gone, map[string]int{"0": 1, "1": 2}) {
+		t.Fatalf("gone = %v", gone)
 	}
 	if n := s.Record("1", pod(5, "a:1"), t0.Add(2*time.Minute)); n != 1 {
 		t.Fatalf("recreated under the same key: version %d", n)
@@ -302,5 +351,81 @@ func TestSetLimits(t *testing.T) {
 	s.SetLimits(Limits{})
 	if s.Limits().Budget != DefaultBudget {
 		t.Fatal("zero budget is the default")
+	}
+}
+
+// What happened at a moment: updated, added, deleted; nothing at the start,
+// between changes, or for versions already dropped.
+func TestChangedAt(t *testing.T) {
+	s := New(Limits{})
+	at := func(sec int) time.Time { return t0.Add(time.Duration(sec) * time.Second) }
+	s.Record("a", pod(0, "a:1"), at(0))
+	s.Record("b", pod(0, "b:1"), at(0))
+	s.Record("a", pod(1, "a:1"), at(1))
+	s.Record("c", pod(0, "c:1"), at(2))
+	s.Record("b", pod(1, "b:1"), at(2))
+	s.Delete("a", at(3))
+	kinds := func(sec int) map[string]string {
+		out := map[string]string{}
+		for _, e := range s.ChangedAt(at(sec)) {
+			switch {
+			case e.Deleted:
+				out[e.Key] = "deleted"
+			case e.Prev == nil:
+				out[e.Key] = "added"
+			default:
+				out[e.Key] = e.Cur.Changes[0].String()
+			}
+		}
+		return out
+	}
+	restarted := "status.containerStatuses[name=app].restartCount: 0 → 1"
+	for sec, want := range []map[string]string{{}, {"a": restarted}, {"b": restarted, "c": "added"}, {"a": "deleted"}, {}} {
+		if got := kinds(sec); !reflect.DeepEqual(got, want) {
+			t.Errorf("+%ds: %v, want %v", sec, got, want)
+		}
+	}
+}
+
+func TestCounts(t *testing.T) {
+	s := New(Limits{})
+	at := func(sec int) time.Time { return t0.Add(time.Duration(sec) * time.Second) }
+	s.RecordItem("a", pod(0, "a:1"), "", []any{"x"}, at(0))
+	s.RecordItem("a", pod(1, "a:1"), "", []any{"x"}, at(1))
+	s.RecordItem("a", pod(2, "a:2"), "", []any{"x"}, at(2))
+	s.RecordItem("a", pod(2, "a:2"), "", []any{"y"}, at(3)) // the server's cells alone
+	s.Record("b", pod(0, "b:1"), at(1))
+	if got := s.Counts(); !reflect.DeepEqual(got, map[string]int{"a": 3, "b": 0}) {
+		t.Fatalf("counts = %v", got)
+	}
+	if got := s.Updates("a"); !reflect.DeepEqual(got, []time.Time{at(1), at(2), at(3)}) {
+		t.Fatalf("updates = %v", got)
+	}
+	want := []FieldCount{{"status.containerStatuses[name=app].restartCount", 2}, {"", 1}, {"spec.containers[name=app].image", 1}}
+	if got := s.FieldCounts("a"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("fields = %v", got)
+	}
+}
+
+// With the object unchanged, a cell that only tells the time moved with the
+// clock (AGE on a heartbeat): no version. Along with a real change it's kept.
+func TestClockCells(t *testing.T) {
+	s := New(Limits{})
+	rec := func(sec int, cells ...any) int {
+		return s.RecordItem("a", pod(0, "a:1"), "h", cells, t0.Add(time.Duration(sec)*time.Second))
+	}
+	rec(0, "a", "3 (5m ago)", "5m", "2026-01-01T11:55:00Z", int64(1))
+	if n := rec(60, "a", "3 (6m1s ago)", "6m", "2026-01-01T11:55:03Z", int64(1)); n != 1 {
+		t.Fatalf("the clock recorded as %d", n)
+	}
+	for i, cells := range [][]any{
+		{"a", "4 (6m ago)", "6m", "2026-01-01T11:55:00Z", int64(1)},
+		{"a", "4 (6m ago)", "6m", "2026-01-01T11:55:00Z", int64(2)},
+		{"a", "4 (6m ago)", "<none>", "2026-01-01T11:55:00Z", int64(2)},
+		{"b", "4 (6m ago)", "<none>", "2026-01-01T11:55:00Z", int64(2)},
+	} {
+		if n := rec(100+i, cells...); n != i+2 {
+			t.Fatalf("%v recorded as %d", cells, n)
+		}
 	}
 }

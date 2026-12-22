@@ -45,9 +45,6 @@ type Registry struct {
 
 	// Now stamps recorded versions; tests replace it.
 	Now func() time.Time
-	// TombstoneFor is how long a deleted object's history stays (0 = 1m;
-	// past every view's tombstone row).
-	TombstoneFor time.Duration
 }
 
 // NewRegistry creates a registry.
@@ -67,12 +64,12 @@ type shared struct {
 
 	// norm is fixed for the watch's life, so its history never mixes two
 	// rule sets; hmu guards hist (read by subscribers, written by fanout
-	// outside the registry lock); hist nil = not recording
-	norm *normalize.Normalizer
-	hmu  sync.Mutex
-	hist *history.Store
-	// pruned: the last Prune, a walk over every object (at most once a second)
-	pruned time.Time
+	// outside the registry lock); hist nil = nothing recorded; stopped: since
+	// when hist is only kept, no longer added to (zero = recording)
+	norm    *normalize.Normalizer
+	hmu     sync.Mutex
+	hist    *history.Store
+	stopped time.Time
 
 	// current state, replayed to late subscribers
 	synced  bool
@@ -154,6 +151,56 @@ func (h *History) Changes(from, to time.Time, keep func(key string) bool) []time
 	return h.sh.hist.Changes(from, to, keep)
 }
 
+// ChangedAt returns what happened at exactly t (see history.Store.ChangedAt).
+func (h *History) ChangedAt(t time.Time) []history.Event {
+	h.sh.hmu.Lock()
+	defer h.sh.hmu.Unlock()
+	if h.sh.hist == nil {
+		return nil
+	}
+	return h.sh.hist.ChangedAt(t)
+}
+
+// Gone returns the deleted objects still kept (see history.Store.Gone).
+func (h *History) Gone() []history.Gone {
+	h.sh.hmu.Lock()
+	defer h.sh.hmu.Unlock()
+	if h.sh.hist == nil {
+		return nil
+	}
+	return h.sh.hist.Gone()
+}
+
+// Counts returns how many updates of each object are kept; nil if not recording.
+func (h *History) Counts() map[string]int {
+	h.sh.hmu.Lock()
+	defer h.sh.hmu.Unlock()
+	if h.sh.hist == nil {
+		return nil
+	}
+	return h.sh.hist.Counts()
+}
+
+// Updates returns when key's kept updates came, ascending.
+func (h *History) Updates(key string) []time.Time {
+	h.sh.hmu.Lock()
+	defer h.sh.hmu.Unlock()
+	if h.sh.hist == nil {
+		return nil
+	}
+	return h.sh.hist.Updates(key)
+}
+
+// FieldCounts returns the fields key's kept updates changed, the most changed first.
+func (h *History) FieldCounts(key string) []history.FieldCount {
+	h.sh.hmu.Lock()
+	defer h.sh.hmu.Unlock()
+	if h.sh.hist == nil {
+		return nil
+	}
+	return h.sh.hist.FieldCounts(key)
+}
+
 // VersionAt returns key's version current at t (0 = none).
 func (h *History) VersionAt(key string, t time.Time) int {
 	h.sh.hmu.Lock()
@@ -211,7 +258,38 @@ func (h *History) Same(o *History) bool { return o != nil && h.sh == o.sh }
 func (h *History) Recording() bool {
 	h.sh.hmu.Lock()
 	defer h.sh.hmu.Unlock()
-	return h.sh.hist != nil
+	return h.sh.recording()
+}
+
+func (sh *shared) recording() bool { return sh.hist != nil && sh.stopped.IsZero() }
+
+// Stopped is when recording stopped; ok false while it's on, or with no
+// history kept.
+func (h *History) Stopped() (at time.Time, ok bool) {
+	h.sh.hmu.Lock()
+	defer h.sh.hmu.Unlock()
+	return h.sh.stopped, h.sh.hist != nil && !h.sh.stopped.IsZero()
+}
+
+// Log returns the newest changes of the objects keep accepts and how many
+// there are (see history.Store.Log).
+func (h *History) Log(keep func(key string) bool, limit int) ([]history.LogEvent, int) {
+	h.sh.hmu.Lock()
+	defer h.sh.hmu.Unlock()
+	if h.sh.hist == nil {
+		return nil, 0
+	}
+	return h.sh.hist.Log(keep, limit)
+}
+
+// Rev identifies what the history holds (see history.Store.Rev); 0 = none.
+func (h *History) Rev() int64 {
+	h.sh.hmu.Lock()
+	defer h.sh.hmu.Unlock()
+	if h.sh.hist == nil {
+		return 0
+	}
+	return h.sh.hist.Rev()
 }
 
 // SetRecording starts or stops recording for the watch (every subscriber
@@ -224,33 +302,45 @@ func (h *History) SetRecording(on bool) {
 	}
 }
 
-// Stop stops recording and drops the history.
+// Stop stops recording; what was recorded stays readable, until the next
+// Record, Discard, or the watch ends.
 func (h *History) Stop() {
 	h.sh.hmu.Lock()
 	defer h.sh.hmu.Unlock()
-	h.sh.hist = nil
+	if h.sh.recording() {
+		h.sh.stopped = h.now()
+	}
+}
+
+// Discard stops recording and drops the history.
+func (h *History) Discard() {
+	h.sh.hmu.Lock()
+	defer h.sh.hmu.Unlock()
+	h.sh.hist, h.sh.stopped = nil, time.Time{}
 }
 
 // Record starts recording for the watch (every subscriber on it) within
-// limits; already recording, it changes nothing. The current objects are
+// limits; already recording, it changes nothing. A stopped recording is
+// replaced, not continued: what changed in between would look like one
+// change now. The current objects are
 // the first versions, so the next change already diffs. Lock order: hmu,
 // then the registry's mu (as fanout).
 func (h *History) Record(limits history.Limits) {
 	h.sh.hmu.Lock()
 	defer h.sh.hmu.Unlock()
-	switch {
-	case h.sh.hist == nil:
-		h.sh.hist = history.New(limits)
-		now := h.now()
-		h.reg.mu.Lock()
-		items := make([]Item, 0, len(h.sh.items))
-		for _, it := range h.sh.items {
-			items = append(items, it)
-		}
-		h.reg.mu.Unlock()
-		for _, it := range items {
-			h.sh.recordItem(it, now)
-		}
+	if h.sh.recording() {
+		return
+	}
+	h.sh.hist, h.sh.stopped = history.New(limits), time.Time{}
+	now := h.now()
+	h.reg.mu.Lock()
+	items := make([]Item, 0, len(h.sh.items))
+	for _, it := range h.sh.items {
+		items = append(items, it)
+	}
+	h.reg.mu.Unlock()
+	for _, it := range items {
+		h.sh.recordItem(it, now)
 	}
 }
 
@@ -509,18 +599,10 @@ func (r *Registry) fanout(ctx context.Context, sh *shared, in <-chan Event) {
 // returns the event with each item's Norm and Hash set; unchanged when the
 // watch doesn't record. hmu must be held.
 func (r *Registry) record(sh *shared, ev Event) Event {
-	if sh.hist == nil {
+	if !sh.recording() {
 		return ev
 	}
 	now := r.Now()
-	tomb := r.TombstoneFor
-	if tomb <= 0 {
-		tomb = time.Minute
-	}
-	if now.Sub(sh.pruned) >= time.Second {
-		sh.hist.Prune(now.Add(-tomb))
-		sh.pruned = now
-	}
 	switch ev.Type {
 	case Relist:
 		items := make([]Item, len(ev.Items))

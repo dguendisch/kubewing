@@ -15,16 +15,20 @@ import (
 type recorder struct {
 	*history.Store
 	on bool
+	// stoppedAt: only kept since then
+	stoppedAt time.Time
 }
 
-func (r *recorder) Recording() bool { return r.on }
+func (r *recorder) Recording() bool { return r.on && r.stoppedAt.IsZero() }
+
+func (r *recorder) Stopped() (time.Time, bool) { return r.stoppedAt, r.on && !r.stoppedAt.IsZero() }
 
 func (r *recorder) Span() (history.Span, bool) { return r.Store.Span(), r.on }
 
 func (r *recorder) Usage() (int, history.Limits, bool) { return r.Bytes(), r.Limits(), r.on }
 
 func (r *recorder) item(it source.Item, at time.Time) source.Item {
-	if !r.on {
+	if !r.Recording() {
 		return it
 	}
 	it.Norm = it.Object.DeepCopy()

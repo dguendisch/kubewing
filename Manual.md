@@ -583,31 +583,73 @@ AGE never counts as a change. Noise is ignored: `resourceVersion`, `managedField
 
 By default each view only keeps an object's previous version, enough for "what changed last". **Record changes** (the status line's **⏸︎ record changes**, or `⇧R` in the table) keeps every version of every object of the source, so you can step through versions and travel back in time.
 
-- It belongs to the source: all panes on that source follow; stopping drops the history.
+- It belongs to the source: all panes on that source follow.
+- **Stopped** (`⇧R` again), what was recorded stays to look at: time travel, the CHANGES column, the change log, field history and the versions of a diff keep showing it, and the status line says **recorded 14:02:10–14:10:02**. Switched on again, a new recording replaces it: it doesn't go on, as everything that changed in between would look like one change.
+- `⌃⇧R` drops the recording, running or stopped, and frees its memory (also the **✕** beside a stopped one, **drop the recording** in the command palette, and **View → Drop Recording**). Closing the last pane on the source does too.
 - It's off by default because it costs CPU per event.
-- History is kept in memory within a global budget (`history.budget`, default 512Mi). Past it, the oldest changes go first, across all objects, so every object reaches back equally far. The timeline shows the source's history size against the budget.
+- History is kept in memory within a global budget (`history.budget`, default 512Mi). Past it, the oldest changes go first, across all objects, so every object reaches back equally far. Deleted objects stay as long as their changes would; many short-lived ones (a job's pods, say) use up the budget sooner, so the history then reaches back less far. The timeline shows the source's history size against the budget.
 
 With history recorded, the row menu's diff entry says how many changes there are to step through ("diff changes (7)").
+
+### Which rows change most? `c`
+
+While something is recorded, the table has a **CHANGES** column: how many updates each object got since recording began, with small bars showing when they came, from the start of the recording to its newest change (the timeline's span). It comes with every new recording and goes when that's dropped. `c` hides it, or shows it again; with nothing recorded yet, `c` starts recording.
+
+- A click on its header puts the busiest rows on top.
+- Each bar is a tenth of that span; its height compares it with this row's own busiest tenth, not with other rows (the number does that). A thin line is none.
+- Hovering a cell says what the tallest bar stands for and lists the fields that changed, the most frequent first, each with how often (`31× status.conditions[type=Ready].status`).
+- A dot means no update since. An object being added or deleted isn't an update, and ignored noise doesn't count. Once the history budget is used up, the count reaches back as far as the history does.
+- In time travel it still counts the whole recording, so rows sorted by it stay in place while you step.
+- Once recording is stopped, the cells keep what was counted until then.
+- It's a column like the others: drag its header, or move, rename (`F2`) and hide it in the column configurator (`o`), which lists it also while nothing is recorded (marked **while recording**). Place, name and width stay for the resource type. Hidden, it's back with the next recording. Hiding it doesn't stop the recording (`⇧R` does).
+- A grep doesn't match its counts.
+
+### Change log: `⇧C`
+
+`⇧C` in the table opens a list of **what changed** in a pane below it, the newest first: a line per change of the table's rows with the time, the object and its first changed field, old and new value (and how many more; hover for them), or **added** / **deleted**. It starts recording if nothing is recorded yet, and follows the recording.
+
+It's a pane like any other: move, resize, maximize or name it, or give it a tab or a [window](#panes) of its own; the pane keys switch between it and the table. With the log open, `⇧C` goes from one to the other.
+
+| Key | Action |
+|---|---|
+| `j` / `k`, `PgDn` / `PgUp`, `g` / `G` | move in the log |
+| `⏎` (or a click) | the table as it was at that moment ([time travel](#6-time-travel)), with the object's row selected; the log keeps the keys |
+| `o` | only this object's changes; again: all rows' |
+| `t`, `←` / `→` … | time travel's keys move the table; the log marks the moment shown |
+| `⇧R`, `⌃⇧R` | stop or start the recording, drop it |
+| `Esc` | close it |
+
+- The table's filters apply: it lists the changes of the rows shown now, and of objects deleted since whose last state matches them.
+- Lines later than the moment shown are dimmed.
+- It loads more as you scroll, up to the newest 10,000 changes; a filter in the table narrows them further back.
+- It belongs to the table it was opened from. When that shows something else, the log still lists the old one's changes, and works again once you're back there (`⌘←`). When the table closes, the list stays as it was.
 
 ---
 
 ## 6. Time travel
 
-`t` in the table shows the pane **as it was**, at the newest change (recording starts if it was off; the timeline begins then).
+`t` in the table shows the pane **as it was**, at the newest change (without a recording one starts; the timeline begins then).
 
-The status line becomes a **timeline**: the recorded span, a tick per change of the pane's rows, and the moment shown. The header turns accent and shows **⏸ 12:03:14**.
+The status line becomes a **timeline**: the recorded span, a tick per change of the pane's rows, and the moment shown. The selected row's ticks stand out. The header turns accent and shows **⏸ 12:03:14**.
+
+Above it stands **what changed** at that moment: the row, its first changed field with the old and new value, and how many more fields and rows changed with it. Hover it for all of them; a click on the row's name selects the row. The table scrolls to the row if it's out of view.
 
 | Key | Action |
 |---|---|
 | `←` / `→` | previous / next change |
+| `⌥←` / `⌥→` | previous / next change of the selected row |
 | `⇧←` / `⇧→` | one minute back / forward |
 | `Home` | start of the recording |
 | `t`, `Esc`, `End` | back to live (also a click on the header badge) |
 
 A click on the timeline goes to that moment.
 
-- Every row is the object **as it was** then: deleted ones are back, later ones are hidden. Filters, sort and columns apply to the past objects; the cells a step changed are marked. Ages count from the moment shown and don't tick.
-- Live changes keep arriving meanwhile, counted as "+n since", so going back is instant.
+`NODE column: n1 → n2` as the change means that only a table column of the server changed: it shows something kubewing ignores as noise (such as a field in `diff.ignore`).
+
+- Every row is the object **as it was** then: deleted ones are back, later ones are hidden. Filters, sort and columns apply to the past objects.
+- The marks show what the change at that moment did, whichever way you got there: changed cells, added and deleted rows, and **"changed, not visible"** for a change outside the shown columns. Between two changes they show the last one before the moment.
+- Ages count from the moment shown and don't tick.
+- Live changes keep arriving meanwhile, counted as "+n since" you went into the past (of the rows shown, without ignored noise, as on the timeline), so going back is instant.
 - The detail view shows the version current at that moment, diffed against the one before, with the timeline at its bottom.
 - Each pane has its own moment.
 
@@ -1606,11 +1648,11 @@ The most used keys:
 | Where | Keys |
 |---|---|
 | Anywhere | `⌘P` command palette · `⌘O` open · `⌘⇧O` cluster · `⌥⌘O` shoot ⇄ control plane · `⌘B` star the cluster (table, YAML view) · `⌘T` tab · `⌘N` window · `⌘D`/`⌘⇧D` split · `⌃T`/`⌃⇧T` local terminal · `⌘W` close tab · `⌘R` list `all` again · `⌘⇧R` reconnect · `⌘,` settings · `⌘⇧,` reload config · `⌘+`/`⌘-`/`⌘0` font size · `?` help |
-| Table | `/` grep (`⇥` labels, CEL) · `h` hide healthy · `o` columns · `m` metrics · `⇧M` requests/limits · `⇧R` record changes · `t` time travel · `⇧↓`/`⇧↑` mark · `Space` mark one · `⌘A` mark all · `a` apply YAML |
+| Table | `/` grep (`⇥` labels, CEL) · `h` hide healthy · `o` columns · `m` metrics · `⇧M` requests/limits · `c` changes per row · `⇧C` change log · `⇧R` record changes (`⌃⇧R` drop them) · `t` time travel · `⇧↓`/`⇧↑` mark · `Space` mark one · `⌘A` mark all · `a` apply YAML |
 | Row | `⏎` YAML · `e` edit · `d` describe · `⌘J` jump · `v` events (`⇧V` split) · `l` logs · `x` exec · `b` debug · `n` node shell · `f` port-forward · `⇧L` label · `⇧A` annotate · `s` scale · `r` restart · `⌘⌫` delete · `⌘⏎` all actions |
 | YAML view | `⏎` decode (`e` in it: edit it) · `d` diff · `⇧D` describe · `=`/`!` filter by value · `⇧H` field history · `⌘J` / `⌘`-click jump from a field · `⌘`-click a URL: open it in the browser · `b` who set each line · `w` wrap · `f` freeze/unfreeze · `⌘F` find · `⌃←`/`⌃→` fold/unfold |
 | Diff | `j`/`k` changes · `[`/`]` versions |
-| Time travel | `←`/`→` changes · `⇧←`/`⇧→` minutes · `Home` start · `Esc` live |
+| Time travel | `←`/`→` changes · `⌥←`/`⌥→` the row's changes · `⇧←`/`⇧→` minutes · `Home` start · `Esc` live |
 | History | `⌘←` back · `⌘→` forward |
 
 ---

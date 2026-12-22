@@ -13,6 +13,7 @@ import { formatAge } from "../grid/cells";
 import { prettyKey } from "../keys/keymap";
 import { bottomCorners, paneIds } from "../store/layout";
 import * as S from "../store/state";
+import { useTimelines } from "../store/travel";
 import { Terminal } from "../term/Terminal";
 import { FindBar } from "../term/FindBar";
 import { b64encode } from "../term/sessions";
@@ -29,6 +30,7 @@ import { FilterBar } from "./FilterBar";
 import { ruleColor } from "./safetyStyle";
 import { PaneName } from "./NameField";
 import { ObjectPane } from "./ObjectPane";
+import { ChangeLogView } from "./ChangeLog";
 import { ApplyPane } from "./ApplyPane";
 import { resourceLabel } from "./tabTitle";
 import { ResourceName } from "./ResourceName";
@@ -82,7 +84,7 @@ export function Pane({ id }: { id: string }) {
   useEffect(() => {
     // the store's pane, not this render's: a second run in the same commit (StrictMode) must see it opening
     const p = useUI.getState().panes[id];
-    if (p && !p.term && !p.logs && !p.apply && !p.serverId && !p.opening && !p.error && !S.emptySpec(p.spec)) void applySpec(id, p.spec);
+    if (p && !p.term && !p.logs && !p.apply && !p.changeLog && !p.serverId && !p.opening && !p.error && !S.emptySpec(p.spec)) void applySpec(id, p.spec);
   }, [id, pane?.serverId, pane?.opening, pane?.error]);
 
   // a split following its table's selection: the row selected there, as it moves
@@ -152,6 +154,11 @@ export function Pane({ id }: { id: string }) {
         <>
           <ApplyHeader pane={pane} apply={pane.apply} rule={rule} />
           <ApplyPane pane={pane} focused={objectFocused} />
+        </>
+      ) : pane.changeLog ? (
+        <>
+          <ChangeLogHeader pane={pane} rule={rule} />
+          <ChangeLogView pane={pane} focused={isFocused} />
         </>
       ) : pane.term ? (
         <>
@@ -237,6 +244,25 @@ function ApplyHeader({ pane, apply, rule }: { pane: S.PaneState; apply: S.ApplyS
           ● unsaved
         </span>
       ) : null}
+    </header>
+  );
+}
+
+/** A change log's header: whose changes it lists. */
+function ChangeLogHeader({ pane, rule }: { pane: S.PaneState; rule?: SafetyRule }) {
+  const r = resourceLabel(pane);
+  return (
+    <header className="flex items-center gap-2 border-b border-border bg-bg-elev px-2 py-1">
+      <Badges rule={rule} pane={pane} />
+      <PaneName pane={pane} />
+      <PaneLocation pane={pane} fallback={pane.context ?? ""} />
+      <span className="shrink-0 whitespace-nowrap font-semibold text-accent">change log</span>
+      <span className="min-w-0 truncate text-fg" title={`the changes of the rows its table of ${r.full} shows`}>
+        {r.name}
+        {r.group}
+      </span>
+      {pane.spec.namespace ? <span className="min-w-0 truncate text-fg-muted">{pane.spec.namespace}</span> : null}
+      <NameGap paneId={pane.id} />
     </header>
   );
 }
@@ -684,6 +710,8 @@ function TablePane({
   filterField?: S.FilterField;
   tableFocused: boolean;
 }) {
+  // in the past: the row the change shown is about
+  const { step, at } = useTimelines((s) => s.byPane[pane.serverId ?? ""]) ?? {};
   if (S.emptySpec(pane.spec)) return <EmptyPane pane={pane} rule={rule} />;
   return (
     <>
@@ -701,7 +729,8 @@ function TablePane({
             onHeaderMenu={() => void openColumns(id)}
             onColumnMoved={(from, to) => moveColumn(id, from, to)}
             sort={S.sortOf(pane.spec.sort)}
-            onSort={(column) => void applySpec(id, { ...pane.spec, sort: S.nextSort(pane.spec.sort, column) })}
+            reveal={step && at && step.row >= 0 ? { at, row: step.row } : undefined}
+            onSort={(column) => void applySpec(id, { ...pane.spec, sort: S.nextSort(pane.spec.sort, column, paneData.get(pane.serverId!).columns.some((c) => c.changes && c.name === column)) })}
             onSelect={(row) => setUI((s) => S.updatePane(s, id, (p) => ({ ...p, selected: row })))}
             onMark={(row, how) => {
               setUI((s) => S.focusPane(s, id));
@@ -993,7 +1022,7 @@ function StatusLine({ pane }: { pane: S.PaneState }) {
       {st?.allocLoading ? <span aria-label="requests/limits loading" className="shrink-0 whitespace-nowrap"><Spinner /> loading requests/limits…</span> : null}
       {st?.allocError ? <StatusError paneId={pane.id} which="allocation" text={st.allocError} summary="requests/limits issue · details" /> : null}
       <StatusMessage pane={pane} className="ml-auto" />
-      <RecordButton paneId={pane.id} on={!!st?.recording} pushRight={!pane.flash && !pane.planeSwitch} />
+      <RecordButton paneId={pane.id} st={st} pushRight={!pane.flash && !pane.planeSwitch} />
       {pane.type ? <ColumnsButton paneId={pane.id} pushRight={false} /> : null}
     </footer>
   );

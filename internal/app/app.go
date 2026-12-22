@@ -77,6 +77,10 @@ func (a *App) SetTypeMetrics(typ, group string, cols []pipeline.Column, place *c
 func (a *App) SetTypeMatch(typ string, after *string) error {
 	return a.svc.SetTypeMatch(typ, after)
 }
+func (a *App) SetTypeChanges(typ string, show bool) error { return a.svc.SetTypeChanges(typ, show) }
+func (a *App) SetTypeChangesPlace(typ string, after *string) error {
+	return a.svc.SetTypeChangesPlace(typ, after)
+}
 func (a *App) SetColumnWidths(typ string, widths map[string]int) error {
 	return a.svc.SetColumnWidths(typ, widths)
 }
@@ -90,10 +94,22 @@ func (a *App) ObjectAt(pane, key string, to int) (view.Detail, error) {
 }
 func (a *App) SetRecording(pane string, on bool) error        { return a.svc.SetRecording(pane, on) }
 func (a *App) SetTime(pane, at string) (view.Timeline, error) { return a.svc.SetTime(pane, at) }
+func (a *App) SetTimeAbout(pane, at, key string) (view.Timeline, error) {
+	return a.svc.SetTimeAbout(pane, at, key)
+}
+func (a *App) PaneWindow(pane string) string      { return a.svc.PaneWindow(pane) }
+func (a *App) DiscardRecording(pane string) error { return a.svc.DiscardRecording(pane) }
+func (a *App) ChangeLog(pane string, req view.LogRequest) (view.ChangeLog, error) {
+	return a.svc.ChangeLog(pane, req)
+}
 func (a *App) Step(pane string, dir int) (bridge.StepResult, error) {
 	return a.svc.Step(pane, dir)
 }
-func (a *App) Timeline(pane string) (view.Timeline, error) { return a.svc.Timeline(pane) }
+func (a *App) StepRow(pane, key string, dir int) (bridge.StepResult, error) {
+	return a.svc.StepRow(pane, key, dir)
+}
+func (a *App) RowChanges(pane, key string) ([]string, error) { return a.svc.RowChanges(pane, key) }
+func (a *App) Timeline(pane string) (view.Timeline, error)   { return a.svc.Timeline(pane) }
 func (a *App) FieldHistory(pane, key string, to, line int, which string) (view.FieldHistory, error) {
 	return a.svc.FieldHistory(pane, key, to, line, which)
 }

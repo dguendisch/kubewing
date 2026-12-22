@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { rank } from "../complete/complete";
-import { addColumn, conditionsOn, emptyColumn, moveShown, moveTo, pathCandidates, pathContext, resetColumns, initialColumns, move, remove, toConfig, toggle, toggleConditions, toggleMetrics, toggleWide, metricsOn, wideOn, type ColumnRow } from "./columnsForm";
+import { addColumn, changesOf, conditionsOn, emptyColumn, moveInTable, moveTo, pathCandidates, pathContext, resetColumns, initialColumns, move, remove, toConfig, toggle, toggleConditions, toggleMetrics, toggleWide, metricsOn, wideOn, type ColumnRow } from "./columnsForm";
+import type { ColumnOption } from "../transport/types";
 
 // kubectl get pods: IP and NODE only with -o wide
 const rows = (): ColumnRow[] =>
@@ -183,12 +184,55 @@ describe("column dialog", () => {
     expect(moveTo(rows(), 1, 9)).toEqual(rows());
   });
 
-  test("a header dragged in the table saves the shown columns in the new order; custom ones keep their spec", () => {
-    expect(moveShown(defaults, undefined, defaults, 2, 0)).toEqual([{ name: "AGE" }, { name: "NAME" }, { name: "STATUS" }]);
-    // dragging back to the server's order: no settings
-    expect(moveShown(["AGE", "NAME", "STATUS"], [{ name: "AGE" }, { name: "NAME" }, { name: "STATUS" }], defaults, 0, 2)).toBeNull();
-    const saved = [{ name: "NAME" }, { name: "HOST", path: "spec.nodeName" }, { name: "IP" }];
-    expect(moveShown(["NAME", "HOST", "IP"], saved, defaults, 1, 0)).toEqual([{ name: "HOST", path: "spec.nodeName" }, { name: "NAME" }, { name: "IP" }]);
-    expect(moveShown(defaults, undefined, defaults, 1, 1)).toBeUndefined();
+  describe("a header drag", () => {
+    const defaults = ["NAME", "STATUS", "AGE"];
+    const opt = (name: string, o: Partial<ColumnOption> = {}): ColumnOption => ({ name, shown: true, ...o });
+    const changes = opt("CHANGES", { metric: "changes" });
+    const drag = (options: ColumnOption[], inTable: boolean, from: number, to: number) => {
+      const r = moveInTable(options, inTable, from, to);
+      return { columns: toConfig(r, defaults), changes: changesOf(r) };
+    };
+    const names = (...n: string[]) => n.map((name) => ({ name }));
+
+    test("saves the new order, custom columns with their definition; the defaults as none", () => {
+      const all = [...defaults.map((n) => opt(n)), opt("IP", { shown: false, priority: 1 })];
+      expect(drag(all, false, 2, 0)).toEqual({ columns: names("AGE", "NAME", "STATUS"), changes: undefined });
+      expect(drag([opt("AGE"), opt("NAME"), opt("STATUS")], false, 0, 2).columns).toBeNull();
+      expect(drag([opt("NAME"), opt("HOST", { path: "spec.nodeName" }), opt("GONE", { missing: true }), opt("IP")], false, 1, 0).columns).toEqual([{ name: "HOST", path: "spec.nodeName" }, ...names("NAME", "IP")]);
+    });
+
+    test("CHANGES is saved apart: its place, the columns stay the defaults", () => {
+      const all = [opt("NAME"), changes, opt("STATUS"), opt("AGE")];
+      expect(drag(all, true, 1, 2)).toEqual({ columns: null, changes: { after: "STATUS", hide: false } });
+      expect(drag(all, true, 1, 0)).toEqual({ columns: null, changes: { after: "", hide: false } });
+      expect(drag([opt("NAME"), opt("STATUS"), changes, opt("AGE")], true, 2, 1)).toEqual({ columns: null, changes: { after: null, hide: false } });
+    });
+
+    test("CHANGES keeps its place when the column before it moves, also while it isn't in the table or is hidden", () => {
+      // NAME STATUS CHANGES AGE: STATUS to the end
+      const want = { columns: names("NAME", "AGE", "STATUS"), after: null };
+      for (const [shown, inTable, to] of [[true, true, 3], [true, false, 2], [false, false, 2]] as const) {
+        const r = drag([opt("NAME"), opt("STATUS"), { ...changes, shown }, opt("AGE")], inTable, 1, to);
+        expect([r.columns, r.changes]).toEqual([want.columns, { after: want.after, hide: !shown }]);
+      }
+    });
+  });
+
+  test("CHANGES in the dialog: moved, hidden and reset like the others; the metrics switch goes by the resource's columns", () => {
+    let r = initialColumns([
+      { name: "NAME", shown: true }, { name: "CHANGES", shown: true, metric: "changes" }, { name: "AGE", shown: true },
+      { name: "CPU", shown: false, metric: "usage" }, { name: "MEM", shown: false, metric: "usage" },
+    ]);
+    expect(changesOf(r)).toEqual({ after: null, hide: false });
+    expect(changesOf([{ name: "NAME", shown: true }])).toBeUndefined();
+    r = move(r, 1, 1);
+    expect([changesOf(r), toConfig(r, ["NAME", "AGE"])]).toEqual([{ after: "AGE", hide: false }, null]);
+    r = toggle(r, 2);
+    expect([changesOf(r), toConfig(r, ["NAME", "AGE"])]).toEqual([{ after: "AGE", hide: true }, null]);
+    r = resetColumns(r, ["NAME", "AGE"]);
+    expect(shown(r)).toEqual(["NAME", "CHANGES", "AGE"]);
+    const on = toggleMetrics(r, "usage").rows;
+    expect(shown(on)).toEqual(["NAME", "CPU", "MEM", "CHANGES", "AGE"]);
+    expect(toggleMetrics(moveTo(on, 3, 1), "usage").place).toEqual({ after: "NAME", order: ["CPU", "MEM"] });
   });
 });

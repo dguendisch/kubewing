@@ -2,6 +2,7 @@ package source
 
 import (
 	"context"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -217,43 +218,40 @@ func TestRegistryRulesFixedPerWatch(t *testing.T) {
 	}
 }
 
-// A deleted object's history stays readable for a while, then goes.
-func TestRegistryHistoryTombstone(t *testing.T) {
+// A deleted object's history stays, however long ago it was deleted, by an
+// event or by missing from a relist.
+func TestRegistryHistoryKeepsDeleted(t *testing.T) {
 	f := &fakeOpener{feed: make(chan Event)}
 	r := NewRegistry(f)
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	r.Now = func() time.Time { return now }
-	r.TombstoneFor = time.Minute
 	a, _ := r.Subscribe(Key{Cluster: "c", Resource: "pods"})
 	defer a.Close()
 	expectLoading(t, a.Events)
 	a.History.SetRecording(true)
-	f.feed <- Event{Type: Relist, Items: []Item{labelled("x", "1"), labelled("y", "1")}}
-	recv(t, a.Events)
-	f.feed <- Event{Type: Deleted, Item: pod("x")}
-	recv(t, a.Events)
-	if _, last := a.History.Range("uid-x"); last != 1 {
-		t.Fatal("history gone with the delete")
+	send := func(ev Event) {
+		t.Helper()
+		now = now.Add(time.Hour)
+		f.feed <- ev
+		recv(t, a.Events)
 	}
-	now = now.Add(2 * time.Minute)
-	f.feed <- Event{Type: Modified, Item: labelled("y", "2")}
-	recv(t, a.Events)
-	if _, last := a.History.Range("uid-x"); last != 0 {
-		t.Fatal("tombstone history not pruned")
+	send(Event{Type: Relist, Items: []Item{labelled("x", "1"), labelled("y", "1"), labelled("z", "1")}})
+	send(Event{Type: Deleted, Item: pod("x")})
+	send(Event{Type: Relist, Items: []Item{labelled("z", "1")}})
+	send(Event{Type: Modified, Item: labelled("z", "2")})
+	var gone []string
+	for _, g := range a.History.Gone() {
+		gone = append(gone, g.Key)
 	}
-	// a relist without y deletes it too
-	f.feed <- Event{Type: Relist, Items: nil}
-	recv(t, a.Events)
-	now = now.Add(2 * time.Minute)
-	f.feed <- Event{Type: Relist, Items: nil}
-	recv(t, a.Events)
-	if _, last := a.History.Range("uid-y"); last != 0 {
-		t.Fatal("relisted-away object kept")
+	slices.Sort(gone)
+	if !slices.Equal(gone, []string{"uid-x", "uid-y"}) {
+		t.Fatalf("gone = %v", gone)
 	}
 }
 
 // Switched on mid-watch, recording starts from the current objects (the
-// next change already diffs); switched off, the history goes.
+// next change already diffs); switched off, what was recorded is kept but
+// not added to, until it's started anew or discarded.
 func TestRegistryRecordingToggle(t *testing.T) {
 	f := &fakeOpener{feed: make(chan Event)}
 	r := NewRegistry(f)
@@ -278,12 +276,27 @@ func TestRegistryRecordingToggle(t *testing.T) {
 		t.Fatal("switching on again reset the history")
 	}
 	a.History.SetRecording(false)
-	if _, last := a.History.Range("uid-x"); last != 0 || a.History.Recording() {
-		t.Fatal("history kept after switching off")
+	if _, stopped := a.History.Stopped(); !stopped || a.History.Recording() {
+		t.Fatal("not stopped")
 	}
 	f.feed <- Event{Type: Modified, Item: labelled("x", "3")}
 	if ev := recv(t, a.Events); ev.Item.Norm != nil {
 		t.Fatal("still normalizing after switching off")
+	}
+	if first, last := a.History.Range("uid-x"); first != 1 || last != 2 {
+		t.Fatalf("kept: %d..%d", first, last)
+	}
+	// anew: from the current objects, not on from the old one
+	a.History.SetRecording(true)
+	if p, ok := a.History.Pair("uid-x", 0); !ok || p.Last != 1 || p.Cur.Object.GetLabels()["v"] != "3" || !a.History.Recording() {
+		t.Fatalf("recording anew: %+v", p)
+	}
+	a.History.Discard()
+	if _, kept := a.History.Span(); kept || a.History.Recording() {
+		t.Fatal("history kept after discarding")
+	}
+	if _, stopped := a.History.Stopped(); stopped {
+		t.Fatal("stopped without a history")
 	}
 }
 

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Timeline } from "../transport/types";
+import type { Status, Timeline, TravelStep } from "../transport/types";
 
 /**
  * Time-travel state on the client: the timeline of each pane in the past
@@ -16,6 +16,9 @@ export function setTimeline(serverId: string, tl: Timeline | undefined) {
     return { byPane };
   });
 }
+
+/** Something is recorded: still, or kept since it stopped. */
+export const hasHistory = (st: Pick<Status, "recording" | "keptFrom"> | undefined) => !!st?.recording || !!st?.keptFrom;
 
 const ms = (iso: string) => Date.parse(iso);
 
@@ -49,6 +52,24 @@ export function at(tl: Timeline, pos: number, snap = 0.01): string {
     if (d < dist) [best, dist] = [c, d];
   }
   return best && dist <= snap ? best : new Date(t).toISOString();
+}
+
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+
+/** The change shown, in words: what happened to the row, what else changed ("(+2 fields, +1 row)"), and all of it for the hover card. Pure. */
+export function stepText(s: TravelStep): { what: string; more: string; all: string } {
+  const changes = s.changes ?? [];
+  const what = s.what !== "changed" ? s.what : changes[0] ?? "only table columns";
+  const fields = Math.max(0, (s.fields ?? 0) - 1);
+  const more = [fields ? `+${count(fields, "field")}` : "", s.rows > 1 ? `+${count(s.rows - 1, "row")}` : ""].filter(Boolean).join(", ");
+  const left = (s.fields ?? 0) - changes.length;
+  const all = [
+    `${s.namespace ? `${s.namespace}/` : ""}${s.name} · ${clock(s.at)}`,
+    ...(s.what === "changed" && changes.length ? changes : [what]),
+    left > 0 ? `+${count(left, "more field")}` : "",
+    s.rows > 1 ? `${count(s.rows - 1, "more row")} changed at the same moment` : "",
+  ];
+  return { what, more: [more && `(${more})`, s.row < 0 ? "hidden by the filter then" : ""].filter(Boolean).join(" "), all: all.filter(Boolean).join("\n") };
 }
 
 /** "4m ago", "12s ago" from now. Pure. */

@@ -1,6 +1,6 @@
 import { metricDraftColumn, metricDraftError, type MetricDraft } from "./nodeExporterForm";
 import type { Candidate } from "../complete/complete";
-import type { ColumnOption, ColumnSpec, ColumnType, ConditionGroup, FieldKeys, MetricsPlace, NodeExporterColumn } from "../transport/types";
+import type { ChangesPlace, ColumnOption, ColumnSpec, ColumnType, ConditionGroup, FieldKeys, MetricGroup, MetricsPlace, NodeExporterColumn } from "../transport/types";
 
 /** A row of the column dialog: a server column (wide if priority > 0) or a custom one. */
 export interface ColumnRow {
@@ -12,14 +12,16 @@ export interface ColumnRow {
   expr?: string;
   missing?: boolean;
   /** A metric column's group (see MetricGroup). */
-  metric?: MetricGroup;
+  metric?: MetricGroup | "changes";
   conditionGroup?: ConditionGroup;
   nodeExporter?: NodeExporterColumn;
 }
 
 export const isCustom = (r: ColumnRow) => !!(r.path || r.expr || r.nodeExporter);
 export const isWide = (r: ColumnRow) => (r.priority ?? 0) > 0;
-export const isMetric = (r: ColumnRow) => !!r.metric;
+/** The CHANGES column: in the table only while something is recorded. It's saved apart from the columns (see changesOf), which stay the server's defaults with it. */
+export const isChanges = (r: ColumnRow) => r.metric === "changes";
+export const isMetric = (r: ColumnRow) => !!r.metric && !isChanges(r);
 
 /** The dialog's rows: Go lists the shown columns in order, then the other server columns. */
 export function initialColumns(options: ColumnOption[]): ColumnRow[] {
@@ -30,8 +32,10 @@ export function initialColumns(options: ColumnOption[]): ColumnRow[] {
 export function resetColumns(rows: ColumnRow[], defaults: string[]): ColumnRow[] {
   const byName = new Map(rows.map((r) => [r.name, r]));
   const shown = defaults.map((name) => ({ ...(byName.get(name) ?? { name }), shown: true }));
-  const rest = rows.filter((r) => !isCustom(r) && !r.missing && !defaults.includes(r.name)).map((r) => ({ ...r, shown: false }));
-  return [...shown, ...rest];
+  const rest = rows.filter((r) => !isCustom(r) && !r.missing && !isChanges(r) && !defaults.includes(r.name)).map((r) => ({ ...r, shown: false }));
+  const changes = rows.filter(isChanges).map((r) => ({ ...r, shown: true }));
+  const at = shown.findIndex((r) => r.name === "NAME") + 1;
+  return [...shown.slice(0, at), ...changes, ...shown.slice(at), ...rest];
 }
 
 export function toggle(rows: ColumnRow[], i: number): ColumnRow[] {
@@ -61,8 +65,7 @@ export function toggleConditions(rows: ColumnRow[], group: ConditionGroup): Colu
   return rows.map((r) => (r.conditionGroup === group ? { ...r, shown: on } : r));
 }
 
-/** A group of metric columns: usage (kubectl top, m) or a node's requests/limits (⇧M). */
-export type MetricGroup = "usage" | "alloc";
+export type { MetricGroup };
 
 const inGroup = (g: MetricGroup) => (r: ColumnRow) => r.metric === g;
 
@@ -85,7 +88,7 @@ export function toggleMetrics(rows: ColumnRow[], group: MetricGroup, place?: Met
   const mine = inGroup(group);
   if (metricsOn(rows, group)) {
     const first = rows.findIndex((r) => mine(r) && r.shown);
-    const before = rows.slice(0, first).findLast((r) => r.shown && !mine(r));
+    const before = rows.slice(0, first).findLast((r) => r.shown && !mine(r) && !isChanges(r));
     const order = rows.filter((r) => mine(r) && r.shown).map((r) => r.name);
     return { rows: rows.map((r) => (mine(r) ? { ...r, shown: false } : r)), place: { after: before?.name ?? "", order } };
   }
@@ -128,19 +131,24 @@ export function moveTo(rows: ColumnRow[], from: number, to: number): ColumnRow[]
   return out;
 }
 
+/** What's saved of the CHANGES column: the shown column before it ("" = it's first, null = NAME, its default place), and whether it's hidden. None: the type has no such column. */
+export function changesOf(rows: ColumnRow[]): ChangesPlace | undefined {
+  const i = rows.findIndex(isChanges);
+  if (i < 0) return undefined;
+  const before = rows.slice(0, i).findLast((r) => r.shown && !r.missing);
+  return { after: before?.name === "NAME" ? null : (before?.name ?? ""), hide: !rows[i]!.shown };
+}
+
 /**
- * A header dragged in the table: the shown columns (as the view shows them,
- * custom ones with their spec from the saved columns) with from moved to to.
- * What is saved for the type; null when that's the server's defaults again.
+ * A header drag, by indices in the table: the configured columns moved, with
+ * CHANGES among them, so it keeps its place when others move, also while
+ * it isn't in the table (inTable false; the indices then go without it).
  */
-export function moveShown(shown: string[], saved: ColumnSpec[] | undefined, defaults: string[], from: number, to: number): ColumnSpec[] | null | undefined {
-  if (from === to || from < 0 || to < 0 || from >= shown.length || to >= shown.length) return undefined;
-  const spec = new Map((saved ?? []).map((c) => [c.name.toUpperCase(), c]));
-  const rows: ColumnRow[] = shown.map((name) => {
-    const c = spec.get(name.toUpperCase());
-    return c && (c.path || c.expr) ? { name: c.name, shown: true, path: c.path, expr: c.expr, type: c.type } : { name, shown: true };
-  });
-  return toConfig(moveTo(rows, from, to), defaults);
+export function moveInTable(options: ColumnOption[], inTable: boolean, from: number, to: number): ColumnRow[] {
+  const rows = initialColumns(options).filter((r) => (r.shown && !r.missing) || isChanges(r));
+  const at = rows.findIndex(isChanges);
+  const index = (i: number) => (inTable || at < 0 || i < at ? i : i + 1);
+  return moveTo(rows, index(from), index(to));
 }
 
 /** Removes a custom column (server columns are hidden, not removed). */
@@ -201,7 +209,7 @@ function defaultName(value: string): string {
  * after an upgrade).
  */
 export function toConfig(rows: ColumnRow[], defaults: string[]): ColumnSpec[] | null {
-  const shown = rows.filter((r) => r.shown);
+  const shown = rows.filter((r) => r.shown && !isChanges(r));
   if (shown.every((r) => !isCustom(r)) && shown.map((r) => r.name).join("\0") === defaults.join("\0")) return null;
   return shown.map((r) => (!r.nodeExporter && isCustom(r) ? { name: r.name, ...(r.path ? { path: r.path } : { expr: r.expr }), ...(r.type ? { type: r.type } : {}) } : { name: r.name }));
 }

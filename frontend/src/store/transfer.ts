@@ -369,8 +369,15 @@ export function listenForPanes() {
     } else if (m.kind === "handoffgroup") {
       receiveGroup(m.data as GroupHandoff);
       void focusWindow();
-    } else dragMessage?.(m);
+    } else if (m.kind === "logtravel" || m.kind === "logfailed") logMessage?.(m);
+    else dragMessage?.(m);
   });
+}
+
+/** A change log in another window moving its table here, or the answer that it couldn't; set by the commands. */
+let logMessage: ((m: WindowMessage) => void) | undefined;
+export function onLogMessage(f: typeof logMessage) {
+  logMessage = f;
 }
 
 /** Drag messages (another window's drag passing over this one); set by PaneDrag. */

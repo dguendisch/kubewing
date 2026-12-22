@@ -99,6 +99,10 @@ func (s *Service) SaveColumns(typ string, edit config.ColumnEdit) error {
 			pn.view.SetCustomNodeExporter(edit.NodeExporter)
 		}
 		if !pn.explicit {
+			if c := edit.Changes; c != nil {
+				pn.view.SetShowChanges(!c.Hide)
+				pn.view.SetChangesAfter(c.After)
+			}
 			_ = pn.view.SetRender(r)
 			pn.p.Render = r
 		}
@@ -167,6 +171,45 @@ func (s *Service) SetTypeMetrics(typ, group string, cols []pipeline.Column, plac
 		_ = s.opts.Columns.SetMetrics(typ, group, prev)
 		return err
 	}
+	return nil
+}
+
+// SetTypeChanges shows or hides a type's CHANGES column, which is there only
+// while something is recorded: saved, and applied to its open panes.
+func (s *Service) SetTypeChanges(typ string, show bool) error {
+	if s.opts.Columns.Get(typ).HideChanges == !show {
+		return nil
+	}
+	if err := s.opts.Columns.SetHideChanges(typ, !show); err != nil {
+		return fmt.Errorf("save %s: %w", config.ColumnsFile, err)
+	}
+	for _, pn := range s.typePanes(typ) {
+		pn.mu.Lock()
+		pn.view.SetShowChanges(show)
+		pn.mu.Unlock()
+		pn.poke()
+	}
+	s.emit.Emit(ColumnsEvent, s.opts.Columns.All())
+	return nil
+}
+
+// SetTypeChangesPlace saves where a type's CHANGES column goes, as
+// SetTypeMatch does for MATCH.
+func (s *Service) SetTypeChangesPlace(typ string, after *string) error {
+	var place *config.MetricsPlace
+	if after != nil {
+		place = &config.MetricsPlace{After: *after}
+	}
+	if err := s.opts.Columns.SetChanges(typ, place); err != nil {
+		return fmt.Errorf("save %s: %w", config.ColumnsFile, err)
+	}
+	for _, pn := range s.typePanes(typ) {
+		pn.mu.Lock()
+		pn.view.SetChangesAfter(after)
+		pn.mu.Unlock()
+		pn.poke()
+	}
+	s.emit.Emit(ColumnsEvent, s.opts.Columns.All())
 	return nil
 }
 

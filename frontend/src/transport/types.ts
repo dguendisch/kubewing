@@ -13,6 +13,8 @@ export interface ColumnInfo {
   nodeExporter?: NodeExporterColumn;
   /** The MATCH column of a full-YAML search: where the row's object hit (not a column of the resource). */
   find?: boolean;
+  /** The CHANGES column: updates per object since recording began (RowData.activity). */
+  changes?: boolean;
 }
 
 export type Mark = "" | "added" | "deleted";
@@ -25,6 +27,8 @@ export interface RowData {
   mark?: Mark;
   changed?: number[];
   hidden?: boolean;
+  /** For the CHANGES column: when the object changed over the recording, in equal time spans, each 0 (not) to 8 (its busiest). */
+  activity?: number[];
   /** Marked for an action on many rows (Transport.mark). */
   marked?: boolean;
 }
@@ -40,9 +44,12 @@ export interface Status {
   filterError?: string;
   /** The source records history (shared by its splits): the detail diff steps through versions. */
   recording?: boolean;
+  /** Recording is off, but what was recorded from … to is kept (RFC 3339). */
+  keptFrom?: string;
+  keptTo?: string;
   /** Time-travel: the pane shows its objects as of this moment (RFC 3339); unset = live. */
   at?: string;
-  /** Live events since, applied behind the past. */
+  /** Live changes of the pane's rows since it went there. */
   behind?: number;
   /** The pane shows metric columns but there is no usage (no metrics-server, forbidden …). */
   metricsError?: string;
@@ -85,6 +92,52 @@ export interface Timeline {
   /** The source's recorded history: estimated bytes (all its objects) and its budget. */
   bytes: number;
   budget: number;
+  /** When recording stopped; unset = it's on. */
+  stopped?: string;
+  /** The change shown; unset: live, or nothing changed up to then. */
+  step?: TravelStep;
+}
+
+/** Mirrors view.StepInfo: the newest change of the pane's rows at or before the moment shown. */
+export interface TravelStep {
+  /** When it happened: the moment shown, or before it. */
+  at: string;
+  /** How many rows changed then; the rest describes the first of them. */
+  rows: number;
+  key: string;
+  namespace?: string;
+  name: string;
+  /** Its index in the table; -1: the filter hides it at this moment. */
+  row: number;
+  what: "added" | "deleted" | "changed";
+  /** `path: old → new`, the telling ones first, a few of `fields`; if no field did, the server's table columns that changed (`NODE column: old → new`). */
+  changes?: string[];
+  fields?: number;
+}
+
+/** Mirrors view.LogEntry: one change of one object (what, changes and fields as TravelStep's). */
+export type ChangeLogEntry = Pick<TravelStep, "at" | "key" | "namespace" | "name" | "what" | "changes" | "fields">;
+
+/** Mirrors view.LogRequest: key: of one object; limit: the newest so many; rev: the last answer's. */
+export interface ChangeLogRequest {
+  key?: string;
+  limit: number;
+  rev?: string;
+}
+
+/** Mirrors view.ChangeLog: a pane's changes, newest first; same: nothing new since the request's rev (the rest is empty). */
+export interface ChangeLog {
+  rev: string;
+  same?: boolean;
+  total: number;
+  entries: ChangeLogEntry[];
+  /** The moment the table shows (unset = live), and the change it describes there. Always answered, as is the recording's state (see Status). */
+  at?: string;
+  stepAt?: string;
+  stepKey?: string;
+  recording?: boolean;
+  keptFrom?: string;
+  keptTo?: string;
 }
 
 /** Mirrors view.FieldHistory: one field's values over a row's history. */
@@ -227,6 +280,9 @@ export interface TypeView {
   /** Where the usage (metrics) and requests/limits (allocation) columns were when turned off; unset = the default place. */
   metrics?: MetricsPlace;
   allocation?: MetricsPlace;
+  /** Where the CHANGES column goes (unset = right after NAME), and whether it's hidden; it's there only while something is recorded. */
+  changes?: MetricsPlace;
+  hideChanges?: boolean;
 }
 
 /** Mirrors config.MetricsPlace: after this column ("" = first), the shown ones in their order. */
@@ -234,6 +290,9 @@ export interface MetricsPlace {
   after: string;
   order?: string[];
 }
+
+/** Metric columns switched on and off together: usage (m) or a node's requests/limits (⇧M). */
+export type MetricGroup = "usage" | "alloc";
 
 export type ConditionGroup = "conditions" | "constraints";
 
@@ -248,8 +307,8 @@ export interface ColumnOption {
   expr?: string;
   /** A configured server column this resource doesn't have. */
   missing?: boolean;
-  /** A metric column: "usage" (kubectl top, polled while shown) or "alloc" (a node's requests/limits, summed from its pods). */
-  metric?: "usage" | "alloc";
+  /** A metric column: "usage" (kubectl top, polled while shown) or "alloc" (a node's requests/limits, summed from its pods); "changes": the CHANGES column, listed at its place also while nothing is recorded. */
+  metric?: MetricGroup | "changes";
   nodeExporter?: NodeExporterColumn;
   /** A condition or constraint column from status, looked up by type. */
   conditionGroup?: ConditionGroup;
@@ -575,11 +634,18 @@ export interface NodeExporterCatalog {
   warning?: string;
 }
 
+export interface ChangesPlace {
+  after: string | null;
+  hide: boolean;
+}
+
 export interface ColumnEdit {
   columns: ColumnSpec[] | null;
   nodeExporter: NodeExporterColumn[];
   titles: Record<string, string>;
-  places: Partial<Record<"usage" | "alloc", MetricsPlace | null>>;
+  places: Partial<Record<MetricGroup, MetricsPlace | null>>;
+  /** The CHANGES column's place (null = right after NAME) and whether it's hidden; unset = unchanged. */
+  changes?: ChangesPlace;
 }
 
 /** Node-exporter connection and persistent available column definitions. */
@@ -1292,7 +1358,11 @@ export interface Transport {
   nodeExporterCatalog(pane: string): Promise<NodeExporterCatalog>;
   setTypeColumns(type: string, columns: ColumnSpec[] | null): Promise<void>;
   /** setTypeColumns for the metrics switch, saving where the metric columns were too (null = right after NAME). */
-  setTypeMetrics(type: string, group: "usage" | "alloc", columns: ColumnSpec[] | null, place: MetricsPlace | null): Promise<void>;
+  setTypeMetrics(type: string, group: MetricGroup, columns: ColumnSpec[] | null, place: MetricsPlace | null): Promise<void>;
+  /** Shows or hides a type's CHANGES column (it's there only while something is recorded). */
+  setTypeChanges(type: string, show: boolean): Promise<void>;
+  /** Where a type's CHANGES column goes, as setTypeMatch. */
+  setTypeChangesPlace(type: string, after: string | null): Promise<void>;
   /** Saves a type's dragged column widths (null = defaults). */
   setColumnWidths(type: string, widths: Record<string, number> | null): Promise<void>;
   /** Where a type's MATCH column (the full-YAML search's) goes: after that column ("" = first); null = right after NAME. */
@@ -1305,13 +1375,25 @@ export interface Transport {
   object(pane: string, key: string, to?: number): Promise<Detail>;
   /** In a rollout history: two revisions diffed, the older's pod template against the newer's, in either order. */
   objectPair(pane: string, key: string, against: string): Promise<Detail>;
-  /** Starts or stops history recording for the pane's source (every split on it). */
+  /** Starts or stops history recording for the pane's source (every split on it). Stopped, what was recorded is kept until it's started again. */
   setRecording(pane: string, on: boolean): Promise<void>;
-  /** Shows the pane as of `at` (RFC 3339; "" = live); starts recording if needed. */
+  /** Shows the pane as of `at` (RFC 3339; "" = live); starts recording if there is no history. */
   setTime(pane: string, at: string): Promise<Timeline>;
+  /** setTime for a row: the timeline describes that one, if it changed then. */
+  setTimeAbout(pane: string, at: string, key: string): Promise<Timeline>;
+  /** Stops recording and drops what was recorded. */
+  discardRecording(pane: string): Promise<void>;
+  /** The newest changes of the pane's rows. */
+  changeLog(pane: string, req: ChangeLogRequest): Promise<ChangeLog>;
+  /** The window showing a server pane ("" = it's closed). */
+  paneWindow(pane: string): Promise<string>;
   /** To the next (1) or previous (-1) change of the pane's rows. */
   step(pane: string, dir: number): Promise<{ moved: boolean; timeline: Timeline }>;
+  /** step over the changes of one row alone. */
+  stepRow(pane: string, key: string, dir: number): Promise<{ moved: boolean; timeline: Timeline }>;
   timeline(pane: string): Promise<Timeline>;
+  /** The moments one row changed (RFC 3339), ascending. */
+  rowChanges(pane: string, key: string): Promise<string[]>;
   /** How the field on a line (0-based) of the row's normalized YAML went (version `to`, 0 = the one shown). */
   /** which: the text the line is of, the YAML view's ("yaml") or the diff's normalized one ("norm"). */
   fieldHistory(pane: string, key: string, to: number, line: number, which: "yaml" | "norm"): Promise<FieldHistory>;

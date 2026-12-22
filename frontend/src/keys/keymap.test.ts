@@ -388,9 +388,22 @@ describe("time-travel keys", () => {
     const ctx = keyContexts("table", true);
     expect(resolveIn("ArrowLeft", ctx)).toBe("travel.prev");
     expect(resolveIn("Shift+ArrowRight", ctx)).toBe("travel.forward");
+    expect(resolveIn("Alt+ArrowLeft", ctx)).toBe("travel.prevRow");
     expect(resolveIn("Escape", ctx)).toBe("travel.live");
     expect(resolveIn("J", ctx)).toBe("row.down");
     expect(resolveIn("Meta+D", ctx)).toBe("pane.splitDown"); // a global
+  });
+
+  it("the change log has its own keys, the arrows move in time there too", () => {
+    const past = keyContexts("changelog", true);
+    expect(resolveIn("Escape", past)).toBe("changelog.close");
+    expect(resolveIn("Enter", past)).toBe("changelog.go");
+    expect(resolveIn("ArrowLeft", past)).toBe("travel.prev");
+    expect(resolveIn("J", past)).toBe("row.down");
+    const live = keyContexts("changelog", false);
+    expect(resolveIn("ArrowLeft", live)).toBeUndefined();
+    expect(resolveIn("T", live)).toBe("travel.toggle");
+    expect(resolveIn("D", live)).toBeUndefined(); // the table's row actions stay the table's
   });
 
   it("the live table keeps its keys", () => {

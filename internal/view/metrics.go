@@ -183,6 +183,7 @@ func (v *View) SetNodeExporter(cols []nodeexporter.Column) {
 	v.opts.NodeExporter = cols
 	resolved, _ := v.resolveColumns(v.shown, v.serverDefs)
 	v.setColumns(resolved)
+	v.markStep()
 }
 
 // CheckColumnEdit validates without changing rendering, feeds or saved state.
@@ -211,6 +212,7 @@ func (v *View) SetCustomNodeExporter(cols []nodeexporter.Column) {
 	v.metrics.Exporter = nil
 	resolved, _ := v.resolveColumns(v.shown, v.serverDefs)
 	v.setColumns(resolved)
+	v.markStep()
 }
 
 // NodeNames includes rows before local metric-dependent filters are applied.

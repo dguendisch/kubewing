@@ -553,6 +553,10 @@ func (s *Service) closeStreams(ids []string) {
 // Windows lists the open windows, most recently focused first.
 func (s *Service) Windows() []WindowInfo { return s.win.List() }
 
+// PaneWindow names the window showing a server pane ("" if it's closed): a
+// change log in another window sends its table's moves there.
+func (s *Service) PaneWindow(paneID string) string { return s.win.Owner(paneID) }
+
 // Pointer is the mouse during a pane's drag, and the window under it; ok
 // false headless (no host: the page works it out itself).
 func (s *Service) Pointer() (PointerInfo, bool) {

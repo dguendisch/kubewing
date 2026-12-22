@@ -31,11 +31,12 @@ export interface PaneSpec {
   rolloutOf?: { kind: string; name: string };
 }
 
-/** A header click: by that column ascending, then descending, then back to kubectl's order. */
-export function nextSort(current: string | undefined, column: string): string | undefined {
-  if (current === column) return `-${column}`;
-  if (current === `-${column}`) return undefined;
-  return column;
+/** A header click: by that column ascending, then descending, then back to kubectl's order. descFirst: descending first (the CHANGES column: the busiest on top). */
+export function nextSort(current: string | undefined, column: string, descFirst = false): string | undefined {
+  const [first, second] = descFirst ? [`-${column}`, column] : [column, `-${column}`];
+  if (current === first) return second;
+  if (current === second) return undefined;
+  return first;
 }
 
 /** The sorted column and its direction, from PaneSpec.sort. */
@@ -95,8 +96,23 @@ export interface PaneState {
    * it holds it open, but never changes it (a new spec opens one of its own).
    */
   leased?: boolean;
+  /** Set for change log panes (⇧C) instead of a table; spec is its table's as it was then (for the title, and a pane cloned from it). */
+  changeLog?: ChangeLogState;
   /** A listing lists again every this many seconds (the status line's auto refresh); unset = only on ⌘R. */
   autoRefresh?: number;
+}
+
+/**
+ * A change log pane: what changed in a table's rows. It only refers to the
+ * table by its server pane, which it neither holds nor gets frames of: Go
+ * answers from any window, so either can move to another one.
+ */
+export interface ChangeLogState {
+  table: string;
+  /** The highlighted entry; unset: the newest. */
+  cur?: { at: string; key: string };
+  /** The one object it's limited to. */
+  only?: { key: string; name: string };
 }
 
 /**
@@ -513,10 +529,10 @@ export function paneFocus(s: UIState): UIState {
   // the find field belongs to the focused terminal/log pane's open bar; otherwise it's the pane's own context
   if (s.focus === "termfind" && focusedPane(s)?.term?.find?.open) return s;
   if (s.focus === "logsfind" && focusedPane(s)?.logs?.find?.open) return s;
-  const paneContexts: FocusContext[] = ["table", "terminal", "ended", "termfind", "logs", "logsfind", "detail", "edit", "editpreview", "relationships", "rbac", "access"];
+  const paneContexts: FocusContext[] = ["table", "changelog", "terminal", "ended", "termfind", "logs", "logsfind", "detail", "edit", "editpreview", "relationships", "rbac", "access"];
   if (!paneContexts.includes(s.focus)) return s;
   const p = focusedPane(s);
-  const want: FocusContext = p?.logs ? "logs" : p?.term ? (p.term.exited === undefined ? "terminal" : "ended") : p?.apply ? (p.apply.preview ? "editpreview" : "edit") : p?.object ? objectFocus(p.object) : p?.relationships ? (p.relationships.mode ?? "relationships") : "table";
+  const want: FocusContext = p?.logs ? "logs" : p?.term ? (p.term.exited === undefined ? "terminal" : "ended") : p?.apply ? (p.apply.preview ? "editpreview" : "edit") : p?.changeLog ? "changelog" : p?.object ? objectFocus(p.object) : p?.relationships ? (p.relationships.mode ?? "relationships") : "table";
   return s.focus === want ? s : { ...s, focus: want };
 }
 
@@ -965,8 +981,8 @@ export function closePane(s: UIState, id = activeTab(s).focused): UIState {
   if (!layout) return closeTab({ ...s, panes }, index, false);
   const idx = ids.indexOf(id);
   const rest = paneIds(layout);
-  // a split object view hands the focus back to the table it came from, if it's still there
-  const from = s.panes[id]?.object?.from;
+  // a split object view or a change log hands the focus back to its table, if it's still there
+  const from = s.panes[id]?.object?.from ?? logTable(s, s.panes[id]?.changeLog)?.id;
   const focused = t.focused !== id ? t.focused : from && rest.includes(from) ? from : rest[Math.max(0, idx - 1)] ?? rest[0]!;
   const tabs = [...s.tabs];
   const { maximized: _, ...kept } = t;
@@ -999,7 +1015,7 @@ export const clusterLabel = (cluster: string) => splitCluster(cluster).context |
 /** Table panes on a cluster whose open failed (their error replaces the table): a reconnect retries them. */
 export function failedPanes(s: UIState, cluster: string): string[] {
   return Object.values(s.panes)
-    .filter((p) => p.error && !p.serverId && !p.opening && !p.term && !p.logs && !p.apply && p.spec.context === cluster)
+    .filter((p) => p.error && !p.serverId && !p.opening && !p.term && !p.logs && !p.apply && !p.changeLog && p.spec.context === cluster)
     .map((p) => p.id);
 }
 
@@ -1679,8 +1695,31 @@ export function focusPane(s: UIState, id: string): UIState {
   return withTab(s, (t) => ({ ...t, focused: id }));
 }
 
+export function updateChangeLog(s: UIState, id: string, f: (l: ChangeLogState) => ChangeLogState): UIState {
+  return s.panes[id]?.changeLog ? updatePane(s, id, (p) => ({ ...p, changeLog: f(p.changeLog!) })) : s;
+}
+
+/** The pane of this window that shows a change log's table now (not one with it in its history, or a view split off it). */
+export const logTable = (s: UIState, l: ChangeLogState | undefined) => (l ? Object.values(s.panes).find((p) => p.serverId === l.table && !p.leased && !p.relationships) : undefined);
+
+/** ⇧C: a table's change log, in a pane below it. */
+export function openChangeLog(s: UIState, from: string): UIState {
+  const src = s.panes[from];
+  if (!src?.serverId) return s;
+  const id = `v${s.nextId}`;
+  const next = withTab(focusPane(s, from), (t) => ({ ...t, layout: split(t.layout, from, "column", id), focused: id }));
+  const pane: PaneState = { id, spec: { ...src.spec }, selected: 0, context: src.context, type: src.type, ambiguous: src.ambiguous, changeLog: { table: src.serverId } };
+  return { ...next, nextId: s.nextId + 1, panes: { ...s.panes, [id]: pane }, focus: "changelog", overlay: undefined };
+}
+
+/** Focuses a pane wherever it is, showing its tab. */
+export function showPane(s: UIState, id: string): UIState {
+  const i = s.tabs.findIndex((t) => paneIds(t.layout).includes(id));
+  return i < 0 ? s : { ...focusPane({ ...s, activeTab: i }, id), focus: "table", overlay: undefined };
+}
+
 /** Focus contexts that are a pane itself, not a field, dialog or menu in front of it. */
-const hoverable: FocusContext[] = ["table", "terminal", "ended", "logs", "detail", "edit", "editpreview", "relationships", "rbac", "access"];
+const hoverable: FocusContext[] = ["table", "changelog", "terminal", "ended", "logs", "detail", "edit", "editpreview", "relationships", "rbac", "access"];
 
 /**
  * Focus follows mouse (config focusFollowsMouse): the pointer moved over a

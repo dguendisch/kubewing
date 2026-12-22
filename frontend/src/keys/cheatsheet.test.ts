@@ -59,7 +59,7 @@ describe("cheat sheet", () => {
     const e = flat();
     expect(e["split down"]!.when).toEqual([]);
     expect(e["toggle diff"]!.when).toEqual(["detail"]);
-    expect(e["next / previous row"]!.when).toEqual(["relationships", "rbac", "access", "table", "menu", "forwards"]);
+    expect(e["next / previous row"]!.when).toEqual(["relationships", "rbac", "access", "table", "changelog", "menu", "forwards"]);
   });
 
   it("deduplicates a chord bound to the same command in several contexts", () => {

@@ -14,7 +14,7 @@ type Inspect = {
   selected?: string;
   activeTab: number;
   tabs: { id: string; name?: string; focused: string; layout: unknown }[];
-  panes: Record<string, { spec: { resource: string; grep: string; filter: string; labelSelector?: string; sort?: string }; serverId?: string; total: number; selected: number; type?: string; view?: { columns?: { name: string; path?: string; expr?: string }[]; widths?: Record<string, number> }; columns: string[]; rows: { key: string; cells: string[]; mark?: string; changed?: number[]; marked?: boolean }[]; status?: { synced: boolean; at?: string; recording?: boolean; marked?: number }; textSel?: { key: string; column: string; text: string; start: number; end: number; age?: boolean }; logs?: { session: string; title: string; filter: string; timestamps: boolean; wrap: boolean; containers?: string[]; follow: boolean; exited?: string } }>;
+  panes: Record<string, { spec: { resource: string; grep: string; filter: string; labelSelector?: string; sort?: string }; serverId?: string; total: number; selected: number; selectedInView?: boolean; type?: string; view?: { columns?: { name: string; path?: string; expr?: string }[]; widths?: Record<string, number> }; columns: string[]; rows: { key: string; cells: string[]; mark?: string; changed?: number[]; hidden?: boolean; tooltips?: Record<number, string>; activity?: number[]; marked?: boolean }[]; status?: { synced: boolean; at?: string; recording?: boolean; marked?: number }; textSel?: { key: string; column: string; text: string; start: number; end: number; age?: boolean }; logs?: { session: string; title: string; filter: string; timestamps: boolean; wrap: boolean; containers?: string[]; follow: boolean; exited?: string } }>;
   terminals: Record<string, { screen: string; selection: string; rows: number; cols: number; cellHeight: number; viewportY: number; fontSize: number; fontFamily: string }>;
   logs?: Record<string, { lines: number; streams: { pod: string; container: string; state: string }[]; containers: string[]; dropped: number; screen: string; selection: string; viewportY: number; length: number; rows: number; cols: number; cellHeight: number; fontSize: number; fontFamily: string }>;
 };
@@ -304,7 +304,7 @@ test.describe("columns (per resource type)", () => {
     await expect(dialog(page)).toBeVisible();
     // the keyboard starts in the list, no click needed
     await expect(columnList(page).first()).toBeFocused();
-    await expect(columnList(page)).toHaveText([/NAMESPACE/, /NAME/, /STATUS/, /AGE/, /IP\s*wide/, /NODE\s*wide/, /CPU\s*metrics/, /%CPU\/R/, /%CPU\/L/, /MEM\s*metrics/, /%MEM\/R/, /%MEM\/L/]);
+    await expect(columnList(page)).toHaveText([/NAMESPACE/, /NAME/, /CHANGES\s*while recording/, /STATUS/, /AGE/, /IP\s*wide/, /NODE\s*wide/, /CPU\s*metrics/, /%CPU\/R/, /%CPU\/L/, /MEM\s*metrics/, /%MEM\/R/, /%MEM\/L/]);
     // esc: nothing changes
     await expectResizable(page, dialog(page));
     await page.getByLabel("wide", { exact: true }).check();
@@ -343,8 +343,8 @@ test.describe("columns (per resource type)", () => {
     const options = columnList(page);
     await expect(options.first()).toBeFocused();
     await page.keyboard.press("Space"); // NAMESPACE off
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("ArrowDown"); // STATUS
+    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown"); // STATUS
+    await page.keyboard.press("Alt+ArrowUp"); // before CHANGES
     await page.keyboard.press("Alt+ArrowUp"); // before NAME
     await expect(options.nth(1)).toHaveText(/STATUS/);
     // node name, by completing the path one key at a time
@@ -354,7 +354,7 @@ test.describe("columns (per resource type)", () => {
     await expect(path).toHaveValue("spec.nodeName");
     await page.getByLabel("column name").fill("host");
     await path.press("Enter");
-    await expect(options).toHaveText([/NAMESPACE/, /STATUS/, /NAME/, /AGE/, /HOST\s*spec\.nodeName/, /IP/, /NODE/, /CPU/, /%CPU\/R/, /%CPU\/L/, /MEM/, /%MEM\/R/, /%MEM\/L/]);
+    await expect(options).toHaveText([/NAMESPACE/, /STATUS/, /NAME/, /CHANGES/, /AGE/, /HOST\s*spec\.nodeName/, /IP/, /NODE/, /CPU/, /%CPU\/R/, /%CPU\/L/, /MEM/, /%MEM\/R/, /%MEM\/L/]);
     // a bad CEL expression is refused by Go, the dialog stays
     await page.getByLabel("column source").selectOption("expr");
     await page.getByLabel("column expression").fill("o.spec.");
@@ -386,7 +386,7 @@ test.describe("columns (per resource type)", () => {
     await expect(path).toHaveValue("spec.nodeName");
     await expect(suggestions).toBeHidden();
     await page.keyboard.press("Enter");
-    await expect(columnList(page)).toHaveText([/NAMESPACE/, /NAME/, /STATUS/, /AGE/, /NODENAME\s*spec\.nodeName/, /IP/, /NODE/, /CPU/, /%CPU\/R/, /%CPU\/L/, /MEM/, /%MEM\/R/, /%MEM\/L/]);
+    await expect(columnList(page)).toHaveText([/NAMESPACE/, /NAME/, /CHANGES\s*while recording/, /STATUS/, /AGE/, /NODENAME\s*spec\.nodeName/, /IP/, /NODE/, /CPU/, /%CPU\/R/, /%CPU\/L/, /MEM/, /%MEM\/R/, /%MEM\/L/]);
     await expect(path).toHaveValue("");
     // ⏎ again, with nothing to add: saves
     await page.keyboard.press("Enter");
@@ -394,10 +394,10 @@ test.describe("columns (per resource type)", () => {
     await expect.poll(async () => (await focused(page)).columns).toEqual(["NAMESPACE", "NAME", "STATUS", "AGE", "NODENAME"]);
 
     await page.keyboard.press("o");
-    await columnList(page).nth(4).focus();
+    await columnList(page).nth(5).focus();
     await page.keyboard.press("Delete");
-    await expect(columnList(page)).toHaveText([/NAMESPACE/, /NAME/, /STATUS/, /AGE/, /IP/, /NODE/, /CPU/, /%CPU\/R/, /%CPU\/L/, /MEM/, /%MEM\/R/, /%MEM\/L/]);
-    await expect(columnList(page).nth(4)).toBeFocused();
+    await expect(columnList(page)).toHaveText([/NAMESPACE/, /NAME/, /CHANGES\s*while recording/, /STATUS/, /AGE/, /IP/, /NODE/, /CPU/, /%CPU\/R/, /%CPU\/L/, /MEM/, /%MEM\/R/, /%MEM\/L/]);
+    await expect(columnList(page).nth(5)).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(dialog(page)).toBeHidden();
     await expect.poll(async () => (await focused(page)).columns).toEqual(["NAMESPACE", "NAME", "STATUS", "AGE"]);
@@ -417,7 +417,7 @@ test.describe("columns (per resource type)", () => {
     await expect(path).toHaveValue("spec");
     await expect(suggestions).toBeHidden();
     await page.keyboard.press("Enter");
-    await expect(columnList(page).nth(4)).toHaveText(/SPEC\s*spec(?!\.)/);
+    await expect(columnList(page).nth(5)).toHaveText(/SPEC\s*spec(?!\.)/);
     await expect(path).toHaveValue("");
     // ↓ still opens the list there, and typing on does too
     await page.keyboard.type("spec.");
@@ -864,9 +864,9 @@ test.describe("columns (per resource type)", () => {
     await statusName.fill("Discarded");
     await statusName.press("Escape");
     await expect(dialog(page)).toBeVisible();
-    await expect(columnList(page).nth(2)).toContainText("STATUS");
+    await expect(columnList(page).nth(3)).toContainText("STATUS");
     // F2 edits the selected row; spaces and Backspace are text input, not row actions.
-    await columnList(page).nth(2).focus();
+    await columnList(page).nth(3).focus();
     await page.keyboard.press("F2");
     await statusName.fill("Current statex");
     await statusName.press("Backspace");
@@ -927,7 +927,7 @@ test.describe("columns (per resource type)", () => {
       const name = dialog(page).getByRole("textbox", { name: "rename HOST", exact: true });
       const definition = dialog(page).getByRole("textbox", { name: `${label} HOST`, exact: true });
       const edit = async () => {
-        await columnList(page).nth(4).focus();
+        await columnList(page).nth(5).focus();
         await page.keyboard.press("F2");
         await name.press("Tab");
         await expect(definition).toBeFocused();
@@ -935,7 +935,7 @@ test.describe("columns (per resource type)", () => {
       const saved = () => expect.poll(async () => (await focused(page)).view?.columns?.find((c) => c.name === "HOST"));
 
       await page.keyboard.press("o");
-      await columnList(page).nth(4).focus();
+      await columnList(page).nth(5).focus();
       await page.keyboard.press("F2");
       await name.fill("Machine");
       await name.press("Tab");
@@ -951,7 +951,7 @@ test.describe("columns (per resource type)", () => {
       await page.keyboard.type("x");
       await definition.press("Backspace"); // edits text without removing the column
       await definition.press("Enter");
-      await expect(columnList(page).nth(4)).toBeFocused();
+      await expect(columnList(page).nth(5)).toBeFocused();
       await expect(dialog(page).getByRole("checkbox", { name: "HOST", exact: true })).toBeChecked();
       await page.keyboard.press("Enter");
       await expect(dialog(page)).toBeHidden();
@@ -969,8 +969,8 @@ test.describe("columns (per resource type)", () => {
       await expect(dialog(page)).toBeVisible();
       await saved().toEqual({ name: "HOST", [mode]: replacement });
       await definition.press("Escape");
-      await expect(columnList(page).nth(4)).toBeFocused();
-      await expect(columnList(page).nth(4)).toContainText(replacement);
+      await expect(columnList(page).nth(5)).toBeFocused();
+      await expect(columnList(page).nth(5)).toContainText(replacement);
       await edit();
       await definition.fill(original);
       await dialog(page).getByRole("button", { name: "cancel", exact: true }).click();
@@ -990,11 +990,11 @@ test.describe("columns (per resource type)", () => {
       await definition.press("Tab");
       await expect(page.getByLabel("column name", { exact: true })).toBeFocused();
       // Removing a column with an invalid draft must also discard its editor.
-      await columnList(page).nth(4).getByText(original, { exact: true }).dblclick();
+      await columnList(page).nth(5).getByText(original, { exact: true }).dblclick();
       await expect(definition).toBeFocused();
       await definition.fill("");
       await dialog(page).getByRole("button", { name: "remove HOST", exact: true }).click();
-      await expect(columnList(page).nth(4)).toBeFocused();
+      await expect(columnList(page).nth(5)).toBeFocused();
       await page.keyboard.press("Enter");
       await expect(dialog(page)).toBeHidden();
       await saved().toBeUndefined();
@@ -1038,8 +1038,8 @@ test.describe("columns (per resource type)", () => {
     await openTape(page, "e2e-wide", 2);
     await page.keyboard.press("o");
     // AGE onto NAME: it lands where NAME was
-    await columnList(page).nth(3).dragTo(columnList(page).nth(1));
-    await expect(columnList(page)).toHaveText([/NAMESPACE/, /AGE/, /NAME/, /STATUS/, /IP/, /NODE/, /CPU/, /%CPU\/R/, /%CPU\/L/, /MEM/, /%MEM\/R/, /%MEM\/L/]);
+    await columnList(page).nth(4).dragTo(columnList(page).nth(1));
+    await expect(columnList(page)).toHaveText([/NAMESPACE/, /AGE/, /NAME/, /CHANGES/, /STATUS/, /IP/, /NODE/, /CPU/, /%CPU\/R/, /%CPU\/L/, /MEM/, /%MEM\/R/, /%MEM\/L/]);
     await dialog(page).getByRole("button", { name: "OK" }).click();
     await expect.poll(async () => (await focused(page)).columns).toEqual(["NAMESPACE", "AGE", "NAME", "STATUS"]);
   });
@@ -1328,9 +1328,9 @@ test.describe("columns (per resource type)", () => {
     await expect.poll(async () => (await focused(page)).columns).toEqual(["NAMESPACE", "NAME", "CPU", "%CPU/R", "%CPU/L", "MEM", "%MEM/R", "%MEM/L", "STATUS", "AGE"]);
     // STATUS moved before them (⌥↑ six times), and MEM before CPU
     await page.keyboard.press("o");
-    await columnList(page).nth(8).focus();
+    await columnList(page).nth(9).focus();
     for (let i = 0; i < 6; i++) await page.keyboard.press("Alt+ArrowUp");
-    await columnList(page).nth(6).focus();
+    await columnList(page).nth(7).focus();
     for (let i = 0; i < 3; i++) await page.keyboard.press("Alt+ArrowUp");
     await page.keyboard.press("Enter");
     const moved = ["NAMESPACE", "NAME", "STATUS", "MEM", "CPU", "%CPU/R", "%CPU/L", "%MEM/R", "%MEM/L", "AGE"];
@@ -4873,10 +4873,19 @@ test("diff versions: record changes (⇧R), then [ / ] step through it, the chan
   await expect(versions).toHaveCount(0);
   await page.keyboard.press("d");
   await expect(versions).toContainText("newest");
-  // stopped (the status line's button), the history goes: back to previous → current
+  // stopped (the status line's button), the versions stay
   await page.keyboard.press("Escape");
   await record.click();
   await expect(record).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("d");
+  await expect(versions).toContainText("newest");
+  await page.keyboard.press("[");
+  await expect(versions).toContainText("1 newer");
+  // discarded, it's back to previous → current
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "discard recording" }).click();
+  await expect(page.getByLabel("kept recording")).toHaveCount(0);
   await page.keyboard.press("Enter");
   await page.keyboard.press("d");
   await expect(dialog).toContainText("previous → current");
@@ -5271,22 +5280,22 @@ test.describe("decode (⏎ in the YAML)", () => {
 // shared), so the tape and the history start fresh. record: ⇧R as soon as the pane is
 // there, well before the first change.
 test.describe("time-travel", () => {
-  async function openTravel(page: Page, record = false) {
+  async function openTravel(page: Page, record = false, resource = "e2e-travel", rows = 1) {
     await ready(page);
     await page.keyboard.press("ControlOrMeta+O");
-    await page.getByRole("combobox", { name: "resource" }).fill("e2e-travel");
+    await page.getByRole("combobox", { name: "resource" }).fill(resource);
     await page.getByRole("combobox", { name: "namespace" }).fill(`travel-${test.info().testId.slice(0, 8)}`);
     await page.getByRole("combobox", { name: "resource" }).press("Enter");
     if (record) {
-      await expect.poll(async () => (await focused(page)).spec.resource === "e2e-travel" && !!(await focused(page)).serverId).toBe(true);
+      await expect.poll(async () => (await focused(page)).spec.resource === resource && !!(await focused(page)).serverId).toBe(true);
       await page.keyboard.press("Shift+R");
     }
     await expect
       .poll(async () => {
         const p = await focused(page);
-        return p.spec.resource === "e2e-travel" && !!p.serverId && p.status?.synced ? p.total : -1;
+        return p.spec.resource === resource && !!p.serverId && p.status?.synced ? p.total : -1;
       })
-      .toBe(1);
+      .toBe(rows);
   }
   const readyCell = async (page: Page) => (await focused(page)).rows[0]?.cells.find((c) => /^\d\/\d$/.test(c));
   const timeline = (page: Page) => page.getByRole("status", { name: "timeline" });
@@ -5343,6 +5352,334 @@ test.describe("time-travel", () => {
     await expect.poll(async () => (await focused(page)).status?.at ?? "").toBe("");
     await expect(timeline(page)).toHaveCount(0);
     expect(await readyCell(page)).toBe("3/3");
+  });
+
+  test("the timeline says what changed at the moment shown, whichever way it was reached", async ({ page }) => {
+    await recorded(page);
+    await page.keyboard.press("t");
+    const change = page.getByLabel("change shown");
+    const marks = async () => {
+      const r = (await focused(page)).rows[0];
+      return { cells: r?.changed?.length ?? 0, hidden: !!r?.hidden };
+    };
+    // entering shows the newest change, marked: the image, outside the shown columns
+    await expect(change).toContainText('image: "web:1" → "web:2"');
+    await expect.poll(marks).toEqual({ cells: 0, hidden: true });
+    // back: the change at that moment, not the one just left
+    await page.keyboard.press("ArrowLeft");
+    await expect(change).toContainText("spec.replicas: 2 → 3");
+    await expect.poll(marks).toEqual({ cells: 1, hidden: false });
+    // ⌥: the selected row's changes; it's the only row, so all of them, and its ticks stand out
+    await expect(page.locator("[data-row-change]")).toHaveCount(3);
+    await page.keyboard.press("Alt+ArrowLeft");
+    await expect(change).toContainText("spec.replicas: 1 → 2");
+    await page.keyboard.press("Alt+ArrowLeft"); // the start
+    await expect(change).toContainText("nothing changed up to here");
+    await expect.poll(marks).toEqual({ cells: 0, hidden: false });
+    await page.keyboard.press("Alt+ArrowLeft");
+    await expect(page.getByLabel("message")).toContainText("no earlier change of this row");
+  });
+
+  test("in a long table a step scrolls to the row that changed; the selection stays", async ({ page }) => {
+    await openTravel(page, true, "e2e-long", 160);
+    // the rows loaded: those in view and some around them
+    const loaded = async (key: string) => (await focused(page)).rows.some((r) => r.key === key);
+    const selected = async () => (await focused(page)).selected;
+    await expect.poll(async () => (await focused(page)).rows.find((r) => r.key === "m-003")?.cells.includes("Running"), tapeSteps).toBe(true);
+    expect(await loaded("m-150")).toBe(false);
+    const change = page.getByLabel("change shown");
+    await page.keyboard.press("t");
+    await expect(change).toContainText("job-003");
+    await page.keyboard.press("ArrowLeft");
+    await expect(change).toContainText("job-150");
+    await expect.poll(() => loaded("m-150")).toBe(true);
+    expect(await selected()).toBe(0);
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => loaded("m-003")).toBe(true);
+    // a click on the name selects the row, so ⌥← knows which one is meant
+    await page.keyboard.press("ArrowLeft");
+    await page.getByRole("button", { name: "select job-150" }).click();
+    await expect.poll(selected).toBe(150);
+    expect((await inspect(page)).focus).toBe("table");
+    await expect(page.locator("[data-row-change]")).toHaveCount(1);
+  });
+
+  test("⇧R stops recording; what was recorded stays until discarded or recorded anew", async ({ page }) => {
+    await recorded(page);
+    const record = page.getByRole("button", { name: "record changes" });
+    const kept = page.getByLabel("kept recording");
+    await page.keyboard.press("t");
+    await expect(timeline(page)).toContainText("3 changes");
+    // stopped in the past: it stays there
+    await page.keyboard.press("Shift+R");
+    await expect(record).toHaveAttribute("aria-pressed", "false");
+    await expect(kept).toHaveText(/^recorded \d\d:\d\d:\d\d–\d\d:\d\d:\d\d$/);
+    await expect(timeline(page)).toContainText("stopped");
+    const live = () => expect.poll(async () => (await focused(page)).status?.at ?? "").toBe("");
+    await page.keyboard.press("Escape");
+    await live();
+    // into it again: the same recording, no new one
+    await page.keyboard.press("t");
+    await expect(timeline(page)).toContainText("3 changes");
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByLabel("change shown")).toContainText("spec.replicas: 2 → 3");
+    await expect(record).toHaveAttribute("aria-pressed", "false");
+    await page.keyboard.press("Escape");
+    await live();
+    // recording anew starts from here
+    await page.keyboard.press("Shift+R");
+    await expect(page.getByLabel("message")).toContainText("it replaces the last one");
+    await expect(kept).toHaveCount(0);
+    await page.keyboard.press("t");
+    await expect(timeline(page)).toContainText("0 changes");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Shift+R");
+    await page.getByRole("button", { name: "discard recording" }).click();
+    await expect(kept).toHaveCount(0);
+    expect((await inspect(page)).focus).toBe("table");
+  });
+
+  // a table of e2e-long with its two changes recorded, and its log (⇧C) in the pane below, focused
+  const entriesOf = (page: Page) => page.getByRole("region", { name: "change log" }).getByRole("option");
+  async function withLog(page: Page) {
+    await openTravel(page, true, "e2e-long", 160);
+    await page.keyboard.press("Shift+C");
+    await expect(entriesOf(page)).toHaveCount(2, { timeout: 15_000 });
+    expect((await inspect(page)).focus).toBe("changelog");
+  }
+  const paneOf = async (page: Page, id: string) => (await inspect(page)).panes[id]!;
+
+  test("⇧C: the change log in a pane below; ⏎ takes the table there, the row selected", async ({ page }) => {
+    await withLog(page);
+    const focus = async () => (await inspect(page)).focus;
+    const log = (await inspect(page)).focusedPane;
+    const table = "v1";
+    const selected = async () => (await paneOf(page, table)).selected;
+    const entries = entriesOf(page);
+    await expect(entries.nth(0)).toContainText(/job-003\s*status\.phase: "Pending" → "Running"/);
+    await expect(entries.nth(1)).toContainText("job-150");
+    await page.keyboard.press("j");
+    await expect(entries.nth(1)).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(page.getByLabel("change shown")).toContainText("job-150");
+    await expect.poll(selected).toBe(150);
+    await expect.poll(async () => (await paneOf(page, table)).rows.some((r) => r.key === "m-150")).toBe(true);
+    await expect(entries.nth(1)).toHaveAttribute("aria-current", "true");
+    expect(await focus()).toBe("changelog");
+    // the arrows move the table in time, the log goes along
+    await page.keyboard.press("ArrowRight");
+    await expect(entries.nth(0)).toHaveAttribute("aria-current", "true");
+    await expect(entries.nth(0)).toHaveAttribute("aria-selected", "true");
+    // only this object
+    await page.keyboard.press("o");
+    await expect(entries).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "all rows" })).toContainText("only job-003");
+    await page.keyboard.press("o");
+    await expect(entries).toHaveCount(2);
+    // a click goes there too; t is back to live
+    await entries.nth(1).click();
+    await expect(page.getByLabel("change shown")).toContainText("job-150");
+    await page.mouse.move(5, 300); // off the entry: its hover card would take the esc
+    await page.keyboard.press("t");
+    await expect(timeline(page)).toHaveCount(0);
+    // ⇧C goes to the table and back, as the pane keys do; no second log
+    await page.keyboard.press("Shift+C");
+    expect((await inspect(page)).focusedPane).toBe(table);
+    await page.keyboard.press("Shift+C");
+    expect((await inspect(page)).focusedPane).toBe(log);
+    expect(Object.keys((await inspect(page)).panes)).toHaveLength(2);
+    // an object open over the table goes for the moment
+    await page.keyboard.press("ControlOrMeta+[");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("region", { name: "object detail" })).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+Alt+ArrowDown");
+    expect(await focus()).toBe("changelog");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("region", { name: "object detail" })).toHaveCount(0);
+    await expect(timeline(page)).toBeVisible();
+    expect(await focus()).toBe("changelog");
+    // recording is the table's: stopped here, it's stopped there
+    await page.keyboard.press("Shift+R");
+    await expect(page.getByLabel("kept recording")).toHaveCount(2);
+    // the table's filter is the log's
+    await page.keyboard.press("t");
+    await page.keyboard.press("Shift+C");
+    await page.keyboard.press("/");
+    await page.keyboard.type("job-15");
+    await page.keyboard.press("Enter");
+    await expect(entries).toHaveCount(1);
+    await expect(entries.nth(0)).toContainText("job-150");
+    // esc in the log closes it, the table has the keys
+    await page.keyboard.press("Shift+C");
+    await page.keyboard.press("Escape");
+    await expect(entries).toHaveCount(0);
+    const s = await inspect(page);
+    expect([s.focus, s.focusedPane, Object.keys(s.panes).length]).toEqual(["table", table, 1]);
+  });
+
+  test("⏎ in the change log shows the row in full, though the timeline then takes room from the table", async ({ page }) => {
+    // the frames come after the calls' answers, as on a busy cluster (they're throttled): the row is known before the table shrinks
+    await page.routeWebSocket(/\/kw-ws$/, (ws) => {
+      const server = ws.connectToServer();
+      server.onMessage((m) => {
+        const frame = JSON.parse(String(m)).event === "kw:frame";
+        if (frame) setTimeout(() => ws.send(m), 150);
+        else ws.send(m);
+      });
+      // the dev build mounts the timeline twice, which loads it again and scrolls once more: not before this looked
+      ws.onMessage((m) => {
+        if (JSON.parse(String(m)).method === "Timeline") setTimeout(() => server.send(m), 2000);
+        else server.send(m);
+      });
+    });
+    await withLog(page);
+    await page.keyboard.press("j");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await paneOf(page, "v1")).rows.some((r) => r.key === "m-150")).toBe(true);
+    await page.waitForTimeout(500); // the layout has settled
+    expect(await paneOf(page, "v1")).toMatchObject({ selected: 150, selectedInView: true });
+  });
+
+  test("the change log's table shows something else, or closes: the list stays, and says so", async ({ page }) => {
+    await withLog(page);
+    const entries = entriesOf(page);
+    await page.keyboard.press("Shift+C");
+    await page.keyboard.press("ControlOrMeta+O");
+    await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await paneOf(page, "v1")).total).toBeGreaterThan(1);
+    await page.keyboard.press("ControlOrMeta+Alt+ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.getByLabel("message")).toContainText("shows something else now");
+    // back there, it works again
+    await page.keyboard.press("ControlOrMeta+Alt+ArrowUp");
+    await page.keyboard.press("ControlOrMeta+ArrowLeft");
+    await expect.poll(async () => (await paneOf(page, "v1")).spec.resource).toBe("e2e-long");
+    await page.keyboard.press("ControlOrMeta+Alt+ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(timeline(page)).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+Alt+ArrowUp");
+    await page.keyboard.press("ControlOrMeta+W"); // asks: the tab has two panes
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Control+D");
+    await expect(page.getByLabel("change log status")).toContainText("its table was closed");
+    await expect(entries).toHaveCount(2);
+    await page.keyboard.press("Enter");
+    await expect(page.getByLabel("message")).toContainText("its table was closed");
+  });
+
+  test("the change log works from a window of its own", async ({ page }) => {
+    type Kw = { __kw: { windowName: string; detachPane(id: string, at?: { x: number; y: number }): Promise<void> } };
+    await withLog(page);
+    const log = (await inspect(page)).focusedPane;
+    const popup = page.waitForEvent("popup");
+    await page.evaluate((id) => (window as unknown as Kw).__kw.detachPane(id, { x: 40, y: 40 }), log);
+    const w = await popup;
+    const entries = entriesOf(w);
+    await expect(entries).toHaveCount(2, { timeout: 15_000 });
+    await expect.poll(async () => Object.keys((await inspect(page)).panes)).toEqual(["v1"]);
+    // ⏎ there moves the table here
+    await w.keyboard.press("j");
+    await w.keyboard.press("Enter");
+    await expect(page.getByLabel("change shown")).toContainText("job-150");
+    await expect.poll(async () => (await paneOf(page, "v1")).selected).toBe(150);
+    await expect(entries.nth(1)).toHaveAttribute("aria-current", "true");
+    await w.keyboard.press("ArrowRight");
+    await expect(page.getByLabel("change shown")).toContainText("job-003");
+    await expect(entries.nth(0)).toHaveAttribute("aria-current", "true");
+    // the table moving on its own is followed too
+    await page.keyboard.press("ArrowLeft");
+    await expect(entries.nth(1)).toHaveAttribute("aria-current", "true");
+    await w.keyboard.press("t");
+    await expect(timeline(page)).toHaveCount(0);
+    await w.keyboard.press("Shift+R");
+    await expect(page.getByLabel("kept recording")).toBeVisible();
+    await expect(w.getByLabel("kept recording")).toBeVisible();
+    // closing the log's window leaves the table as it is
+    const closed = w.waitForEvent("close");
+    await w.keyboard.press("Escape").catch(() => {});
+    await closed;
+    await page.keyboard.press("t");
+    await expect(page.getByLabel("change shown")).toContainText("job-003");
+    expect((await paneOf(page, "v1")).total).toBe(160);
+  });
+
+  test("the CHANGES column is there while something is recorded; c hides it, ⌃⇧R drops the recording", async ({ page }) => {
+    await openTravel(page);
+    const cell = async () => {
+      const p = await focused(page);
+      const i = p.columns.indexOf("CHANGES");
+      return i < 0 ? undefined : { n: p.rows[0]?.cells[i], tip: p.rows[0]?.tooltips?.[i], bars: p.rows[0]?.activity?.length ?? 0 };
+    };
+    const record = page.getByRole("button", { name: "record changes" });
+    const saved = async () => (await focused(page)).view;
+    expect(await cell()).toBeUndefined();
+    await page.keyboard.press("c"); // nothing recorded: that starts, and shows it
+    await expect(record).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(async () => (await cell())?.n).toBe("0");
+    await expect.poll(async () => (await focused(page)).columns).toEqual(["NAME", "CHANGES", "READY", "AGE"]);
+    await expect.poll(async () => (await cell())?.n, tapeSteps).toBe("3");
+    await expect.poll(async () => (await cell())?.tip).toMatch(/^3 changes since .*\n(tallest bar: \d in \ds\n)?2× spec\.replicas\n1× spec\.template\.spec\.containers\[name=app\]\.image$/);
+    expect((await cell())?.bars).toBe(10);
+    // the type's columns stay the defaults: nothing saved
+    expect(await saved()).toBeUndefined();
+    // hidden, the recording goes on
+    await page.keyboard.press("c");
+    await expect.poll(cell).toBeUndefined();
+    await expect(record).toHaveAttribute("aria-pressed", "true");
+    // stopped and started anew: it is back
+    await page.keyboard.press("Shift+R");
+    await expect(record).toHaveAttribute("aria-pressed", "false");
+    await page.keyboard.press("Shift+R");
+    await expect.poll(async () => (await cell())?.n).toBe("0");
+    expect(await saved()).toBeUndefined();
+    // dragged to the right of READY, its place is saved, not a list of columns
+    const canvas = (await page.locator('[data-pane="v1"] .kw-panel canvas').first().boundingBox())!;
+    const right = canvas.x + canvas.width; // AGE 70, READY 120, CHANGES 112 wide at the right edge
+    await page.mouse.move(right - 250, canvas.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(right - 200, canvas.y + 10, { steps: 5 });
+    await page.mouse.move(right - 90, canvas.y + 10, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => (await focused(page)).columns).toEqual(["NAME", "READY", "CHANGES", "AGE"]);
+    await expect.poll(async () => (await saved()) as unknown).toEqual({ changes: { after: "READY" } });
+    // it keeps its place when the column before it moves away
+    await page.mouse.move(right - 250, canvas.y + 10); // READY
+    await page.mouse.down();
+    await page.mouse.move(right - 200, canvas.y + 10, { steps: 5 });
+    await page.mouse.move(right - 30, canvas.y + 10, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => (await focused(page)).columns).toEqual(["NAME", "CHANGES", "AGE", "READY"]);
+    await expect.poll(async () => (await saved()) as unknown).toEqual({ columns: [{ name: "NAME" }, { name: "AGE" }, { name: "READY" }] });
+    // dropped, it goes; the dialog lists it all the same, to be moved and renamed
+    await page.keyboard.press("Control+Shift+R");
+    await expect(page.getByLabel("message")).toContainText("recording dropped");
+    await expect(record).toHaveAttribute("aria-pressed", "false");
+    await expect.poll(cell).toBeUndefined();
+    await page.keyboard.press("o");
+    const dialog = page.getByRole("dialog", { name: "columns" });
+    const options = dialog.getByRole("listbox", { name: "columns" }).getByRole("option");
+    await expect(options).toHaveText([/NAME/, /CHANGES\s*while recording/, /AGE/, /READY/]);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Alt+ArrowDown");
+    await page.keyboard.press("F2");
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.type("Churn");
+    await page.keyboard.press("Enter");
+    await expect(options).toHaveText([/NAME/, /AGE/, /Churn\s*while recording/, /READY/]);
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    expect((await saved()) as unknown).toMatchObject({ changes: { after: "AGE" }, titles: { CHANGES: "Churn" } });
+    expect((await focused(page)).columns).toEqual(["NAME", "AGE", "READY"]);
+    // the palette drops a recording too, also from the past
+    await page.keyboard.press("t");
+    await expect(timeline(page)).toBeVisible();
+    await expect.poll(async () => (await focused(page)).columns).toEqual(["NAME", "AGE", "CHANGES", "READY"]);
+    await page.keyboard.press("ControlOrMeta+P");
+    await page.keyboard.type("drop the rec");
+    await page.keyboard.press("Enter");
+    await expect(timeline(page)).toHaveCount(0);
+    await expect.poll(cell).toBeUndefined();
   });
 
   test("t without recording starts it; a click on the timeline goes there", async ({ page }) => {

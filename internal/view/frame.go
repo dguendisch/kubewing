@@ -35,6 +35,8 @@ type ColumnInfo struct {
 	// Find: the MATCH column of a find stage, where the row's object hit
 	// (not a column of the resource: it can't be configured)
 	Find bool `json:"find,omitempty"`
+	// Changes: the CHANGES column (see changes.go); its rows carry Activity
+	Changes bool `json:"changes,omitempty"`
 }
 
 // Mark is a row-level diff marker.
@@ -57,6 +59,9 @@ type RowData struct {
 	Changed []int `json:"changed,omitempty"`
 	// Hidden marks a recent change outside the displayed columns.
 	Hidden bool `json:"hidden,omitempty"`
+	// Activity is when the row's object changed over the recording, for the
+	// CHANGES column: equal time spans, each 0 (no update) to activityMax.
+	Activity []int `json:"activity,omitempty"`
 	// Marked: the row is marked for an action on many rows (View.Mark).
 	Marked bool `json:"marked,omitempty"`
 }
@@ -75,8 +80,12 @@ type Status struct {
 	// Recording: the source records history (all its splits), so the
 	// detail diff steps through versions
 	Recording bool `json:"recording,omitempty"`
+	// KeptFrom..KeptTo: recording is off, but what was recorded then is kept
+	// (RFC 3339)
+	KeptFrom string `json:"keptFrom,omitempty"`
+	KeptTo   string `json:"keptTo,omitempty"`
 	// At: the pane shows the past, as of this moment (RFC 3339; "" = live);
-	// Behind: live events since, applied behind it
+	// Behind: live changes of the pane's rows since it went there
 	At     string `json:"at,omitempty"`
 	Behind int    `json:"behind,omitempty"`
 	// MetricsError: the pane shows metric columns but there is no usage

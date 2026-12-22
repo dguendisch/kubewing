@@ -67,6 +67,10 @@ type Options struct {
 	// FindAfter is the shown column the MATCH column follows ("" = first);
 	// nil, or a column not shown, = right after NAME.
 	FindAfter *string
+	// ShowChanges shows the CHANGES column while something is recorded;
+	// ChangesAfter is its place, as FindAfter.
+	ShowChanges  bool
+	ChangesAfter *string
 }
 
 // Versions reads an object's recorded versions (source.History).
@@ -74,6 +78,8 @@ type Versions interface {
 	Range(key string) (first, last int)
 	Pair(key string, to int) (history.Pair, bool)
 	Recording() bool
+	// Stopped: since when the history is only kept, not added to
+	Stopped() (at time.Time, ok bool)
 	Usage() (bytes int, limits history.Limits, ok bool)
 	// for time-travel
 	At(t time.Time) map[string]history.Version
@@ -81,6 +87,15 @@ type Versions interface {
 	Changes(from, to time.Time, keep func(key string) bool) []time.Time
 	VersionAt(key string, t time.Time) int
 	Field(key string, p fieldpath.Path) []history.FieldChange
+	ChangedAt(t time.Time) []history.Event
+	Gone() []history.Gone
+	// for the change log
+	Log(keep func(key string) bool, limit int) ([]history.LogEvent, int)
+	Rev() int64
+	// for the CHANGES column
+	Counts() map[string]int
+	Updates(key string) []time.Time
+	FieldCounts(key string) []history.FieldCount
 }
 
 func (o *Options) defaults() {
@@ -125,15 +140,21 @@ type colSpec struct {
 	tooltip func(obj map[string]any) string
 	// find: the MATCH column of a find stage (see View.findCol)
 	find bool
+	// changes: the CHANGES column (see changes.go)
+	changes bool
 }
 
 type entry struct {
-	key   string
-	item  source.Item
-	norm  *unstructured.Unstructured
-	prev  *unstructured.Unstructured // previous normalized version, for the detail diff without history
-	hash  string
-	cells []string
+	key  string
+	item source.Item
+	norm *unstructured.Unstructured
+	prev *unstructured.Unstructured // previous normalized version, for the detail diff without history
+	hash string
+	// recorded: the history's newest version of the row is norm; seen: when
+	// norm came, if not with the first list
+	recorded bool
+	seen     time.Time
+	cells    []string
 	// findCells: the object's keys and values, while there's a find stage;
 	// findTip: the MATCH cell's tooltip (all hits)
 	findCells []string
@@ -147,9 +168,6 @@ type entry struct {
 
 	addedAt   time.Time
 	deletedAt time.Time
-	// goneLater: in the past, back in a step backward (it's deleted later);
-	// marked like a deleted row, but there at this moment
-	goneLater bool
 	changedAt []time.Time // per column
 	hiddenAt  time.Time
 }
@@ -193,11 +211,24 @@ type View struct {
 
 	// time-travel: at is the moment shown (zero = live). Then entries are
 	// the objects as they were at it (from the history) and live holds the
-	// live ones, which events keep updating (behind counts them).
-	at     time.Time
-	live   map[string]*entry
-	behind int
-	err    string
+	// live ones, which events keep updating. behind counts what changed of
+	// the pane's rows meanwhile, touched are the rows the event being applied changed.
+	at      time.Time
+	live    map[string]*entry
+	behind  int
+	touched []string
+	// step describes the change shown in the past (nil: none), stepped are
+	// the rows it marked (see markStep)
+	step    *StepInfo
+	stepped []string
+	// about: the row step describes if it changed then ("" = the first shown)
+	about string
+	// stagesGen counts the changes of which rows match (see ChangeLog)
+	stagesGen int
+	// gone caches whether the pane's stages match the deleted objects' last
+	// versions (see matchGone); nil = to be matched again
+	gone map[string]bool
+	err  string
 	// listing: a snapshot's progress and last outcome (nil: watched)
 	listing *source.Listing
 	// loaded: the running list's progress (nil: none, or it reports none)
@@ -213,6 +244,11 @@ type View struct {
 	marks  map[string]bool
 	anchor string
 	base   map[string]bool
+
+	changes changesState
+	// recorded: something is, so the CHANGES column can be shown (see
+	// followRecording)
+	recorded bool
 
 	// matchErrs counts live objects whose filter evaluation failed (not
 	// "missing field": that's a plain no-match)
@@ -251,6 +287,7 @@ func New(p pipeline.Pipeline, opts Options) (*View, error) {
 		return nil, err
 	}
 	v.filters, v.greps, v.finds, v.hideHealthy, v.revisions, v.sortBy = st.filters, st.greps, st.finds, st.hideHealthy, st.revisions, st.sortBy
+	v.recorded = v.hasHistory()
 	cols, err := v.resolveColumns(p.Render.Columns, nil)
 	if err != nil {
 		return nil, err
@@ -274,6 +311,7 @@ func (v *View) SetRender(r pipeline.Render) error {
 	}
 	v.p.Render, v.shown = r, r.Columns
 	v.setColumns(cols)
+	v.markStep()
 	return nil
 }
 
@@ -325,6 +363,8 @@ func (v *View) SetStages(in []pipeline.Stage) error {
 		return err
 	}
 	v.p.Stages = in
+	v.stagesGen++
+	v.gone = nil
 	findsChanged := !slices.Equal(v.finds, st.finds)
 	finding := len(v.finds) > 0
 	v.filters, v.greps, v.finds, v.hideHealthy, v.revisions = st.filters, st.greps, st.finds, st.hideHealthy, st.revisions
@@ -346,6 +386,7 @@ func (v *View) SetStages(in []pipeline.Stage) error {
 			v.evalMatch(e)
 		}
 	}
+	v.markStep()
 	return nil
 }
 
@@ -356,6 +397,8 @@ func (v *View) SetHealth(rs *health.Rules) {
 		rs = health.Default
 	}
 	v.opts.Health = rs
+	v.stagesGen++
+	v.gone = nil
 	if !v.hideHealthy {
 		return
 	}
@@ -480,7 +523,9 @@ type ColumnOption struct {
 	// Missing: a server column of the config this resource doesn't have
 	Missing bool `json:"missing,omitempty"`
 	// Metric: a metric column's group, "usage" (kubectl top, polled while
-	// shown) or "alloc" (a node's requests and limits, summed from its pods)
+	// shown) or "alloc" (a node's requests and limits, summed from its pods);
+	// "changes": the CHANGES column, listed at its place whether or not
+	// something is recorded now (Shown: it isn't hidden)
 	Metric       string               `json:"metric,omitempty"`
 	NodeExporter *nodeexporter.Column `json:"nodeExporter,omitempty"`
 	// ConditionGroup: a status array, conditions or constraints.
@@ -527,7 +572,7 @@ func (v *View) columnOptions() []ColumnOption {
 	shown := map[string]bool{}
 	if len(v.shown) == 0 {
 		for _, c := range v.cols {
-			if c.find {
+			if c.find || c.changes {
 				continue // not one of the resource's columns
 			}
 			out = append(out, ColumnOption{Name: c.info.Name, Type: c.info.Type, Priority: c.priority, Shown: true, Metric: c.metricGroup(), NodeExporter: c.customExporter, ConditionGroup: c.conditionGroup()})
@@ -535,6 +580,9 @@ func (v *View) columnOptions() []ColumnOption {
 		}
 	}
 	for _, c := range v.shown {
+		if c.Server() && strings.EqualFold(c.Name, ChangesColumn) && v.canCount() {
+			continue // its place isn't saved here (see changes.go)
+		}
 		shown[strings.ToUpper(c.Name)] = true
 		if !c.Server() {
 			out = append(out, ColumnOption{Name: c.Name, Type: string(c.Type), Shown: true, Path: c.Path, Expr: c.Expr})
@@ -557,6 +605,17 @@ func (v *View) columnOptions() []ColumnOption {
 		if !shown[strings.ToUpper(c.info.Name)] {
 			out = append(out, ColumnOption{Name: c.info.Name, Type: c.info.Type, Priority: c.priority, Metric: c.metricGroup(), NodeExporter: c.customExporter, ConditionGroup: c.conditionGroup()})
 		}
+	}
+	if v.canCount() {
+		o := ColumnOption{Name: ChangesColumn, Type: changesColumn.info.Type, Shown: v.opts.ShowChanges, Metric: "changes"}
+		// its place among the shown ones, as in the table
+		at := placeAfter(len(out), func(i int) string {
+			if out[i].Shown && !out[i].Missing {
+				return out[i].Name
+			}
+			return ""
+		}, v.opts.ChangesAfter)
+		out = slices.Insert(out, at, o)
 	}
 	return out
 }
@@ -609,7 +668,10 @@ func serverColumns(defs []metav1.TableColumnDefinition, namespaced bool, kind st
 
 func (v *View) setColumns(cols []colSpec) {
 	v.sorted = nil
-	cols = slices.DeleteFunc(slices.Clone(cols), func(c colSpec) bool { return c.find })
+	cols = slices.DeleteFunc(slices.Clone(cols), func(c colSpec) bool { return c.find || c.changes })
+	if v.recorded && v.opts.ShowChanges && v.canCount() && !hasColumn(cols, ChangesColumn) {
+		cols = slices.Insert(cols, findPlace(cols, v.opts.ChangesAfter), changesColumn)
+	}
 	v.findCol = -1
 	if len(v.finds) > 0 {
 		v.findCol = findPlace(cols, v.opts.FindAfter)
@@ -617,6 +679,7 @@ func (v *View) setColumns(cols []colSpec) {
 	}
 	v.cols = cols
 	v.colsDirty = true
+	v.gone = nil // grep matches the cells
 	v.resolveSort()
 	for _, e := range v.entries {
 		v.render(e)
@@ -642,19 +705,23 @@ func (v *View) resolveSort() {
 }
 
 // Apply feeds one source event into the view. While showing the past, it
-// updates the live objects behind it (and counts it).
+// updates the live objects behind it (and counts what changed).
 func (v *View) Apply(ev source.Event, now time.Time) {
 	if !v.at.IsZero() {
 		past, dirty := v.entries, v.colsDirty
 		v.entries = v.live
 		v.apply(ev, now)
 		v.live, v.entries = v.entries, past
-		if !stateless(ev.Type) {
-			v.behind++
+		// as the timeline's ticks: no noise, no rows the filter hides now and then
+		for _, k := range v.touched {
+			if p, ok := past[k]; (ok && p.match) || v.live[k].match {
+				v.behind++
+			}
 		}
+		v.touched = nil
 		if v.colsDirty && !dirty {
 			// new server columns: the past is rendered with them too
-			v.travel(v.at, false)
+			v.travel(v.at)
 		}
 		return
 	}
@@ -750,6 +817,7 @@ func (v *View) upsert(it source.Item, now time.Time) {
 	e, ok := v.entries[k]
 	if ok && e.deletedAt.IsZero() && e.hash == hash && slices.Equal(e.item.Cells, it.Cells) {
 		e.item = it // no-op update (resync / relist / noise): keep markers untouched
+		e.recorded = e.recorded || it.Norm != nil
 		return
 	}
 	if !ok || !e.deletedAt.IsZero() {
@@ -758,13 +826,21 @@ func (v *View) upsert(it source.Item, now time.Time) {
 			e.addedAt = now
 		}
 		v.entries[k] = e
-		e.item, e.norm, e.hash = it, norm, hash
+		v.touch(k)
+		e.item, e.norm, e.hash, e.recorded = it, norm, hash, it.Norm != nil
 		v.render(e)
 		return
 	}
 
 	oldCells, oldHash := e.cells, e.hash
-	e.prev = e.norm
+	if oldHash != hash || !history.SameCells(e.item.Cells, it.Cells) {
+		v.touch(k)
+	}
+	if oldHash != hash {
+		// not for cells alone (AGE on a heartbeat): the last change stays diffable
+		e.prev, e.seen = e.norm, now
+	}
+	e.recorded = it.Norm != nil || (e.recorded && oldHash == hash)
 	e.item, e.norm, e.hash = it, norm, hash
 	v.render(e)
 	visible := false
@@ -782,7 +858,15 @@ func (v *View) upsert(it source.Item, now time.Time) {
 	}
 }
 
+// touch notes a live row changed while the pane shows the past.
+func (v *View) touch(key string) {
+	if !v.at.IsZero() {
+		v.touched = append(v.touched, key)
+	}
+}
+
 func (v *View) remove(e *entry, now time.Time) {
+	v.touch(e.key)
 	e.deletedAt = now
 	v.clearMatchErr(e)
 }
@@ -821,6 +905,8 @@ func (v *View) render(e *entry) {
 			val = c.fromObject(e.item.Object)
 		case c.metric != nil:
 			val = v.metricCell(c, e, v.metricData(e))
+		case c.changes:
+			val = v.changesCell(e.key)
 		case c.cellIndex >= 0:
 			if c.cellIndex < len(e.item.Cells) {
 				val = e.item.Cells[c.cellIndex]
@@ -884,9 +970,14 @@ func (v *View) matches(e *entry, filters []*expr.Program) (bool, error) {
 		return false, nil
 	}
 	cells := e.cells
-	if i := v.findCol; i >= 0 && i < len(cells) && len(cells) == len(v.cols) {
+	if len(cells) == len(v.cols) && slices.ContainsFunc(v.cols, func(c colSpec) bool { return c.find || c.changes }) {
 		// grep matches the row as it was without
-		cells = append(cells[:i:i], cells[i+1:]...)
+		cells = make([]string, 0, len(e.cells))
+		for i, c := range v.cols {
+			if !c.find && !c.changes {
+				cells = append(cells, e.cells[i])
+			}
+		}
 	}
 	ok, err := matches(e.item.Object.Object, cells, filters, v.greps)
 	if !ok || err != nil {
@@ -1112,6 +1203,15 @@ func (v *View) compare(col int, a, b *entry) int {
 func (v *View) rowData(e *entry, now time.Time) RowData {
 	r := RowData{Key: e.key, Cells: e.cells, Marked: v.marks[e.key]}
 	for i, c := range v.cols {
+		if c.changes {
+			if a := v.activity(e.key); a.tip != "" {
+				r.Activity = a.levels
+				if r.Tooltips == nil {
+					r.Tooltips = map[int]string{}
+				}
+				r.Tooltips[i] = a.tip
+			}
+		}
 		if c.find && e.findTip != "" {
 			if r.Tooltips == nil {
 				r.Tooltips = map[int]string{}
@@ -1129,7 +1229,7 @@ func (v *View) rowData(e *entry, now time.Time) RowData {
 	}
 	active := func(t time.Time) bool { return !t.IsZero() && now.Sub(t) < v.opts.HighlightFor }
 	switch {
-	case !e.deletedAt.IsZero(), e.goneLater:
+	case !e.deletedAt.IsZero():
 		r.Mark = MarkDeleted
 	case active(e.addedAt):
 		r.Mark = MarkAdded
@@ -1151,7 +1251,7 @@ func signature(r RowData) string {
 		b.WriteString(c)
 		b.WriteByte(0x1f)
 	}
-	fmt.Fprintf(&b, "%s|%v|%v|%v", r.Mark, r.Changed, r.Hidden, r.Marked)
+	fmt.Fprintf(&b, "%s|%v|%v|%v|%v", r.Mark, r.Changed, r.Hidden, r.Marked, r.Activity)
 	if len(r.Tooltips) > 0 {
 		// A reason or timestamp can change without changing the status cell.
 		tips, _ := json.Marshal(r.Tooltips)
@@ -1163,6 +1263,8 @@ func signature(r RowData) string {
 // Frame computes the update for the current viewport. ok is false when the
 // client is already up to date.
 func (v *View) Frame(now time.Time) (f Frame, ok bool) {
+	v.followRecording()
+	v.syncChanges(now)
 	if v.at.IsZero() {
 		v.prune(now)
 	} else {
@@ -1192,6 +1294,7 @@ func (v *View) Frame(now time.Time) (f Frame, ok bool) {
 	}
 	status := Status{Synced: v.synced, Loading: v.loading, Objects: v.objectCount(), Error: v.err, FilterErrors: v.matchErrs, Marked: len(v.marks), Healthy: v.opts.Health.Title(v.opts.Group, v.opts.Kind)}
 	status.Recording = v.opts.History != nil && v.opts.History.Recording()
+	status.KeptFrom, status.KeptTo = v.kept()
 	if !v.at.IsZero() {
 		status.At, status.Behind = v.at.UTC().Format(time.RFC3339Nano), v.behind
 	}
@@ -1305,7 +1408,9 @@ func (v *View) Object(key string) (Detail, bool) { return v.ObjectAt(key, 0) }
 // oldest kept = the oldest. With history recorded for the row the versions
 // come from it, which can be a few events ahead of the row under an event
 // storm (still queued for the view); the YAML is the row's object. Without,
-// it's the previous version against the current one (to is ignored).
+// it's the previous version against the current one (to is ignored). A row
+// changed since recording stopped has that as one more version, after the
+// recorded ones.
 func (v *View) ObjectAt(key string, to int) (Detail, bool) {
 	e, ok := v.entries[key]
 	if !ok {
@@ -1351,6 +1456,15 @@ func (v *View) versions(e *entry, to int) (cur, prev *unstructured.Unstructured,
 		// in the past: the version then (diffed against the one before)
 		to = v.opts.History.VersionAt(e.key, v.at)
 	}
+	if first, last, ok := v.changedSince(e); ok && (to <= 0 || to > last) {
+		info = &DiffInfo{To: last + 1, ToAt: e.seen.UTC().Format(time.RFC3339), First: first, Last: last + 1}
+		if e.prev != nil {
+			for _, c := range fieldpath.Diff(e.prev.Object, e.norm.Object) {
+				info.Changes = append(info.Changes, c.String())
+			}
+		}
+		return e.norm, e.prev, info, e
+	}
 	p, ok := v.pair(e, to)
 	if !ok {
 		return e.norm, e.prev, nil, e
@@ -1363,15 +1477,57 @@ func (v *View) versions(e *entry, to int) (cur, prev *unstructured.Unstructured,
 			info.Changes = append(info.Changes, c.String())
 		}
 	}
+	if _, last, ok := v.changedSince(e); ok {
+		info.Last = last + 1
+	}
 	return p.Cur.Object, prev, info, e
 }
 
 // pair reads a row's versions from the history, if it recorded the row.
 func (v *View) pair(e *entry, to int) (history.Pair, bool) {
-	if v.opts.History == nil || e.item.Norm == nil {
+	if !v.inHistory(e) {
 		return history.Pair{}, false
 	}
 	return v.opts.History.Pair(e.key, to)
+}
+
+// inHistory: the history has e's versions. While recording, a row it hasn't
+// had an update of yet isn't: its last change is from before.
+func (v *View) inHistory(e *entry) bool {
+	if v.opts.History == nil {
+		return false
+	}
+	_, stopped := v.stopped()
+	return e.recorded || stopped
+}
+
+// changedSince: a live row changed after recording stopped: its state isn't
+// one of the kept versions first..last.
+func (v *View) changedSince(e *entry) (first, last int, ok bool) {
+	if _, stopped := v.stopped(); !stopped || !v.at.IsZero() || e.recorded {
+		return 0, 0, false
+	}
+	first, last = v.opts.History.Range(e.key)
+	return first, last, last > 0
+}
+
+// kept is the span of a stopped recording (RFC 3339); "" while it's on, or
+// with nothing recorded.
+func (v *View) kept() (from, to string) {
+	at, ok := v.stopped()
+	if !ok {
+		return "", ""
+	}
+	sp, _ := v.opts.History.Span()
+	return rfc(sp.Horizon), rfc(at)
+}
+
+// stopped: recording is off since at, its history kept.
+func (v *View) stopped() (at time.Time, ok bool) {
+	if v.opts.History == nil {
+		return time.Time{}, false
+	}
+	return v.opts.History.Stopped()
 }
 
 // HasPrev reports whether a row has a previous version (for the detail diff).
@@ -1383,7 +1539,7 @@ func (v *View) HasPrev(key string) bool {
 	if revisions, hasPrev := v.RevisionDiff(key); revisions {
 		return hasPrev
 	}
-	if v.opts.History != nil && e.item.Norm != nil {
+	if v.inHistory(e) {
 		if first, last := v.opts.History.Range(key); last > first {
 			return true
 		}
@@ -1393,7 +1549,8 @@ func (v *View) HasPrev(key string) bool {
 
 // Time-travel. The view shows the objects as they were at a moment, from
 // the history; filters, sort, columns and the detail view work on them as
-// on the live ones. Markers say what changed in the step to that moment.
+// on the live ones. Markers say what the change shown did: the newest one
+// of the pane's rows at or before the moment, whichever way it was reached.
 
 // ErrNoHistory: time-travel needs a source that records history.
 var ErrNoHistory = errors.New("not recording history")
@@ -1412,6 +1569,10 @@ type Timeline struct {
 	// objects, not only the pane's rows); Budget its limit.
 	Bytes  int `json:"bytes"`
 	Budget int `json:"budget"`
+	// Stopped is when recording stopped ("" = it's on).
+	Stopped string `json:"stopped,omitempty"`
+	// Step is the change shown; nil: live, or nothing changed up to then.
+	Step *StepInfo `json:"step,omitempty"`
 }
 
 const maxTimelineChanges = 500
@@ -1432,8 +1593,24 @@ func (v *View) Timeline() (Timeline, error) {
 	if !v.at.IsZero() {
 		tl.At = rfc(v.at)
 	}
-	// the pane's rows: its filter applies to every object it has seen at
-	// some point (live or past), so changes to rows it hides don't tick
+	tl.Step = v.step
+	if at, ok := v.stopped(); ok {
+		tl.Stopped = rfc(at)
+	}
+	ch := v.opts.History.Changes(sp.Horizon, sp.Newest, v.keep())
+	if len(ch) > maxTimelineChanges {
+		ch = ch[len(ch)-maxTimelineChanges:]
+	}
+	for _, t := range ch {
+		tl.Changes = append(tl.Changes, rfc(t))
+	}
+	return tl, nil
+}
+
+// keep tells whose changes the pane shows: its filter applies to every
+// object at some point (live, at the moment shown, its last one if it's
+// deleted), so changes to rows it hides don't tick.
+func (v *View) keep() func(key string) bool {
 	shown := map[string]bool{}
 	for _, m := range []map[string]*entry{v.entries, v.live} {
 		for k, e := range m {
@@ -1442,20 +1619,35 @@ func (v *View) Timeline() (Timeline, error) {
 			}
 		}
 	}
-	keep := func(k string) bool {
+	gone := v.matchGone()
+	return func(k string) bool {
+		if match, ok := gone[k]; ok {
+			return match || shown[k]
+		}
 		if _, ok := v.liveOrPast(k); !ok {
-			return true // gone from both: deleted before, still in the history
+			return true // just added, its event still on the way here
 		}
 		return shown[k]
 	}
-	ch := v.opts.History.Changes(sp.Horizon, sp.Newest, keep)
-	if len(ch) > maxTimelineChanges {
-		ch = ch[len(ch)-maxTimelineChanges:]
+}
+
+// matchGone applies the pane's stages to the last version of every deleted
+// object the history keeps, each once.
+func (v *View) matchGone() map[string]bool {
+	objs := v.opts.History.Gone()
+	match := make(map[string]bool, len(objs))
+	for _, g := range objs {
+		m, ok := v.gone[g.Key]
+		if !ok {
+			e := v.pastEntry(g.Key, g.Last)
+			e.deletedAt = g.Last.At // not a row: its filter errors don't count
+			v.render(e)
+			m = e.match
+		}
+		match[g.Key] = m
 	}
-	for _, t := range ch {
-		tl.Changes = append(tl.Changes, rfc(t))
-	}
-	return tl, nil
+	v.gone = match // without the ones dropped meanwhile
+	return match
 }
 
 func (v *View) liveOrPast(k string) (*entry, bool) {
@@ -1473,12 +1665,18 @@ func (v *View) At() time.Time { return v.at }
 
 // SetTime shows the objects as they were at t (clamped to the recorded
 // span); zero t goes back to live.
-func (v *View) SetTime(t time.Time) error {
+func (v *View) SetTime(t time.Time) error { return v.SetTimeAbout(t, "") }
+
+// SetTimeAbout is SetTime with the row the timeline describes, if it's one
+// that changed then.
+func (v *View) SetTimeAbout(t time.Time, key string) error {
+	v.about = key
 	if t.IsZero() {
 		if v.at.IsZero() {
 			return nil
 		}
 		v.entries, v.live, v.at, v.behind = v.live, nil, time.Time{}, 0
+		v.step, v.stepped = nil, nil
 		// stages or columns may have changed in the past: the live rows follow
 		v.firstErr, v.matchErrs = "", 0
 		for _, e := range v.entries {
@@ -1491,85 +1689,51 @@ func (v *View) SetTime(t time.Time) error {
 		v.sorted = nil
 		return nil
 	}
-	if v.opts.History == nil || !v.opts.History.Recording() {
+	if v.opts.History == nil {
 		return ErrNoHistory
 	}
-	sp, _ := v.opts.History.Span()
+	sp, ok := v.opts.History.Span()
+	if !ok {
+		return ErrNoHistory
+	}
+	if at, ok := v.stopped(); ok && t.After(at) {
+		t = at // nothing is known after
+	}
 	if t.Before(sp.Horizon) {
 		t = sp.Horizon
 	}
-	v.travel(t, true)
+	v.travel(t)
 	return nil
 }
 
-// travel builds the entries for t. marks: diff them against the moment
-// shown before (the step's markers); without, the past is rebuilt in place
-// (new columns) and the markers stay. Forward, a row new in the step is
-// added and one gone stays as deleted; backward, a row that wasn't there
-// yet just goes and one back (deleted later) is marked deleted.
-func (v *View) travel(t time.Time, marks bool) {
-	forward := !v.at.IsZero() && t.After(v.at)
+// travel builds the entries for t and marks the change shown.
+func (v *View) travel(t time.Time) {
 	if v.at.IsZero() {
 		v.live = v.entries
 		v.behind = 0
-		// clear the live rows' errors from the count; the past's are its own
-		v.firstErr, v.matchErrs = "", 0
+		// the live rows' errors aren't counted meanwhile; the past's are its own
 		for _, e := range v.live {
 			e.matchErr = false
 		}
 	}
-	before := v.entries
-	if before == nil || v.at.IsZero() {
-		before = nil
-	}
 	vs := v.opts.History.At(t)
 	past := make(map[string]*entry, len(vs))
 	v.firstErr, v.matchErrs = "", 0
-	for k, ver := range vs {
-		e := &entry{key: k, changedAt: make([]time.Time, len(v.cols))}
-		e.item = source.Item{Object: ver.Object, Cells: ver.Cells, Norm: ver.Object}
-		e.norm = ver.Object
-		past[k] = e
-	}
 	// set before rendering: metric cells are empty in the past
-	v.at = t
-	v.entries = past
-	for _, e := range past {
+	v.at, v.entries, v.stepped = t, past, nil
+	for k, ver := range vs {
+		e := v.pastEntry(k, ver)
+		past[k] = e
 		v.render(e)
 	}
-	if marks && before != nil {
-		for k, e := range past {
-			old, ok := before[k]
-			switch {
-			case (!ok || !old.deletedAt.IsZero()) && forward:
-				e.addedAt = t
-			case !ok || !old.deletedAt.IsZero():
-				e.goneLater = true
-			default:
-				for i := range v.cols {
-					if !v.cols[i].timeDerived && i < len(old.cells) && old.cells[i] != e.cells[i] {
-						e.changedAt[i] = t
-					}
-				}
-			}
-		}
-		// rows gone in a step forward stay as tombstones of the step
-		for k, old := range before {
-			if _, ok := past[k]; !ok && old.deletedAt.IsZero() && forward {
-				e := &entry{key: k, item: old.item, norm: old.norm, changedAt: make([]time.Time, len(v.cols)), deletedAt: t}
-				past[k] = e
-				v.render(e)
-			}
-		}
-	} else if !marks && before != nil {
-		for k, e := range past {
-			if old, ok := before[k]; ok {
-				e.addedAt, e.deletedAt, e.hiddenAt, e.goneLater = old.addedAt, old.deletedAt, old.hiddenAt, old.goneLater
-			}
-		}
+	v.markStep()
+}
+
+func (v *View) pastEntry(key string, ver history.Version) *entry {
+	return &entry{
+		key: key, norm: ver.Object, recorded: true, changedAt: make([]time.Time, len(v.cols)),
+		item: source.Item{Object: ver.Object, Cells: ver.Cells, Norm: ver.Object},
 	}
-	v.at = t
-	v.sorted = nil
 }
 
 // Step moves the moment shown n changes of the pane's rows forward (n > 0)
@@ -1589,6 +1753,51 @@ func (v *View) Step(n int) (bool, error) {
 			stops = append(stops, t)
 		}
 	}
+	return v.stepOver(stops, n, "")
+}
+
+// StepRow is Step over the changes of one row alone: added, updated,
+// deleted. The start is a stop only if the row was there then.
+func (v *View) StepRow(key string, n int) (bool, error) {
+	stops, err := v.rowChanges(key)
+	if err != nil || n == 0 {
+		return false, err
+	}
+	if sp, _ := v.opts.History.Span(); v.opts.History.VersionAt(key, sp.Horizon) > 0 {
+		stops = append([]time.Time{sp.Horizon}, stops...)
+	}
+	return v.stepOver(stops, n, key)
+}
+
+// RowChanges returns the moments one row changed (RFC 3339), ascending, at
+// most the newest maxTimelineChanges.
+func (v *View) RowChanges(key string) ([]string, error) {
+	ch, err := v.rowChanges(key)
+	out := make([]string, 0, len(ch))
+	for _, t := range ch {
+		out = append(out, rfc(t))
+	}
+	return out, err
+}
+
+func (v *View) rowChanges(key string) ([]time.Time, error) {
+	if v.opts.History == nil {
+		return nil, ErrNoHistory
+	}
+	sp, ok := v.opts.History.Span()
+	if !ok {
+		return nil, ErrNoHistory
+	}
+	ch := v.opts.History.Changes(sp.Horizon, sp.Newest, func(k string) bool { return k == key })
+	return ch[max(0, len(ch)-maxTimelineChanges):], nil
+}
+
+// stepOver moves the moment n of the stops (ascending) on, clamped to them;
+// about: the row it's for.
+func (v *View) stepOver(stops []time.Time, n int, about string) (bool, error) {
+	if len(stops) == 0 {
+		return false, nil
+	}
 	// where the moment is, between stops: at a stop it's that stop; between
 	// two (or after the last, live included) back goes to the one before it,
 	// forward to the one after
@@ -1606,10 +1815,10 @@ func (v *View) Step(n int) (bool, error) {
 		to = i + n - 1
 	}
 	to = max(0, min(to, len(stops)-1))
-	if !v.at.IsZero() && stops[to].Equal(v.at) {
-		return false, nil
+	if !v.at.IsZero() && (stops[to].Equal(v.at) || stops[to].After(v.at) != (n > 0)) {
+		return false, nil // nothing that way (a row's stops can all be on the other side)
 	}
-	return true, v.SetTime(stops[to])
+	return true, v.SetTimeAbout(stops[to], about)
 }
 
 // FieldHistory is one field's values over a row's history.
@@ -1631,7 +1840,10 @@ type FieldValue struct {
 // or "norm" (the normalized version to, Detail.CurNorm; 0 = the one shown).
 // A field the noise rules drop has no history.
 func (v *View) FieldAt(key string, to, line int, which string) (FieldHistory, error) {
-	if v.opts.History == nil || !v.opts.History.Recording() {
+	if v.opts.History == nil {
+		return FieldHistory{}, ErrNoHistory
+	}
+	if _, ok := v.opts.History.Span(); !ok {
 		return FieldHistory{}, ErrNoHistory
 	}
 	d, ok := v.ObjectAt(key, to)
@@ -1677,11 +1889,14 @@ func scalar(v any) string {
 // recorded history for it).
 func (v *View) Changes(key string) int {
 	e, ok := v.entries[key]
-	if !ok || v.opts.History == nil || e.item.Norm == nil {
+	if !ok || !v.inHistory(e) {
 		return 0
 	}
 	if revisions, _ := v.RevisionDiff(key); revisions {
 		return 0
+	}
+	if first, last, ok := v.changedSince(e); ok {
+		return last + 1 - first
 	}
 	first, last := v.opts.History.Range(key)
 	return max(0, last-first)

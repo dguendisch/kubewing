@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { dispatch, toggleRecording, travel } from "../commands";
+import { discardRecording, dispatch, selectedKey, toggleRecording, travel } from "../commands";
+import { CellTooltip, type CellTooltipHandle } from "../grid/CellTooltip";
 import { useConfig } from "../store/config";
+import { Clipped } from "./Clipped";
 import { StatusMessage } from "./ErrorDetail";
 import { prettyKey, type CommandId, type FocusContext } from "../keys/keymap";
 import { bridge, paneData, setUI, useUI } from "../store/store";
 import { useResizable } from "./Resizable";
 import * as S from "../store/state";
-import { ago, at as momentAt, clock, position, setTimeline, size, useTimelines } from "../store/travel";
+import { ago, at as momentAt, clock, position, setTimeline, size, stepText, useTimelines } from "../store/travel";
+import type { Status, TravelStep } from "../transport/types";
 
 /** The pane's status from its frames (re-renders when it changes). */
 export function usePaneStatus(serverId: string | undefined) {
@@ -42,13 +45,16 @@ export function TravelBadge({ paneId, at, behind }: { paneId: string; at: string
 
 /**
  * Replaces the status line while the pane shows the past: the recorded span
- * as a bar, a tick per change of the pane's rows, the cursor at the moment
- * shown. A click on the bar goes there (snapped to a near change).
+ * as a bar, a tick per change of the pane's rows (the selected row's stand
+ * out), the cursor at the moment shown, and above it what changed then. A
+ * click on the bar goes there (snapped to a near change).
  */
 export function TravelBar({ pane, at, behind }: { pane: S.PaneState; at: string; behind?: number }) {
   const tl = useTimelines((s) => (pane.serverId ? s.byPane[pane.serverId] : undefined));
+  const st = usePaneStatus(pane.serverId);
+  const tooltip = useRef<CellTooltipHandle>(null);
   const bar = useRef<HTMLDivElement>(null);
-  const keys = { prev: useKey("travel.prev"), next: useKey("travel.next"), back: useKey("travel.back"), live: useKey("travel.live") };
+  const keys = { prev: useKey("travel.prev"), next: useKey("travel.next"), prevRow: useKey("travel.prevRow"), nextRow: useKey("travel.nextRow"), back: useKey("travel.back"), live: useKey("travel.live") };
   // relative times ("4m ago") move on
   const [, tick] = useState(0);
   useEffect(() => {
@@ -68,11 +74,32 @@ export function TravelBar({ pane, at, behind }: { pane: S.PaneState; at: string;
         );
     }, tl ? 1000 : 0);
     return () => clearTimeout(t);
-  }, [id, behind, at]);
+  }, [id, behind, at, st?.recording]);
+  // the selected row's own changes
+  const row = selectedKey(pane);
+  const [own, setOwn] = useState<{ row: string; changes: string[] }>();
+  useEffect(() => {
+    if (!id || !row) return;
+    let live = true;
+    const t = setTimeout(() => {
+      bridge()
+        .rowChanges(id, row)
+        .then(
+          (changes) => live && setOwn({ row, changes }),
+          () => live && setOwn(undefined),
+        );
+    }, own?.row === row ? 1000 : 0);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [id, row, behind]);
+  const ownTicks = own?.row === row ? own?.changes ?? [] : [];
   // gone from the past (back to live, recording stopped): the timeline goes
   useEffect(() => () => void (id && setTimeline(id, undefined)), [id]);
   const hint = [
     keys.prev && keys.next ? `${prettyKey(keys.prev)}/${prettyKey(keys.next)} change` : "",
+    keys.prevRow && keys.nextRow ? `${prettyKey(keys.prevRow)}/${prettyKey(keys.nextRow)} of this row` : "",
     keys.back ? `${prettyKey(keys.back)} 1m` : "",
     keys.live ? `${prettyKey(keys.live)} live` : "",
   ]
@@ -84,10 +111,22 @@ export function TravelBar({ pane, at, behind }: { pane: S.PaneState; at: string;
     void travel(pane.id, { to: momentAt(tl, (e.clientX - b.left) / b.width, 6 / b.width) });
   };
   return (
-    <footer role="status" aria-label="timeline" className="flex items-center gap-3 border-t border-accent bg-bg-elev px-2 py-0.5 text-fg-muted">
-      <span className="shrink-0 text-accent">
-        ⏸︎ {clock(at)} <span className="text-fg-muted">({ago(at)})</span>
-      </span>
+    <footer role="status" aria-label="timeline" className="flex flex-col gap-0.5 border-t border-accent bg-bg-elev px-2 py-0.5 text-fg-muted">
+      <div className="flex items-center gap-3">
+        <span className="shrink-0 text-accent">
+          ⏸︎ {clock(at)} <span className="text-fg-muted">({ago(at)})</span>
+        </span>
+        {tl ? <StepLine pane={pane} at={at} step={tl.step} /> : <span className="flex-1" />}
+        {pane.flash || pane.planeSwitch ? (
+          // messages show here while the timeline replaces the status line
+          <StatusMessage pane={pane} />
+        ) : (
+          // narrow, the hints give way before what changed
+          <Clipped text={hint} tooltip={tooltip} className="shrink-[100]" />
+        )}
+        <RecordButton paneId={pane.id} st={st} pushRight={false} />
+      </div>
+      <div className="flex items-center gap-3">
       <span className="shrink-0">{tl ? clock(tl.horizon) : ""}</span>
       <div
         ref={bar}
@@ -105,12 +144,17 @@ export function TravelBar({ pane, at, behind }: { pane: S.PaneState; at: string;
       >
         <div className="absolute inset-x-0 top-1/2 h-px bg-border" />
         {tl?.changes.map((c) => (
-          <div key={c} data-change={c} className="absolute top-0.5 h-2 w-px bg-changed" style={{ left: `${position(tl, c) * 100}%` }} />
+          <div key={c} data-change={c} className={`absolute top-0.5 h-2 w-px bg-changed ${ownTicks.length ? "opacity-50" : ""}`} style={{ left: `${position(tl, c) * 100}%` }} />
         ))}
+        {tl
+          ? ownTicks.map((c) => (
+              <div key={c} data-row-change={c} className="absolute top-0 h-3 w-0.5 -translate-x-1/2 bg-changed" style={{ left: `${position(tl, c) * 100}%` }} />
+            ))
+          : null}
         {tl ? <div aria-hidden className="absolute -top-0.5 h-4 w-0.5 -translate-x-1/2 bg-accent" style={{ left: `${position(tl, at) * 100}%` }} /> : null}
       </div>
-      <span className="shrink-0">now</span>
-      {behind ? <span aria-label="live changes since">+{behind} since</span> : null}
+      <span className="shrink-0">{tl?.stopped ? `stopped ${clock(tl.stopped)}` : "now"}</span>
+      {behind ? <span aria-label="live changes since" title={"changes of the rows shown since you went into the past" + (tl?.stopped ? "" : "; they are on the timeline too")} className="shrink-0">+{behind} since</span> : null}
       <span className="shrink-0">{tl ? `${tl.changes.length} changes` : ""}</span>
       {tl ? (
         <span
@@ -121,14 +165,41 @@ export function TravelBar({ pane, at, behind }: { pane: S.PaneState; at: string;
           {size(tl.bytes)} / {size(tl.budget)}
         </span>
       ) : null}
-      {pane.flash || pane.planeSwitch ? (
-        // messages show here while the timeline replaces the status line
-        <StatusMessage pane={pane} />
-      ) : (
-        <span className="shrink-0">{hint}</span>
-      )}
-      <RecordButton paneId={pane.id} on pushRight={false} />
+      </div>
+      <CellTooltip ref={tooltip} label="time-travel keys" />
     </footer>
+  );
+}
+
+/** What changed at the moment shown: the row (a click selects it), its first field, how much more; all of it on hover. */
+function StepLine({ pane, at, step }: { pane: S.PaneState; at: string; step?: TravelStep }) {
+  const tooltip = useRef<CellTooltipHandle>(null);
+  // another change: the card is the old one's
+  useEffect(() => tooltip.current?.hide(), [step?.at, step?.key]);
+  if (!step) return <span aria-label="change shown" className="min-w-0 flex-auto truncate">nothing changed up to here</span>;
+  const t = stepText(step);
+  return (
+    <span
+      aria-label="change shown"
+      className="flex min-w-0 flex-auto items-baseline gap-2"
+      onMouseMove={(e) => tooltip.current?.show(t.all, e.currentTarget.getBoundingClientRect())}
+      onMouseLeave={() => tooltip.current?.leave()}
+    >
+      {step.at !== at ? <span className="shrink-0">last change {clock(step.at)}:</span> : null}
+      <button
+        type="button"
+        aria-label={`select ${step.name}`}
+        disabled={step.row < 0}
+        className="max-w-[40%] shrink-0 truncate text-fg enabled:hover:text-accent"
+        onMouseDown={(e) => e.preventDefault()} // the table keeps the focus
+        onClick={() => setUI((s) => S.updatePane(s, pane.id, (p) => ({ ...p, selected: step.row })))}
+      >
+        {step.name}
+      </button>
+      <span className={`min-w-0 truncate ${step.what === "changed" ? "font-mono text-changed" : step.what === "added" ? "text-added" : "text-deleted"}`}>{t.what}</span>
+      {t.more ? <span className="shrink-0">{t.more}</span> : null}
+      <CellTooltip ref={tooltip} label="change details" />
+    </span>
   );
 }
 
@@ -173,20 +244,35 @@ export function FieldList() {
   );
 }
 
-/** Record changes on/off for the pane's source (shared by its splits); off by default, it costs per event. */
-export function RecordButton({ paneId, on, pushRight }: { paneId: string; on: boolean; pushRight: boolean }) {
+/** Record changes on/off for the pane's source (shared by its splits); off by default, it costs per event. Off, what was recorded is kept: its span, and a button to discard it. */
+export function RecordButton({ paneId, st, pushRight }: { paneId: string; st?: Pick<Status, "recording" | "keptFrom" | "keptTo">; pushRight: boolean }) {
   const key = useKey("history.toggleRecording");
+  const on = !!st?.recording;
+  const dropKey = useKey("history.discardRecording");
+  const kept = !on && st?.keptFrom && st.keptTo ? `${clock(st.keptFrom)}–${clock(st.keptTo)}` : "";
   return (
+    <span className={`flex shrink-0 items-center gap-3 ${pushRight ? "ml-auto" : ""}`}>
+    {kept ? (
+      <span className="flex items-center gap-1 whitespace-nowrap">
+        <span aria-label="kept recording" title="recording stopped: time-travel (t), changes (c), the change log (⇧C) and diff versions still show what was recorded">
+          recorded {kept}
+        </span>
+        <button type="button" aria-label="discard recording" title={`drop the recording (frees its memory)${dropKey ? ` (${prettyKey(dropKey)})` : ""}`} className="hover:text-fg" onMouseDown={(e) => e.preventDefault()} onClick={() => void discardRecording(paneId)}>
+          ✕
+        </button>
+      </span>
+    ) : null}
     <button
       type="button"
       aria-label="record changes"
       aria-pressed={on}
-      title={`${on ? "recording: diff versions ([ / ]) and time-travel (t); click to stop and drop the history" : "record changes: keep this source's changes, for diff versions ([ / ]) and time-travel (t); costs per event"}${key ? ` (${prettyKey(key)})` : ""}`}
-      className={`kw-button ${pushRight ? "ml-auto" : ""} shrink-0 ${on ? "text-deleted" : "hover:text-fg"}`}
+      title={`${on ? "recording: diff versions ([ / ]) and time-travel (t); click to stop (what was recorded stays)" : kept ? "start a new recording: it replaces the kept one" : "record changes: keep this source's changes, for diff versions ([ / ]) and time-travel (t); costs per event"}${key ? ` (${prettyKey(key)})` : ""}`}
+      className={`kw-button shrink-0 ${on ? "text-deleted" : "hover:text-fg"}`}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => void toggleRecording(paneId)}
     >
       <span aria-hidden>{on ? "●" : "⏸︎"}</span> {on ? "recording" : "record changes"}
     </button>
+    </span>
   );
 }

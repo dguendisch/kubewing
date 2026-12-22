@@ -4,12 +4,16 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/dguendisch/kubewing/internal/config"
 	"github.com/dguendisch/kubewing/internal/pipeline"
 	"github.com/dguendisch/kubewing/internal/source"
+	"github.com/dguendisch/kubewing/internal/view"
 )
 
+// paneColumns are a pane's shown columns as the dialog lists them, without
+// CHANGES (see TestTypeChanges).
 func paneColumns(t *testing.T, svc *Service, id string) []string {
 	t.Helper()
 	ch, err := svc.ColumnChoices(id)
@@ -18,7 +22,7 @@ func paneColumns(t *testing.T, svc *Service, id string) []string {
 	}
 	var out []string
 	for _, o := range ch.Options {
-		if o.Shown {
+		if o.Shown && o.Metric != "changes" {
 			out = append(out, o.Name)
 		}
 	}
@@ -161,6 +165,63 @@ func TestTypeMetricsPlace(t *testing.T) {
 	if err := svc.SetTypeMetrics("pods", "usage", nil, nil); err != nil {
 		t.Fatal(err)
 	}
+	if _, ok := config.OpenColumns(dir).All()["pods"]; ok {
+		t.Fatalf("saved = %+v", config.OpenColumns(dir).All())
+	}
+}
+
+// Recording shows the CHANGES column in the type's panes; hidden (saved), it
+// stays away until the next recording starts. The type's columns stay the
+// defaults all along.
+func TestTypeChanges(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	svc := New(source.NewRegistry(stormOpener{n: 1}), &recorder{}, Options{Columns: config.OpenColumns(dir)})
+	a, err := svc.Open("source: {resource: pods, namespace: ns}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close(a.Pane)
+	shown := func() bool {
+		pn, _ := svc.pane(a.Pane)
+		pn.mu.Lock()
+		defer pn.mu.Unlock()
+		pn.view.Resync()
+		f, _ := pn.view.Frame(time.Now())
+		return slices.ContainsFunc(f.Columns, func(c view.ColumnInfo) bool { return c.Changes })
+	}
+	step := func(what string, err error, want bool) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		if shown() != want {
+			t.Fatalf("%s: shown = %v", what, !want)
+		}
+	}
+	step("opened", nil, false)
+	step("recording", svc.SetRecording(a.Pane, true), true)
+	step("hidden", svc.SetTypeChanges("pods", false), false)
+	if !config.OpenColumns(dir).Get("pods").HideChanges {
+		t.Fatal("hiding isn't saved")
+	}
+	step("stopped", svc.SetRecording(a.Pane, false), false)
+	step("recording anew", svc.SetRecording(a.Pane, true), true)
+	after := "AGE"
+	step("moved", svc.SetTypeChangesPlace("pods", &after), true)
+	if m := config.OpenColumns(dir).Get("pods").Changes; m == nil || m.After != "AGE" {
+		t.Fatalf("saved place = %+v", m)
+	}
+	// the dialog saves both at once, a draft without it leaves them
+	first := ""
+	edit := config.ColumnEdit{Changes: &config.ChangesEdit{After: &first, Hide: true}}
+	step("the dialog hides it", svc.SaveColumns("pods", edit), false)
+	step("another draft", svc.SaveColumns("pods", config.ColumnEdit{}), false)
+	if tv := config.OpenColumns(dir).Get("pods"); tv.Changes == nil || tv.Changes.After != "" || !tv.HideChanges || tv.Columns != nil {
+		t.Fatalf("saved = %+v", tv)
+	}
+	edit.Changes = &config.ChangesEdit{}
+	step("back to the default", svc.SaveColumns("pods", edit), true)
+	step("discarded", svc.DiscardRecording(a.Pane), false)
 	if _, ok := config.OpenColumns(dir).All()["pods"]; ok {
 		t.Fatalf("saved = %+v", config.OpenColumns(dir).All())
 	}

@@ -20,18 +20,32 @@ const FindColumn = "MATCH"
 // findPlace is where the MATCH column goes among cols: after the column
 // named after ("" = first), else right after NAME, else second.
 func findPlace(cols []colSpec, after *string) int {
+	return placeAfter(len(cols), func(i int) string { return cols[i].info.Name }, after)
+}
+
+// placeAfter is where a column goes among n named ones: behind after ("" =
+// first), else (nil, or not among them) behind NAME.
+func placeAfter(n int, name func(i int) string, after *string) int {
+	find := func(want string) int {
+		for i := range n {
+			if strings.EqualFold(name(i), want) {
+				return i + 1
+			}
+		}
+		return 0
+	}
 	if after != nil {
 		if *after == "" {
 			return 0
 		}
-		if i := slices.IndexFunc(cols, func(c colSpec) bool { return strings.EqualFold(c.info.Name, *after) }); i >= 0 {
-			return i + 1
+		if at := find(*after); at > 0 {
+			return at
 		}
 	}
-	if i := slices.IndexFunc(cols, func(c colSpec) bool { return strings.EqualFold(c.info.Name, "NAME") }); i >= 0 {
-		return i + 1
+	if at := find("NAME"); at > 0 {
+		return at
 	}
-	return min(1, len(cols))
+	return min(1, n)
 }
 
 // SetFindAfter moves the MATCH column after another one (see Options.FindAfter).
@@ -43,6 +57,7 @@ func (v *View) SetFindAfter(after *string) {
 	v.opts.FindAfter = after
 	if v.findCol >= 0 {
 		v.setColumns(v.cols)
+		v.markStep()
 	}
 }
 

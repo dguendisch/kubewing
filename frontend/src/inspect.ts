@@ -8,10 +8,18 @@ import { logBuffers } from "./logs/buffer";
 import { useConfig } from "./store/config";
 import { font } from "./store/font";
 import { paneData, useColumns, useUI } from "./store/store";
+import { rowLocators } from "./actions/anchor";
 import * as S from "./store/state";
 import { paneIds } from "./store/layout";
 
 const paneIdsOf = (t: S.Tab) => paneIds(t.layout);
+
+/** The selected row is drawn in full, within the canvas (the grid's own bounds are its whole scroll area's). */
+function inView(p: S.PaneState): boolean | undefined {
+  const row = p.serverId ? rowLocators.get(p.serverId)?.row(p.selected) : undefined;
+  const canvas = document.querySelector(`[data-pane="${CSS.escape(p.id)}"] .kw-panel canvas`)?.getBoundingClientRect();
+  return row && canvas ? row.y >= canvas.top && row.y + row.height <= canvas.bottom + 1 : undefined;
+}
 
 /**
  * Test introspection hook: app state as data (layout, focus, panes, visible
@@ -73,12 +81,14 @@ export function inspect() {
             term: p.term,
             logs: p.logs,
             apply: p.apply,
+            changeLog: p.changeLog,
             object: p.object,
             leased: p.leased,
             pipeline: S.pipelineYAML(p.spec),
             serverId: p.serverId,
             error: p.error,
             selected: p.selected,
+            selectedInView: inView(p),
             type: p.type,
             // the type's column settings (columns.yaml)
             view: p.type ? useColumns.getState().types[p.type] : undefined,

@@ -3,8 +3,8 @@ import { newAccess } from "./access/model";
 import type { RelationshipNode } from "./transport/types";
 import type { NodeExporterColumn } from "./transport/types";
 import type { CommandId } from "./keys/keymap";
-import { bridge, paneData, setUI, useColumns, useContexts, usePortForwards, useUI } from "./store/store";
-import type { ActionKind, ApplyRequest, Batch, ClusterEntry, ColumnSpec, EditableFile, EditDecoded, MarkOp, MetricsPlace, DebugOptions, DrainOptions, JumpTarget, Launch, LogsOptions, LogsScope, OpsPodOptions, Pending, PodRef } from "./transport/types";
+import { bridge, paneData, selectRow, setUI, useColumns, useContexts, usePortForwards, useUI } from "./store/store";
+import type { ActionKind, ApplyRequest, Batch, ChangesPlace, ClusterEntry, ColumnSpec, EditableFile, EditDecoded, MarkOp, MetricsPlace, DebugOptions, DrainOptions, JumpTarget, Launch, LogsOptions, LogsScope, OpsPodOptions, Pending, PodRef, Status } from "./transport/types";
 import { useDrains, type Drain } from "./store/drains";
 import { appendOutput } from "./components/drainForm";
 import { sessions } from "./term/sessions";
@@ -14,9 +14,10 @@ import { celFromLeaf, yamlLeaf } from "./complete/cel";
 import { cursorOf, diffNavOf, findNavOf, useDiffRange, viewSlot, type Place } from "./editor/Viewer";
 import { sameLine } from "./editor/carry";
 import * as S from "./store/state";
-import { setTimeline, shifted, useTimelines } from "./store/travel";
+import { indexOf, lookAgain, moved, useChangeLogs } from "./store/changelog";
+import { hasHistory, setTimeline, shifted, useTimelines } from "./store/travel";
 import { containerChoices, initialChoice, moveChoice, needsPicker } from "./components/containers";
-import { initialColumns, metricsOn, moveShown, toConfig, toggleMetrics, type MetricGroup } from "./components/columnsForm";
+import { changesOf, initialColumns, metricsOn, moveInTable, toConfig, toggleMetrics, type MetricGroup } from "./components/columnsForm";
 import { cellChoices, initialCell, wholeRow } from "./grid/cells";
 import { nowOf, rowAt } from "./grid/rowcache";
 import { selectedText, setTextSel, useTextSel } from "./grid/textsel";
@@ -26,7 +27,8 @@ import { zoom } from "./store/config";
 import { clearLocations } from "./store/location";
 import { clusterPickerKeys } from "./components/clusterPickerKeys";
 import { moveTabMenu, runTabMenu } from "./components/tabActions";
-import { newWindow } from "./store/transfer";
+import { newWindow, onLogMessage } from "./store/transfer";
+import { windowName } from "./store/window";
 import { appliedOf, shownFields, slashTarget } from "./components/filterBarModel";
 
 /**
@@ -47,6 +49,7 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
   }
   const total = pane.serverId ? paneData.get(pane.serverId).total : 0;
   const page = 20;
+  if (pane.changeLog && !s.overlay && logCommand(pane, cmd, page)) return;
   switch (cmd) {
     case "pane.splitRight":
     case "pane.splitDown": {
@@ -371,13 +374,29 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
       return void toggleMetricColumns(pane.id, "usage");
     case "view.toggleAllocation":
       return void toggleMetricColumns(pane.id, "alloc");
+    case "view.toggleChanges":
+      return void toggleChanges(pane.id);
     case "history.toggleRecording":
       return void toggleRecording(pane.id);
+    case "history.discardRecording":
+      return void discardRecording(pane.id);
+    case "changelog.toggle":
+      return void openChangeLog(pane);
+    // the log pane's own (logCommand)
+    case "changelog.go":
+    case "changelog.only":
+    case "changelog.close":
+      return;
     case "travel.toggle":
       return void travel(pane.id, paneData.get(pane.serverId ?? "").status?.at ? { live: true } : { enter: true });
     case "travel.prev":
     case "travel.next":
       return void travel(pane.id, { step: cmd === "travel.prev" ? -1 : 1 });
+    case "travel.prevRow":
+    case "travel.nextRow": {
+      const row = selectedKey(pane);
+      return row ? void travel(pane.id, { step: cmd === "travel.prevRow" ? -1 : 1, row }) : undefined;
+    }
     case "travel.back":
     case "travel.forward":
       return void travel(pane.id, { shift: cmd === "travel.back" ? -60_000 : 60_000 });
@@ -1326,11 +1345,15 @@ export async function moveColumn(paneId: string, from: number, to: number): Prom
   const type = p.type;
   try {
     const choices = await bridge().columnChoices(p.serverId);
-    const shown = choices.options.filter((o) => o.shown && !o.missing).map((o) => o.name);
-    const next = moveShown(shown, useColumns.getState().types[type]?.columns, choices.defaults, from, to);
-    if (next === undefined) return false;
-    await bridge().setTypeColumns(type, next);
-    return true;
+    const rows = moveInTable(choices.options, paneData.get(p.serverId).columns.some((c) => c.changes), from, to);
+    const saved = useColumns.getState().types[type];
+    const columns = toConfig(rows, choices.defaults);
+    const after = changesOf(rows)?.after ?? null;
+    const [moved, movedChanges] = [JSON.stringify(columns) !== JSON.stringify(saved?.columns ?? null), after !== (saved?.changes?.after ?? null)];
+    // CHANGES first: moving the column it follows doesn't take it along then
+    if (movedChanges) await bridge().setTypeChangesPlace(type, after);
+    if (moved) await bridge().setTypeColumns(type, columns);
+    return moved || movedChanges;
   } catch (e) {
     flash(paneId, `moving the column failed: ${errorText(e)}`, true);
     return false;
@@ -1370,13 +1393,35 @@ export async function toggleMetricColumns(paneId: string, group: MetricGroup) {
 }
 
 /**
+ * c: the CHANGES column. It's there while something is recorded (every new
+ * recording shows it), so without a recording c starts one; else it hides
+ * the column, or shows it again, for the type. Hidden, the recording goes on.
+ */
+async function toggleChanges(paneId: string) {
+  const p = useUI.getState().panes[paneId];
+  if (!p?.serverId || !p.type) return;
+  const d = paneData.get(p.serverId);
+  try {
+    if (!hasHistory(d.status)) {
+      await bridge().setRecording(p.serverId, true);
+      return flash(paneId, "recording changes from now on");
+    }
+    const show = !d.columns.some((c) => c.changes);
+    await bridge().setTypeChanges(p.type, show);
+    flash(paneId, show ? "changes on" : `changes off${d.status.recording ? " (still recording)" : ""}`);
+  } catch (e) {
+    flash(paneId, `changes: ${errorText(e)}`, true);
+  }
+}
+
+/**
  * The column dialog's ⏎: Go validates and saves; the error, if any, is
  * shown in the dialog. places: the metric switches used, with where their
  * columns were when turned off (null: turned on, used up).
  */
-export async function submitColumns(type: string, columns: ColumnSpec[] | null, places: Partial<Record<MetricGroup, MetricsPlace | null>> = {}, titles?: Record<string, string>, nodeExporter: NodeExporterColumn[] = []): Promise<string | undefined> {
+export async function submitColumns(type: string, columns: ColumnSpec[] | null, places: Partial<Record<MetricGroup, MetricsPlace | null>> = {}, titles?: Record<string, string>, nodeExporter: NodeExporterColumn[] = [], changes?: ChangesPlace): Promise<string | undefined> {
   try {
-    await bridge().saveColumns(type, { columns, nodeExporter, titles: titles ?? useColumns.getState().types[type]?.titles ?? {}, places });
+    await bridge().saveColumns(type, { columns, nodeExporter, titles: titles ?? useColumns.getState().types[type]?.titles ?? {}, places, changes });
   } catch (e) {
     return String((e as Error).message ?? e);
   }
@@ -1979,6 +2024,7 @@ export async function jumpTo(paneId: string, target: JumpTarget, inSplit: boolea
 export async function openSource(paneId: string, spec: S.PaneSpec) {
   const pane = useUI.getState().panes[paneId];
   if (!pane) return;
+  if (pane.changeLog) return applySpec(paneId, spec); // no view to come back to
   if (pane.relationships || (pane.object && !pane.object.split)) setUI((x) => S.pushHistory(x, paneId, selectedKey(pane)));
   else setUI((x) => S.openHistory(x, paneId, spec, selectedKey(pane)));
   setUI((x) => S.updatePane(x, paneId, ({ object: _, relationships: __, ...p }) => p));
@@ -2001,7 +2047,7 @@ export async function openCluster(paneId: string, cluster: string, namespace: st
   const pane = useUI.getState().panes[paneId];
   if (where === "here" && pane && S.unsaved(pane)) return flash(pane.id, "unsaved changes in the editor: esc to discard them first", true);
   // a shell or log tail isn't a source to switch: a new tab keeps it
-  if (where === "tab" || !pane || (where === "here" && (pane.term || pane.logs))) setUI((x) => S.launchTab(x, cluster, namespace, spec));
+  if (where === "tab" || !pane || (where === "here" && (pane.term || pane.logs || pane.changeLog))) setUI((x) => S.launchTab(x, cluster, namespace, spec));
   else if (where === "pane") setUI((x) => S.splitWith(S.focusPane(x, paneId), spec));
   else await openSource(paneId, spec);
   if (!resource) setUI((x) => S.openOverlay(S.closeOverlay(x), { kind: "open", pane: S.focusedPane(x).id }));
@@ -2013,7 +2059,7 @@ export async function openCluster(paneId: string, cluster: string, namespace: st
  * is (its namespace and resource). Saving the form stars it.
  */
 async function favoritePane(pane: S.PaneState) {
-  if (pane.term || pane.logs) return flash(pane.id, "stars the cluster of a table pane", true);
+  if (pane.term || pane.logs || pane.changeLog) return flash(pane.id, "stars the cluster of a table pane", true);
   try {
     const line = await bridge().paneFavorite(pane.spec.context, S.ruleContext(pane), pane.spec.namespace, pane.spec.resource);
     setUI((x) => S.openOverlay(S.closeOverlay(S.focusPane(x, pane.id)), { kind: "clusters", pane: pane.id, favorite: line }));
@@ -2030,7 +2076,7 @@ async function favoritePane(pane: S.PaneState) {
  */
 async function switchPlane(pane: S.PaneState) {
   if (pane.planeSwitch && pane.planeSwitch.error === undefined) return;
-  if (pane.term || pane.logs) return flash(pane.id, "⌥⌘O switches a table pane between shoot and control plane", true);
+  if (pane.term || pane.logs || pane.changeLog) return flash(pane.id, "⌥⌘O switches a table pane between shoot and control plane", true);
   if (S.unsaved(pane)) return flash(pane.id, "unsaved changes in the editor: esc to discard them first", true);
   const pending = {};
   setUI((x) => S.updatePane(x, pane.id, (p) => ({ ...p, planeSwitch: pending })));
@@ -2066,7 +2112,7 @@ export async function openTarget(paneId: string, target: ClusterEntry, label: st
   try {
     const o = await bridge().openCluster(target);
     if (o.choices?.length) return flash(pane.id, `${target.shoot} exists in several projects: pick it in ⌘⇧O`, true);
-    await openCluster(paneId, o.cluster, o.namespace ?? "", pane.term || pane.logs ? "tab" : "here");
+    await openCluster(paneId, o.cluster, o.namespace ?? "", pane.term || pane.logs || pane.changeLog ? "tab" : "here");
   } catch (e) {
     flash(pane.id, String((e as Error)?.message ?? e), true);
   }
@@ -2163,6 +2209,8 @@ const errorText = (e: unknown) => String((e as Error)?.message ?? e);
 export async function applySpec(paneId: string, spec: S.PaneSpec, keepReselect = false) {
   const p = useUI.getState().panes[paneId];
   if (!p) return;
+  // a change log's pane becomes a table
+  if (p.changeLog) setUI((x) => S.updatePane(x, paneId, ({ changeLog: _, ...q }) => q));
   // A switch result belongs to the plane it started from. Navigating elsewhere
   // drops its status and prevents a late answer from taking over the pane.
   if (p.spec.context !== spec.context || p.spec.namespace !== spec.namespace) {
@@ -2269,29 +2317,181 @@ export async function reconnectCluster(cluster: string) {
   await bridge().reconnect(cluster).catch(() => {});
 }
 
-/** Record changes on/off for a pane's source; the status line shows it once the next frame says so. */
+/** The server pane whose source a pane's record button is for, and its recording: a change log's is its table's. */
+function recordedBy(paneId: string): { id?: string; st?: Pick<Status, "recording" | "keptFrom"> } {
+  const p = useUI.getState().panes[paneId];
+  if (p?.changeLog) return { id: p.changeLog.table, st: useChangeLogs.getState().byPane[paneId] };
+  return { id: p?.serverId, st: p?.serverId ? paneData.get(p.serverId).status : undefined };
+}
+
+/** Record changes on/off for a pane's source; the status line shows it once the next frame says so. Off, what was recorded is kept; on again replaces it. */
 export async function toggleRecording(paneId: string) {
-  const pane = useUI.getState().panes[paneId];
-  if (!pane?.serverId) return;
-  const on = !paneData.get(pane.serverId).status?.recording;
+  const { id, st } = recordedBy(paneId);
+  if (!id) return;
+  const on = !st?.recording;
   try {
-    await bridge().setRecording(pane.serverId, on);
+    await bridge().setRecording(id, on);
+    lookAgain();
+    if (on && st?.keptFrom) flash(paneId, "a new recording from now on; it replaces the last one");
   } catch (e) {
     flash(paneId, `record changes: ${(e as Error).message}`, true);
   }
 }
 
-type TravelMove = { enter: true } | { live: true } | { step: number } | { shift: number } | { start: true } | { to: string };
+/** What was recorded for a pane's source goes (and its memory); recording stops. */
+export async function discardRecording(paneId: string) {
+  const { id, st } = recordedBy(paneId);
+  if (!id || !hasHistory(st)) return flash(paneId, "no recording to drop");
+  try {
+    await bridge().discardRecording(id);
+    flash(paneId, "recording dropped");
+    lookAgain();
+  } catch (e) {
+    flash(paneId, `drop recording: ${errorText(e)}`, true);
+  }
+}
+
+/**
+ * ⇧C in a table: its change log, in a pane below it; if it's open, that one
+ * gets the keys. It lists what's recorded, so without a history it starts one.
+ */
+async function openChangeLog(pane: S.PaneState) {
+  if (!pane.serverId || pane.leased || pane.object || pane.relationships) return;
+  const open = Object.values(useUI.getState().panes).find((p) => p.changeLog?.table === pane.serverId);
+  setUI((x) => (open ? S.showPane(x, open.id) : S.openChangeLog(x, pane.id)));
+  if (hasHistory(paneData.get(pane.serverId).status)) return;
+  try {
+    await bridge().setRecording(pane.serverId, true);
+    flash(pane.id, "recording changes from now on");
+  } catch (e) {
+    flash(pane.id, `record changes: ${errorText(e)}`, true);
+  }
+}
+
+/** A change log lists one object's changes (an entry's), or all rows' again. */
+export function onlyChangesOf(paneId: string, e: { key: string; name: string } | undefined) {
+  setUI((x) => S.updateChangeLog(x, paneId, (l) => ({ ...l, only: e && { key: e.key, name: e.name } })));
+}
+
+/** The moment a change log's table shows, if it's in the past: as its frames say, or (in another window) the log's last answer. */
+export function logMoment(pane: S.PaneState): string | undefined {
+  const st = paneData.get(pane.changeLog!.table).status;
+  return st.synced ? st.at : useChangeLogs.getState().byPane[pane.id]?.at;
+}
+
+/** The commands in a change log pane: its own, moving its table in time, recording. True: done here (or nothing to do: a table's row actions). */
+function logCommand(pane: S.PaneState, cmd: CommandId, page: number): boolean {
+  const log = useChangeLogs.getState().byPane[pane.id];
+  const entries = log?.entries ?? [];
+  const cur = entries[indexOf(entries, pane.changeLog!.cur)];
+  const by = ({ "row.down": 1, "row.up": -1, "row.pageDown": page, "row.pageUp": -page, "row.first": "first", "row.last": "last" } as const)[cmd as "row.down"];
+  if (by !== undefined) {
+    setUI((x) => S.updateChangeLog(x, pane.id, (l) => ({ ...l, cur: moved(entries, l.cur, by) })));
+    return true;
+  }
+  const move = (m: TravelMove) => void moveLogTable(pane.id, m);
+  switch (cmd) {
+    case "changelog.go":
+      if (cur) goToChange(pane.id, cur);
+      return true;
+    case "changelog.only":
+      if (pane.changeLog!.only || cur) onlyChangesOf(pane.id, pane.changeLog!.only ? undefined : cur);
+      return true;
+    case "changelog.close":
+      setUI((x) => S.closePane(x, pane.id));
+      return true;
+    case "changelog.toggle": {
+      const table = S.logTable(useUI.getState(), pane.changeLog);
+      if (table) setUI((x) => S.showPane(x, table.id));
+      else flash(pane.id, log?.gone ? "its table was closed" : "its table isn't shown in this window", true);
+      return true;
+    }
+    case "travel.toggle":
+      move(logMoment(pane) ? { live: true } : { enter: true });
+      return true;
+    case "travel.prev":
+    case "travel.next":
+      move({ step: cmd === "travel.prev" ? -1 : 1 });
+      return true;
+    case "travel.prevRow":
+    case "travel.nextRow":
+      if (cur) move({ step: cmd === "travel.prevRow" ? -1 : 1, row: cur.key });
+      return true;
+    case "travel.back":
+    case "travel.forward":
+      move({ shift: cmd === "travel.back" ? -60_000 : 60_000 });
+      return true;
+    case "travel.start":
+      move({ start: true });
+      return true;
+    case "travel.live":
+      move({ live: true });
+      return true;
+  }
+  return /^(object|detail|mark|filter|table|source\.refresh|view\.(toggle|columns|logs))/.test(cmd);
+}
+
+/** ⏎ in a change log (or a click): its table as it was when the entry came, the row selected there. The log keeps the keys. */
+export function goToChange(paneId: string, e: { at: string; key: string }) {
+  setUI((x) => S.updateChangeLog(x, paneId, (l) => ({ ...l, cur: { at: e.at, key: e.key } })));
+  void moveLogTable(paneId, { to: e.at, row: e.key });
+}
+
+/** What another window's change log sends to the one its table is in; `log`: its pane there, for the answer if it can't. */
+interface LogTravel {
+  table: string;
+  move: TravelMove;
+  log: string;
+}
+
+/** Moves a change log's table in time: here, or in the window it's in. */
+async function moveLogTable(logId: string, move: TravelMove) {
+  const table = useUI.getState().panes[logId]?.changeLog?.table;
+  if (!table) return;
+  if (S.logTable(useUI.getState(), { table })) {
+    const why = await travelTable(table, move);
+    if (why) flash(logId, why, true);
+    return lookAgain();
+  }
+  const window = await bridge().paneWindow(table).catch(() => "");
+  if (!window) flash(logId, "its table was closed", true);
+  else if (window === windowName) flash(logId, elsewhere, true);
+  else await bridge().sendWindow(window, "logtravel", { table, move, log: logId } satisfies LogTravel).catch((e) => flash(logId, errorText(e), true));
+  // the answer to the next look has it (the table's window needs a moment)
+  setTimeout(lookAgain, 200);
+}
+
+const elsewhere = "its table shows something else now (⌘← there goes back to it)";
+
+/** Moves the table of a server pane shown in this window; an object open over it goes first. Why it can't, if so. */
+async function travelTable(serverId: string, move: TravelMove): Promise<string | undefined> {
+  const p = S.logTable(useUI.getState(), { table: serverId });
+  if (!p) return elsewhere;
+  if (S.unsaved(p)) return "an object with unsaved changes is open over its table";
+  if (p.object) setUI((x) => S.leaveObject(x, p.id));
+  await travel(p.id, move);
+}
+
+onLogMessage((m) => {
+  const d = m.data as LogTravel & { text: string };
+  if (m.kind === "logfailed") return flash(d.log, d.text, true);
+  void travelTable(d.table, d.move).then((text) => {
+    if (text) void bridge().sendWindow(m.from, "logfailed", { log: d.log, text }).catch(() => {});
+  });
+});
+
+type TravelMove = { enter: true } | { live: true } | { step: number; row?: string } | { shift: number } | { start: true } | { to: string; row?: string };
 
 /**
  * One time-travel call per pane at a time (each rebuilds the table in Go);
  * moves made meanwhile wait, merged: steps add up (← ← is two changes back,
  * a held arrow is one call per answer), any other move replaces them.
+ * A step's row: over that row's changes alone.
  */
 const traveling = new Map<string, TravelMove | null>();
 
 function merge(a: TravelMove | null, b: TravelMove): TravelMove {
-  if (a && "step" in a && "step" in b) return { step: a.step + b.step };
+  if (a && "step" in a && "step" in b && a.row === b.row) return { ...b, step: a.step + b.step };
   return b;
 }
 
@@ -2324,7 +2524,10 @@ async function travelOnce(paneId: string, id: string, move: TravelMove) {
     const tl = useTimelines.getState().byPane[id];
     let next;
     if ("live" in move) next = await b.setTime(id, "");
-    else if ("to" in move) next = await b.setTime(id, move.to);
+    else if ("to" in move) {
+      next = move.row === undefined ? await b.setTime(id, move.to) : await b.setTimeAbout(id, move.to, move.row);
+      if (next.step && next.step.key === move.row && next.step.row >= 0) selectRow(paneId, next.step.row, move.row);
+    }
     else if ("start" in move) next = tl ? await b.setTime(id, tl.horizon) : undefined;
     else if ("shift" in move) {
       const cur = tl ?? (await b.timeline(id));
@@ -2333,14 +2536,16 @@ async function travelOnce(paneId: string, id: string, move: TravelMove) {
     } else if ("step" in move) {
       if (move.step === 0) return;
       // past the newest change it stays there (Esc, End or t go back to live)
-      next = (await b.step(id, move.step)).timeline;
+      const r = await (move.row === undefined ? b.step(id, move.step) : b.stepRow(id, move.row, move.step));
+      if (!r.moved && move.row !== undefined) flash(paneId, `no ${move.step < 0 ? "earlier" : "later"} change of this row`);
+      next = r.timeline;
     } else {
-      // enter: recording on (if needed), then the newest change, or now if there is none
-      const wasRecording = !!paneData.get(id).status?.recording;
+      // enter: recording on (without a history), then the newest change, or now if there is none
+      const had = hasHistory(paneData.get(id).status);
       next = await b.setTime(id, new Date().toISOString());
       const r = await b.step(id, -1);
       if (r.moved) next = r.timeline;
-      if (!wasRecording) flash(paneId, "recording history from now on: the timeline starts here", false);
+      if (!had) flash(paneId, "recording history from now on: the timeline starts here", false);
     }
     setTimeline(id, next);
   } catch (e) {
@@ -2368,7 +2573,7 @@ async function openFieldHistory() {
   if (!o || o.view === "describe" || o.decode || o.edit || !pane.serverId) return;
   const cur = cursorOf(pane.id);
   if (cur.text === undefined) return;
-  if (!paneData.get(pane.serverId).status?.recording) return flash(pane.id, "field history needs record changes (⇧R in the table)", true);
+  if (!hasHistory(paneData.get(pane.serverId).status)) return flash(pane.id, "field history needs record changes (⇧R in the table)", true);
   try {
     // the line is one of the YAML view (the object) or of the diff's right side (normalized)
     const fh = await bridge().fieldHistory(pane.serverId, o.key, o.diff ? (o.version ?? 0) : 0, cur.line, o.diff ? "norm" : "yaml");

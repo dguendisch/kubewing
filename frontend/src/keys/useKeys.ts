@@ -1,16 +1,18 @@
 import { useEffect } from "react";
 import { useKubeconfigTrust } from "../transport/trust";
 import { useGCloudLogin } from "../transport/gcloud";
-import { dispatch, openLaunch } from "../commands";
+import { dispatch, logMoment, openLaunch } from "../commands";
 import { useConfig } from "../store/config";
 import { bridge, paneData, useUI } from "../store/store";
 import { tooltipKeys } from "../grid/tooltipKeys";
 import * as S from "../store/state";
 import { chord, commandIds, editorModal, editorMoves, fieldReserved, keyContexts, resolveIn, suppressedDefaults, type CommandId } from "./keymap";
 
-/** The focused pane shows the past (its frames say so). */
+/** The focused pane shows the past (its frames say so), or a change log's table does. */
 function traveling(s: S.UIState): boolean {
-  const id = S.focusedPane(s).serverId;
+  const pane = S.focusedPane(s);
+  if (pane.changeLog) return !!logMoment(pane);
+  const id = pane.serverId;
   return !!id && !!paneData.get(id).status?.at;
 }
 

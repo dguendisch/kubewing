@@ -109,4 +109,4 @@ func (v *View) pruneMarks() {
 	}
 }
 
-func markable(e *entry) bool { return e.deletedAt.IsZero() && !e.goneLater }
+func markable(e *entry) bool { return e.deletedAt.IsZero() }

@@ -41,6 +41,12 @@ type TypeView struct {
 	// they go back there.
 	Metrics    *MetricsPlace `json:"metrics,omitempty"`
 	Allocation *MetricsPlace `json:"allocation,omitempty"`
+	// Changes is where the CHANGES column goes, as Match. It isn't in Columns
+	// either (they'd no longer be the server's defaults with it): it's shown
+	// while something is recorded, unless HideChanges (which starting a
+	// recording resets).
+	Changes     *MetricsPlace `json:"changes,omitempty"`
+	HideChanges bool          `json:"hideChanges,omitempty"`
 	// Match is where the full-YAML search's MATCH column was dragged to (its
 	// After; Order unused); nil = right after NAME.
 	Match *MetricsPlace `json:"match,omitempty"`
@@ -57,7 +63,7 @@ type MetricsPlace struct {
 }
 
 func (t TypeView) clone() TypeView {
-	return TypeView{Columns: slices.Clone(t.Columns), Widths: maps.Clone(t.Widths), Titles: maps.Clone(t.Titles), Metrics: t.Metrics.clone(), Allocation: t.Allocation.clone(), Match: t.Match.clone(), NodeExporter: nodeexporter.CloneColumns(t.NodeExporter)}
+	return TypeView{Columns: slices.Clone(t.Columns), Widths: maps.Clone(t.Widths), Titles: maps.Clone(t.Titles), Metrics: t.Metrics.clone(), Allocation: t.Allocation.clone(), Changes: t.Changes.clone(), HideChanges: t.HideChanges, Match: t.Match.clone(), NodeExporter: nodeexporter.CloneColumns(t.NodeExporter)}
 }
 
 func (m *MetricsPlace) clone() *MetricsPlace {
@@ -68,7 +74,7 @@ func (m *MetricsPlace) clone() *MetricsPlace {
 }
 
 func (t TypeView) empty() bool {
-	return len(t.Columns) == 0 && len(t.Widths) == 0 && len(t.Titles) == 0 && t.Metrics == nil && t.Allocation == nil && t.Match == nil && len(t.NodeExporter) == 0
+	return len(t.Columns) == 0 && len(t.Widths) == 0 && len(t.Titles) == 0 && t.Metrics == nil && t.Allocation == nil && t.Changes == nil && !t.HideChanges && t.Match == nil && len(t.NodeExporter) == 0
 }
 
 // ColumnStore reads and writes dir/columns.yaml. dir "" keeps the settings
@@ -141,6 +147,14 @@ type ColumnEdit struct {
 	NodeExporter []nodeexporter.Column    `json:"nodeExporter"`
 	Titles       map[string]string        `json:"titles"`
 	Places       map[string]*MetricsPlace `json:"places"`
+	// Changes is what's saved of the CHANGES column; nil = unchanged.
+	Changes *ChangesEdit `json:"changes,omitempty"`
+}
+
+// ChangesEdit is TypeView's Changes (After nil = right after NAME) and HideChanges.
+type ChangesEdit struct {
+	After *string `json:"after"`
+	Hide  bool    `json:"hide"`
 }
 
 func (s *ColumnStore) SetEdit(typ string, edit ColumnEdit) error {
@@ -151,6 +165,12 @@ func (s *ColumnStore) SetEdit(typ string, edit ColumnEdit) error {
 		for group, place := range edit.Places {
 			*t.place(group) = place.clone()
 		}
+		if c := edit.Changes; c != nil {
+			t.HideChanges, t.Changes = c.Hide, nil
+			if c.After != nil {
+				t.Changes = &MetricsPlace{After: *c.After}
+			}
+		}
 	})
 }
 
@@ -159,6 +179,17 @@ const (
 	GroupUsage = "usage"
 	GroupAlloc = "alloc"
 )
+
+// SetChanges sets where the CHANGES column goes (nil = right after NAME) and saves.
+func (s *ColumnStore) SetChanges(typ string, m *MetricsPlace) error {
+	return s.update(typ, func(t *TypeView) { t.Changes = m.clone() })
+}
+
+// SetHideChanges sets whether the CHANGES column stays hidden while
+// something is recorded, and saves.
+func (s *ColumnStore) SetHideChanges(typ string, hide bool) error {
+	return s.update(typ, func(t *TypeView) { t.HideChanges = hide })
+}
 
 // SetMetrics sets where a group's metric columns go when turned on (nil =
 // right after NAME) and saves.
