@@ -164,7 +164,7 @@ export function ChangeLogView({ pane, focused }: { pane: S.PaneState; focused: b
         ) : null}
         {gone ? <span className="shrink-0 text-changed">its table was closed</span> : null}
         {pane.flash ? <StatusMessage pane={pane} className="ml-auto" /> : <Clipped text={hint} tooltip={tooltip} className="ml-auto shrink-[100]" />}
-        {gone ? null : <RecordButton paneId={pane.id} st={log} pushRight={false} />}
+        {gone ? null : <RecordButton paneId={pane.id} st={log} at={at} inLog pushRight={false} />}
       </footer>
       <CellTooltip ref={tooltip} label="change details" />
     </div>

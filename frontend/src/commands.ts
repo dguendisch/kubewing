@@ -381,14 +381,14 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
     case "history.discardRecording":
       return void discardRecording(pane.id);
     case "changelog.toggle":
-      return void openChangeLog(pane);
+      return void openChangeLog(pane.id);
     // the log pane's own (logCommand)
     case "changelog.go":
     case "changelog.only":
     case "changelog.close":
       return;
     case "travel.toggle":
-      return void travel(pane.id, paneData.get(pane.serverId ?? "").status?.at ? { live: true } : { enter: true });
+      return toggleTravel(pane.id);
     case "travel.prev":
     case "travel.next":
       return void travel(pane.id, { step: cmd === "travel.prev" ? -1 : 1 });
@@ -2355,8 +2355,9 @@ export async function discardRecording(paneId: string) {
  * ⇧C in a table: its change log, in a pane below it; if it's open, that one
  * gets the keys. It lists what's recorded, so without a history it starts one.
  */
-async function openChangeLog(pane: S.PaneState) {
-  if (!pane.serverId || pane.leased || pane.object || pane.relationships) return;
+export async function openChangeLog(paneId: string) {
+  const pane = useUI.getState().panes[paneId];
+  if (!pane?.serverId || pane.leased || pane.object || pane.relationships) return;
   const open = Object.values(useUI.getState().panes).find((p) => p.changeLog?.table === pane.serverId);
   setUI((x) => (open ? S.showPane(x, open.id) : S.openChangeLog(x, pane.id)));
   if (hasHistory(paneData.get(pane.serverId).status)) return;
@@ -2407,7 +2408,7 @@ function logCommand(pane: S.PaneState, cmd: CommandId, page: number): boolean {
       return true;
     }
     case "travel.toggle":
-      move(logMoment(pane) ? { live: true } : { enter: true });
+      toggleTravel(pane.id);
       return true;
     case "travel.prev":
     case "travel.next":
@@ -2435,6 +2436,14 @@ function logCommand(pane: S.PaneState, cmd: CommandId, page: number): boolean {
 export function goToChange(paneId: string, e: { at: string; key: string }) {
   setUI((x) => S.updateChangeLog(x, paneId, (l) => ({ ...l, cur: { at: e.at, key: e.key } })));
   void moveLogTable(paneId, { to: e.at, row: e.key });
+}
+
+/** Into the past, or back to live: a pane's table; a change log's is the table it lists. */
+export function toggleTravel(paneId: string) {
+  const p = useUI.getState().panes[paneId];
+  if (!p) return;
+  const at = p.changeLog ? logMoment(p) : paneData.get(p.serverId ?? "").status?.at;
+  void (p.changeLog ? moveLogTable : travel)(paneId, at ? { live: true } : { enter: true });
 }
 
 /** What another window's change log sends to the one its table is in; `log`: its pane there, for the answer if it can't. */

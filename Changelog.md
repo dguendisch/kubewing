@@ -7,6 +7,7 @@
 - **Recording/Time-Travel improvements**:
   - **CHANGES column** while recording (`c` hides it): how many updates each object got, when they came and, on hover, which fields changed; sort by it to find the rows that change most
   - **change log** (`⇧C`): what changed, displayed in a table; `⏎` takes the "table under recording" to that moment
+  - two icons beside **● recording** (or a stopped recording's times): time-travel to go into the past and one to open the change log
   - time travel says what changed at the moment shown (the row, the field with its old and new value), scrolls to that row, and steps through the selected row's changes alone with `⌥←` / `⌥→`
   - recordings now keep deleted objects as long as the history budget allows, not just for a minute: time travel and the change log still show the pods of an earlier rollout
   - **stopping a recording keeps it**: time travel, field history and diff versions still show what was recorded, until it's dropped (`⌃⇧R`) or a new recording replaces it

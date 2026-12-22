@@ -5517,6 +5517,50 @@ test.describe("time-travel", () => {
     expect([s.focus, s.focusedPane, Object.keys(s.panes).length]).toEqual(["table", table, 1]);
   });
 
+  test("icons beside a recording, running or stopped, go into the past and open the change log", async ({ page }) => {
+    await openTravel(page, false, "e2e-long", 160);
+    const past = page.getByRole("button", { name: "into the past" });
+    const live = page.getByRole("button", { name: "back to live" });
+    const openLog = page.getByRole("button", { name: "open change log" });
+    await expect(page.getByRole("button", { name: "record changes" })).toBeVisible();
+    await expect(past).toHaveCount(0);
+    await expect(openLog).toHaveCount(0);
+    await page.keyboard.press("Shift+R");
+    await past.click();
+    await expect(timeline(page)).toBeVisible();
+    expect((await inspect(page)).focus).toBe("table"); // the icons don't take the focus
+    await live.click();
+    await expect(timeline(page)).toHaveCount(0);
+    await openLog.click();
+    await expect(page.getByRole("region", { name: "change log" })).toBeVisible();
+    expect((await inspect(page)).focus).toBe("changelog");
+    // the log has the clock too, for its table, but no icon for itself
+    await expect(openLog).toHaveCount(1);
+    const status = page.getByLabel("change log status");
+    await status.getByRole("button", { name: "into the past" }).click();
+    await expect(timeline(page)).toBeVisible();
+    await status.getByRole("button", { name: "back to live" }).click();
+    await expect(timeline(page)).toHaveCount(0);
+    // again: the same log gets the keys, no second one
+    await openLog.click();
+    expect(Object.keys((await inspect(page)).panes)).toHaveLength(2);
+    // stopped, they stay (the log's clock too) and work on what was recorded
+    await page.keyboard.press("Shift+R");
+    await expect(page.getByLabel("kept recording")).toHaveCount(2);
+    await expect(past).toHaveCount(2);
+    await past.first().click();
+    await expect(timeline(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "record changes" }).first()).toHaveAttribute("aria-pressed", "false");
+    await live.first().click();
+    await expect(timeline(page)).toHaveCount(0);
+    await openLog.click();
+    expect((await inspect(page)).focus).toBe("changelog");
+    // dropped, they go
+    await page.keyboard.press("Control+Shift+R");
+    await expect(past).toHaveCount(0);
+    await expect(openLog).toHaveCount(0);
+  });
+
   test("⏎ in the change log shows the row in full, though the timeline then takes room from the table", async ({ page }) => {
     // the frames come after the calls' answers, as on a busy cluster (they're throttled): the row is known before the table shrinks
     await page.routeWebSocket(/\/kw-ws$/, (ws) => {

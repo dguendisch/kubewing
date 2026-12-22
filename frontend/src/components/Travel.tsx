@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { discardRecording, dispatch, selectedKey, toggleRecording, travel } from "../commands";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { discardRecording, dispatch, openChangeLog, selectedKey, toggleRecording, toggleTravel, travel } from "../commands";
 import { CellTooltip, type CellTooltipHandle } from "../grid/CellTooltip";
 import { useConfig } from "../store/config";
 import { Clipped } from "./Clipped";
@@ -124,7 +124,7 @@ export function TravelBar({ pane, at, behind }: { pane: S.PaneState; at: string;
           // narrow, the hints give way before what changed
           <Clipped text={hint} tooltip={tooltip} className="shrink-[100]" />
         )}
-        <RecordButton paneId={pane.id} st={st} pushRight={false} />
+        <RecordButton paneId={pane.id} st={st} at={at} pushRight={false} />
       </div>
       <div className="flex items-center gap-3">
       <span className="shrink-0">{tl ? clock(tl.horizon) : ""}</span>
@@ -244,12 +244,30 @@ export function FieldList() {
   );
 }
 
-/** Record changes on/off for the pane's source (shared by its splits); off by default, it costs per event. Off, what was recorded is kept: its span, and a button to discard it. */
-export function RecordButton({ paneId, st, pushRight }: { paneId: string; st?: Pick<Status, "recording" | "keptFrom" | "keptTo">; pushRight: boolean }) {
+/** Record changes on/off for the pane's source (shared by its splits); off by default, it costs per event. Off, what was recorded is kept: its span, and a button to discard it. With something recorded, icons go into the past (at: the moment shown, if it's there) and open the change log (not in the log itself: inLog). */
+export function RecordButton({ paneId, st, at, inLog, pushRight }: { paneId: string; st?: Pick<Status, "recording" | "keptFrom" | "keptTo">; at?: string; inLog?: boolean; pushRight: boolean }) {
   const key = useKey("history.toggleRecording");
   const on = !!st?.recording;
   const dropKey = useKey("history.discardRecording");
   const kept = !on && st?.keptFrom && st.keptTo ? `${clock(st.keptFrom)}–${clock(st.keptTo)}` : "";
+  // what a recording is for: beside the red button while it runs, beside its span once stopped
+  const icons = (
+    <span className="flex items-center gap-2">
+      <IconButton label={at ? "back to live" : "into the past"} title={at ? "back to live" : "time travel: the table as it was"} command="travel.toggle" lit={!!at} onClick={() => toggleTravel(paneId)}>
+        {/* a clock turned back */}
+        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+        <path d="M3 3v5h5" />
+        <path d="M12 7v5l4 2" />
+      </IconButton>
+      {inLog ? null : (
+        <IconButton label="open change log" title="change log: what changed, newest first" command="changelog.toggle" onClick={() => void openChangeLog(paneId)}>
+          {/* a list, a dot per entry */}
+          <path d="M4 5h.01M4 12h.01M4 19h.01" strokeWidth="3" />
+          <path d="M9 5h12M9 12h12M9 19h12" />
+        </IconButton>
+      )}
+    </span>
+  );
   return (
     <span className={`flex shrink-0 items-center gap-3 ${pushRight ? "ml-auto" : ""}`}>
     {kept ? (
@@ -262,6 +280,7 @@ export function RecordButton({ paneId, st, pushRight }: { paneId: string; st?: P
         </button>
       </span>
     ) : null}
+    {kept ? icons : null}
     <button
       type="button"
       aria-label="record changes"
@@ -273,6 +292,26 @@ export function RecordButton({ paneId, st, pushRight }: { paneId: string; st?: P
     >
       <span aria-hidden>{on ? "●" : "⏸︎"}</span> {on ? "recording" : "record changes"}
     </button>
+    {on ? icons : null}
     </span>
+  );
+}
+
+/** An icon in the status line for a command, its key in the hint; lit: in the accent color. */
+function IconButton({ label, title, command, lit, onClick, children }: { label: string; title: string; command: CommandId; lit?: boolean; onClick: () => void; children: ReactNode }) {
+  const key = useKey(command);
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={`${title}${key ? ` (${prettyKey(key)})` : ""}`}
+      className={`kw-button shrink-0 ${lit ? "text-accent" : "hover:text-fg"}`}
+      onMouseDown={(e) => e.preventDefault()} // the table keeps the focus
+      onClick={onClick}
+    >
+      <svg aria-hidden viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: "inline-block", verticalAlign: "-0.15em" }}>
+        {children}
+      </svg>
+    </button>
   );
 }
