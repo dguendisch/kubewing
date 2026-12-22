@@ -2359,7 +2359,7 @@ export async function discardRecording(paneId: string) {
 export async function openChangeLog(paneId: string) {
   const pane = useUI.getState().panes[paneId];
   if (!pane?.serverId || pane.leased || pane.object || pane.relationships) return;
-  const open = Object.values(useUI.getState().panes).find((p) => p.changeLog?.table === pane.serverId);
+  const open = S.changeLogOf(useUI.getState(), pane.serverId);
   setUI((x) => (open ? S.showPane(x, open.id) : S.openChangeLog(x, pane.id)));
   if (hasHistory(paneData.get(pane.serverId).status)) return;
   try {

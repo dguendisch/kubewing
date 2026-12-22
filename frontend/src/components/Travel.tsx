@@ -249,6 +249,7 @@ export function FieldList() {
 export function RecordButton({ paneId, st, at, inLog, pushRight }: { paneId: string; st?: Pick<Status, "recording" | "keptFrom" | "keptTo">; at?: string; inLog?: boolean; pushRight: boolean }) {
   const key = useKey("history.toggleRecording");
   const on = !!st?.recording;
+  const logOpen = useUI((s) => !!S.changeLogOf(s, s.panes[paneId]?.serverId));
   const dropKey = useKey("history.discardRecording");
   const kept = !on && st?.keptFrom && st.keptTo ? `${clock(st.keptFrom)}–${clock(st.keptTo)}` : "";
   // what a recording is for: beside the red button while it runs, beside its span once stopped
@@ -261,7 +262,7 @@ export function RecordButton({ paneId, st, at, inLog, pushRight }: { paneId: str
         <path d="M12 7v5l4 2" />
       </IconButton>
       {inLog ? null : (
-        <IconButton label="open change log" title="change log: what changed, newest first" command="changelog.toggle" onClick={() => void openChangeLog(paneId)}>
+        <IconButton label="open change log" title="change log: what changed, newest first" command="changelog.toggle" lit={logOpen} onClick={() => void openChangeLog(paneId)}>
           {/* a list, a dot per entry */}
           <path d="M4 5h.01M4 12h.01M4 19h.01" strokeWidth="3" />
           <path d="M9 5h12M9 12h12M9 19h12" />

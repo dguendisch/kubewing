@@ -586,7 +586,7 @@ AGE never counts as a change. Noise is ignored: `resourceVersion`, `managedField
 By default each view only keeps an object's previous version, enough for "what changed last". **Record changes** (the status line's **⏸︎ record changes**, or `⇧R` in the table) keeps every version of every object of the source, so you can step through versions and travel back in time.
 
 - It belongs to the source: all panes on that source follow.
-- Two icons beside the red **● recording** (once stopped, beside **recorded 14:02:10–14:10:02**) lead to what it's for: the clock goes into the [past](#6-time-travel) (lit there, a click is back to live), the list opens the [change log](#change-log-c).
+- Two icons beside the red **● recording** (once stopped, beside **recorded 14:02:10–14:10:02**) lead to what it's for: the clock goes into the [past](#6-time-travel) (lit there, a click is back to live), the list opens the [change log](#change-log-c) (lit while it's open, a click goes to it).
 - **Stopped** (`⇧R` again), what was recorded stays to look at: time travel, the CHANGES column, the change log, field history and the versions of a diff keep showing it, and the status line says **recorded 14:02:10–14:10:02**. Switched on again, a new recording replaces it: it doesn't go on, as everything that changed in between would look like one change.
 - `⌃⇧R` drops the recording, running or stopped, and frees its memory (also the **✕** beside a stopped one, **drop the recording** in the command palette, and **View → Drop Recording**). Closing the last pane on the source does too.
 - It's off by default because it costs CPU per event.

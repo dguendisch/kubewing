@@ -1719,6 +1719,9 @@ export function updateChangeLog(s: UIState, id: string, f: (l: ChangeLogState) =
 /** The pane of this window that shows a change log's table now (not one with it in its history, or a view split off it). */
 export const logTable = (s: UIState, l: ChangeLogState | undefined) => (l ? Object.values(s.panes).find((p) => p.serverId === l.table && !p.leased && !p.relationships) : undefined);
 
+/** The pane with a table's change log, if it's open. */
+export const changeLogOf = (s: UIState, table: string | undefined) => (table ? Object.values(s.panes).find((p) => p.changeLog?.table === table) : undefined);
+
 /** ⇧C: a table's change log, in a pane below it. */
 export function openChangeLog(s: UIState, from: string): UIState {
   const src = s.panes[from];

@@ -1999,6 +1999,7 @@ describe("change log (⇧C)", () => {
     expect(logOf(s)).toMatchObject({ id: "v2", changeLog: { table: "p1" }, type: "pods", spec: { resource: "pods", namespace: "shop" } });
     expect(logOf(s).serverId).toBeUndefined();
     expect(S.logTable(s, logOf(s).changeLog)?.id).toBe("v1");
+    expect([S.changeLogOf(table(), "p1"), S.changeLogOf(s, "p1")?.id, S.changeLogOf(s, undefined)]).toEqual([undefined, "v2", undefined]);
     // closing the log leaves the table's server pane alone, and the focus goes back to it
     const closed = S.paneFocus(S.closePane(s, "v2"));
     expect(S.orphanedServerPanes(s, closed)).toEqual([]);

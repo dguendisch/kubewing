@@ -5593,8 +5593,10 @@ test.describe("time-travel", () => {
     expect((await inspect(page)).focus).toBe("table"); // the icons don't take the focus
     await live.click();
     await expect(timeline(page)).toHaveCount(0);
+    await expect(openLog).not.toHaveClass(/text-accent/);
     await openLog.click();
     await expect(page.getByRole("region", { name: "change log" })).toBeVisible();
+    await expect(openLog).toHaveClass(/text-accent/); // lit while it's open
     expect((await inspect(page)).focus).toBe("changelog");
     // the log has the clock too, for its table, but no icon for itself
     await expect(openLog).toHaveCount(1);
