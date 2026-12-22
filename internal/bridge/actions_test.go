@@ -377,6 +377,26 @@ func TestDebugSession(t *testing.T) {
 	waitOutput(t, log, dr.Session, func(out, _ string) bool { return strings.Contains(out, `profile netadmin, target ""`) })
 	_ = svc.SessionClose(dr.Session)
 
+	// the target's mounts at their paths; a subPath one's volume whole under /volumes
+	p, _ = svc.Prepare("debug", res.Pane, "s-web-1")
+	dr, err = svc.DebugStart(p.Token, DebugOptions{Image: "busybox", Target: "app", Volumes: "mirrored"}, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ = waitOutput(t, log, dr.Session, func(out, _ string) bool { return strings.HasSuffix(out, "web-1:"+dr.Container+"$ ") })
+	if !strings.Contains(out, "mounting data → /data, conf → /volumes/conf (ro)") || !strings.Contains(out, "conf is a subPath mount in app: mounted whole at /volumes/conf") ||
+		!strings.Contains(out, `target "app", mounts data:/data conf:/volumes/conf)`) {
+		t.Errorf("mirrored: %q", out)
+	}
+	_ = svc.SessionClose(dr.Session)
+	// every pod volume, with no target
+	p, _ = svc.Prepare("debug", res.Pane, "s-web-1")
+	dr, _ = svc.DebugStart(p.Token, DebugOptions{Image: "busybox", Target: "-", Volumes: "organized"}, 0, 0)
+	waitOutput(t, log, dr.Session, func(out, _ string) bool {
+		return strings.Contains(out, "mounting data → /volumes/data, conf → /volumes/conf, cache → /volumes/cache") && strings.Contains(out, "mounts data:/volumes/data conf:/volumes/conf cache:/volumes/cache)")
+	})
+	_ = svc.SessionClose(dr.Session)
+
 	// a container that can't start: the session ends with the reason
 	p, _ = svc.Prepare("debug", res.Pane, "s-web-1")
 	dr, _ = svc.DebugStart(p.Token, DebugOptions{Image: "fail/nope"}, 0, 0)
@@ -399,6 +419,8 @@ func TestDebugSession(t *testing.T) {
 		{DebugOptions{Image: "a b"}, "needs an image"},
 		{DebugOptions{Image: "busybox", Profile: "root"}, `unknown profile "root"`},
 		{DebugOptions{Image: "busybox", Target: "nope"}, `no container "nope" to target`},
+		{DebugOptions{Image: "busybox", Target: "-", Volumes: "mirrored"}, "volumes mirrored needs a target container"},
+		{DebugOptions{Image: "busybox", Volumes: "all"}, `unknown volumes "all"`},
 	} {
 		p, _ := svc.Prepare("debug", res.Pane, "s-web-1")
 		if _, err := svc.DebugStart(p.Token, c.o, 0, 0); err == nil || !strings.Contains(err.Error(), c.want) {

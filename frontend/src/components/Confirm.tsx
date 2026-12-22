@@ -5,6 +5,7 @@ import { setUI, useUI } from "../store/store";
 import * as S from "../store/state";
 import type { DeleteOptions } from "../transport/types";
 import { ruleColor } from "./safetyStyle";
+import { debugSummary } from "./debugForm";
 import { drainFlags } from "./drainForm";
 import { SafetyLabel } from "./SafetyLabel";
 
@@ -139,7 +140,7 @@ function ConfirmBatch() {
       ) : (
       <p id="confirm-summary" className="text-fg select-text">
         {b.summary}
-        {debug ? ` (image ${debug.image}, profile ${debug.profile || "general"}${debug.target && debug.target !== "-" ? `, target ${debug.target}` : ""})` : null}
+        {debug ? ` (${debugSummary(debug)})` : null}
         {meta ? `: ${meta.text}` : null}
         {scale ? ` to ${scale.replicas}` : null}
       </p>
@@ -215,7 +216,7 @@ function ConfirmDialog() {
         {p.summary}
         {container ? ` (container ${container})` : null}
         {ops ? ` (image ${ops.image}, namespace ${ops.namespace || "default"}${ops.chroot ? ", chroot /host" : ops.hostRoot ? ", host root at /host" : ""}${ops.hostNetwork ? ", host network" : ""}${ops.pv ? `, ${ops.pv} at ${ops.mountPath}${ops.readOnly ? " (ro)" : ""}` : ""}${ops.yaml ? ", edited YAML" : ""})` : null}
-        {debug ? ` (image ${debug.image}, profile ${debug.profile || "general"}${debug.target && debug.target !== "-" ? `, target ${debug.target}` : ""})` : null}
+        {debug ? ` (${debugSummary(debug)})` : null}
         {meta ? `: ${meta.text}` : null}
         {scale ? ` to ${scale.replicas}${scale.from !== undefined ? ` (from ${scale.from})` : ""}` : null}
         {drain ? ` (${drainFlags(drain) || "kubectl's defaults"})` : null}

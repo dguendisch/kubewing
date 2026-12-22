@@ -1085,11 +1085,17 @@ Starts an ephemeral debug container in the pod, as `kubectl debug -it` does. The
 
 - the **image**: prefilled from `debug.image`, else the last one that started; `↓` lists the configured one and the last 10 (✕ on a history entry forgets it),
 - the **target** container whose processes it shares (the pod's default; empty = none),
-- the **profile**: `general`, `baseline`, `restricted`, `netadmin` (for tcpdump), `sysadmin` (privileged); default from `debug.profile`.
+- the **profile**: `general`, `baseline`, `restricted`, `netadmin` (for tcpdump), `sysadmin` (privileged); default from `debug.profile`,
+- **mount volumes**: which of the pod's volumes to mount, one of three choices, each with what it mounts; default from `debug.volumes`, else `mirrored`:
+  - `mirrored`: the target container's mounts at the same paths, read-only where they are, so `/data` in the debug shell is the app's `/data`. A file the target mounts from a volume with `subPath` (a single config file, say) can't be mounted that way in a debug container: its whole volume is mounted at `/volumes/<volume>` instead. Needs a target; a pod without containers to target starts with `none`.
+  - `organized`: every volume of the pod at `/volumes/<volume>`, also those no container mounts, and none can hide a directory of the debug image.
+  - `none`: no volumes, as `kubectl debug`.
 
-`⏎` on a highlighted suggestion only takes it into the field; the next `⏎` starts. Until the container runs, the pane shows its waiting state and the kubelet's events (`Pulling image …`); a container that can't start keeps its pane with the reason. As with `kubectl debug`, the ephemeral container stays in the pod (terminated) until the pod is gone.
+`⏎` on a highlighted suggestion only takes it into the field; the next `⏎` starts. The pane first says what it mounts where (`mounting data → /data, conf → /volumes/conf (ro)`). Until the container runs, the pane shows its waiting state and the kubelet's events (`Pulling image …`); a container that can't start keeps its pane with the reason. As with `kubectl debug`, the ephemeral container stays in the pod (terminated) until the pod is gone.
 
-With pods marked, `b` starts a debug container in each, a pane each in a new tab (see [Marking rows](#marking-rows)).
+Only the volumes the pod already has can be mounted: a pod's volumes can't be added later. The files keep their owners; with the `restricted` profile (not root) some may be unreadable. With `mirrored`, a mount over a directory the debug image needs (`/etc`, `/usr/local/bin`) hides that image's files there; `organized` avoids it.
+
+With pods marked, `b` starts a debug container in each, a pane each in a new tab (see [Marking rows](#marking-rows)). With `mirrored` and an empty target, each pod gets its own default container's mounts.
 
 ### Node shell: `n`
 
@@ -1415,6 +1421,7 @@ kubeconfigTrust:            # skip trust review for matching exec plugins; no ru
 debug:
   image: nicolaka/netshoot  # prefilled debug image
   profile: general          # general, baseline, restricted, netadmin, sysadmin
+  volumes: mirrored         # mirrored (the target's mounts), organized (all under /volumes), none
 
 opsPod:                     # node shell defaults (until a pod ran; then the last used ones)
   image: europe-docker.pkg.dev/gardener-project/releases/gardener/ops-toolbelt:latest

@@ -39,6 +39,7 @@ contexts:
 # b (debug container, as kubectl debug): defaults of the dialog
 #   image:   prefilled (else the last image that started)
 #   profile: general (default), baseline, restricted, netadmin or sysadmin
+#   volumes: mirrored (default: the target's mounts at its paths), organized (every pod volume under /volumes/<name>) or none
 debug:
   image: nicolaka/netshoot
 

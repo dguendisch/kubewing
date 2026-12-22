@@ -50,7 +50,7 @@ func (c *Cluster) Debug(ctx context.Context, namespace, pod string, d DebugSpec,
 	next := cur.DeepCopy()
 	next.Spec.EphemeralContainers = append(next.Spec.EphemeralContainers, corev1.EphemeralContainer{
 		EphemeralContainerCommon: corev1.EphemeralContainerCommon{
-			Name: d.Name, Image: d.Image, Stdin: true, TTY: true, SecurityContext: sc,
+			Name: d.Name, Image: d.Image, Stdin: true, TTY: true, SecurityContext: sc, VolumeMounts: d.VolumeMounts,
 			TerminationMessagePolicy: corev1.TerminationMessageReadFile,
 		},
 		TargetContainerName: d.Target,

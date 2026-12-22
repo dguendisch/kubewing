@@ -4,15 +4,17 @@ import { Combobox } from "../complete/Combobox";
 import { useConfig } from "../store/config";
 import { bridge, setUI, useUI } from "../store/store";
 import * as S from "../store/state";
-import type { Batch, ContainerInfo, DebugOptions, DebugProfile } from "../transport/types";
-import { checkDebug, checkDebugMany, commonTargets, imageSuggestions, initialDebug, profileCandidates, profileHints, targetCandidates } from "./debugForm";
+import { debugVolumes, type Batch, type ContainerInfo, type DebugOptions, type DebugProfile } from "../transport/types";
+import { checkDebug, checkDebugMany, commonTargets, defaultVolumes, imageSuggestions, initialDebug, profileCandidates, profileHints, targetCandidates, volumesHint } from "./debugForm";
 
 /**
  * b: a debug container (kubectl debug) in the selected pod. Asks for the
  * image (prefilled from config.yaml's debug.image, else the last one that
  * started; the last 10 are offered, from history.yaml, ✕ forgets one), the container whose
- * processes it shares (the pod's default; empty = none) and the security
- * profile, all completion fields like ⌘O's. The debug is already prepared
+ * processes it shares (the pod's default; empty = none), the security
+ * profile, all completion fields like ⌘O's, and which of the pod's volumes
+ * it mounts: radios, each with what it does (config.yaml's debug.volumes,
+ * else mirrored: the target's). The debug is already prepared
  * (the safety policy said yes); a confirmation, if the rule asks for one,
  * comes after. ⏎ on a highlighted suggestion takes it, ⏎ otherwise starts
  * (from any field); Esc cancels.
@@ -34,8 +36,8 @@ function Dialog({ serverId, rowKey, pod, batch }: { serverId?: string; rowKey?: 
   const cfg = useConfig((s) => s.config?.config.debug);
   const [containers, setContainers] = useState<ContainerInfo[]>();
   const [recent, setRecent] = useState<string[]>([]);
-  // many pods: no target typed is each pod's default
-  const [opts, setOpts] = useState<DebugOptions>(() => (batch ? { ...initialDebug(cfg, []), target: "" } : initialDebug(cfg, [])));
+  // many pods: no target typed is each pod's default, whose mounts mirrored takes
+  const [opts, setOpts] = useState<DebugOptions>(() => (batch ? { ...initialDebug(cfg, []), target: "", volumes: defaultVolumes(cfg) } : initialDebug(cfg, [])));
   const [error, setError] = useState<string>();
   const pods = batch?.rows.map((r) => r.containers ?? []);
 
@@ -57,7 +59,12 @@ function Dialog({ serverId, rowKey, pod, batch }: { serverId?: string; rowKey?: 
         (r) => {
           const cs = r.containerInfo ?? [];
           setContainers(cs);
-          setOpts((x) => (x.target ? x : { ...x, target: initialDebug(cfg, cs).target }));
+          // a target to mirror the mounts of: the configured volumes, unless changed meanwhile
+          setOpts((x) => {
+            if (x.target) return x;
+            const i = initialDebug(cfg, cs);
+            return { ...x, target: i.target, volumes: x.volumes === initialDebug(cfg, []).volumes ? i.volumes : x.volumes };
+          });
         },
         () => setContainers([]),
       );
@@ -148,6 +155,30 @@ function Dialog({ serverId, rowKey, pod, batch }: { serverId?: string; rowKey?: 
         </label>
       </div>
       <div className="text-small text-fg-muted">{profileHints[(opts.profile.trim() || "general") as DebugProfile] ?? "\u00a0"}</div>
+      <div role="radiogroup" aria-label="mount volumes" className="flex flex-col gap-1">
+        <span className="text-fg-muted">mount volumes</span>
+        {debugVolumes.map((v) => (
+          <label key={v} className="flex items-baseline gap-1.5 text-fg">
+            <input
+              type="radio"
+              name="debug-volumes"
+              aria-label={v}
+              checked={opts.volumes === v}
+              onChange={() => set("volumes")(v)}
+              // ⏎ starts, as from the other fields
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                submit(opts);
+              }}
+              className="accent-accent"
+            />
+            <span className="w-20 shrink-0">{v}</span>
+            {/* one pod: an empty target is none */}
+            <span className="text-small text-fg-muted">{volumesHint(v, pods ? opts.target : opts.target.trim() || "-")}</span>
+          </label>
+        ))}
+      </div>
       {error ? (
         <div role="alert" className="text-deleted">
           {error}

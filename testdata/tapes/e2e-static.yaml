@@ -9,7 +9,8 @@ columns:
 initial:
   - object: {apiVersion: v1, kind: Pod, metadata: {name: web-0, namespace: shop, uid: s-web-0, creationTimestamp: "2026-01-01T10:00:00Z", annotations: {kubectl.kubernetes.io/default-container: sidecar}}, spec: {containers: [{name: app, ports: [{containerPort: 8080}]}, {name: sidecar}]}, status: {phase: Running}}
     cells: [web-0, Running]
-  - object: {apiVersion: v1, kind: Pod, metadata: {name: web-1, namespace: shop, uid: s-web-1, creationTimestamp: "2026-01-01T10:00:00Z", labels: {app: web}}, spec: {containers: [{name: app, ports: [{containerPort: 8080, name: http}, {containerPort: 9090, name: metrics}]}, {name: sidecar, ports: [{containerPort: 5353, name: dns, protocol: UDP}]}]}, status: {phase: Running}}
+  # debug volumes: app mounts data, and conf with a subPath; no container mounts cache
+  - object: {apiVersion: v1, kind: Pod, metadata: {name: web-1, namespace: shop, uid: s-web-1, creationTimestamp: "2026-01-01T10:00:00Z", labels: {app: web}}, spec: {containers: [{name: app, ports: [{containerPort: 8080, name: http}, {containerPort: 9090, name: metrics}], volumeMounts: [{name: data, mountPath: /data}, {name: conf, mountPath: /etc/app/app.yaml, subPath: app.yaml, readOnly: true}]}, {name: sidecar, ports: [{containerPort: 5353, name: dns, protocol: UDP}]}], volumes: [{name: data, emptyDir: {}}, {name: conf, emptyDir: {}}, {name: cache, emptyDir: {}}]}, status: {phase: Running}}
     cells: [web-1, Running]
   - object: {apiVersion: v1, kind: Pod, metadata: {name: web-2, namespace: shop, uid: s-web-2, creationTimestamp: "2026-01-01T10:00:00Z"}, status: {phase: Running}}
     cells: [web-2, Running]

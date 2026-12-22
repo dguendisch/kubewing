@@ -640,6 +640,8 @@ export interface ConfigCheck {
 export interface DebugConfig {
   image?: string;
   profile?: DebugProfile;
+  /** "" = mirrored. */
+  volumes?: DebugVolumes;
 }
 
 /** Mirrors config.OpsPod: defaults of the ops pod dialog. */
@@ -665,6 +667,10 @@ export interface OpsPodDefaults {
 /** kubectl debug --profile values (config.DebugProfiles). */
 export const debugProfiles = ["general", "baseline", "restricted", "netadmin", "sysadmin"] as const;
 export type DebugProfile = (typeof debugProfiles)[number];
+
+/** Which of the pod's volumes a debug container mounts (config.DebugVolumes). */
+export const debugVolumes = ["mirrored", "organized", "none"] as const;
+export type DebugVolumes = (typeof debugVolumes)[number];
 
 /** Mirrors safety.Rule: the effective safety rule for one context. */
 export interface SafetyRule {
@@ -1043,6 +1049,8 @@ export interface DebugOptions {
   target: string;
   /** "" = general. */
   profile: string;
+  /** One of debugVolumes; "" = none. */
+  volumes: string;
 }
 
 /** Mirrors bridge.DebugResult. */

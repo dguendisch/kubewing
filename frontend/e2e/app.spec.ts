@@ -6341,6 +6341,44 @@ test.describe("object actions", () => {
       await expect.poll(async () => (await inspect(page)).focus).toBe("table");
     });
 
+    test("debug volumes: the target's mounts at their paths (mirrored), every pod volume under /volumes (organized)", async ({ page }) => {
+      await openStatic(page);
+      await select(page, "s-web-1"); // app mounts data, and conf with a subPath; nothing mounts cache
+      await page.keyboard.press("b");
+      let dialog = page.getByRole("dialog", { name: "debug container" });
+      let volumes = dialog.getByRole("radiogroup", { name: "mount volumes" });
+      // radios, each with what it mounts; the default: mirrored, the target's mounts
+      await expect(volumes.getByRole("radio")).toHaveCount(3);
+      await expect(volumes.getByRole("radio", { name: "mirrored" })).toBeChecked();
+      await expect(volumes.getByRole("radio", { name: "organized" })).not.toBeChecked();
+      await expect(volumes.getByRole("radio", { name: "none" })).not.toBeChecked();
+      await expect(volumes.locator("label")).toHaveText(["mirroredapp's mounts, at their paths", "organizedevery pod volume, under /volumes/<name>", "noneno volumes (as kubectl debug)"]);
+      // the descriptions are shown whole, not cut off
+      for (const d of await volumes.locator("label > span:last-child").all()) {
+        expect(await d.evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientWidth > 0)).toBe(true);
+      }
+      await page.keyboard.press("Enter");
+      await expect(dialog).toHaveCount(0);
+      // a subPath mount can't be copied: its volume whole, under /volumes
+      await expect.poll(() => termText(page)).toContain("mounting data → /data, conf → /volumes/conf (ro)");
+      expect(await termText(page)).toContain("conf is a subPath mount in app: mounted whole at /volumes/conf");
+      await expect.poll(() => termText(page)).toContain('target "app", mounts data:/data conf:/volumes/conf)');
+      await page.keyboard.press("Control+D");
+      await expect.poll(async () => (await inspect(page)).focus).toBe("table");
+
+      await page.keyboard.press("b");
+      dialog = page.getByRole("dialog", { name: "debug container" });
+      volumes = dialog.getByRole("radiogroup", { name: "mount volumes" });
+      await volumes.getByRole("radio", { name: "mirrored" }).focus();
+      await page.keyboard.press("ArrowDown"); // the next radio
+      await expect(volumes.getByRole("radio", { name: "organized" })).toBeChecked();
+      await page.keyboard.press("Enter"); // starts, from the radio too
+      await expect(dialog).toHaveCount(0);
+      await expect.poll(() => termText(page)).toContain("mounting data → /volumes/data, conf → /volumes/conf, cache → /volumes/cache");
+      await page.keyboard.press("Control+D");
+      await expect.poll(async () => (await inspect(page)).focus).toBe("table");
+    });
+
     test("debug: images that started are offered next time (history); esc cancels", async ({ page }) => {
       await openStatic(page);
       await select(page, "s-web-3");
@@ -6409,7 +6447,7 @@ test.describe("object actions", () => {
       expect(Object.values((await inspect(page)).panes).some((p) => (p as { term?: unknown }).term)).toBe(false);
     });
 
-    test("debug on a dev context: the confirmation names image, profile and target", async ({ page }) => {
+    test("debug on a dev context: the confirmation names image, profile, target and volumes", async ({ page }) => {
       await openStatic(page, "tape-dev");
       await select(page, "s-web-1");
       await page.keyboard.press("b");
@@ -6420,9 +6458,16 @@ test.describe("object actions", () => {
       await target.press("Enter");
       await expect(dialog.getByRole("alert")).toContainText('no container "nope" to target (app, sidecar; empty = none)');
       await target.fill("");
+      // no target, no mounts to mirror
+      const volumes = dialog.getByRole("radiogroup", { name: "mount volumes" });
+      await expect(volumes.getByRole("radio", { name: "mirrored" })).toBeChecked();
+      await expect(volumes).toContainText("the target's mounts, at their paths (needs a target)");
       await target.press("Enter");
+      await expect(dialog.getByRole("alert")).toContainText("volumes mirrored needs a target (without one: organized or none)");
+      await volumes.getByRole("radio", { name: "organized" }).check();
+      await page.keyboard.press("Enter");
       const confirm = page.getByRole("alertdialog", { name: "confirm debug" });
-      await expect(confirm).toContainText("debug e2e-static/web-1 -n shop on tape-dev (image nicolaka/netshoot, profile general)");
+      await expect(confirm).toContainText("debug e2e-static/web-1 -n shop on tape-dev (image nicolaka/netshoot, profile general, volumes organized)");
       await page.keyboard.press("Enter");
       await expect.poll(() => termText(page)).toContain('target ""');
       await page.keyboard.press("Control+D");

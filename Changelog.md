@@ -2,6 +2,7 @@
 ## [Unreleased]
 
 ### Added
+- **debug containers can now mount the pod's volumes**: `mirrored` (the default) mounts them where the target container has them, `organized` mounts every pod volume under `/volumes/<name>`, `none` mounts nothing as before
 - **command palette** (`⌘P`): every command by name with its key, and kubectl-style lines with completion: a target (`describe po etcd-0 -n kube-system`, names completed from the cluster), `jump to…` with the row's `⌘J` entries, clusters, tabs, panes, history and port-forwards to pick from, and pipeline stages (`| grep web | where o.spec.replicas > 1`)
 
 ### Changed

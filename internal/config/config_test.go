@@ -67,7 +67,7 @@ contexts:
 resource: {chip: false}
 plane: {chip: false}
 landscape: {chip: false}
-debug: {image: nicolaka/netshoot, profile: netadmin}
+debug: {image: nicolaka/netshoot, profile: netadmin, volumes: organized}
 opsPod: {image: ops-toolbelt:latest, namespace: kube-system, chroot: true, hostNetwork: false}
 terminal: {scrollback: 50000}
 metrics: {gauges: text}
@@ -96,7 +96,7 @@ accent: "rgb(203, 75, 22)"
 			Resource:  Resource{Chip: &no},
 			Plane:     Plane{Chip: &no},
 			Landscape: Landscape{Chip: &no},
-			Debug:     Debug{Image: "nicolaka/netshoot", Profile: "netadmin"},
+			Debug:     Debug{Image: "nicolaka/netshoot", Profile: "netadmin", Volumes: "organized"},
 			OpsPod:    OpsPod{Image: "ops-toolbelt:latest", Namespace: "kube-system", Chroot: &yes, HostNetwork: &no},
 			Terminal:  Terminal{Scrollback: 50000},
 			Metrics:   Metrics{Gauges: "text", NodeExporter: Defaults("").Config.Metrics.NodeExporter},
@@ -335,7 +335,7 @@ contexts:
   - {match: "b*", confirm: [reboot]}
   - {label: nomatch}
   - {match: "*", label: ok}
-debug: {image: busybox, profile: root}
+debug: {image: busybox, profile: root, volumes: all}
 terminal: {scrollback: 5}
 `,
 		"keybindings.yaml": `
@@ -357,7 +357,7 @@ terminal: {scrollback: 5}
 	if len(got.Theme) != 0 {
 		t.Errorf("theme: %v", got.Theme)
 	}
-	// an unknown profile falls back to kubectl's default; the image still applies
+	// an unknown profile or volumes value falls back to the default; the image still applies
 	if got.Config.Debug != (Debug{Image: "busybox"}) {
 		t.Errorf("debug: %+v", got.Config.Debug)
 	}
@@ -373,6 +373,7 @@ terminal: {scrollback: 5}
 		"contexts[3]: match is required",
 		"terminal.scrollback: 5 is not between 100 and 1000000 lines",
 		`debug.profile: unknown profile "root"`,
+		`debug.volumes: unknown "all"`,
 		"keybindings.yaml: [0]: key and command are required",
 		`theme "missing": themes/missing.yaml not found`,
 	}

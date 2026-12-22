@@ -8,6 +8,7 @@ import (
 	"io"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	k8stypes "k8s.io/apimachinery/pkg/types"
@@ -124,6 +125,8 @@ type DebugSpec struct {
 	Target string
 	// Profile is a kubectl debug --profile value (general, netadmin …).
 	Profile string
+	// VolumeMounts mount the pod's volumes (see DebugMounts).
+	VolumeMounts []corev1.VolumeMount
 	// Started is called once the container runs, before attaching.
 	Started func()
 	// Progress reports what happens until then, one line each: the

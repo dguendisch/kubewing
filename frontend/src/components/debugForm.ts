@@ -1,5 +1,5 @@
 import type { Candidate } from "../complete/complete";
-import { debugProfiles, type ContainerInfo, type DebugConfig, type DebugOptions, type DebugProfile } from "../transport/types";
+import { debugProfiles, debugVolumes, type ContainerInfo, type DebugConfig, type DebugOptions, type DebugProfile, type DebugVolumes } from "../transport/types";
 
 /** The image field's suggestions: the configured default, then recent ones (Go's history.yaml). */
 export function imageSuggestions(cfg: DebugConfig | undefined, recent: string[]): string[] {
@@ -28,6 +28,36 @@ export function targetCandidates(cs: ContainerInfo[]): Candidate[] {
 
 export const profileCandidates: Candidate[] = debugProfiles.map((p) => ({ value: p, label: p, detail: profileHints[p] }));
 
+/** Which of the pod's volumes each choice mounts. */
+export const volumesHints: Record<DebugVolumes, string> = {
+  mirrored: "the target's mounts, at its paths",
+  organized: "every pod volume, under /volumes/<name>",
+  none: "no volumes (as kubectl debug)",
+};
+
+/** What a volumes choice mounts, naming the target if there is one ("" = each pod's default, "-" = none). */
+export function volumesHint(volumes: string, target: string): string {
+  const v = volumes.trim() || "none", t = target.trim();
+  if (v !== "mirrored") return volumesHints[v as DebugVolumes] ?? "";
+  if (t === "-") return "the target's mounts, at their paths (needs a target)";
+  return `${t ? `${t}'s` : "the target's"} mounts, at their paths`;
+}
+
+/** The confirmation's details of a debug container: image, profile, target, volumes. */
+export function debugSummary(o: DebugOptions): string {
+  const target = o.target && o.target !== "-" ? `, target ${o.target}` : "";
+  const volumes = o.volumes && o.volumes !== "none" ? `, volumes ${o.volumes}` : "";
+  return `image ${o.image}, profile ${o.profile || "general"}${target}${volumes}`;
+}
+
+/** The volumes value, or what's wrong with it; mirrored needs a target. */
+function checkVolumes(volumes: string, hasTarget: boolean, none: string): { volumes: string } | { error: string } {
+  const v = volumes.trim() || "none";
+  if (!(debugVolumes as readonly string[]).includes(v)) return { error: `unknown volumes "${v}" (${debugVolumes.join(", ")})` };
+  if (v === "mirrored" && !hasTarget) return { error: `volumes mirrored needs a target (${none}: organized or none)` };
+  return { volumes: v };
+}
+
 /**
  * The dialog's values as Go takes them, or what's wrong with them. Target
  * and profile are free text (completion fields) but must name one of the
@@ -39,16 +69,25 @@ export function checkDebug(o: DebugOptions, cs: ContainerInfo[]): { opts: DebugO
   const targets = targetCandidates(cs).map((c) => c.value);
   if (target && !targets.includes(target)) return { error: `no container "${target}" to target (${targets.join(", ") || "none"}; empty = none)` };
   if (!(debugProfiles as readonly string[]).includes(profile)) return { error: `unknown profile "${profile}" (${debugProfiles.join(", ")})` };
-  return { opts: { image, target: target || "-", profile } };
+  const v = checkVolumes(o.volumes, !!target, "without one");
+  if ("error" in v) return v;
+  return { opts: { image, target: target || "-", profile, volumes: v.volumes } };
+}
+
+/** The configured volumes default: mirrored unless config.yaml says otherwise. */
+export function defaultVolumes(cfg: DebugConfig | undefined): DebugVolumes {
+  return cfg?.volumes ?? "mirrored";
 }
 
 /**
  * Initial dialog values: the configured image, else the last one that
- * started; the pod's default container as target ("" = none); the configured profile.
+ * started; the pod's default container as target ("" = none); the
+ * configured profile and volumes (mirrored needs a target: else none).
  */
 export function initialDebug(cfg: DebugConfig | undefined, cs: ContainerInfo[], recent: string[] = []): DebugOptions {
   const target = cs.find((c) => c.default)?.name ?? cs.find((c) => c.kind !== "ephemeral")?.name ?? "";
-  return { image: cfg?.image ?? recent[0] ?? "", target, profile: cfg?.profile ?? "general" };
+  const volumes = defaultVolumes(cfg) === "mirrored" && !target ? "none" : defaultVolumes(cfg);
+  return { image: cfg?.image ?? recent[0] ?? "", target, profile: cfg?.profile ?? "general", volumes };
 }
 
 /**
@@ -71,5 +110,7 @@ export function checkDebugMany(o: DebugOptions, pods: ContainerInfo[][]): { opts
   const targets = commonTargets(pods).map((c) => c.value);
   if (target && !targets.includes(target)) return { error: `not every pod has a container "${target}" (${targets.filter((t) => t !== "-").join(", ") || "none in common"}; empty = each pod's default, - = none)` };
   if (!(debugProfiles as readonly string[]).includes(profile)) return { error: `unknown profile "${profile}" (${debugProfiles.join(", ")})` };
-  return { opts: { image, target, profile } };
+  const v = checkVolumes(o.volumes, target !== "-", "empty = each pod's default; with -");
+  if ("error" in v) return v;
+  return { opts: { image, target, profile, volumes: v.volumes } };
 }

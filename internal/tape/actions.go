@@ -168,7 +168,8 @@ func (o *Opener) Exec(ctx context.Context, _, namespace, pod, container string, 
 }
 
 // Debug implements source.Actor: one pull progress line, then the echo
-// shell in the debug container (prompt pod:name). The pod is not changed.
+// shell in the debug container (prompt pod:name), after a line naming its
+// image, profile, target and volume mounts. The pod is not changed.
 // An image starting with "fail/" fails like one that can't be pulled, one
 // with "slow/" keeps pulling until the session ends.
 func (o *Opener) Debug(ctx context.Context, cluster, namespace, pod string, d source.DebugSpec, s source.ExecStreams) error {
@@ -185,7 +186,14 @@ func (o *Opener) Debug(ctx context.Context, cluster, namespace, pod string, d so
 	if d.Started != nil {
 		d.Started()
 	}
-	fmt.Fprintf(s.Stdout, "debug %s (%s, profile %s, target %q)\r\n", d.Name, d.Image, d.Profile, d.Target)
+	mounts := ""
+	for _, m := range d.VolumeMounts {
+		mounts += " " + m.Name + ":" + m.MountPath
+	}
+	if mounts != "" {
+		mounts = ", mounts" + mounts
+	}
+	fmt.Fprintf(s.Stdout, "debug %s (%s, profile %s, target %q%s)\r\n", d.Name, d.Image, d.Profile, d.Target, mounts)
 	return o.Exec(ctx, cluster, namespace, pod, d.Name, nil, s)
 }
 

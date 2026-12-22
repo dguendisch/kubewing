@@ -15,7 +15,9 @@ import (
 	"sync"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/dguendisch/kubewing/internal/config"
 	"github.com/dguendisch/kubewing/internal/normalize"
@@ -381,13 +383,15 @@ func (s *Service) runSession(window string, cols, rows int, starting bool, run f
 }
 
 // DebugOptions configure a debug container (kubectl debug --image,
-// --target, --profile).
+// --target, --profile) and which of the pod's volumes it mounts.
 type DebugOptions struct {
 	Image string `json:"image"`
 	// Target shares that container's processes; "" = the pod's default container, "-" = none.
 	Target string `json:"target"`
 	// Profile: one of config.DebugProfiles; "" = general.
 	Profile string `json:"profile"`
+	// Volumes: one of config.DebugVolumes; "" = none.
+	Volumes string `json:"volumes,omitempty"`
 }
 
 // DebugResult describes a started debug session.
@@ -436,13 +440,25 @@ func (s *Service) DebugStartIn(ctx context.Context, token string, o DebugOptions
 			return DebugResult{}, fmt.Errorf("pod %s has no container %q to target", a.Name, o.Target)
 		}
 	}
+	// volumes are immutable: the row's pod has the ones the live pod has
+	var pod corev1.Pod
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(r.item.Object.Object, &pod); err != nil {
+		return DebugResult{}, fmt.Errorf("pod %s: %w", a.Name, err)
+	}
+	mounts, mounted, err := source.DebugMounts(&pod, o.Target, o.Volumes)
+	if err != nil {
+		return DebugResult{}, err
+	}
 	name := debugName(cs)
 	// remembered once it runs: a typo or an image that can't be pulled isn't offered again
 	id := s.startPending(windowOf(ctx), cols, rows, func(ctx context.Context, st source.ExecStreams, ready func()) error {
 		dim := func(format string, args ...any) { fmt.Fprintf(st.Stdout, "\x1b[2m"+format+"\x1b[0m\r\n", args...) }
 		dim("starting %s (%s) in %s …", name, o.Image, a.Name)
+		for _, l := range mounted {
+			dim("%s", l)
+		}
 		spec := source.DebugSpec{
-			Name: name, Image: o.Image, Target: o.Target, Profile: o.Profile,
+			Name: name, Image: o.Image, Target: o.Target, Profile: o.Profile, VolumeMounts: mounts,
 			Progress: func(line string) { dim("%s", line) },
 			// remembered once it runs: a typo or an image that can't be pulled isn't offered again
 			Started: func() {

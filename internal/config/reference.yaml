@@ -62,6 +62,7 @@ landscape:                  # Gardener landscape names in pane headers
 debug:                      # debug containers (b)
   image: nicolaka/netshoot  # prefilled; none: the last image that started
   profile: general          # general, baseline, restricted, netadmin, sysadmin
+  volumes: mirrored         # the pod's volumes: mirrored (the target's mounts at its paths), organized (all under /volumes/<name>), none
 
 opsPod:                     # node shells (n): until a pod ran, then the last used ones
   image: europe-docker.pkg.dev/gardener-project/releases/gardener/ops-toolbelt:latest   # prefilled; none: the last image that started

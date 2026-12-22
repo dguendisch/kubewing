@@ -378,10 +378,17 @@ type Debug struct {
 	Image string `json:"image,omitempty"`
 	// Profile is the default security profile (see DebugProfiles); "" = general.
 	Profile string `json:"profile,omitempty"`
+	// Volumes is the default of which pod volumes to mount (see DebugVolumes); "" = mirrored.
+	Volumes string `json:"volumes,omitempty"`
 }
 
 // DebugProfiles are kubectl debug's --profile values.
 var DebugProfiles = []string{"general", "baseline", "restricted", "netadmin", "sysadmin"}
+
+// DebugVolumes say which of the pod's volumes a debug container mounts:
+// the target's mounts at their paths (mirrored), every volume under
+// /volumes/<name> (organized), or none.
+var DebugVolumes = []string{"mirrored", "organized", "none"}
 
 // Diff configures change detection.
 type Diff struct {
@@ -751,6 +758,11 @@ func load(dir string, readFile func(file string) ([]byte, error)) Effective {
 			errf("config.yaml", "debug.profile: unknown profile %q (known: %v)", p, DebugProfiles)
 		} else {
 			e.Config.Debug.Profile = p
+		}
+		if v := c.Debug.Volumes; v != "" && !slices.Contains(DebugVolumes, v) {
+			errf("config.yaml", "debug.volumes: unknown %q (known: %v)", v, DebugVolumes)
+		} else {
+			e.Config.Debug.Volumes = v
 		}
 	}
 
