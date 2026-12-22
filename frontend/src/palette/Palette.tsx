@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { marksSettled, selectedKey } from "../commands";
-import { rank, type Match } from "../complete/complete";
+import { rank, rankTerms, type Match } from "../complete/complete";
 import { useCatalog } from "../complete/useCatalog";
 import { Suggestions, useFieldCompletion } from "../complete/useFieldCompletion";
 import { CellTooltip, type CellTooltipHandle } from "../grid/CellTooltip";
@@ -115,7 +115,9 @@ function Dialog({ paneId, origin, initial }: { paneId: string; origin: FocusCont
   const query = queryOf(line, stage);
   const inSub = !!sub && stage.kind === "item";
   const candidates = inSub ? list.items.filter((c) => c.group === sub.group && c.value !== sub.value) : candidatesFor(line, stage, src);
-  const matches: Match[] = rank(query, candidates, query ? 100 : 400);
+  // commands and list entries are found by several words in any order; the other stages take one word
+  const find = stage.kind === "command" || stage.kind === "item" ? rankTerms : rank;
+  const matches: Match[] = find(query, candidates, query ? 100 : 400);
 
   // a stage's CEL or label selector argument completes over the pane's objects (stages on it, or open of its type)
   const bare = line.chips[0]?.kind === "pipe";

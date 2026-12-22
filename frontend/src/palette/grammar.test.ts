@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { rankTerms } from "../complete/complete";
 import type { ResourceType } from "../transport/types";
 import { offers } from "./applies";
 import { absorb, accept, actionOf, candidatesFor, enter, pop, stageOf, type Line, type Sources } from "./grammar";
@@ -46,6 +47,19 @@ describe("palette stages", () => {
   });
 });
 
+describe("commands by several words", () => {
+  const found = (q: string) => rankTerms(q, candidatesFor(line(q), { kind: "command" }, src)).map((m) => m.candidate.value);
+  it.each([
+    ["down split", "pane.splitDown"],
+    ["split describe", "object.describeSplit"],
+    ["describe split", "object.describeSplit"],
+    ["tab close", "tab.close"],
+    ["shell right", "terminal.splitRight"], // a word it's also found by, and one of its title
+    ["cluster fav", "cluster.favorite"],
+    ["split down", "pane.splitDown"],
+  ])("%s → %s", (q, want) => expect(found(q)[0]).toBe(want));
+});
+
 describe("typed lines become chips", () => {
   it("a kubectl line", () => {
     const l = typed("describe po etcd-0 -n kube-system ");
@@ -65,6 +79,23 @@ describe("typed lines become chips", () => {
     expect(chips(typed("logs a"))).toEqual([]);
     expect(chips(typed("logs po "))).toEqual(["command:object.logs", "type:pods"]);
     expect(chips(typed("rollout restart deploy web "))).toEqual(["command:object.restart", "type:deployments", "name:web"]);
+  });
+
+  it("waits while the words could search for another command, a type wins", () => {
+    for (const t of ["describe s", "describe split", "describe split ", "cluster fav"]) expect(chips(typed(t)), t).toEqual([]);
+    expect(chips(typed("describe sec"))).toEqual(["command:object.describe"]);
+    expect(chips(typed("logs po"))).toEqual(["command:object.logs"]);
+    // "describe node" is also a word for requests / limits
+    expect(chips(typed("describe node"))).toEqual([]);
+    expect(chips(typed("describe node n1 "))).toEqual(["command:object.describe", "type:nodes", "name:n1"]);
+  });
+
+  it("jump to…: a type stays text while it finds one of the row's entries", () => {
+    const jump = (text: string) => absorb({ chips: [{ kind: "command", value: "object.jump", label: "jump to…" }], text }, { ...src, items: [{ value: "1", label: "deployment web" }] });
+    expect(jump("deployment ").text).toBe("deployment ");
+    expect(jump("deployment we").text).toBe("deployment we");
+    expect(chips(jump("deployment db"))).toEqual(["command:object.jump", "type:deployments"]);
+    expect(chips(jump("po "))).toEqual(["command:object.jump", "type:pods"]);
   });
 
   it("an unknown type stays text", () => {

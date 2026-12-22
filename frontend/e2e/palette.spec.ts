@@ -75,6 +75,22 @@ test.describe("command palette (⌘P)", () => {
     expect((await inspect(page)).focus).toBe("table");
   });
 
+  test("several words find a command in any order", async ({ page }) => {
+    await ready(page);
+    const before = (await inspect(page)).focusedPane;
+    await page.keyboard.press("ControlOrMeta+P");
+    // "describe" alone would become a chip: not while another command has the words
+    await field(page).pressSequentially("describe split");
+    await expect(chips(page)).toHaveCount(0);
+    await expect(options(page).first()).toContainText("describe in a split");
+    await field(page).fill("");
+    await field(page).pressSequentially("down split");
+    await expect(options(page).first()).toContainText("split down");
+    await page.keyboard.press("Enter");
+    await expect(palette(page)).toHaveCount(0);
+    await expect.poll(async () => (await inspect(page)).focusedPane).not.toBe(before);
+  });
+
   test("a typed target: type and name complete, the command runs on its row, ⌘← goes back", async ({ page }) => {
     await ready(page);
     await open(page, "e2e-static");

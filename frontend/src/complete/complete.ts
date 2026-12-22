@@ -60,27 +60,67 @@ export function score(query: string, target: string): { score: number; hits: num
   return { score: Math.max(1, Math.min(SUB - 100, FUZZY + bonus - hits[0]! - len)), hits, fuzzy: true };
 }
 
+/** Matches one candidate by the best of label/aliases. */
+function matchOne(q: string, c: Candidate): Match | undefined {
+  // aliases (short names, singular, kind) can rank higher than the label
+  const label = score(q, c.label);
+  let best = label, alias: string | undefined;
+  for (const a of c.aliases ?? []) {
+    const s = score(q, a);
+    if (s.score > best.score) [best, alias] = [s, a];
+  }
+  if (best.score <= 0) return undefined;
+  // highlight wherever the match is visible: the label (even as scattered
+  // letters) and the alias if the detail shows it (short names)
+  const at = alias ? aliasInDetail(c.detail, alias) : -1;
+  const detailHits = at < 0 ? [] : best.hits.map((h) => at + h);
+  return { candidate: c, score: best.score, hits: label.hits, detailHits, fuzzy: !!best.fuzzy };
+}
+
+/** The matching candidates, best first; stable for equal scores. */
+function sorted(candidates: Candidate[], match: (c: Candidate) => Match | undefined, limit: number): Match[] {
+  const out = candidates.flatMap((c) => match(c) ?? []);
+  out.sort((a, b) => b.score - a.score);
+  return out.slice(0, limit);
+}
+
 /** Ranks candidates by the best of label/aliases; stable for equal scores. */
 export function rank(query: string, candidates: Candidate[], limit = 50): Match[] {
   const q = query.trim();
-  const out: (Match & { i: number })[] = [];
-  candidates.forEach((c, i) => {
-    // aliases (short names, singular, kind) can rank higher than the label
-    const label = score(q, c.label);
-    let best = label, alias: string | undefined;
-    for (const a of c.aliases ?? []) {
-      const s = score(q, a);
-      if (s.score > best.score) [best, alias] = [s, a];
-    }
-    if (best.score <= 0) return;
-    // highlight wherever the match is visible: the label (even as scattered
-    // letters) and the alias if the detail shows it (short names)
-    const at = alias ? aliasInDetail(c.detail, alias) : -1;
-    const detailHits = at < 0 ? [] : best.hits.map((h) => at + h);
-    out.push({ candidate: c, score: best.score, hits: label.hits, detailHits, fuzzy: !!best.fuzzy, i });
+  return sorted(candidates, (c) => matchOne(q, c), limit);
+}
+
+const termsOf = (query: string) => query.split(/\s+/).filter(Boolean);
+
+/**
+ * As rank, but the query's words are terms of their own: each must match
+ * (the label or any alias), in any order. The words as typed, in one piece,
+ * come first; else the worst matching term decides, so a candidate with a
+ * merely scattered term ranks below one that has them all.
+ */
+export function rankTerms(query: string, candidates: Candidate[], limit = 50): Match[] {
+  const terms = termsOf(query);
+  if (terms.length < 2) return rank(query, candidates, limit);
+  const phrase = terms.join(" ");
+  const union = (hits: number[][]) => [...new Set(hits.flat())].sort((a, b) => a - b);
+  return sorted(candidates, (c) => {
+    const whole = matchOne(phrase, c);
+    if (whole && !whole.fuzzy) return { ...whole, score: whole.score + 2 * EXACT };
+    const ms = terms.flatMap((t) => matchOne(t, c) ?? []);
+    if (ms.length < terms.length) return undefined;
+    const scores = ms.map((m) => m.score);
+    // the average only breaks ties of the worst
+    const score = Math.min(...scores) + scores.reduce((a, b) => a + b, 0) / scores.length / (10 * EXACT);
+    return { candidate: c, score, hits: union(ms.map((m) => m.hits)), detailHits: union(ms.map((m) => m.detailHits)), fuzzy: ms.some((m) => m.fuzzy) };
+  }, limit);
+}
+
+/** The candidate has every word of the query in one piece (no scattered letters). */
+export function hasTerms(query: string, c: Candidate): boolean {
+  return termsOf(query).every((t) => {
+    const m = matchOne(t, c);
+    return !!m && !m.fuzzy;
   });
-  out.sort((a, b) => b.score - a.score || a.i - b.i);
-  return out.slice(0, limit).map(({ i: _, ...m }) => m);
 }
 
 /** Offset of alias as a whole token in detail ("core · namespaced · crd,crds"), or -1. */

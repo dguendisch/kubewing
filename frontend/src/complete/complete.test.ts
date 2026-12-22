@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ResourceType } from "../transport/types";
-import { findResource, namespaceCandidates, rank, resourceCandidates, score } from "./complete";
+import { findResource, namespaceCandidates, rank, rankTerms, resourceCandidates, score } from "./complete";
 
 const rt = (name: string, group: string, kind: string, shortNames: string[] = [], namespaced = true): ResourceType => ({
   name,
@@ -112,6 +112,31 @@ describe("resource ranking", () => {
 
   it("respects the limit", () => {
     expect(rank("", cands, 2)).toHaveLength(2);
+  });
+});
+
+describe("several terms", () => {
+  const list = [
+    { value: "group", label: "close the tab's group" },
+    { value: "scattered", label: "table columns: lose" },
+    { value: "close", label: "close tab" },
+    { value: "shell", label: "local terminal below", aliases: ["shell"] },
+  ];
+  const found = (q: string) => rankTerms(q, list).map((m) => m.candidate.value);
+  it("each must match, in any order, in the label or an alias", () => {
+    expect(found("tab close").slice(0, 2)).toEqual(["close", "group"]);
+    expect(found("below shell")).toEqual(["shell"]);
+    expect(found("close zz")).toEqual([]);
+  });
+  it("the words in one piece come first", () => {
+    expect(rankTerms("web a", [{ value: "1", label: "a web" }, { value: "2", label: "some long web a" }])[0]!.candidate.value).toBe("2");
+  });
+  it("highlights every term", () => {
+    expect(rankTerms("tab close", list)[0]!.hits).toEqual([0, 1, 2, 3, 4, 6, 7, 8]);
+  });
+  it("one term, or none, ranks as rank does", () => {
+    expect(rankTerms("pod ", cands)).toEqual(rank("pod", cands));
+    expect(rankTerms("", cands)).toEqual(rank("", cands));
   });
 });
 

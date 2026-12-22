@@ -12,7 +12,7 @@
  * A kubectl-like line typed or pasted in one go becomes the same chips:
  * every complete token that resolves exactly at its stage is taken.
  */
-import { allCandidate, resourceCandidates, type Candidate } from "../complete/complete";
+import { allCandidate, hasTerms, resourceCandidates, type Candidate } from "../complete/complete";
 import type { CommandId } from "../keys/keymap";
 import type { ResourceType } from "../transport/types";
 import type { Offer } from "./applies";
@@ -325,8 +325,9 @@ export function enter(line: Line, pick: PaletteCandidate | undefined, hasRow = f
 /**
  * Takes every complete token of the text (followed by a space) that
  * resolves exactly at its stage, so a typed or pasted kubectl line becomes
- * chips. A command of several words waits while a longer one could still
- * be meant ("logs " could be "logs all").
+ * chips. A command waits while the words could still search for another one
+ * ("logs " could be "logs all", "describe sp" "describe in a split"), a
+ * type after jump to… while they find one of the row's entries.
  */
 export function absorb(line: Line, src: Sources): Line {
   let cur = line;
@@ -384,7 +385,8 @@ function absorbOne(line: Line, src: Sources): Line | undefined {
       // jump po etcd-0: a target instead of the cursor row's entries
       const entry = entryOf(line.chips);
       const c = entry?.target ? exactType(tok, line, src) : undefined;
-      if (!c) return undefined;
+      // "replicaset web" may as well search the entries
+      if (!c || src.items?.some((it) => !it.disabled && hasTerms(text, it))) return undefined;
       return { chips: [...line.chips, { kind: "type", value: c.value, label: c.value }], text: rest };
     }
     case "name":
@@ -401,7 +403,7 @@ function exactType(tok: string, line: Line, src: Sources): PaletteCandidate | un
   return candidatesFor(line, { kind: "type" }, src).find((c) => c.value.toLowerCase() === t || c.aliases?.some((a) => a.toLowerCase() === t));
 }
 
-/** The longest run of words naming a command exactly, unless a longer command could still be meant. */
+/** The longest run of words naming a command exactly, unless the words could still mean another command. */
 function absorbCommand(chips: Chip[], text: string, src: Sources): Line | undefined {
   if (chips.length) return undefined;
   const words = text.split(/\s+/);
@@ -414,11 +416,23 @@ function absorbCommand(chips: Chip[], text: string, src: Sources): Line | undefi
     const phrase = done.slice(0, k).join(" ").toLowerCase();
     const hit = usable.find((o) => names(o).includes(phrase));
     if (!hit) continue;
-    // "logs " could still be "logs all": wait while the word after it (typed so far) leads to a longer one
-    const probe = `${phrase} ${words[k] ?? ""}`;
-    if (src.offers.some((o) => names(o).some((n) => n !== phrase && n.startsWith(probe)))) return undefined;
+    const chip: Chip = { kind: "command", value: hit.entry.id, label: hit.entry.title, ...(hit.targetOnly ? { targetOnly: true } : {}) };
+    // "logs " could still be "logs all": wait while all that's typed leads to a longer one
+    const typed = words.join(" ").toLowerCase();
+    if (src.offers.some((o) => names(o).some((n) => n !== phrase && n.startsWith(typed)))) return undefined;
+    // "describe sp" could search for "describe in a split": wait while another command has all the words,
+    // unless the next one is a type (logs po: kubectl's reading)
+    const next = words[k];
+    const isType = !!next && !!hit.entry.target && !!exactType(next, { chips: [chip], text: "" }, src);
+    if (next && !isType && src.offers.some((o) => o !== hit && names(o).some((n) => hasWords(n, typed)))) return undefined;
     const rest = text.replace(new RegExp(`^\\s*(?:\\S+\\s+){${k}}`), "");
-    return { chips: [{ kind: "command", value: hit.entry.id, label: hit.entry.title, ...(hit.targetOnly ? { targetOnly: true } : {}) }], text: rest };
+    return { chips: [chip], text: rest };
   }
   return undefined;
+}
+
+/** Every word typed starts a word of the name. */
+function hasWords(name: string, typed: string): boolean {
+  const words = name.split(/\s+/);
+  return typed.split(/\s+/).filter(Boolean).every((t) => words.some((w) => w.startsWith(t)));
 }
