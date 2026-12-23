@@ -70,6 +70,19 @@ describe("tone", () => {
       expect(at([name], ["Unknown"], name)).toBe("warn");
     }
   });
+  it("problem detectors' node conditions are bad when True, the healthy ones beside them aren't", () => {
+    for (const type of ["ClusterNetworkProblem", "HostNetworkProblem", "FrequentKubeletRestart", "FrequentUnregisterNetDevice", "KernelDeadlock", "CperHardwareErrorFatal", "ReadonlyFilesystem", "FrequentContainerdRestart", "XfsShutdown", "CorruptDockerOverlay2", "FrequentDockerRestart"]) {
+      const name = "CONDITION: " + type;
+      expect(at([name], ["True"], name), type).toBe("bad");
+      expect(at([name], ["False"], name), type).toBe("ok");
+      expect(at([name], ["Unknown"], name), type).toBe("warn");
+    }
+    for (const type of ["Ready", "SystemdUnitsReady"]) {
+      const name = "CONDITION: " + type;
+      expect(at([name], ["True"], name), type).toBe("ok");
+      expect(at([name], ["False"], name), type).toBe("bad");
+    }
+  });
   it("discovered condition and constraint types use their status colors", () => {
     for (const name of ["CONDITION: GardenletReady", "CONSTRAINT: HibernationPossible"]) {
       for (const [value, want] of [["True", "ok"], ["False", "bad"], ["Unknown", "warn"], ["Progressing", "warn"]]) {

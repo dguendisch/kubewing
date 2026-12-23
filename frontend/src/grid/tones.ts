@@ -53,11 +53,16 @@ function condition(v: string): Tone | undefined {
   return undefined;
 }
 
+// Condition types that name a problem. The patterns cover the open-ended ones of node-problem-detector and Gardener's
+// network-problem-detector (KernelDeadlock, FrequentKubeletRestart, ClusterNetworkProblem …) and custom checks named alike.
+const problemTypes: ReadonlySet<string> = new Set(["NetworkUnavailable", "ReadonlyFilesystem", "Failed", "FailureTarget"]);
+const problemPattern = /^(Frequent|Corrupt)[A-Z]|(Pressure|Problem|Deadlock|Shutdown|Fatal)$/;
+
 /** Some condition types describe a problem or ongoing work when True. */
 function namedCondition(name: string, v: string): Tone | undefined {
   const type = name.slice("CONDITION: ".length);
   const active = type === "ResourcesProgressing" ? "warn"
-    : ["MemoryPressure", "DiskPressure", "PIDPressure", "NetworkUnavailable", "Failed", "FailureTarget"].includes(type) ? "bad" : undefined;
+    : problemTypes.has(type) || problemPattern.test(type) ? "bad" : undefined;
   if (active && v === "True") return active;
   if (active && v === "False") return "ok";
   return condition(v);
