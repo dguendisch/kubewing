@@ -1,7 +1,10 @@
 import { CanvasRenderer, CellFlags, EventEmitter, FitAddon, InputHandler, type Ghostty, type GhosttyTerminal, type IRenderable, type ITheme } from "ghostty-web";
+import { CommandTimes, commandDuration, commandTime } from "./CommandTimes";
 
 export interface Position { row: number; col: number }
 export interface Highlight { start: Position; end: Position; active?: boolean }
+/** The first key at a prompt; ⏎ on a typed or an empty line; ⌃C. */
+export type CommandInput = "typing" | "run" | "empty" | "cancel";
 interface Selection extends Highlight { block: boolean }
 export interface TextRow { text: string; columns: number[]; wrapped: boolean }
 export interface EmulatorOptions {
@@ -101,6 +104,13 @@ export class Emulator {
   private lastDragScroll = 0;
   private highlights: Highlight[] = [];
   private overlayKey = "";
+  private times?: HTMLDivElement;
+  private timesKey = "";
+  private timesShown = false;
+  /** Something was typed since the last ⏎ or ⌃C: without, ⏎ only brings another prompt. */
+  private typed = false;
+  /** When commands were run (⏎), by the rows they're on. */
+  readonly commands = new CommandTimes(this);
   /** Horizontal wheel/trackpad scrolling, in columns; unset, it's ignored. */
   onScrollX?: (columns: number) => void;
   /**
@@ -113,9 +123,12 @@ export class Emulator {
   private data = new EventEmitter<string>();
   private resized = new EventEmitter<{ cols: number; rows: number }>();
   private changed = new EventEmitter<void>();
+  private command = new EventEmitter<CommandInput>();
   readonly onData = this.data.event;
   readonly onResize = this.resized.event;
   readonly onChange = this.changed.event;
+  /** What's typed as a command, before it's sent: the cursor is still where it goes. Not in full-screen programs. */
+  readonly onCommand = this.command.event;
 
   constructor(readonly options: EmulatorOptions) {}
 
@@ -153,6 +166,9 @@ export class Emulator {
     this.overlay = document.createElement("div");
     this.overlay.className = "kw-terminal-highlights";
     this.overlay.setAttribute("aria-hidden", "true");
+    this.times = document.createElement("div");
+    this.times.className = "kw-terminal-times";
+    this.times.setAttribute("aria-hidden", "true");
     this.scrollbar = document.createElement("div");
     this.scrollbar.className = "kw-terminal-scrollbar";
     this.thumb = document.createElement("div");
@@ -163,7 +179,7 @@ export class Emulator {
     this.textarea.setAttribute("autocapitalize", "off");
     this.textarea.setAttribute("autocomplete", "off");
     this.textarea.spellcheck = false;
-    this.element.append(this.canvas, this.overlay, this.scrollbar, this.textarea);
+    this.element.append(this.canvas, this.overlay, this.times, this.scrollbar, this.textarea);
     this.renderer = new CanvasRenderer(this.canvas, o);
     drawGlyphUnderCursor(this.renderer);
     this.renderer.resize(this.cols, this.rows);
@@ -189,7 +205,7 @@ export class Emulator {
       if (e.isComposing) return;
       // InputHandler handles keydown and IME; beforeinput/insertText (mobile,
       // accessibility tools) reaches the textarea without a keydown.
-      if (!composed && e.inputType !== "insertCompositionText" && e.data) this.send(e.data);
+      if (!composed && e.inputType !== "insertCompositionText" && e.data) this.type(e.data);
       this.textarea!.value = "";
     }, { signal });
     this.textarea.addEventListener("focus", () => { if (this.wasmTerm?.hasFocusEvents()) this.send("\x1b[I"); }, { signal });
@@ -202,7 +218,7 @@ export class Emulator {
     this.inputHandler = new InputHandler(o.ghostty, this.textarea, (s) => {
       this.clearSelection();
       this.scrollToBottom();
-      this.send(s);
+      this.type(s);
     }, () => {}, undefined, undefined, (mode) => this.wasmTerm!.getMode(mode));
     const updateMouseCursor = (e: MouseEvent | KeyboardEvent) => this.updateMouseCursor(e);
     // Capture modifier changes even when the terminal consumes the key, without
@@ -279,6 +295,7 @@ export class Emulator {
       this.renderer!.render(renderable, this.force, this.historyLength - this.viewportY, this, 0);
       this.force = false;
       this.drawHighlights();
+      this.drawTimes();
       this.scrollbar!.hidden = this.historyLength === 0;
       const height = this.scrollbar!.clientHeight;
       const thumbHeight = Math.min(height, Math.max(20, height * this.rows / this.length));
@@ -300,33 +317,50 @@ export class Emulator {
       }
       const cursor = { ArrowUp: "A", ArrowDown: "B", ArrowRight: "C", ArrowLeft: "D", Home: "H", End: "F" }[e.key];
       if (cursor && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && this.wasmTerm!.getMode(1)) {
-        this.send("\x1bO" + cursor);
+        this.type("\x1bO" + cursor);
         return true;
       }
       // macOS word keys as Ghostty and iTerm send them: shells bind Esc b/f/DEL without an inputrc, unlike ESC[1;3D.
       const word = { ArrowLeft: "\x1bb", ArrowRight: "\x1bf", Backspace: "\x1b\x7f" }[e.key];
       if (word && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-        this.send(word);
+        this.type(word);
         return true;
       }
       return false;
     });
   }
   private send(s: string) { if (!this.options.disableStdin && !this.disposed) this.data.fire(s); }
+  /** Keys and text from the user (not the terminal's own responses or mouse reports). */
+  private type(s: string) {
+    const tell = (what: CommandInput) => { if (!this.options.disableStdin && !this.disposed && !this.wasmTerm!.isAlternateScreen()) this.command.fire(what); };
+    // a lone ⏎ (or ⌃J), or text pasted with line breaks into a shell without bracketed paste
+    const lone = s === "\r" || s === "\n", runs = lone || (/[\r\n]/.test(s) && !s.startsWith("\x1b"));
+    if (s === "\x03") tell("cancel"); // the line is given up
+    else if (lone) tell(this.typed ? "run" : "empty");
+    else if (s !== "\x0c") { // ⌃L only draws the prompt anew
+      if (!this.typed) tell("typing");
+      this.typed = true;
+      if (runs) tell("run");
+    }
+    if (runs || s === "\x03") this.typed = false;
+    this.send(s);
+  }
   paste(s: string) {
     if (!s || this.disposed) return;
     // Clipboard text must not end bracketed paste or inject control keys. Drop
     // C0/C1 and DEL except tabs and line breaks before adding our own framing.
     s = s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, "").replace(/\r?\n/g, "\r");
     if (!s) return;
-    this.send(this.wasmTerm!.hasBracketedPaste() ? "\x1b[200~" + s + "\x1b[201~" : s);
+    this.type(this.wasmTerm!.hasBracketedPaste() ? "\x1b[200~" + s + "\x1b[201~" : s);
   }
   hasMouseTracking() { return !this.options.disableStdin && !!this.wasmTerm?.hasMouseTracking(); }
   write(data: string | Uint8Array, callback?: () => void) {
     if (this.disposed) return;
     const bottom = this.atBottom;
     const offset = this.nativeHistory - this.historyLength;
+    this.commands.before();
     this.wasmTerm!.write(data);
+    this.commands.after(data);
     while (this.wasmTerm!.hasResponse()) {
       const response = this.wasmTerm!.readResponse();
       if (response) this.send(response); else break;
@@ -347,6 +381,7 @@ export class Emulator {
   clear() {
     this.clearSelection();
     this.wasmTerm!.write("\x1b[3J\x1b[2J\x1b[H");
+    this.commands.clear();
     this.viewportY = 0;
     this.force = true;
     this.epoch++;
@@ -363,6 +398,7 @@ export class Emulator {
     this.clearSelection();
     // SU moves the rows up under a cursor that stays put, CUU follows with it; 3J drops what SU pushed too
     this.wasmTerm!.write((top ? `\x1b[${top}S\x1b[${top}A` : "") + "\x1b[3J");
+    this.commands.clear();
     this.viewportY = 0;
     this.force = true;
     this.epoch++;
@@ -375,8 +411,10 @@ export class Emulator {
   resize(cols: number, rows: number) {
     if (cols === this.cols && rows === this.rows) return;
     const bottom = this.atBottom;
+    if (cols !== this.cols) this.commands.resizing();
     this.cols = cols; this.rows = rows;
     this.wasmTerm!.resize(cols, rows);
+    this.commands.resized();
     this.renderer!.resize(cols, rows);
     this.viewportY = bottom ? this.historyLength : Math.min(this.viewportY, this.historyLength);
     this.force = true;
@@ -455,6 +493,8 @@ export class Emulator {
     return result;
   }
   setHighlights(matches: Highlight[]) { this.highlights = matches; }
+  /** Shows when commands were run, for how long and how they failed, at the right edge of their rows. */
+  showTimes(on: boolean) { this.timesShown = on; }
   private updateMouseCursor(e?: MouseEvent | KeyboardEvent) {
     if (e) this.blockModifiers = e.metaKey && e.altKey;
     // During a drag the cursor follows its latched mode, just like selection.
@@ -526,12 +566,46 @@ export class Emulator {
       }
     }
   }
+  private drawTimes() {
+    let labels: { row: number; end?: number; right?: number; text: string; failed?: string }[] = [];
+    if (this.timesShown && !this.wasmTerm!.isAlternateScreen()) {
+      const top = this.nativeHistory - this.historyLength + this.viewportY;
+      labels = this.commands.visible(top, top + this.rows - 1).map(({ row, end, right, time, duration, code }) => ({
+        row: row - top, end, right,
+        text: (duration === undefined ? "" : commandDuration(duration) + "  ") + commandTime(time),
+        failed: code ? "exit " + code : undefined,
+      }));
+      // or the key would seem to do nothing
+      if (!this.commands.size) labels = [{ row: 0, text: "no commands run yet" }];
+    }
+    const { height, width } = this.renderer!.getMetrics();
+    const key = JSON.stringify([labels, height, width, this.cols]);
+    if (key === this.timesKey) return;
+    this.timesKey = key;
+    this.times!.replaceChildren(...labels.flatMap(({ row, end, right, text, failed }) => {
+      const label = document.createElement("div"), top = row * height + "px";
+      label.textContent = text;
+      if (failed) {
+        const span = document.createElement("span");
+        span.textContent = failed;
+        label.prepend(span, "  ");
+      }
+      Object.assign(label.style, { top, height: height + "px", lineHeight: height + "px" });
+      if (end === undefined) return [label];
+      // a line leads from the command to its label (which covers the rest of it), or to the prompt's right side
+      const cells = (right ?? this.cols) - end - 2;
+      if (cells < 1) return [label];
+      const line = document.createElement("i");
+      Object.assign(line.style, { top: (row + 0.5) * height + "px", left: (end + 1) * width + "px", width: cells * width + "px" });
+      return [line, label];
+    }));
+  }
   dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.frame);
     this.abort.abort();
     this.inputHandler?.dispose(); this.fitAddon.dispose(); this.renderer?.dispose(); this.wasmTerm?.free();
-    this.data.dispose(); this.resized.dispose(); this.changed.dispose();
+    this.data.dispose(); this.resized.dispose(); this.changed.dispose(); this.command.dispose();
     this.element?.remove();
   }
 }

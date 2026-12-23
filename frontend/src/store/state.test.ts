@@ -1188,6 +1188,14 @@ describe("terminal panes", () => {
     expect(apply(s, (x) => S.focusTerminal(x, "v2")).focus).toBe("terminal");
   });
 
+  it("command times toggle per terminal pane", () => {
+    let s = apply(S.initialState(), (x) => S.openTerminal(x, term("s1")));
+    s = apply(s, (x) => S.toggleTermTimes(x, "v2"));
+    expect(s.panes.v2!.term?.times).toBe(true);
+    expect(S.toggleTermTimes(s, "v2").panes.v2!.term?.times).toBe(false);
+    expect(S.toggleTermTimes(s, "v1").panes.v1).toBe(s.panes.v1);
+  });
+
   it("splitting a terminal pane opens a table, not a second view of the session", () => {
     let s = apply(S.initialState(), (x) => S.openTerminal(x, term("s1")));
     s = apply(s, (x) => S.splitPane(x, "row"));

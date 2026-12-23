@@ -293,7 +293,7 @@ type session struct {
 }
 
 // ExecShell is run in the container: bash if there, else sh.
-var ExecShell = []string{"sh", "-c", "command -v bash >/dev/null 2>&1 && exec bash || exec sh"}
+var ExecShell = []string{"sh", "-c", source.ContainerShell}
 
 // ExecStart redeems a prepared exec and starts a TTY session in the pod.
 // container "" picks the kubectl.kubernetes.io/default-container annotation,

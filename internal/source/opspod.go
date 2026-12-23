@@ -65,11 +65,10 @@ func (c *Cluster) OpsPod(ctx context.Context, p OpsPodSpec, s ExecStreams) error
 // OpsPodShell is what runs in the ops pod: bash, else sh; with chroot in
 // the node's root file system (mounted at /host), so it's the node's shell.
 func OpsPodShell(chroot bool) []string {
-	shell := "command -v bash >/dev/null 2>&1 && exec bash || exec sh"
 	if chroot {
-		return []string{"chroot", "/host", "sh", "-c", shell}
+		return []string{"chroot", "/host", "sh", "-c", ContainerShell}
 	}
-	return []string{"sh", "-c", shell}
+	return []string{"sh", "-c", ContainerShell}
 }
 
 // OpsPodManifest is the ops pod for p (ops-toolbelt's hacks/ops-pod). Pure.

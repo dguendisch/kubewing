@@ -537,6 +537,8 @@ export function dispatch(cmd: CommandId, opts: { repeat?: boolean } = {}) {
     case "term.clear":
       if (pane.term) sessions.clear(pane.term.session);
       return;
+    case "term.toggleTimes":
+      return setUI((x) => S.toggleTermTimes(x, pane.id));
     case "term.selectAll": {
       const session = pane.term?.session ?? pane.logs?.session;
       return void (session && selectAlls.get(session)?.());
@@ -1587,7 +1589,7 @@ function startDrain(paneId: string, what: string, context: string, session: stri
   let ended = false;
   const off = sessions.attach(session, (c) => {
     if (c instanceof Uint8Array) return update((d) => ({ ...d, ...appendOutput(d.lines, d.partial, decoder.decode(c, { stream: true })) }));
-    if ("clear" in c) return;
+    if (!("exit" in c)) return;
     ended = true;
     update((d) => ({ ...d, ...(d.partial ? appendOutput(d.lines, d.partial, "\n") : {}), exit: String(c.exit) }));
     drainEnded(session);

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { b64decode, b64encode, DEFAULT_SCROLLBACK, sessions, type Chunk } from "./sessions";
 
 const dec = new TextDecoder();
-const show = (c: Chunk) => (c instanceof Uint8Array ? dec.decode(c) : "clear" in c ? "clear" : `exit:${c.exit}`);
+const show = (c: Chunk) => (c instanceof Uint8Array ? dec.decode(c) : "clear" in c ? "clear" : "command" in c ? "command" : "started" in c ? "started" : "ended" in c ? `ended:${c.code}` : "exit" in c ? `exit:${c.exit}` : Object.keys(c)[0]!);
 
 describe("sessions", () => {
   it("buffers output until a terminal attaches, then streams", () => {
@@ -85,5 +85,32 @@ describe("sessions", () => {
     expect(first).toEqual(["old ", "clear", "new"]);
     expect(second).toEqual(["old ", "clear", "new"]);
     sessions.drop("s4");
+  });
+
+  it("the shell's marks follow the output that has them, for a terminal attaching later too", () => {
+    const enc = (t: string) => new TextEncoder().encode(t);
+    const live: string[] = [], later: string[] = [];
+    sessions.attach("s6", (c) => live.push(show(c)));
+    sessions.push("s6", enc("a\x1b]133;C\x07b\x1b]13"));
+    sessions.push("s6", enc("3;D;2\x07$ "));
+    sessions.attach("s6", (c) => later.push(show(c)));
+    for (const got of [live, later]) expect(got.filter((c) => /^(started|ended)/.test(c))).toEqual(["started", "ended:2"]);
+    expect(later).toEqual(live);
+    sessions.drop("s6");
+  });
+
+  it("a command run stays in place with its time, so a terminal attaching again shows it there too", () => {
+    const enc = (t: string) => new TextEncoder().encode(t);
+    sessions.push("s5", enc("$ ls"));
+    const before = Date.now();
+    sessions.command("s5", "run");
+    sessions.push("s5", enc("\r\n"));
+    const got: Chunk[] = [];
+    sessions.attach("s5", (c) => got.push(c));
+    expect(got.map(show)).toEqual(["$ ls", "command", "\r\n"]);
+    expect((got[1] as { command: number }).command).toBeGreaterThanOrEqual(before);
+    for (const what of ["typing", "empty", "cancel"] as const) sessions.command("s5", what);
+    expect(sessions.snapshot("s5").slice(3)).toEqual([{ typing: true }, { command: expect.any(Number), empty: true }, { cancelled: true }]);
+    sessions.drop("s5");
   });
 });

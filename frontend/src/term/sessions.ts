@@ -1,3 +1,6 @@
+import type { CommandInput } from "./Emulator";
+import { MarkScanner, type ShellMark } from "./shellMarks";
+
 /**
  * Terminal session output, outside React (high-frequency, like pane frames):
  * the bridge pushes chunks, terminals write them straight into terminal.
@@ -6,8 +9,12 @@
  * terminal that mounts again (React StrictMode, a pane moving) shows the same
  * screen instead of an empty one.
  */
-/** Output, the session's end, or a clear (⌘K), kept in place so a replay clears there too. */
-export type Chunk = Uint8Array | { exit: number | string } | { clear: true };
+/**
+ * Output, the session's end, or, kept in place so a replay does the same
+ * there: a clear (⌘K), a command typed, run (⏎) at a time (ms) or given up (⌃C), and the
+ * shell's word that it started or ended, right after the output that has it.
+ */
+export type Chunk = Uint8Array | { exit: number | string } | { clear: true } | { command: number; empty?: true } | { typing: true } | { cancelled: true } | ShellMark;
 type Listener = (chunk: Chunk) => void;
 
 /** Default terminal scrollback (lines), as config.DefaultScrollback. */
@@ -20,6 +27,7 @@ class Sessions {
   private listeners = new Map<string, Listener>();
   private transcript = new Map<string, Chunk[]>();
   private sizes = new Map<string, number>();
+  private scanners = new Map<string, MarkScanner>();
   /** Transcript bound per session; follows the scrollback (setScrollback). */
   private max = DEFAULT_SCROLLBACK * BYTES_PER_LINE;
 
@@ -39,6 +47,10 @@ class Sessions {
     this.transcript.set(id, buf);
     this.sizes.set(id, size);
     this.listeners.get(id)?.(chunk);
+    if (!(chunk instanceof Uint8Array)) return;
+    let scanner = this.scanners.get(id);
+    if (!scanner) this.scanners.set(id, (scanner = new MarkScanner()));
+    for (const mark of scanner.scan(chunk)) this.push(id, mark);
   }
 
   /** Attaches the terminal for a session; replays the transcript first. */
@@ -55,11 +67,17 @@ class Sessions {
     this.push(id, { clear: true });
   }
 
+  /** What's typed as a command at the cursor, now. */
+  command(id: string, what: CommandInput) {
+    this.push(id, what === "typing" ? { typing: true } : what === "cancel" ? { cancelled: true } : { command: Date.now(), ...(what === "empty" ? { empty: true } : {}) });
+  }
+
   /** Forgets a session (its pane is gone). */
   drop(id: string) {
     this.listeners.delete(id);
     this.transcript.delete(id);
     this.sizes.delete(id);
+    this.scanners.delete(id);
   }
 
   /** The transcript as it stands (a pane moving to another window takes it along). */

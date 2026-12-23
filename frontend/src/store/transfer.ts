@@ -12,7 +12,7 @@
  * even while the shell keeps printing.
  */
 import type { Timeline, LogLine, LogStream, WindowMessage } from "../transport/types";
-import { sessions, b64decode } from "../term/sessions";
+import { sessions, b64decode, type Chunk } from "../term/sessions";
 import { logBuffers } from "../logs/buffer";
 import { setTimeline, useTimelines } from "./travel";
 import { bridge, onWindowMessage, paneData, setUI, useUI } from "./store";
@@ -26,7 +26,7 @@ import { windowName } from "./window";
 export interface PaneHandoff {
   pane: S.PaneState;
   /** A shell's transcript (base64 chunks; the exit, if it ended). */
-  transcript?: { data?: string; exit?: string | number; clear?: true }[];
+  transcript?: ({ data: string } | Exclude<Chunk, Uint8Array>)[];
   logs?: { lines: LogLine[]; streams: LogStream[]; containers?: string[]; dropped: number };
   timeline?: Timeline;
 }
@@ -90,7 +90,7 @@ async function handOver(paneIds: string[], target: string, send: (panes: PaneHan
   await Promise.all(sessionIds.filter((id) => cut[id] !== undefined).map((id) => waitFor(id, cut[id]!)));
   const snapshots = panes.map((pane) => {
     const h: PaneHandoff = { pane: { ...pane, flash: undefined, planeSwitch: undefined } };
-    if (pane.term) h.transcript = sessions.snapshot(pane.term.session).map((c) => (c instanceof Uint8Array ? { data: encode(c) } : "clear" in c ? c : { exit: c.exit }));
+    if (pane.term) h.transcript = sessions.snapshot(pane.term.session).map((c) => (c instanceof Uint8Array ? { data: encode(c) } : c));
     if (pane.logs) {
       const b = logBuffers.get(pane.logs.session);
       h.logs = { lines: b.lines, streams: b.streams, containers: b.containers, dropped: b.dropped };
@@ -192,7 +192,7 @@ function restore(h: PaneHandoff) {
   if (h.pane.term && h.transcript) {
     sessions.prepend(
       h.pane.term.session,
-      h.transcript.map((c) => (c.data !== undefined ? b64decode(c.data) : c.clear ? { clear: true as const } : { exit: c.exit ?? "" })),
+      h.transcript.map((c) => ("data" in c ? b64decode(c.data) : c)),
     );
   }
   if (h.pane.logs && h.logs) logBuffers.prepend(h.pane.logs.session, h.logs);

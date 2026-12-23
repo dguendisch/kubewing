@@ -9,6 +9,7 @@ What's not done yet. What works is in the [Manual](Manual.md), how it's built in
 ## Follow-ups of done features
 
 - **RBAC:** resource-first “who can do this?” searches. Shipped: [access checks for the current connection, service accounts and users](Manual.md#access-checks), service-account grants and role recipients in [RBAC views](Manual.md#rbac-views).
+- **Command times (`⌘⇧E`):** a list of the commands to jump to; duration and exit code in debug containers (the marks would have to go into the pod's spec, where they stay) and in `sh`.
 - **Terminal renderer:** programming ligatures in shell/log canvases; native WKWebView input/clipboard smoke coverage.
 - **Pane location:** clusters from a plain kubeconfig (not opened with `⌘⇧O`/`⌘J`, no gardenlogin) recognized from inside (a shoot's `kube-system/shoot-info` config map, a seed's gardenlet in `garden`), shared with the jump menu's follow-up.
 - **Port-forward reconnects:** a service's forward watching its pod (deleted, not ready: move to another before a client's connection fails, not only once the connection breaks); the dead-connection watch for the plain-SPDY fallback too; keeping the local ports bound while a forward is lost (clients would wait instead of being refused); restoring forwards at launch. Shipped: [lost connections](Manual.md#lost-connections).

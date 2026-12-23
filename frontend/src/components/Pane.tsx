@@ -170,6 +170,7 @@ export function Pane({ id }: { id: string }) {
               session={pane.term.session}
               focused={termFocused}
               find={pane.term.find}
+              times={pane.term.times}
               onFindResult={setFindResult}
               onInput={(d) => {
                 if (!pane.term!.typed) setUI((s) => S.termTyped(s, id));

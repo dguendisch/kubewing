@@ -129,6 +129,7 @@ func (o *Opener) Exec(ctx context.Context, _, namespace, pod, container string, 
 			}
 		}
 	}()
+	begun := ""
 	for {
 		select {
 		case <-ctx.Done():
@@ -137,10 +138,19 @@ func (o *Opener) Exec(ctx context.Context, _, namespace, pod, container string, 
 			if !ok {
 				return nil // stdin ended: the shell is done
 			}
+			if head, goesOn := strings.CutSuffix(l, "\\"); goesOn { // the command goes on after a continuation prompt
+				begun += head
+				fmt.Fprint(s.Stdout, "> ")
+				continue
+			}
+			l, begun = begun+l, ""
 			f := strings.Fields(l)
+			if len(f) > 0 {
+				fmt.Fprint(s.Stdout, "\x1b]133;C\a") // as a real shell marks its commands (source.ContainerShell)
+			}
+			code := 0
 			switch {
 			case len(f) > 0 && f[0] == "exit":
-				code := 0
 				if len(f) > 1 {
 					code, _ = strconv.Atoi(f[1])
 				}
@@ -159,8 +169,13 @@ func (o *Opener) Exec(ctx context.Context, _, namespace, pod, container string, 
 				mu.Lock()
 				fmt.Fprintf(s.Stdout, "%dx%d\r\n", size.Cols, size.Rows)
 				mu.Unlock()
+			case len(f) == 2 && f[0] == "fail": // "fail N": a command that exits with N
+				code, _ = strconv.Atoi(f[1])
 			case len(f) > 0:
 				fmt.Fprintf(s.Stdout, "%s\r\n", l)
+			}
+			if len(f) > 0 {
+				fmt.Fprintf(s.Stdout, "\x1b]133;D;%d\a", code)
 			}
 			fmt.Fprint(s.Stdout, prompt)
 		}

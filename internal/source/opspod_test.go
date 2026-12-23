@@ -43,7 +43,7 @@ func TestOpsPodManifest(t *testing.T) {
 }
 
 func TestOpsPodShell(t *testing.T) {
-	if got := strings.Join(OpsPodShell(false), " "); got != "sh -c command -v bash >/dev/null 2>&1 && exec bash || exec sh" {
+	if got := strings.Join(OpsPodShell(false), " "); got != "sh -c "+ContainerShell {
 		t.Errorf("plain: %q", got)
 	}
 	if got := OpsPodShell(true); !slices.Equal(got[:2], []string{"chroot", "/host"}) {

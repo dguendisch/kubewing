@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -29,8 +30,11 @@ func output(log *eventLog, id string) (string, string) {
 			exit = p.Exit
 		}
 	}
-	return b.String(), exit
+	return shellMark.ReplaceAllString(b.String(), ""), exit
 }
+
+// The marks the shell puts around a command's output (see source.ContainerShell).
+var shellMark = regexp.MustCompile(`\x1b\]133;[^\a]*\a`)
 
 func waitOutput(t *testing.T, log *eventLog, id string, ok func(out, exit string) bool) (string, string) {
 	t.Helper()

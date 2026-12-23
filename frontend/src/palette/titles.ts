@@ -169,6 +169,7 @@ const own: Partial<Record<CommandId, Own>> = {
   "term.find": { title: "find in the terminal" },
   "term.clear": { title: "clear the terminal", verbs: ["clear scrollback"] },
   "term.selectAll": { title: "select all" },
+  "term.toggleTimes": { title: "command times on / off: when each command was run", verbs: ["show timestamps", "timeline"] },
 
   "logs.focusFilter": { title: "filter the log lines", verbs: ["grep logs"] },
   "logs.toggleTimestamps": { title: "timestamps on / off" },

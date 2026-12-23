@@ -22,6 +22,8 @@ interface Props {
   focused: boolean;
   /** The pane's find bar state; a changed query or option searches again. */
   find?: TermFind;
+  /** Show when commands were run. */
+  times?: boolean;
   /** Find results: index of the active match (-1 = over the highlight limit), count. */
   onFindResult?: (r: { index: number; count: number }) => void;
   onInput: (data: string) => void;
@@ -35,7 +37,7 @@ interface Props {
  * app's ⌘ chords (see keymap.terminalReserved), which the terminal lets through to
  * the global handler. Output streams from `sessions`, bypassing React.
  */
-export function Terminal({ session, focused, find, onFindResult, onInput, onResize, onExit, onFocus }: Props) {
+export function Terminal({ session, focused, find, times, onFindResult, onInput, onResize, onExit, onFocus }: Props) {
   const ghostty = useGhosttyModule();
   const themeGen = useConfig((s) => s.themeGen);
   const palette = useMemo(() => JSON.stringify(terminalTheme(false)), [themeGen]);
@@ -90,13 +92,18 @@ export function Terminal({ session, focused, find, onFindResult, onInput, onResi
     const detach = sessions.attach(session, (c) => {
       if (c instanceof Uint8Array) t.write(c);
       else if ("clear" in c) t.clearHistory();
+      else if ("command" in c) t.commands.mark(c.command, c.empty);
+      else if ("typing" in c) t.commands.typing();
+      else if ("cancelled" in c) t.commands.cancelled();
+      else if ("started" in c) t.commands.started(c.started, c.aid);
+      else if ("ended" in c) t.commands.ended(c.ended, c.aid, c.code);
       else {
         t.write(`\r\n\x1b[2m[process exited: ${c.exit}]\x1b[0m\r\n`);
         cb.current.onExit?.(c.exit);
       }
     });
     // The transcript may contain queries already answered by the previous renderer.
-    subs.push(t.onData((d) => cb.current.onInput(d)));
+    subs.push(t.onData((d) => cb.current.onInput(d)), t.onCommand((what) => sessions.command(session, what)));
     const onFocusIn = () => cb.current.onFocus?.();
     host.current!.addEventListener("focusin", onFocusIn);
     if (place.current && !place.current.bottom) t.scrollToLine(place.current.top);
@@ -126,6 +133,10 @@ export function Terminal({ session, focused, find, onFindResult, onInput, onResi
   useEffect(() => {
     term.current?.setCursor(cursorStyle, cursorBlink);
   }, [cursorStyle, cursorBlink, session, ghostty, palette, scrollback]);
+
+  useEffect(() => {
+    term.current?.showTimes(!!times);
+  }, [times, session, ghostty, palette, scrollback]);
 
   // claimed like an editor's focus: a sibling pane closing (⌃D in another shell) re-parents this one, dropping the browser focus
   useEffect(() => {

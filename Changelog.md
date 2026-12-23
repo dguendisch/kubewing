@@ -3,6 +3,7 @@
 
 ### Added
 - **progress information on cluster connect/auth**: `⌘O` and a pane still opening list the steps (the login with its credential plugin, connecting, resource types, namespaces) with how long they take, and a percentage where the cluster's API groups can be counted
+- **command times in shells** (`⌘⇧E`): when each command was run, how long it took and its exit code if it failed, at the right edge of its line, also for commands run before you turn it on; works without any setup (duration and exit code in zsh, bash and fish, not in debug containers)
 
 ### Changed
 - resource completion in `⌘O` works as soon as the resource types are there, without waiting for the namespaces

@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"syscall"
 	"time"
@@ -29,9 +31,13 @@ func ShellCommand(environ []string) []string {
 
 // RunShell runs ShellCommand in a PTY with $KUBECONFIG = kubeconfig and env
 // ("K=V") added, in the home directory, until it exits or ctx ends (a
-// hang-up, as a closed terminal window sends).
+// hang-up, as a closed terminal window sends). kubeconfig is in a directory
+// of the shell's own (ShellKubeconfig), which also takes what marks its
+// commands.
 func RunShell(ctx context.Context, kubeconfig string, environ, env []string, s ExecStreams) error {
-	return runPTY(ctx, ShellCommand(environ), shellEnv(environ, kubeconfig, env), s)
+	argv := ShellCommand(environ)
+	env = append(slices.Clone(env), shellMarks(argv[0], filepath.Dir(kubeconfig), environ)...)
+	return runPTY(ctx, argv, shellEnv(environ, kubeconfig, env), s)
 }
 
 // RunGCloudLogin uses the same inherited SDK configuration as GKE discovery.

@@ -244,6 +244,7 @@ const sections: { title: string; rows: Row[] }[] = [
       row("close find", "term.findClose"),
       row("clear the scrollback and the screen above the prompt", "term.clear"),
       row("select all (copied with copy on select)", "term.selectAll"),
+      row("show when commands were run on / off", "term.toggleTimes"),
     ],
   },
   {

@@ -201,6 +201,8 @@ export interface Term {
   typed?: boolean;
   /** The find bar (⌘F); kept while closed, so ⌘F reopens with the last query. */
   find?: TermFind;
+  /** Show when commands were run, at the right edge (⌘⇧E). */
+  times?: boolean;
 }
 
 /**
@@ -777,6 +779,11 @@ export function openLogPanes(s: UIState, logs: Logs[], tab?: string, from = acti
 /** Updates the focused log pane's filter. */
 export function setLogFilter(s: UIState, paneId: string, filter: string): UIState {
   return updatePane(s, paneId, (p) => (p.logs ? { ...p, logs: { ...p.logs, filter } } : p));
+}
+
+/** Shows or hides when a shell's commands were run. */
+export function toggleTermTimes(s: UIState, paneId: string): UIState {
+  return updatePane(s, paneId, (p) => (p.term ? { ...p, term: { ...p.term, times: !p.term.times } } : p));
 }
 
 /** Toggles a log pane's timestamps. */

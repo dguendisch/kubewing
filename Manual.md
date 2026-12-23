@@ -1115,6 +1115,16 @@ Find matches across visual line wraps, including in scrollback. Copying joins th
 
 `⌘K` clears the scrollback and everything above the prompt, as in Terminal, iTerm or Ghostty: the line with the cursor (the prompt and what you typed so far) moves to the top and stays editable. In a full-screen program (vim, less, top) it does nothing. Rebind it in `keybindings.yaml` (command `term.clear`), e.g. `- {key: "cmd+shift+k", command: term.clear, when: [terminal, ended]}`; it's also in **View → Clear Terminal**.
 
+`⌘⇧E` shows when each command was run: the time you pressed `⏎`, at the right edge of the command's line (with the date if it wasn't today). Once a command has ended, how long it ran stands before it and, if it failed, its exit code in red: `exit 1  2.3s  14:03:27`. A dashed line leads from the command to it. A command of several lines (a loop, or text pasted or recalled as several) has one entry, at its first line, with the time it was run. Press it again to hide them. The times are recorded from the start, so they're also there for commands run before you turn them on, and they stay with their lines while you scroll, resize the pane or move it to another window. It needs no setup in the shell and works in containers too. Good to know:
+
+- Duration and exit code need the shell's help, which kubewing sets up when it starts one: zsh and bash (4.4 or later) in local terminals, bash in exec and node shells; fish (4 or later) does it by itself. Your own startup files are read as usual. Other shells (`sh` in a container without bash, the bash 3.2 that comes with macOS) and debug containers show the time only, and so does a bash whose startup files replace `PROMPT_COMMAND` or `PS0`.
+- No exit code shown next to a duration means the command succeeded.
+- Text you enter into a running program (a `psql` prompt, a password) gets a time too; full-screen programs (vim, less, top) show none.
+- A command typed ahead, while the previous one is still running, may get no time, and has no duration.
+- A time goes with its line: cleared, or scrolled out of the scrollback.
+
+Rebind it in `keybindings.yaml` as command `term.toggleTimes`; it's also in **View → Command Times**.
+
 `⌘A` selects all the text of a shell or log pane: the scrollback and the screen, down to the last line with text. `⌘C` copies it; with copy on select (below) it's copied right away. Rebind it in `keybindings.yaml` as command `term.selectAll`.
 
 **Block selection:** hold `⌘⌥` (Command+Option) and drag with the left mouse button to select a rectangle, as in iTerm. The pointer becomes a crosshair while you hold the keys and stays one during the drag. Drag in any direction to pick the same columns across several rows. Copy with `⌘C` or copy on select; each visual row stays on its own line, including wrapped rows. It works in shell and log panes, through scrollback, and while a shell program uses mouse reporting.
