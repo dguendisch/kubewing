@@ -9,6 +9,7 @@ package catalog
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -24,8 +25,13 @@ type Snapshot struct {
 	Context    string                `json:"context"`
 	Resources  []source.ResourceType `json:"resources"`
 	Namespaces []string              `json:"namespaces"`
-	// Loading is true until both lists were fetched at least once.
-	Loading bool `json:"loading"`
+	// Loading is true until both lists were fetched at least once; each is
+	// usable as soon as it's no longer Pending ("resources", "namespaces").
+	Loading bool     `json:"loading"`
+	Pending []string `json:"pending,omitempty"`
+	// Progress is how far the connection got while Loading; nil if unknown.
+	// It changes without Gen.
+	Progress *source.ConnectProgress `json:"progress,omitempty"`
 	// Partial lists API groups whose discovery failed; the rest is usable.
 	Partial bool `json:"partial,omitempty"`
 	// Errors per list ("resources", "namespaces"), e.g. forbidden.
@@ -35,6 +41,9 @@ type Snapshot struct {
 
 	errs map[string]error // the errors behind Errors
 }
+
+// lists are the keys of Snapshot.Errors and Pending.
+var lists = []string{"resources", "namespaces"}
 
 // Options configure the catalog.
 type Options struct {
@@ -95,6 +104,16 @@ func New(l source.Lister, opts Options) *Catalog {
 // context starts being tracked only if track is set; otherwise the result is
 // empty and not loading. Never blocks on the network.
 func (c *Catalog) Get(cluster string, track bool) Snapshot {
+	s := c.get(cluster, track)
+	if p, ok := c.lister.(interface {
+		ConnectProgress(string) *source.ConnectProgress
+	}); ok && s.Loading {
+		s.Progress = p.ConnectProgress(cluster)
+	}
+	return s
+}
+
+func (c *Catalog) get(cluster string, track bool) Snapshot {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e, ok := c.entries[cluster]
@@ -102,7 +121,7 @@ func (c *Catalog) Get(cluster string, track bool) Snapshot {
 		if !track || c.closed {
 			return Snapshot{Context: cluster, Resources: []source.ResourceType{}, Namespaces: []string{}}
 		}
-		e = c.start(cluster)
+		e = c.start(cluster, nil)
 	}
 	e.used = c.opts.Now()
 	c.gc()
@@ -111,6 +130,18 @@ func (c *Catalog) Get(cluster string, track bool) Snapshot {
 
 // Track starts tracking a context after an explicit, trusted cluster or pane open.
 func (c *Catalog) Track(cluster string) { c.Get(cluster, true) }
+
+// TrackAfter is Track for a context being opened: it's loading from now on,
+// but nothing is fetched before ready closes.
+func (c *Catalog) TrackAfter(cluster string, ready <-chan struct{}) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if e, ok := c.entries[cluster]; ok {
+		e.used = c.opts.Now()
+	} else if !c.closed {
+		c.start(cluster, ready).used = c.opts.Now()
+	}
+}
 
 // Invalidate requests a refetch of resource types, e.g. after a resolve miss
 // (a new CRD). No-op for untracked contexts.
@@ -127,6 +158,7 @@ func (c *Catalog) Invalidate(cluster string) {
 
 // Restart refetches a tracked context and restarts its change watches
 // (after a reconnect); the last snapshot stays until the new one arrives.
+// A list that had failed is loading again.
 // No-op for untracked contexts.
 func (c *Catalog) Restart(cluster string) {
 	c.mu.Lock()
@@ -138,6 +170,13 @@ func (c *Catalog) Restart(cluster string) {
 	e.cancel()
 	ctx, cancel := context.WithCancel(context.Background())
 	ne := &entry{snap: e.snap.clone(), cancel: cancel, kick: make(chan source.Change, 1), used: e.used}
+	for _, list := range lists {
+		if _, failed := ne.snap.Errors[list]; failed {
+			ne.snap.Pending, ne.snap.Loading = append(ne.snap.Pending, list), true
+			ne.snap.Gen++
+		}
+	}
+	ne.snap.Errors = nil
 	c.entries[cluster] = ne
 	go c.run(ctx, cluster, ne)
 }
@@ -153,16 +192,25 @@ func (c *Catalog) Close() {
 	}
 }
 
-// start must be called with c.mu held.
-func (c *Catalog) start(cluster string) *entry {
+// start must be called with c.mu held; it fetches once ready closes (nil: at once).
+func (c *Catalog) start(cluster string, ready <-chan struct{}) *entry {
 	ctx, cancel := context.WithCancel(context.Background())
 	e := &entry{
-		snap:   Snapshot{Context: cluster, Resources: []source.ResourceType{}, Namespaces: []string{}, Loading: true, Gen: 1},
+		snap:   Snapshot{Context: cluster, Resources: []source.ResourceType{}, Namespaces: []string{}, Loading: true, Pending: slices.Clone(lists), Gen: 1},
 		cancel: cancel,
 		kick:   make(chan source.Change, 1),
 	}
 	c.entries[cluster] = e
-	go c.run(ctx, cluster, e)
+	go func() {
+		if ready != nil {
+			select {
+			case <-ready:
+			case <-ctx.Done():
+				return
+			}
+		}
+		c.run(ctx, cluster, e)
+	}()
 	return e
 }
 
@@ -271,76 +319,63 @@ func permanent(err error) bool {
 	return apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err)
 }
 
+// fetch gets the lists at once and publishes each as it arrives: a slow
+// namespace list doesn't hold back the resource types.
 func (c *Catalog) fetch(ctx context.Context, cluster string, e *entry, what source.Change, refresh bool) {
-	type result struct {
-		res     []source.ResourceType
-		ns      []string
-		resErr  error
-		nsErr   error
-		partial bool
-	}
-	var r result
 	var wg sync.WaitGroup
 	if what&source.ResourcesChanged != 0 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			r.res, r.resErr = c.lister.ResourceTypes(ctx, cluster, refresh)
-			if r.resErr != nil && source.PartialDiscovery(r.resErr) {
-				r.partial = true
+		wg.Go(func() {
+			res, err := c.lister.ResourceTypes(ctx, cluster, refresh)
+			partial := err != nil && source.PartialDiscovery(err)
+			if partial {
+				err = nil
 			}
-		}()
+			c.publish(ctx, e, "resources", err, func(s *Snapshot) {
+				s.Resources, s.Partial = append([]source.ResourceType{}, res...), partial
+			})
+		})
 	}
 	if what&source.NamespacesChanged != 0 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			r.ns, r.nsErr = c.lister.Namespaces(ctx, cluster)
-		}()
+		wg.Go(func() {
+			ns, err := c.lister.Namespaces(ctx, cluster)
+			sort.Strings(ns)
+			c.publish(ctx, e, "namespaces", err, func(s *Snapshot) {
+				s.Namespaces = append([]string{}, ns...)
+			})
+		})
 	}
 	wg.Wait()
-	if ctx.Err() != nil {
-		return
-	}
+}
 
+// publish puts a fetched list (set) or its error into the snapshot. A failed
+// refresh keeps the last good list, without an error.
+func (c *Catalog) publish(ctx context.Context, e *entry, list string, err error, set func(*Snapshot)) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if ctx.Err() != nil {
+		return // restarted or closed meanwhile
+	}
 	s := &e.snap
-	if s.Errors == nil {
-		s.Errors, s.errs = map[string]string{}, map[string]error{}
+	have := len(s.Resources)
+	if list == "namespaces" {
+		have = len(s.Namespaces)
 	}
-	if what&source.ResourcesChanged != 0 {
-		switch {
-		case r.resErr == nil || r.partial:
-			s.Resources, s.Partial = r.res, r.partial
-			delete(s.Errors, "resources")
-			delete(s.errs, "resources")
-		case len(s.Resources) == 0:
-			s.Errors["resources"], s.errs["resources"] = r.resErr.Error(), r.resErr
+	switch {
+	case err == nil:
+		set(s)
+		delete(s.Errors, list)
+		delete(s.errs, list)
+	case have == 0:
+		if s.Errors == nil {
+			s.Errors, s.errs = map[string]string{}, map[string]error{}
 		}
-		// on a failed refresh the last good list stays
-	}
-	if what&source.NamespacesChanged != 0 {
-		switch {
-		case r.nsErr == nil:
-			sort.Strings(r.ns)
-			s.Namespaces = r.ns
-			delete(s.Errors, "namespaces")
-			delete(s.errs, "namespaces")
-		case len(s.Namespaces) == 0:
-			s.Errors["namespaces"], s.errs["namespaces"] = r.nsErr.Error(), r.nsErr
-		}
-	}
-	if s.Resources == nil {
-		s.Resources = []source.ResourceType{}
-	}
-	if s.Namespaces == nil {
-		s.Namespaces = []string{}
+		s.Errors[list], s.errs[list] = err.Error(), err
 	}
 	if len(s.Errors) == 0 {
 		s.Errors, s.errs = nil, nil
 	}
-	s.Loading = false
+	s.Pending = slices.DeleteFunc(s.Pending, func(l string) bool { return l == list })
+	s.Loading = len(s.Pending) > 0
 	s.Gen++
 }
 
@@ -355,6 +390,7 @@ func (s Snapshot) clone() Snapshot {
 			out.Errors[k] = v
 		}
 	}
+	out.Pending = slices.Clone(s.Pending)
 	out.errs = nil // backend-only; the snapshot is a copy for clients
 	return out
 }

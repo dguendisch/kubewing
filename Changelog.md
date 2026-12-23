@@ -1,6 +1,14 @@
 # Changelog
 ## [Unreleased]
 
+### Added
+- **progress information on cluster connect/auth**: `⌘O` and a pane still opening list the steps (the login with its credential plugin, connecting, resource types, namespaces) with how long they take, and a percentage where the cluster's API groups can be counted
+
+### Changed
+- resource completion in `⌘O` works as soon as the resource types are there, without waiting for the namespaces
+
+### Fixed
+
 ## [1.5.0] - 2026-12-22
 
 ### Added

@@ -451,19 +451,23 @@ func (s *Service) openPipeline(window string, p pipeline.Pipeline) (OpenResult, 
 	if err := s.checkKubeconfig(p.Source.Cluster); err != nil {
 		return OpenResult{}, err
 	}
+	cat, subscribed := s.opts.Catalog, make(chan struct{})
+	if cat != nil {
+		// subscribing waits for the login and discovery: the catalog shows how
+		// far they are, but fetches only after it. Its requests would run a
+		// failing login again, ahead of the pane's own error.
+		cat.TrackAfter(p.Source.Cluster, subscribed)
+	}
 	sub, err := s.reg.SubscribeWith(source.Key{
 		Cluster: p.Source.Cluster, Resource: p.Source.Resource, Namespace: p.Source.Namespace,
 		LabelSelector: p.Source.LabelSelector, FieldSelector: p.Source.FieldSelector,
 	}, s.normalizer())
-	if cat := s.opts.Catalog; cat != nil {
-		// the connection exists now, so tracking can't trigger a login; a
-		// resolve miss may be a CRD the catalog doesn't know yet
-		cat.Track(p.Source.Cluster)
-		if err != nil {
+	close(subscribed)
+	if err != nil {
+		if cat != nil {
+			// a resolve miss may be a CRD the catalog doesn't know yet
 			cat.Invalidate(p.Source.Cluster)
 		}
-	}
-	if err != nil {
 		return OpenResult{}, err
 	}
 	typ, explicit := resourceName(sub.Resolved, p.Source.Resource), len(p.Render.Columns) > 0

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { openSource } from "../commands";
+import { ClusterProgress } from "../complete/ClusterProgress";
 import { Combobox } from "../complete/Combobox";
 import { findResource, namespaceCandidates, resourceCandidates } from "../complete/complete";
 import { useCatalog, type CatalogState } from "../complete/useCatalog";
@@ -125,6 +126,8 @@ function OpenDialog({ pane }: { pane: S.PaneState }) {
           />
         </label>
       )}
+      {/* below the fields: they stay put when it goes */}
+      <ClusterProgress cat={cat} note="no need to wait: ⏎ opens what you typed" className="border-t border-border pt-2" />
       <button type="submit" className="self-end rounded border border-accent px-3 py-1 text-accent">
         open ⏎
       </button>
@@ -137,7 +140,8 @@ function hint(cat: CatalogState, list: "resources" | "namespaces"): string | und
   // say nothing until the backend has answered: the reply is usually immediate and a
   // hint shown for one frame only makes the dialog grow and shrink as it opens
   if (!cat.ready) return undefined;
-  if (cat.loading) return "loading…";
+  // the dialog lists the steps
+  if (cat.loading && cat.pending?.includes(list)) return undefined;
   if (cat.gen === 0) return "no completion until a pane is open on this context";
   const err = cat.errors?.[list];
   if (err) return `no completion: ${err}`;

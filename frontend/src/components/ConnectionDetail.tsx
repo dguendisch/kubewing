@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { reconnect, toggleConnection } from "../commands";
-import { formatAge, syncProgress } from "../grid/cells";
+import { formatAge, formatBytes, syncProgress } from "../grid/cells";
 import type { PaneData } from "../grid/rowcache";
 import { prettyKey } from "../keys/keymap";
 import { card, cardBody, cardButton, cardHead } from "../grid/card";
@@ -44,13 +44,6 @@ export function ConnectionStatus({ pane, st }: { pane: S.PaneState; st: Status }
       </span>
     </button>
   );
-}
-
-function bytes(n: number) {
-  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
-  let u = 0;
-  while (n >= 1024 && u < units.length - 1) { n /= 1024; u++; }
-  return `${u ? n.toFixed(1) : n} ${units[u]}`;
 }
 
 export function ConnectionDetail() {
@@ -134,8 +127,8 @@ function Detail({ pane, at }: { pane: S.PaneState; at?: { x: number; y: number }
             <dt className="text-fg-muted">Context</dt><dd className="break-all">{S.clusterLabel(pane.context || pane.spec.context)}</dd>
             {stats && <>
               <dt className="text-fg-muted">API server</dt><dd className="break-all">{stats.server || "—"}</dd>
-              <dt className="text-fg-muted">Received</dt><dd aria-label="data received" title={`${stats.receivedBytes.toLocaleString("en-US")} TCP stream bytes received, before TLS decoding and decompression`}>{bytes(stats.receivedBytes)} <span className="text-fg-muted" title={`${stats.receivedUncompressedBytes.toLocaleString("en-US")} response body bytes read after decompression, excluding headers and protocol overhead`}>({bytes(stats.receivedUncompressedBytes)} uncompressed)</span></dd>
-              <dt className="text-fg-muted">Sent</dt><dd aria-label="data sent" title={`${stats.sentBytes.toLocaleString("en-US")} TCP stream bytes sent, including HTTP headers and TLS`}>{bytes(stats.sentBytes)}</dd>
+              <dt className="text-fg-muted">Received</dt><dd aria-label="data received" title={`${stats.receivedBytes.toLocaleString("en-US")} TCP stream bytes received, before TLS decoding and decompression`}>{formatBytes(stats.receivedBytes)} <span className="text-fg-muted" title={`${stats.receivedUncompressedBytes.toLocaleString("en-US")} response body bytes read after decompression, excluding headers and protocol overhead`}>({formatBytes(stats.receivedUncompressedBytes)} uncompressed)</span></dd>
+              <dt className="text-fg-muted">Sent</dt><dd aria-label="data sent" title={`${stats.sentBytes.toLocaleString("en-US")} TCP stream bytes sent, including HTTP headers and TLS`}>{formatBytes(stats.sentBytes)}</dd>
               <dt className="text-fg-muted">Last data received</dt><dd aria-label="last data received" title={stats.lastReceivedAt ? new Date(stats.lastReceivedAt).toLocaleString() : undefined}>{stats.lastReceivedAt ? `${formatAge(stats.lastReceivedAt, now)} ago` : "No data received yet"}</dd>
               <dt className="text-fg-muted">Connected since</dt><dd title={new Date(stats.startedAt).toLocaleString()}>{formatAge(stats.startedAt, now)} ago</dd>
             </>}

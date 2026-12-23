@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { marksSettled, selectedKey } from "../commands";
 import { rank, rankTerms, type Match } from "../complete/complete";
+import { loadLine } from "../complete/progress";
 import { useCatalog } from "../complete/useCatalog";
 import { Suggestions, useFieldCompletion } from "../complete/useFieldCompletion";
 import { CellTooltip, type CellTooltipHandle } from "../grid/CellTooltip";
@@ -212,7 +213,7 @@ function Dialog({ paneId, origin, initial }: { paneId: string; origin: FocusCont
   };
   const runnable = !!actionOf(line) && stage.kind !== "arg";
   const footer = stage.kind === "command" ? "⇥ take · ⏎ run · esc close" : `⇥ take · ⏎ ${runnable || stage.kind === "item" ? "run" : "take"} · ⇧⏎ split · ⌘⏎ tab · ⌫ back`;
-  const hint = stage.kind === "name" ? (names?.error ?? (names?.loading || !names ? "listing names…" : names.truncated ? "more than listed: -n narrows down" : undefined)) : inSub && !candidates.length ? (list.items.find((c) => c.value === sub.value)?.detail?.replace(/^.*?· /, "") || "looking up…") : stage.kind === "item" ? list.hint : stage.kind === "type" && !cat.ready ? "loading types…" : undefined;
+  const hint = stage.kind === "name" ? (names?.error ?? (names?.loading || !names ? "listing names…" : names.truncated ? "more than listed: -n narrows down" : undefined)) : inSub && !candidates.length ? (list.items.find((c) => c.value === sub.value)?.detail?.replace(/^.*?· /, "") || "looking up…") : stage.kind === "item" ? list.hint : stage.kind === "type" && !cat.ready ? "loading types…" : stage.kind === "type" && cat.pending?.includes("resources") ? loadLine(cat) : undefined;
 
   return (
     <div

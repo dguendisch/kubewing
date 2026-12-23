@@ -137,6 +137,15 @@ Under the hood each pane is a *pipeline* (`source → stages → render`), which
 
 Resource and namespace completion comes from a per-context **catalog**, fetched in the background when you open a cluster or list a resource. Opening a cluster through `⌘⇧O`, including a recent entry, kubeconfig file or clipboard import, starts completion after any required trust review, before you pick the first resource. Browsing other contexts in `⌘O` does not connect to them or trigger logins. The catalog follows CRD and namespace changes and refreshes every 5 minutes. A partly broken discovery (an aggregated API down) or a forbidden namespace list shows a hint instead of failing.
 
+**While a cluster is still loading**, the dialog lists what it's busy with, below the fields:
+
+- **logging in with …**: the kubeconfig's credential plugin runs (`kubectl-gardenlogin`, `kubectl oidc-login`, `gke-gcloud-auth-plugin` …), with the seconds so far. When it takes long, it may be waiting for a login in your browser. A kubeconfig without a plugin doesn't have this step.
+- **connecting to …**: the API server hasn't answered yet.
+- **fetching resource types**: with a percentage and the number of API groups (`25% (12/48) API groups`) on clusters that list them one by one (before Kubernetes 1.27). Newer ones send all of them in one answer, whose size isn't known in advance: there it shows how much was received.
+- **fetching namespaces**.
+
+Each list completes as soon as it's there. You don't have to wait: `⏎` opens what you typed, short names included. The same steps show in the pane itself after `Esc`, and while a pane opens on a cluster that isn't connected yet; the command palette names the current one while a target's type has no completion yet. A cluster that's there quickly shows none of this.
+
 ### Command palette: `⌘P`
 
 `⌘P` lists every command by name, with its key beside it, so you can run one without knowing (or having) a shortcut. It works from a table, a YAML view, a shell, a log tail and the menus, though not in a dialog's form (in the logs dialog, `⌘P` is **previous**) or the YAML editor. What's offered follows where you opened it: the table's commands from a table, the terminal's from a shell, and the row actions with the cursor row's labels and limits, as in the row menu (`⌘⏎`). An action that can't run right now (a delete on a read-only context) is listed greyed out, with the reason. Commands you ran in this session come first. Type to search: names, kubectl words (`desc`, `rm`, `pf`, `get -o yaml`) and the letters you type, fuzzy and highlighted, as in `⌘O`. Several words narrow it down, in any order: `tab close` finds **close tab**, `describe split` **describe in a split**.

@@ -53,7 +53,9 @@ test("gcloud login uses an interactive terminal and retries after success", asyn
   const tabs = await page.getByRole("tab").count();
   await page.keyboard.press("ControlOrMeta+T");
   await expect(page.getByRole("tab")).toHaveCount(tabs);
-  await gate.dialog.getByRole("button", { name: "Run gcloud auth login" }).click();
+  // ⏎ is enough
+  await expect(gate.dialog.getByRole("button", { name: "Run gcloud auth login" })).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(gate.dialog.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
   await expect.poll(() => page.evaluate(() => Object.values((window as unknown as TestWindow).__kw.inspect().terminals)[0]?.screen)).toContain("Complete sign-in in your browser");
   await page.keyboard.insertText("yes");

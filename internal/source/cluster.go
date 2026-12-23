@@ -42,6 +42,7 @@ type Cluster struct {
 	deferred *restmapper.DeferredDiscoveryRESTMapper
 	disco    discovery.CachedDiscoveryInterface
 	traffic  *traffic
+	progress *connectProgress
 }
 
 // Contexts lists the contexts of a cluster's kubeconfig (see SplitCluster),
@@ -98,23 +99,24 @@ func newCluster(cluster, ctxName string, cfg *rest.Config, environ []string) (*C
 	// A dialer of its own also isolates client-go's cached transport, so
 	// reconnect creates a fresh pool and fresh counters.
 	cfg.Dial = counts.dialer(cfg.Dial)
+	progress := newConnectProgress(cfg) // before the plugin is wrapped: its name
 	diagnostics, err := credentialexec.Configure(cfg, environ)
 	if err != nil {
 		return nil, err
 	}
-	hc, err := rest.HTTPClientFor(cfg)
+	hc, err := rest.HTTPClientFor(progress.wrap(cfg))
 	if err != nil {
 		return nil, err
 	}
-	hc.Transport = &trafficTransport{base: diagnostics.Wrap(hc.Transport, cluster), traffic: counts}
+	hc.Transport = &trafficTransport{base: progress.wrapLogin(diagnostics.Wrap(hc.Transport, cluster)), traffic: counts}
 	dc, err := discovery.NewDiscoveryClientForConfigAndClient(cfg, hc)
 	if err != nil {
 		return nil, err
 	}
-	cached := memory.NewMemCacheClient(dc)
+	cached := memory.NewMemCacheClient(&progressDiscovery{DiscoveryClient: dc, p: progress})
 	deferred := restmapper.NewDeferredDiscoveryRESTMapper(cached)
 	mapper := restmapper.NewShortcutExpander(deferred, cached, nil)
-	return &Cluster{Context: ctxName, Config: cfg, http: hc, mapper: mapper, deferred: deferred, disco: cached, traffic: counts}, nil
+	return &Cluster{Context: ctxName, Config: cfg, http: hc, mapper: mapper, deferred: deferred, disco: cached, traffic: counts, progress: progress}, nil
 }
 
 // Resolved is a resolved resource.

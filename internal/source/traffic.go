@@ -132,15 +132,8 @@ func (b *trafficBody) Read(p []byte) (int, error) {
 // ConnectionStats observes only an existing client: opening a status pop-up
 // must never connect or trigger an exec-plugin login. Aliases share counters.
 func (o *ClusterOpener) ConnectionStats(cluster string) *ConnectionStats {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	if c := o.clusters[cluster]; c != nil {
+	if c := o.existing(cluster); c != nil {
 		return c.traffic.snapshot()
-	}
-	for _, c := range o.clusters {
-		if c.is(cluster) {
-			return c.traffic.snapshot()
-		}
 	}
 	return nil
 }

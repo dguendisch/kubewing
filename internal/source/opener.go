@@ -92,18 +92,21 @@ func (o *ClusterOpener) Reconnect(cluster string) []string {
 
 // Connected reports whether a connection to the context exists. The catalog
 // uses it to avoid starting exec-plugin logins in the background.
-func (o *ClusterOpener) Connected(cluster string) bool {
+func (o *ClusterOpener) Connected(cluster string) bool { return o.existing(cluster) != nil }
+
+// existing is the context's connection, under any of its names; nil without one.
+func (o *ClusterOpener) existing(cluster string) *Cluster {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if _, ok := o.clusters[cluster]; ok {
-		return true
+	if c := o.clusters[cluster]; c != nil {
+		return c
 	}
 	for _, c := range o.clusters {
 		if c.is(cluster) {
-			return true
+			return c
 		}
 	}
-	return false
+	return nil
 }
 
 // ResourceTypes implements Lister.

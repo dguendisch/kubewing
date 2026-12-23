@@ -25,6 +25,7 @@ import { HistoryButtons } from "./HistoryNav";
 import { Grip } from "./PaneDrag";
 import { PastErrors, StatusError, StatusMessage } from "./ErrorDetail";
 import { ConnectionStatus } from "./ConnectionDetail";
+import { PaneProgress } from "../complete/ClusterProgress";
 import { Spinner } from "./Spinner";
 import { FilterBar } from "./FilterBar";
 import { ruleColor } from "./safetyStyle";
@@ -748,7 +749,11 @@ function TablePane({
               if (key) setUI((s) => S.openOverlay(S.closeOverlay(s), { kind: "menu", pane: id, key, index: 0, rowIndex: row, at: { x, y }, column }));
             }}
           />
-        ) : null}
+        ) : pane.error ? null : (
+          <div className="p-3">
+            <PaneProgress context={pane.spec.context} opening />
+          </div>
+        )}
         {pane.error ? (
           <div role="alert" aria-label="connection error" className="absolute inset-x-0 top-0 max-h-full overflow-auto whitespace-pre-wrap break-words p-3 text-deleted select-text">
             {pane.error}
@@ -774,7 +779,7 @@ function EmptyPane({ pane, rule }: { pane: S.PaneState; rule?: SafetyRule }) {
         {noCluster ? <span className="text-fg-muted">no cluster</span> : <PaneLocation pane={pane} fallback={S.clusterLabel(pane.spec.context)} />}
         <NameGap paneId={pane.id} />
       </header>
-      <div className="flex min-h-0 flex-1 items-center justify-center">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 overflow-auto p-3">
         <button
           type="button"
           aria-label={noCluster ? "pick a cluster" : "pick what to list"}
@@ -784,6 +789,7 @@ function EmptyPane({ pane, rule }: { pane: S.PaneState; rule?: SafetyRule }) {
           {noCluster ? "no cluster yet" : "nothing listed yet"}
           {key ? `: ${prettyKey(key)}` : ""} picks {noCluster ? "one" : "a resource"}
         </button>
+        {noCluster ? null : <PaneProgress context={pane.spec.context} />}
       </div>
       {/* nothing is watched: no sync state or counts, only messages (⌥⌘O's) */}
       <footer role="status" className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-border bg-bg-elev px-2 py-0.5 text-fg-muted" aria-label="pane status">

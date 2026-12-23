@@ -310,3 +310,78 @@ func TestSnapshotsAreCopies(t *testing.T) {
 		t.Fatal("snapshot shares memory with the catalog")
 	}
 }
+
+// slowLister answers each list when told to, and reports a connection's progress.
+type slowLister struct {
+	*fakeLister
+	res, ns chan struct{}
+}
+
+func (l *slowLister) ResourceTypes(ctx context.Context, cluster string, refresh bool) ([]source.ResourceType, error) {
+	<-l.res
+	return l.fakeLister.ResourceTypes(ctx, cluster, refresh)
+}
+
+func (l *slowLister) Namespaces(ctx context.Context, cluster string) ([]string, error) {
+	<-l.ns
+	return l.fakeLister.Namespaces(ctx, cluster)
+}
+
+func (l *slowLister) ConnectProgress(string) *source.ConnectProgress {
+	return &source.ConnectProgress{Step: source.StepLoad}
+}
+
+func TestListsArePublishedAsTheyArrive(t *testing.T) {
+	l := &slowLister{fakeLister: newFake(), res: make(chan struct{}), ns: make(chan struct{})}
+	c := New(l, Options{})
+	defer c.Close()
+	s := c.Get("dev", true)
+	if !s.Loading || len(s.Pending) != 2 || s.Progress == nil {
+		t.Fatalf("first = %+v, want both lists pending, with progress", s)
+	}
+	close(l.res)
+	waitFor(t, "resource types", func() bool { return len(c.Get("dev", false).Resources) == 1 })
+	if s = c.Get("dev", false); !s.Loading || len(s.Pending) != 1 || s.Pending[0] != "namespaces" {
+		t.Fatalf("types only = %+v, want namespaces pending", s)
+	}
+	close(l.ns)
+	waitFor(t, "namespaces", func() bool { return !c.Get("dev", false).Loading })
+	if s = c.Get("dev", false); len(s.Pending) != 0 || s.Progress != nil || len(s.Namespaces) != 2 {
+		t.Fatalf("done = %+v", s)
+	}
+}
+
+func TestTrackAfterFetchesOnlyOnceReady(t *testing.T) {
+	f := newFake()
+	c := New(f, Options{})
+	defer c.Close()
+	ready := make(chan struct{})
+	c.TrackAfter("dev", ready)
+	time.Sleep(20 * time.Millisecond)
+	if s := c.Get("dev", false); !s.Loading || f.count("res:dev")+f.count("ns:dev") != 0 {
+		t.Fatalf("before ready: %+v, %d fetches", s, f.count("res:dev")+f.count("ns:dev"))
+	}
+	close(ready)
+	waitFor(t, "load", loaded(c, "dev", 2))
+}
+
+// A reconnect after a failure shows progress again, not the old error; failing again reports it.
+func TestRestartAfterFailureLoadsAgain(t *testing.T) {
+	f := newFake()
+	f.resErr = errors.New("login cancelled")
+	l := &slowLister{fakeLister: f, res: make(chan struct{}, 2), ns: make(chan struct{}, 2)}
+	c := New(l, Options{RetryMin: time.Hour})
+	defer c.Close()
+	l.res <- struct{}{}
+	l.ns <- struct{}{}
+	c.Track("dev")
+	waitFor(t, "the failure", func() bool { return c.Get("dev", false).Errors["resources"] != "" })
+	waitFor(t, "namespaces", func() bool { return !c.Get("dev", false).Loading })
+	c.Restart("dev")
+	if s := c.Get("dev", false); !s.Loading || s.Errors != nil || len(s.Pending) != 1 || s.Pending[0] != "resources" || len(s.Namespaces) != 2 {
+		t.Fatalf("restarted = %+v", s)
+	}
+	l.res <- struct{}{}
+	l.ns <- struct{}{}
+	waitFor(t, "the second failure", func() bool { return c.Get("dev", false).Errors["resources"] != "" })
+}

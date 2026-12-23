@@ -3581,6 +3581,71 @@ test.describe("⌘O completion", () => {
     await expect(options(page, "namespace").first()).toHaveAttribute("aria-selected", "true");
   });
 
+  test("a cluster still loading lists its steps: login, connection, API groups with their share; done, it completes", async ({ page }) => {
+    let answer: Record<string, unknown> | undefined;
+    await page.routeWebSocket(/\/kw-ws$/, (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((m) => {
+        const request = JSON.parse(String(m));
+        if (request.method === "Catalog" && answer) ws.send(JSON.stringify({ id: request.id, result: { context: request.args[0], resources: [], namespaces: [], loading: true, pending: ["resources", "namespaces"], gen: 1, ...answer } }));
+        else server.send(m);
+      });
+    });
+    await ready(page);
+    const login = { step: "login", plugin: "kubectl-gardenlogin", host: "api.dev.example", loginMs: 2000 };
+    answer = { progress: login };
+    await page.keyboard.press("ControlOrMeta+O");
+    const progress = page.getByRole("dialog", { name: "open source" }).getByRole("group", { name: "cluster progress" });
+    const step = (key: string) => progress.locator(`[data-step=${key}]`);
+    await expect(step("login")).toHaveText("logging in with kubectl-gardenlogin…2s");
+    await expect(step("connect")).toHaveAttribute("data-state", "waiting");
+    const resource = page.getByRole("combobox", { name: "resource" });
+    const before = await resource.boundingBox();
+    // progress moves on without a new generation of the lists
+    answer = { progress: { ...login, loginMs: 9000 } };
+    await expect(step("login")).toContainText("waiting for a login in your browser");
+    answer = { progress: { ...login, step: "load", groups: 12, groupsTotal: 48 } };
+    await expect(step("login")).toHaveAttribute("data-state", "done");
+    await expect(step("connect")).toContainText("connected to api.dev.example");
+    await expect(step("resources")).toContainText("25% (12/48) API groups");
+    await expect(step("resources").getByRole("progressbar")).toHaveAttribute("aria-valuenow", "25");
+    // the resource types complete while the namespaces are still to come
+    answer = { gen: 2, pending: ["namespaces"], resources: [{ name: "gadgets", group: "", version: "v1", kind: "Gadget", namespaced: true }], progress: { step: "load" } };
+    await expect(step("resources")).toHaveText("✓1 resource type");
+    await resource.fill("gad");
+    await expect(options(page, "resource").first()).toContainText("gadgets");
+    answer = undefined;
+    await expect(progress).toHaveCount(0);
+    // the fields never moved
+    expect(await resource.boundingBox()).toEqual(before);
+  });
+
+  test("a pane still opening its cluster says what it waits for", async ({ page }) => {
+    let hold = false;
+    let open = () => {};
+    await page.routeWebSocket(/\/kw-ws$/, (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((m) => {
+        const request = JSON.parse(String(m));
+        if (hold && request.method === "Open") open = () => server.send(m);
+        else if (hold && request.method === "Catalog") {
+          ws.send(JSON.stringify({ id: request.id, result: { context: request.args[0], resources: [], namespaces: [], loading: true, pending: ["resources", "namespaces"], gen: 1, progress: { step: "connect", host: "api.dev.example", connectMs: 3000 } } }));
+        } else server.send(m);
+      });
+    });
+    await ready(page);
+    hold = true;
+    await page.keyboard.press("ControlOrMeta+O");
+    await page.getByRole("combobox", { name: "resource" }).fill("e2e-static");
+    await page.keyboard.press("Enter");
+    const progress = page.locator("section[data-pane]").getByRole("group", { name: "cluster progress" });
+    await expect(progress.locator("[data-step=connect]")).toHaveText("connecting to api.dev.example…3s");
+    hold = false;
+    open();
+    await expect.poll(async () => (await focused(page)).serverId).toBeTruthy();
+    await expect(progress).toHaveCount(0);
+  });
+
   test("ARIA structure of the completion list", async ({ page }) => {
     await ready(page);
     await page.keyboard.press("ControlOrMeta+O");

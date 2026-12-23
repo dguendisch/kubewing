@@ -579,12 +579,32 @@ export interface ObjectNames {
   truncated?: boolean;
 }
 
+/** Mirrors source.ConnectProgress: how far a context's connection got. */
+export interface ConnectProgress {
+  /** login: the credential plugin runs; connect: no answer from the API server yet; load: it answers. */
+  step: "login" | "connect" | "load";
+  /** The credential plugin; without one there's no login step. */
+  plugin?: string;
+  host?: string;
+  /** How long the step has been running, or took. */
+  loginMs?: number;
+  connectMs?: number;
+  /** API group versions fetched one by one; unset when the server sends them all at once. */
+  groups?: number;
+  groupsTotal?: number;
+  receivedBytes?: number;
+}
+
 /** Mirrors catalog.Snapshot: completion data for one context. */
 export interface Catalog {
   context: string;
   resources: ResourceType[];
   namespaces: string[];
   loading: boolean;
+  /** The lists still to come while loading. */
+  pending?: ("resources" | "namespaces")[];
+  /** Only while loading; changes without gen. */
+  progress?: ConnectProgress;
   partial?: boolean;
   errors?: Record<string, string>;
   gen: number;

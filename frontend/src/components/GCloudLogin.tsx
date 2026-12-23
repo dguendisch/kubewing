@@ -17,12 +17,15 @@ export function GCloudLogin() {
 
 function Login({ request }: { request: GCloudLoginRequest }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const run = useRef<HTMLButtonElement>(null);
   const [session, setSession] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
     const d = dialog.current!;
     d.showModal();
+    // showModal focuses the first control (the error's disclosure): ⏎ signs in
+    run.current?.focus();
     return () => d.close();
   }, []);
   useEffect(() => () => { if (session) sessions.drop(session); }, [session]);
@@ -59,7 +62,7 @@ function Login({ request }: { request: GCloudLoginRequest }) {
       {error && <p role="alert" className="shrink-0 text-deleted">{error}</p>}
       <div className="flex shrink-0 justify-end gap-3">
         <button onClick={() => request.cancel()} className="rounded border border-border px-3 py-1 outline-none focus:border-accent">Cancel</button>
-        <button autoFocus disabled={busy} onClick={() => void start()} className="rounded border border-accent px-3 py-1 outline-none focus:bg-accent/15">{busy ? "Waiting for sign-in…" : "Run gcloud auth login"}</button>
+        <button ref={run} disabled={busy} onClick={() => void start()} className="rounded border border-accent px-3 py-1 outline-none focus:bg-accent/15">{busy ? "Waiting for sign-in…" : "Run gcloud auth login"}</button>
       </div>
     </div>
   </dialog>;
