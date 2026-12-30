@@ -1272,7 +1272,7 @@ const applied = { create: "created", configure: "configured", unchanged: "unchan
 async function runApply(paneId: string, b: Batch, text: string) {
   const count: Partial<Record<keyof typeof applied, number>> = {};
   // objects whose dry run failed again are left out: listed, the text kept
-  const failed: string[] = (b.skipped ?? []).map((x) => `${x} (not applied)`);
+  const failed: string[] = (b.skipped ?? []).map((x) => `not applied: ${x}`);
   for (const [i, p] of b.pending.entries()) {
     const r = b.rows[i]!;
     try {

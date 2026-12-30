@@ -267,7 +267,7 @@ func same(a, b *unstructured.Unstructured) bool {
 // PrepareApply checks an apply against the safety policy: a token per
 // object (in the order of the text, as Rows), under one decision (one
 // confirmation). Each object is dry-run again first: one that fails is left
-// out (Skipped), unless it only fails because its namespace or its kind (a
+// out (Skipped, with its whole error), unless it only fails because its namespace or its kind (a
 // CRD) is created earlier in the same text; it's resolved when it's written,
 // after the ones before it. Each token is bound to its object as read here,
 // so the writes are what was confirmed.
@@ -291,7 +291,7 @@ func (s *Service) PrepareApply(req ApplyRequest) (MarkedBatch, error) {
 		o, _, _ := s.applyOne(ctx, req.Cluster, u, req.Namespace, true, req.Force)
 		cancel()
 		if o.Error != "" && !createdBefore(kept, u, o) {
-			b.Skipped = append(b.Skipped, fmt.Sprintf("%s %s: %s", u.GetKind(), nsName(o.Namespace, o.Name), firstLine(o.Error)))
+			b.Skipped = append(b.Skipped, fmt.Sprintf("%s %s: %s", u.GetKind(), nsName(o.Namespace, o.Name), strings.TrimSpace(o.Error)))
 			continue
 		}
 		resource, ns, rowNS := strings.ToLower(u.GetKind()), o.Namespace, o.Namespace
@@ -346,11 +346,6 @@ func createdBefore(earlier []*unstructured.Unstructured, u *unstructured.Unstruc
 		}
 	}
 	return false
-}
-
-func firstLine(s string) string {
-	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
-	return s
 }
 
 // Apply redeems a prepared apply and writes its object (a server-side

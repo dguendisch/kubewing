@@ -156,7 +156,14 @@ function ConfirmBatch() {
         ))}
         {b.rows.length > listed ? <li className="text-fg-muted">and {b.rows.length - listed} more</li> : null}
       </ul>
-      {b.skipped?.length ? <p className="text-fg-muted">skipped: {b.skipped.join(", ")}</p> : null}
+      {b.skipped?.length ? (
+        b.kind === "apply" ? (
+          // each with why its dry run fails, which can take several lines
+          <div aria-label="skipped" className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-fg-muted select-text">{`skipped:\n${b.skipped.join("\n")}`}</div>
+        ) : (
+          <p className="text-fg-muted">skipped: {b.skipped.join(", ")}</p>
+        )
+      ) : null}
       {b.kind === "delete" ? <DeleteChoices ok={ok} /> : null}
       {b.typeToConfirm ? (
         <label className="flex flex-col gap-1 text-fg-muted">

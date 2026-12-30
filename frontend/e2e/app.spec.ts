@@ -8441,6 +8441,61 @@ test.describe("object actions", () => {
       await expect(page.getByLabel("message")).toHaveText("applied: 1 configured");
     });
 
+    test("an object's error opens in full below its line, to read, select and copy; so do the errors of an apply", async ({ page, context }) => {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+      await openApplyTape(page);
+      await page.keyboard.press("a");
+      const shared = "apiVersion: e2e.kubewing/v1\nkind: Setting\nmetadata:\n  name: shared\n  namespace: settings\nspec:\n  value: mine\n  size: 2\n";
+      await setText(page, [shared, setting("locked", "open"), setting("e2e-created-d", "d")].join("---\n"));
+      await page.keyboard.press("ControlOrMeta+S");
+      await expect(region(page).getByLabel("apply summary")).toHaveText("1 to create · 2 fail");
+      const conflict = 'Apply failed with 2 conflicts: conflicts with "gardener-controller-manager" using e2e.kubewing/v1:\n- .spec.value\n- .spec.size';
+      const entries = region(page).getByRole("list", { name: "objects" }).getByRole("button", { name: "apply error" });
+      const pop = page.getByRole("dialog", { name: "error detail" });
+      await expect(entries).toHaveCount(2);
+      await expect(entries.nth(0)).toHaveText(conflict.split("\n")[0]!);
+      await entries.nth(0).click();
+      await expect(pop.getByLabel("error text")).toHaveText(conflict);
+      await expect(entries.nth(0)).toHaveAttribute("aria-expanded", "true");
+      await expect(entries.nth(1)).toHaveAttribute("aria-expanded", "false");
+      // near the top of the window: below its line, all of it in view
+      const [p, e] = [(await pop.boundingBox())!, (await entries.nth(0).boundingBox())!];
+      expect(p.y).toBeGreaterThanOrEqual(e.y + e.height);
+      expect(p.y + p.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+      expect(await pop.getByLabel("error text").evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+      await pop.getByLabel("error text").selectText();
+      await page.keyboard.press("ControlOrMeta+C");
+      await expect.poll(clipboard).toContain("- .spec.size");
+      await pop.getByRole("button", { name: "copy all" }).click();
+      await expect.poll(clipboard).toBe(conflict);
+      // esc closes it, back in the preview (not in the editor)
+      await page.keyboard.press("Escape");
+      await expect(pop).toHaveCount(0);
+      expect((await inspect(page)).focus).toBe("editpreview");
+      // each object has its own
+      await entries.nth(1).click();
+      await expect(pop.getByLabel("error text")).toContainText("denied the request: locked by policy");
+      await expect(entries.nth(0)).toHaveAttribute("aria-expanded", "false");
+      await page.keyboard.press("Escape");
+      await expect(pop).toHaveCount(0);
+      // a narrow pane: the error goes below its object's name instead of being squeezed out
+      await page.setViewportSize({ width: 800, height: 600 });
+      await expect.poll(async () => (await entries.nth(0).boundingBox())!.width).toBeGreaterThan(200);
+      // applied: what failed is below the editor, its details to copy too
+      await page.keyboard.press("Enter");
+      const alert = region(page).getByRole("alert");
+      await expect(alert).toContainText("not applied: Setting settings/shared: Apply failed");
+      await expect(alert).toContainText("- .spec.size");
+      await alert.getByRole("button", { name: "apply error" }).click();
+      await expect(pop.getByLabel("error text")).toContainText("Setting settings/locked: admission webhook");
+      await pop.getByRole("button", { name: "copy all" }).click();
+      await expect.poll(clipboard).toContain("- .spec.value\n- .spec.size");
+      await page.keyboard.press("Escape");
+      await expect(pop).toHaveCount(0);
+      expect((await inspect(page)).focus).toBe("edit");
+    });
+
     test("read-only context: a is refused before the pane opens", async ({ page }) => {
       await openApplyTape(page, "tape-prod");
       await page.keyboard.press("a");

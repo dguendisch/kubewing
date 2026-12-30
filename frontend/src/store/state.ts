@@ -343,8 +343,8 @@ export interface Overlay {
   palette?: { chips: { kind: string; value: string; label: string }[]; text: string };
   /** history: which one. */
   dir?: "back" | "forward";
-  /** error: which status message. */
-  view?: "source" | "filter" | "skipped" | "flash" | "metrics" | "allocation" | "message" | "past";
+  /** error: which status message; apply: an apply pane's error (key: the preview's object it's of, by its index; none: the one below the editor). */
+  view?: "source" | "filter" | "skipped" | "flash" | "metrics" | "allocation" | "message" | "past" | "apply";
   /** error: its full text. */
   text?: string;
   /** forwards, menu, container, jump, history, cells, tabMenu: highlighted entry. */

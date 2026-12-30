@@ -8,7 +8,7 @@ import { setUI } from "../store/store";
 import * as S from "../store/state";
 import type { ApplyObject, ApplyPreview } from "../transport/types";
 import { addDocuments } from "./applyText";
-import { StatusLineMessages } from "./ErrorDetail";
+import { StatusError, StatusLineMessages } from "./ErrorDetail";
 import { DiffNav } from "./ObjectPane";
 import { useKey } from "./Travel";
 
@@ -87,7 +87,7 @@ export function ApplyPane({ pane, focused }: { pane: S.PaneState; focused: boole
           {hints}
         </span>
       </div>
-      {preview ? <Objects objects={preview.objects} /> : null}
+      {preview ? <Objects paneId={pane.id} objects={preview.objects} /> : null}
       <div className="relative min-h-0 flex-1">
         {preview ? (
           <Viewer key="apply-preview" label="apply preview" original={preview.prevNorm} value={preview.curNorm} slot={applySlot(pane.id)} autoFocus={focused} onFocus={focus} />
@@ -110,8 +110,9 @@ export function ApplyPane({ pane, focused }: { pane: S.PaneState; focused: boole
           not applied: esc again discards it
         </div>
       ) : a.error ? (
-        <div role="alert" className="max-h-[30%] overflow-auto border-t border-border px-2 py-1 whitespace-pre-wrap text-deleted select-text">
-          {a.error}
+        <div role="alert" className="flex max-h-[30%] items-start gap-3 border-t border-border px-2 py-1 text-deleted">
+          <div className="min-w-0 flex-1 self-stretch overflow-auto whitespace-pre-wrap break-words select-text">{a.error}</div>
+          <StatusError paneId={pane.id} which="apply" text={a.error} summary="details" />
         </div>
       ) : null}
       {pane.flash || pane.errors ? (
@@ -142,12 +143,16 @@ function Summary({ preview }: { preview: ApplyPreview }) {
 
 const tone = (o: ApplyObject) => (o.error ? "text-deleted" : o.op === "create" ? "text-added" : o.op === "configure" ? "text-changed" : "text-fg-muted");
 
-/** Each object of the preview, in the text's order: what it does (or why it fails) and where it starts. */
-function Objects({ objects }: { objects: ApplyObject[] }) {
+/**
+ * Each object of the preview, in the text's order: what it does and where it
+ * starts, or why it fails: the error's first line (below the object's name if
+ * there's no room beside it), a click shows all of it to read and copy.
+ */
+function Objects({ paneId, objects }: { paneId: string; objects: ApplyObject[] }) {
   return (
     <ul aria-label="objects" className="max-h-[30%] shrink-0 overflow-auto border-b border-border px-2 py-0.5 select-text">
       {objects.map((o, i) => (
-        <li key={i} className="flex gap-2 whitespace-nowrap">
+        <li key={i} className={`flex gap-x-2 whitespace-nowrap ${o.error ? "flex-wrap" : ""}`}>
           <span className={`w-20 shrink-0 ${tone(o)}`}>{o.error ? (o.conflict ? "conflict" : "fails") : o.op}</span>
           <span className="shrink-0 text-fg-muted">{o.kind}</span>
           <span className="shrink-0 text-fg">
@@ -156,9 +161,7 @@ function Objects({ objects }: { objects: ApplyObject[] }) {
           </span>
           <span className="shrink-0 text-fg-muted">line {o.line}</span>
           {o.error ? (
-            <span className="min-w-0 truncate text-deleted" title={o.error}>
-              {o.error}
-            </span>
+            <StatusError paneId={paneId} which="apply" entryKey={String(i)} text={o.error} className="flex-[1_1_20rem] whitespace-normal" />
           ) : null}
         </li>
       ))}

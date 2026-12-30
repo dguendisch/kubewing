@@ -12,6 +12,9 @@ initial:
   # spec.value is another field manager's: an apply changing it is a conflict unless forced (tape.ApplyConflictAnnotation)
   - object: {apiVersion: e2e.kubewing/v1, kind: Setting, metadata: {name: owned, namespace: settings, uid: ap-owned, resourceVersion: "5", creationTimestamp: "2026-01-01T10:00:00Z", annotations: {e2e.kubewing/apply-conflict: "kubectl-client-side-apply .spec.value"}}, spec: {value: theirs}}
     cells: [owned]
+  # several such fields: a conflict of several lines
+  - object: {apiVersion: e2e.kubewing/v1, kind: Setting, metadata: {name: shared, namespace: settings, uid: ap-shared, resourceVersion: "6", creationTimestamp: "2026-01-01T10:00:00Z", annotations: {e2e.kubewing/apply-conflict: "gardener-controller-manager .spec.value .spec.size"}}, spec: {value: theirs, size: 1}}
+    cells: [shared]
   # refused by the fake admission webhook (tape.RejectEditAnnotation)
   - object: {apiVersion: e2e.kubewing/v1, kind: Setting, metadata: {name: locked, namespace: settings, uid: ap-locked, creationTimestamp: "2026-01-01T10:00:00Z", annotations: {e2e.kubewing/reject-edit: "locked by policy"}}, spec: {value: fixed}}
     cells: [locked]

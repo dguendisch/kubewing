@@ -9,6 +9,7 @@
 - resource completion in `⌘O` works as soon as the resource types are there, without waiting for the namespaces
 
 ### Fixed
+- errors when applying YAML can be read in full: click one in the preview (or **details** below the editor) for the whole message, such as every field of a conflict, to select or copy
 - node conditions that report a problem (`KernelDeadlock`, `ReadonlyFilesystem`, `ClusterNetworkProblem`, `FrequentKubeletRestart` …) are green when `False` and red when `True`, in describe and in condition columns; it was the other way round
 
 ## [1.5.0] - 2026-12-22

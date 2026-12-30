@@ -4,16 +4,21 @@ import * as S from "../store/state";
 import { card, cardBody, cardButton, cardHead } from "../grid/card";
 import { clock } from "../store/travel";
 
-const labels = { source: "pane error", filter: "filter errors", flash: "message", skipped: "skipped types", metrics: "metrics hint", allocation: "requests/limits hint", message: "message", past: "past errors" };
-const titles = { source: "error", filter: "filter error", flash: "error", skipped: "not listed", metrics: "metrics error", allocation: "requests/limits error", message: "message", past: "past errors" };
+const labels = { source: "pane error", filter: "filter errors", flash: "message", skipped: "skipped types", metrics: "metrics hint", allocation: "requests/limits hint", message: "message", past: "past errors", apply: "apply error" };
+const titles = { source: "error", filter: "filter error", flash: "error", skipped: "not listed", metrics: "metrics error", allocation: "requests/limits error", message: "message", past: "past errors", apply: "apply error" };
+
+/** Names the entry a popover belongs to (its data-error-anchor). */
+const anchorOf = (o: Pick<S.Overlay, "pane" | "view" | "key">) => `${o.pane}:${o.view}${o.key === undefined ? "" : `:${o.key}`}`;
 
 /**
  * A status entry: a short summary, or its first line (up to two lines, wrapped).
- * The full message stays selectable and copyable in the popover above it.
+ * The full message stays selectable and copyable in the popover beside it.
+ * entryKey tells several entries of one kind in a pane apart (an apply's objects).
  */
 export function StatusError({
   paneId,
   which,
+  entryKey,
   text,
   prefix = "",
   summary,
@@ -21,20 +26,22 @@ export function StatusError({
 }: {
   paneId: string;
   which: NonNullable<S.Overlay["view"]>;
+  entryKey?: string;
   text: string;
   prefix?: string;
   summary?: string;
   className?: string;
 }) {
   const first = text.split("\n", 1)[0];
-  const open = useUI((s) => s.overlay?.kind === "error" && s.overlay.pane === paneId && s.overlay.view === which);
+  const anchor = anchorOf({ pane: paneId, view: which, key: entryKey });
+  const open = useUI((s) => s.overlay?.kind === "error" && anchorOf(s.overlay) === anchor);
   return (
     <button
       type="button"
       aria-label={labels[which]}
       aria-haspopup="dialog"
       aria-expanded={open}
-      data-error-anchor={`${paneId}:${which}`}
+      data-error-anchor={anchor}
       title="click for the full message"
       className={`min-w-0 cursor-pointer text-left ${which === "message" ? "text-fg" : "text-deleted"} underline decoration-dotted underline-offset-2 ${summary ? "shrink-0 whitespace-nowrap" : ""} ${className}`}
       // the table keeps the keyboard focus until the popover takes it
@@ -42,7 +49,7 @@ export function StatusError({
       onClick={(e) => {
         if (open) return setUI(S.closeOverlay);
         const b = e.currentTarget.getBoundingClientRect();
-        setUI((s) => S.openOverlay(S.closeOverlay(S.focusPane(s, paneId)), { kind: "error", pane: paneId, view: which, text, at: { x: b.left, y: b.top } }));
+        setUI((s) => S.openOverlay(S.closeOverlay(S.focusPane(s, paneId)), { kind: "error", pane: paneId, view: which, key: entryKey, text, at: { x: b.left, y: b.top } }));
       }}
     >
       <span className="line-clamp-2 break-words">
@@ -125,7 +132,8 @@ export function StatusLineMessages({ pane }: { pane: S.PaneState }) {
 }
 
 /**
- * The full message, above its status line entry: selectable (⌘C copies the
+ * The full message, above its status line entry (below one near the top of
+ * the window, where it wouldn't fit above): selectable (⌘C copies the
  * selection, as in a text field), "copy" takes all of it. Esc, a click
  * elsewhere or on the entry again closes it. For the ⚠ it's the pane's past
  * errors, the newest first, each with a × to dismiss it.
@@ -134,7 +142,7 @@ export function ErrorDetail() {
   const o = useUI((s) => s.overlay);
   const past = useUI((s) => (s.overlay?.kind === "error" && s.overlay.view === "past" ? s.panes[s.overlay.pane]?.errors : undefined));
   const el = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; bottom: number; maxHeight: number }>();
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number }>();
   const [copyStatus, setCopyStatus] = useState("");
   const open = o?.kind === "error";
 
@@ -144,15 +152,24 @@ export function ErrorDetail() {
       const m = el.current;
       if (!m) return;
       // Follow the entry when a window resize wraps the footer.
-      const anchor = Array.from(document.querySelectorAll<HTMLElement>("[data-error-anchor]")).find((a) => a.dataset.errorAnchor === `${o.pane}:${o.view}`)?.getBoundingClientRect();
+      const anchor = Array.from(document.querySelectorAll<HTMLElement>("[data-error-anchor]")).find((a) => a.dataset.errorAnchor === anchorOf(o))?.getBoundingClientRect();
       const x = anchor?.left ?? o.at!.x, y = anchor?.top ?? o.at!.y;
       const bottom = Math.max(4, Math.min(window.innerHeight - 4, window.innerHeight - y + 2));
-      setPos({ left: Math.max(4, Math.min(x, window.innerWidth - m.offsetWidth - 4)), bottom, maxHeight: Math.max(0, Math.min(window.innerHeight * 0.6, window.innerHeight - bottom - 4)) });
+      const left = Math.max(4, Math.min(x, window.innerWidth - m.offsetWidth - 4));
+      const most = window.innerHeight * 0.6;
+      const above = window.innerHeight - bottom - 4;
+      // its whole height, also when a maxHeight already makes its body scroll
+      const body = m.lastElementChild!;
+      const whole = Math.min(most, m.offsetHeight - body.clientHeight + body.scrollHeight);
+      const top = Math.max(4, (anchor?.bottom ?? y) + 2);
+      const below = window.innerHeight - top - 4;
+      if (above < whole && below > above) setPos({ left, top, maxHeight: Math.min(most, below) });
+      else setPos({ left, bottom, maxHeight: Math.max(0, Math.min(most, above)) });
     };
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [open, o?.at?.x, o?.at?.y, o?.pane, o?.view, o?.text]);
+  }, [open, o?.at?.x, o?.at?.y, o?.pane, o?.view, o?.key, o?.text]);
 
   // once placed: a hidden element doesn't take the focus
   const placed = !!pos;

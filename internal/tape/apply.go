@@ -20,7 +20,8 @@ import (
 )
 
 // ApplyConflictAnnotation makes Apply without force refuse an object as a
-// field owned by another manager would: its value is "<manager> <field>".
+// field owned by another manager would: its value is "<manager> <field>",
+// or several fields, separated by spaces.
 const ApplyConflictAnnotation = "e2e.kubewing/apply-conflict"
 
 // Apply implements source.Actor like a server-side apply on the tapes. An
@@ -64,13 +65,25 @@ func (o *Opener) Apply(_ context.Context, _ string, res source.Resolved, namespa
 			return nil, err
 		}
 		if c := cur.GetAnnotations()[ApplyConflictAnnotation]; c != "" && !force {
-			manager, field, _ := strings.Cut(c, " ")
-			path := strings.Split(strings.TrimPrefix(field, "."), ".")
-			was, _, _ := unstructured.NestedFieldNoCopy(cur.Object, path...)
-			now, _, _ := unstructured.NestedFieldNoCopy(u.Object, path...)
-			if !reflect.DeepEqual(was, now) {
-				msg := fmt.Sprintf("Apply failed with 1 conflict: conflict with %q using %s: %s", manager, av, field)
-				return nil, apierrors.NewApplyConflict([]metav1.StatusCause{{Type: metav1.CauseTypeFieldManagerConflict, Message: fmt.Sprintf("conflict with %q using %s", manager, av), Field: field}}, msg)
+			manager, fields, _ := strings.Cut(c, " ")
+			var causes []metav1.StatusCause
+			list := ""
+			for _, field := range strings.Fields(fields) {
+				path := strings.Split(strings.TrimPrefix(field, "."), ".")
+				was, _, _ := unstructured.NestedFieldNoCopy(cur.Object, path...)
+				now, _, _ := unstructured.NestedFieldNoCopy(u.Object, path...)
+				if !reflect.DeepEqual(was, now) {
+					causes = append(causes, metav1.StatusCause{Type: metav1.CauseTypeFieldManagerConflict, Message: fmt.Sprintf("conflict with %q using %s", manager, av), Field: field})
+					list += "\n- " + field
+				}
+			}
+			// worded as the API server does: several on a line each
+			switch len(causes) {
+			case 0:
+			case 1:
+				return nil, apierrors.NewApplyConflict(causes, fmt.Sprintf("Apply failed with 1 conflict: conflict with %q using %s: %s", manager, av, causes[0].Field))
+			default:
+				return nil, apierrors.NewApplyConflict(causes, fmt.Sprintf("Apply failed with %d conflicts: conflicts with %q using %s:%s", len(causes), manager, av, list))
 			}
 		}
 		u.SetNamespace(cur.GetNamespace())
